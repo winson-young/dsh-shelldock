@@ -1,0 +1,1389 @@
+{
+  "at": "2026-12-24T18:44:50.953Z",
+  "node": "v26.13.1",
+  "method": "production openShellDockStore + production handleStorageApi on loopback ephemeral port; throw-away isolated data directories",
+  "realCredentialsUsed": false,
+  "realSSHConnectionsUsed": false,
+  "results": {
+    "latest": {
+      "checks": {
+        "statusBefore": "200 ok",
+        "verifyStore": {
+          "http": 200,
+          "ok": true,
+          "errors": [],
+          "checked": {
+            "blobs": 8,
+            "archiveRevisions": 0,
+            "archives": 0,
+            "backups": 2
+          }
+        },
+        "verifyOld": {
+          "http": 200,
+          "ok": true,
+          "checked": {
+            "blobs": 0,
+            "archiveRevisions": 0,
+            "backups": 0
+          },
+          "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38"
+        },
+        "verifyNew": {
+          "http": 200,
+          "ok": true,
+          "checked": {
+            "blobs": 3,
+            "archiveRevisions": 0,
+            "backups": 1
+          },
+          "sha256": "ede78ae1641267f219aaa8c51e9e7a8f07d45399afb096d5b3b74a132ceff279"
+        },
+        "restore": "200 ok",
+        "restored": {
+          "restoredFrom": "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite",
+          "sha256": "ede78ae1641267f219aaa8c51e9e7a8f07d45399afb096d5b3b74a132ceff279",
+          "schemaVersion": 3,
+          "bytes": 303104,
+          "previousQuarantine": true,
+          "rolledBack": false,
+          "reopened": true
+        },
+        "warnings": [],
+        "postRestoreStatus": 200,
+        "postRestoreList": [
+          {
+            "id": "4156c8a1-4699-45f8-a30d-8f30c06daa61",
+            "fileName": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+            "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+            "size": 151552,
+            "schemaVersion": 3,
+            "createdAt": "2026-12-24T14:30:40.175Z",
+            "verified": true
+          }
+        ],
+        "hookCallsAfterRestore": 1,
+        "identityUnchanged": true,
+        "closed": false
+      },
+      "before": {
+        "label": "before-restore",
+        "logicalDigest": "37e007b860f163b9596e2c42f51bc7f1b105f7d8a630b6d58e8c333332bfb6ef",
+        "counts": {
+          "archive_parts": 0,
+          "archive_revisions": 0,
+          "archives": 0,
+          "audit_log": 6,
+          "backup_parts": 8,
+          "backup_records": 2,
+          "blobs": 8,
+          "folders": 0,
+          "hosts": 2,
+          "known_hosts": 2,
+          "layout": 1,
+          "legacy_imports": 0,
+          "meta": 6,
+          "settings": 17,
+          "sqlite_sequence": 1
+        },
+        "layout": {
+          "value": {
+            "leftWidth": 280,
+            "rightWidth": 560,
+            "monitorHeight": 190,
+            "terminalHeight": 380,
+            "activeTool": "files"
+          },
+          "revision": 4
+        },
+        "settingsRevision": 0,
+        "layoutSnapshotRevision": 4,
+        "hosts": [
+          {
+            "id": "39af2f54-e9e9-49dd-9688-52177f9a7d1c",
+            "name": "本地",
+            "username": "lenovo",
+            "port": 22,
+            "deletedAt": null
+          },
+          {
+            "id": "8d558cad-e044-4046-910a-73bf9aa8bfdd",
+            "name": "产线验收 · 重启后真实桌面",
+            "username": "tester",
+            "port": 22422,
+            "deletedAt": "2026-12-24T14:33:24.854Z"
+          }
+        ],
+        "knownHosts": {
+          "count": 2,
+          "rowsSha256": "b50b9c77794cbdbf54a0395eeefbdf736873dbed12385dc1d5dcfd201f808ff2"
+        },
+        "backups": [
+          {
+            "id": "002e55a1-5abe-452c-8ec7-72e4afe02f39",
+            "fileName": "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite",
+            "sha256": "ede78ae1641267f219aaa8c51e9e7a8f07d45399afb096d5b3b74a132ceff279",
+            "size": 303104,
+            "schemaVersion": 3,
+            "createdAt": "2026-12-24T18:27:50.937Z",
+            "verified": true
+          },
+          {
+            "id": "4156c8a1-4699-45f8-a30d-8f30c06daa61",
+            "fileName": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+            "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+            "size": 151552,
+            "schemaVersion": 3,
+            "createdAt": "2026-12-24T14:30:40.175Z",
+            "verified": true
+          }
+        ],
+        "integrity": {
+          "ok": true,
+          "errors": [],
+          "checked": {
+            "blobs": 8,
+            "archiveRevisions": 0,
+            "archives": 0,
+            "backups": 2,
+            "backupFiles": 2
+          }
+        },
+        "store": {
+          "closed": false,
+          "identityUnchanged": true
+        },
+        "hookCalls": 0
+      },
+      "after": {
+        "label": "after-restore-same-process",
+        "logicalDigest": "e35860da57149557d56f148a4d8927eea60726b929948f4ca0fca0049dd3fa8d",
+        "counts": {
+          "archive_parts": 0,
+          "archive_revisions": 0,
+          "archives": 0,
+          "audit_log": 5,
+          "backup_parts": 3,
+          "backup_records": 1,
+          "blobs": 3,
+          "folders": 0,
+          "hosts": 2,
+          "known_hosts": 2,
+          "layout": 1,
+          "legacy_imports": 0,
+          "meta": 6,
+          "settings": 17,
+          "sqlite_sequence": 1
+        },
+        "layout": {
+          "value": {
+            "leftWidth": 280,
+            "rightWidth": 560,
+            "monitorHeight": 190,
+            "terminalHeight": 380,
+            "activeTool": "files"
+          },
+          "revision": 4
+        },
+        "settingsRevision": 0,
+        "layoutSnapshotRevision": 4,
+        "hosts": [
+          {
+            "id": "39af2f54-e9e9-49dd-9688-52177f9a7d1c",
+            "name": "本地",
+            "username": "lenovo",
+            "port": 22,
+            "deletedAt": null
+          },
+          {
+            "id": "8d558cad-e044-4046-910a-73bf9aa8bfdd",
+            "name": "产线验收 · 重启后真实桌面",
+            "username": "tester",
+            "port": 22422,
+            "deletedAt": "2026-12-24T14:33:24.854Z"
+          }
+        ],
+        "knownHosts": {
+          "count": 2,
+          "rowsSha256": "b50b9c77794cbdbf54a0395eeefbdf736873dbed12385dc1d5dcfd201f808ff2"
+        },
+        "backups": [
+          {
+            "id": "4156c8a1-4699-45f8-a30d-8f30c06daa61",
+            "fileName": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+            "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+            "size": 151552,
+            "schemaVersion": 3,
+            "createdAt": "2026-12-24T14:30:40.175Z",
+            "verified": true
+          }
+        ],
+        "integrity": {
+          "ok": true,
+          "errors": [],
+          "checked": {
+            "blobs": 3,
+            "archiveRevisions": 0,
+            "archives": 0,
+            "backups": 1,
+            "backupFiles": 1
+          }
+        },
+        "store": {
+          "closed": false,
+          "identityUnchanged": true
+        },
+        "hookCalls": 1
+      },
+      "liveToRestored": {
+        "logicalDigest": {
+          "before": "37e007b860f163b9596e2c42f51bc7f1b105f7d8a630b6d58e8c333332bfb6ef",
+          "after": "e35860da57149557d56f148a4d8927eea60726b929948f4ca0fca0049dd3fa8d",
+          "equal": false
+        },
+        "counts": {
+          "audit_log": {
+            "before": 6,
+            "after": 5
+          },
+          "backup_parts": {
+            "before": 8,
+            "after": 3
+          },
+          "backup_records": {
+            "before": 2,
+            "after": 1
+          },
+          "blobs": {
+            "before": 8,
+            "after": 3
+          }
+        },
+        "tableDigests": {
+          "audit_log": "changed",
+          "backup_parts": "changed",
+          "backup_records": "changed",
+          "blobs": "changed",
+          "sqlite_sequence": "changed"
+        },
+        "metaChangedKeys": [],
+        "settingsChangedKeys": [],
+        "layout": {
+          "before": {
+            "value": {
+              "leftWidth": 280,
+              "rightWidth": 560,
+              "monitorHeight": 190,
+              "terminalHeight": 380,
+              "activeTool": "files"
+            },
+            "revision": 4
+          },
+          "after": {
+            "value": {
+              "leftWidth": 280,
+              "rightWidth": 560,
+              "monitorHeight": 190,
+              "terminalHeight": 380,
+              "activeTool": "files"
+            },
+            "revision": 4
+          },
+          "equal": true
+        },
+        "hosts": {},
+        "knownHosts": {
+          "before": {
+            "count": 2,
+            "rowsSha256": "b50b9c77794cbdbf54a0395eeefbdf736873dbed12385dc1d5dcfd201f808ff2"
+          },
+          "after": {
+            "count": 2,
+            "rowsSha256": "b50b9c77794cbdbf54a0395eeefbdf736873dbed12385dc1d5dcfd201f808ff2"
+          },
+          "equal": true
+        },
+        "folders": {
+          "before": {
+            "count": 0,
+            "rowsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+          },
+          "after": {
+            "count": 0,
+            "rowsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+          },
+          "equal": true
+        },
+        "archivesEqual": true,
+        "backupRecords": {
+          "before": {
+            "4156c8a1-4699-45f8-a30d-8f30c06daa61": {
+              "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+              "size": 151552,
+              "fileName": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+              "createdAt": "2026-12-24T14:30:40.175Z"
+            },
+            "002e55a1-5abe-452c-8ec7-72e4afe02f39": {
+              "sha256": "ede78ae1641267f219aaa8c51e9e7a8f07d45399afb096d5b3b74a132ceff279",
+              "size": 303104,
+              "fileName": "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite",
+              "createdAt": "2026-12-24T18:27:50.937Z"
+            }
+          },
+          "after": {
+            "4156c8a1-4699-45f8-a30d-8f30c06daa61": {
+              "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+              "size": 151552,
+              "fileName": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+              "createdAt": "2026-12-24T14:30:40.175Z"
+            }
+          },
+          "removedIds": [
+            "002e55a1-5abe-452c-8ec7-72e4afe02f39"
+          ],
+          "addedIds": []
+        },
+        "backupPartsCount": {
+          "before": 8,
+          "after": 3
+        },
+        "blobsCount": {
+          "before": 8,
+          "after": 3
+        },
+        "audit": {
+          "before": [
+            {
+              "action": "backup.save",
+              "n": 2
+            },
+            {
+              "action": "layout.save",
+              "n": 4
+            }
+          ],
+          "after": [
+            {
+              "action": "backup.save",
+              "n": 1
+            },
+            {
+              "action": "layout.save",
+              "n": 4
+            }
+          ],
+          "removed": [
+            {
+              "seq": 6,
+              "at": "2026-12-24T18:27:50.938Z",
+              "action": "backup.save"
+            }
+          ],
+          "added": []
+        }
+      },
+      "noAutomaticBackup": true,
+      "quarantine": {
+        "restore-previous-2026-12-24T18-44-49-008Z-28e8e06f": {
+          "shelldock.db": {
+            "size": 606208,
+            "sha256": "ce9f2a46db74e742a7bcfe1e611609735b21a0afebf397de89700e133427d07d"
+          }
+        }
+      },
+      "freshProcess": {
+        "pid": 2904,
+        "logicalDigest": "e35860da57149557d56f148a4d8927eea60726b929948f4ca0fca0049dd3fa8d",
+        "equalToNewestBackup": true,
+        "equalBeforeRestart": true,
+        "listBackups": [
+          {
+            "id": "4156c8a1-4699-45f8-a30d-8f30c06daa61",
+            "fileName": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+            "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+            "size": 151552,
+            "schemaVersion": 3,
+            "createdAt": "2026-12-24T14:30:40.175Z",
+            "verified": true
+          }
+        ],
+        "integrityOk": true,
+        "hosts": [
+          {
+            "name": "本地",
+            "username": "lenovo",
+            "deletedAt": null
+          },
+          {
+            "name": "产线验收 · 重启后真实桌面",
+            "username": "tester",
+            "deletedAt": "2026-12-24T14:33:24.854Z"
+          }
+        ],
+        "settingsEqual": true,
+        "layout": {
+          "value": {
+            "leftWidth": 280,
+            "rightWidth": 560,
+            "monitorHeight": 190,
+            "terminalHeight": 380,
+            "activeTool": "files"
+          },
+          "revision": 4
+        }
+      },
+      "rebackup1": {
+        "responseStatus": 201,
+        "backup": {
+          "id": "fa2cd290-db48-477a-b27d-6f8a332c1881",
+          "fileName": "shelldock-backup-2026-12-24T18-44-49-162Z-fda1a4.sqlite",
+          "sha256": "a493530a28d2f9b6b9d015b342b4269b7d5cc91af0bcab9b5d56692fbac97e2b",
+          "size": 303104,
+          "schemaVersion": 3,
+          "createdAt": "2026-12-24T18:44:49.175Z",
+          "verified": true
+        },
+        "listIds": [
+          "fa2cd290-db48-477a-b27d-6f8a332c1881",
+          "4156c8a1-4699-45f8-a30d-8f30c06daa61"
+        ],
+        "deviatesFromOriginalNewId": true,
+        "hash": "a493530a28d2f9b6b9d015b342b4269b7d5cc91af0bcab9b5d56692fbac97e2b",
+        "verifyB1": {
+          "http": 200,
+          "ok": true,
+          "checked": {
+            "blobs": 3,
+            "archiveRevisions": 0,
+            "backups": 1
+          }
+        },
+        "integrityOk": true,
+        "quotaRecords": 2,
+        "quotaFiles": 3,
+        "diskFiles": [
+          "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+          "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite",
+          "shelldock-backup-2026-12-24T18-44-49-162Z-fda1a4.sqlite"
+        ],
+        "auditActions": [
+          {
+            "action": "backup.save",
+            "n": 2
+          },
+          {
+            "action": "layout.save",
+            "n": 4
+          }
+        ]
+      },
+      "rebackup2": {
+        "responseStatus": 201,
+        "backup": {
+          "id": "0500cb5b-636a-4627-8e36-2c149f22d037",
+          "fileName": "shelldock-backup-2026-12-24T18-44-49-255Z-c3e5c5.sqlite",
+          "sha256": "be1f0a103a4831d2d330aa7829476e518c127a33676dccba93efb75f4897cd60",
+          "size": 606208,
+          "schemaVersion": 3,
+          "createdAt": "2026-12-24T18:44:49.272Z",
+          "verified": true
+        },
+        "sameAsFirstId": false,
+        "integrityOk": true,
+        "quotaRecords": 3,
+        "quotaFiles": 4,
+        "diskFiles": [
+          "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+          "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite",
+          "shelldock-backup-2026-12-24T18-44-49-162Z-fda1a4.sqlite",
+          "shelldock-backup-2026-12-24T18-44-49-255Z-c3e5c5.sqlite"
+        ],
+        "logicalDigest": "efdad234e2e60a3cd0da343d550146dc356a244a3fef6b1cd131df6a3ec06081",
+        "auditActions": [
+          {
+            "action": "backup.save",
+            "n": 3
+          },
+          {
+            "action": "layout.save",
+            "n": 4
+          }
+        ]
+      },
+      "lifecycle": {
+        "stopA": {
+          "closedBeforeStop": false,
+          "closedAfterStop": true,
+          "closeError": null,
+          "hookCalls": 1
+        },
+        "stopB": {
+          "closedBeforeStop": false,
+          "closedAfterStop": true,
+          "closeError": null,
+          "hookCalls": 0
+        },
+        "finalBackupHashes": {
+          "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+          "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite": "ede78ae1641267f219aaa8c51e9e7a8f07d45399afb096d5b3b74a132ceff279",
+          "shelldock-backup-2026-12-24T18-44-49-162Z-fda1a4.sqlite": "a493530a28d2f9b6b9d015b342b4269b7d5cc91af0bcab9b5d56692fbac97e2b",
+          "shelldock-backup-2026-12-24T18-44-49-255Z-c3e5c5.sqlite": "be1f0a103a4831d2d330aa7829476e518c127a33676dccba93efb75f4897cd60"
+        },
+        "finalTopLevel": [
+          "shelldock.db"
+        ],
+        "lock": false,
+        "temp": []
+      }
+    },
+    "old": {
+      "restore": {
+        "http": 200,
+        "restored": {
+          "restoredFrom": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+          "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+          "schemaVersion": 3,
+          "bytes": 151552,
+          "previousQuarantine": true,
+          "rolledBack": false,
+          "reopened": true
+        },
+        "list": [],
+        "hookCalls": 1,
+        "identityUnchanged": true
+      },
+      "before": {
+        "label": "before-restore",
+        "logicalDigest": "37e007b860f163b9596e2c42f51bc7f1b105f7d8a630b6d58e8c333332bfb6ef",
+        "counts": {
+          "archive_parts": 0,
+          "archive_revisions": 0,
+          "archives": 0,
+          "audit_log": 6,
+          "backup_parts": 8,
+          "backup_records": 2,
+          "blobs": 8,
+          "folders": 0,
+          "hosts": 2,
+          "known_hosts": 2,
+          "layout": 1,
+          "legacy_imports": 0,
+          "meta": 6,
+          "settings": 17,
+          "sqlite_sequence": 1
+        },
+        "layout": {
+          "value": {
+            "leftWidth": 280,
+            "rightWidth": 560,
+            "monitorHeight": 190,
+            "terminalHeight": 380,
+            "activeTool": "files"
+          },
+          "revision": 4
+        },
+        "settingsRevision": 0,
+        "layoutSnapshotRevision": 4,
+        "hosts": [
+          {
+            "id": "39af2f54-e9e9-49dd-9688-52177f9a7d1c",
+            "name": "本地",
+            "username": "lenovo",
+            "port": 22,
+            "deletedAt": null
+          },
+          {
+            "id": "8d558cad-e044-4046-910a-73bf9aa8bfdd",
+            "name": "产线验收 · 重启后真实桌面",
+            "username": "tester",
+            "port": 22422,
+            "deletedAt": "2026-12-24T14:33:24.854Z"
+          }
+        ],
+        "knownHosts": {
+          "count": 2,
+          "rowsSha256": "b50b9c77794cbdbf54a0395eeefbdf736873dbed12385dc1d5dcfd201f808ff2"
+        },
+        "backups": [
+          {
+            "id": "002e55a1-5abe-452c-8ec7-72e4afe02f39",
+            "fileName": "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite",
+            "sha256": "ede78ae1641267f219aaa8c51e9e7a8f07d45399afb096d5b3b74a132ceff279",
+            "size": 303104,
+            "schemaVersion": 3,
+            "createdAt": "2026-12-24T18:27:50.937Z",
+            "verified": true
+          },
+          {
+            "id": "4156c8a1-4699-45f8-a30d-8f30c06daa61",
+            "fileName": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+            "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+            "size": 151552,
+            "schemaVersion": 3,
+            "createdAt": "2026-12-24T14:30:40.175Z",
+            "verified": true
+          }
+        ],
+        "integrity": {
+          "ok": true,
+          "errors": [],
+          "checked": {
+            "blobs": 8,
+            "archiveRevisions": 0,
+            "archives": 0,
+            "backups": 2,
+            "backupFiles": 2
+          }
+        },
+        "store": {
+          "closed": false,
+          "identityUnchanged": true
+        },
+        "hookCalls": 0
+      },
+      "after": {
+        "label": "after-old-restore-same-process",
+        "logicalDigest": "08a7ca2c373b2c7e7e1a309808b3ea138c03ecd5218c3112418ea16db0882917",
+        "counts": {
+          "archive_parts": 0,
+          "archive_revisions": 0,
+          "archives": 0,
+          "audit_log": 3,
+          "backup_parts": 0,
+          "backup_records": 0,
+          "blobs": 0,
+          "folders": 0,
+          "hosts": 1,
+          "known_hosts": 1,
+          "layout": 1,
+          "legacy_imports": 0,
+          "meta": 6,
+          "settings": 17,
+          "sqlite_sequence": 1
+        },
+        "layout": {
+          "value": {
+            "leftWidth": 280,
+            "rightWidth": 560,
+            "monitorHeight": 190,
+            "terminalHeight": 380,
+            "activeTool": "commands"
+          },
+          "revision": 3
+        },
+        "settingsRevision": 0,
+        "layoutSnapshotRevision": 3,
+        "hosts": [
+          {
+            "id": "8d558cad-e044-4046-910a-73bf9aa8bfdd",
+            "name": "产线验收 · 重启后真实桌面",
+            "username": "tester",
+            "port": 22422,
+            "deletedAt": null
+          }
+        ],
+        "knownHosts": {
+          "count": 1,
+          "rowsSha256": "bf124375d181ab87786b72bbbed062644dee6f3c688fc124e085c0e82fbe1591"
+        },
+        "backups": [],
+        "integrity": {
+          "ok": true,
+          "errors": [],
+          "checked": {
+            "blobs": 0,
+            "archiveRevisions": 0,
+            "archives": 0,
+            "backups": 0,
+            "backupFiles": 0
+          }
+        },
+        "store": {
+          "closed": false,
+          "identityUnchanged": true
+        },
+        "hookCalls": 1
+      },
+      "visibleDiff": {
+        "logicalDigest": {
+          "before": "37e007b860f163b9596e2c42f51bc7f1b105f7d8a630b6d58e8c333332bfb6ef",
+          "after": "08a7ca2c373b2c7e7e1a309808b3ea138c03ecd5218c3112418ea16db0882917",
+          "equal": false
+        },
+        "counts": {
+          "audit_log": {
+            "before": 6,
+            "after": 3
+          },
+          "backup_parts": {
+            "before": 8,
+            "after": 0
+          },
+          "backup_records": {
+            "before": 2,
+            "after": 0
+          },
+          "blobs": {
+            "before": 8,
+            "after": 0
+          },
+          "hosts": {
+            "before": 2,
+            "after": 1
+          },
+          "known_hosts": {
+            "before": 2,
+            "after": 1
+          }
+        },
+        "tableDigests": {
+          "audit_log": "changed",
+          "backup_parts": "changed",
+          "backup_records": "changed",
+          "blobs": "changed",
+          "hosts": "changed",
+          "known_hosts": "changed",
+          "layout": "changed",
+          "sqlite_sequence": "changed"
+        },
+        "metaChangedKeys": [],
+        "settingsChangedKeys": [],
+        "layout": {
+          "before": {
+            "value": {
+              "leftWidth": 280,
+              "rightWidth": 560,
+              "monitorHeight": 190,
+              "terminalHeight": 380,
+              "activeTool": "files"
+            },
+            "revision": 4
+          },
+          "after": {
+            "value": {
+              "leftWidth": 280,
+              "rightWidth": 560,
+              "monitorHeight": 190,
+              "terminalHeight": 380,
+              "activeTool": "commands"
+            },
+            "revision": 3
+          },
+          "equal": false
+        },
+        "hosts": {
+          "39af2f54-e9e9-49dd-9688-52177f9a7d1c": {
+            "removedFromAfter": "本地",
+            "port": 22,
+            "username": "lenovo"
+          },
+          "8d558cad-e044-4046-910a-73bf9aa8bfdd": {
+            "name": "产线验收 · 重启后真实桌面",
+            "fields": {
+              "lastConnectAt": {
+                "before": "2026-12-24T14:33:13.692Z",
+                "after": "2026-12-24T14:29:28.953Z"
+              },
+              "revision": {
+                "before": 2,
+                "after": 1
+              },
+              "updatedAt": {
+                "before": "2026-12-24T14:33:24.854Z",
+                "after": "2026-12-24T14:29:16.515Z"
+              },
+              "deletedAt": {
+                "before": "2026-12-24T14:33:24.854Z",
+                "after": null
+              }
+            }
+          }
+        },
+        "knownHosts": {
+          "before": {
+            "count": 2,
+            "rowsSha256": "b50b9c77794cbdbf54a0395eeefbdf736873dbed12385dc1d5dcfd201f808ff2"
+          },
+          "after": {
+            "count": 1,
+            "rowsSha256": "bf124375d181ab87786b72bbbed062644dee6f3c688fc124e085c0e82fbe1591"
+          },
+          "equal": false
+        },
+        "folders": {
+          "before": {
+            "count": 0,
+            "rowsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+          },
+          "after": {
+            "count": 0,
+            "rowsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+          },
+          "equal": true
+        },
+        "archivesEqual": true,
+        "backupRecords": {
+          "before": {
+            "4156c8a1-4699-45f8-a30d-8f30c06daa61": {
+              "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+              "size": 151552,
+              "fileName": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+              "createdAt": "2026-12-24T14:30:40.175Z"
+            },
+            "002e55a1-5abe-452c-8ec7-72e4afe02f39": {
+              "sha256": "ede78ae1641267f219aaa8c51e9e7a8f07d45399afb096d5b3b74a132ceff279",
+              "size": 303104,
+              "fileName": "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite",
+              "createdAt": "2026-12-24T18:27:50.937Z"
+            }
+          },
+          "after": {},
+          "removedIds": [
+            "4156c8a1-4699-45f8-a30d-8f30c06daa61",
+            "002e55a1-5abe-452c-8ec7-72e4afe02f39"
+          ],
+          "addedIds": []
+        },
+        "backupPartsCount": {
+          "before": 8,
+          "after": 0
+        },
+        "blobsCount": {
+          "before": 8,
+          "after": 0
+        },
+        "audit": {
+          "before": [
+            {
+              "action": "backup.save",
+              "n": 2
+            },
+            {
+              "action": "layout.save",
+              "n": 4
+            }
+          ],
+          "after": [
+            {
+              "action": "layout.save",
+              "n": 3
+            }
+          ],
+          "removed": [
+            {
+              "seq": 4,
+              "at": "2026-12-24T14:30:40.175Z",
+              "action": "backup.save"
+            },
+            {
+              "seq": 5,
+              "at": "2026-12-24T18:26:26.590Z",
+              "action": "layout.save"
+            },
+            {
+              "seq": 6,
+              "at": "2026-12-24T18:27:50.938Z",
+              "action": "backup.save"
+            }
+          ],
+          "added": []
+        }
+      },
+      "noAutomaticBackup": true,
+      "freshProcess": {
+        "pid": 32560,
+        "logicalDigest": "08a7ca2c373b2c7e7e1a309808b3ea138c03ecd5218c3112418ea16db0882917",
+        "equalToOldBackup": true,
+        "equalBeforeRestart": true,
+        "listBackups": [],
+        "integrityOk": true
+      },
+      "rebackup": {
+        "http": 201,
+        "backup": {
+          "id": "3020e6d3-c33f-4d4b-a4c3-0e807f25a40b",
+          "fileName": "shelldock-backup-2026-12-24T18-44-49-650Z-fc304b.sqlite",
+          "sha256": "b99be13b9d15011c4b9fa6d8729b14bdd1085d79bc8f31f3dd505be16ecf62ec",
+          "size": 151552,
+          "schemaVersion": 3,
+          "createdAt": "2026-12-24T18:44:49.662Z",
+          "verified": true
+        },
+        "verifyB1": {
+          "http": 200,
+          "ok": true
+        },
+        "statusList": [
+          {
+            "id": "3020e6d3-c33f-4d4b-a4c3-0e807f25a40b",
+            "fileName": "shelldock-backup-2026-12-24T18-44-49-650Z-fc304b.sqlite",
+            "sha256": "b99be13b9d15011c4b9fa6d8729b14bdd1085d79bc8f31f3dd505be16ecf62ec",
+            "size": 151552,
+            "schemaVersion": 3,
+            "createdAt": "2026-12-24T18:44:49.662Z",
+            "verified": true
+          }
+        ],
+        "integrityOk": true,
+        "usageRecords": 1,
+        "usageFiles": 3,
+        "auditActions": [
+          {
+            "action": "backup.save",
+            "n": 1
+          },
+          {
+            "action": "layout.save",
+            "n": 3
+          }
+        ]
+      },
+      "missingOriginalNewId": {
+        "http": 404,
+        "code": "BACKUP_NOT_FOUND",
+        "hooks": 0,
+        "equalLogical": true
+      },
+      "restoreLatestAfterRebackup": {
+        "http": 200,
+        "restored": {
+          "restoredFrom": "shelldock-backup-2026-12-24T18-44-49-650Z-fc304b.sqlite",
+          "sha256": "b99be13b9d15011c4b9fa6d8729b14bdd1085d79bc8f31f3dd505be16ecf62ec",
+          "schemaVersion": 3,
+          "bytes": 151552,
+          "previousQuarantine": true,
+          "rolledBack": false,
+          "reopened": true
+        },
+        "listAfter": [],
+        "logicalDigest": "08a7ca2c373b2c7e7e1a309808b3ea138c03ecd5218c3112418ea16db0882917",
+        "hosts": [
+          {
+            "name": "产线验收 · 重启后真实桌面",
+            "username": "tester"
+          }
+        ],
+        "diskFiles": {
+          "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite": {
+            "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+            "size": 151552
+          },
+          "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite": {
+            "sha256": "ede78ae1641267f219aaa8c51e9e7a8f07d45399afb096d5b3b74a132ceff279",
+            "size": 303104
+          },
+          "shelldock-backup-2026-12-24T18-44-49-650Z-fc304b.sqlite": {
+            "sha256": "b99be13b9d15011c4b9fa6d8729b14bdd1085d79bc8f31f3dd505be16ecf62ec",
+            "size": 151552
+          }
+        },
+        "lock": false,
+        "temp": []
+      }
+    },
+    "rescue": {
+      "first": {
+        "restoredFrom": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+        "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+        "schemaVersion": 3,
+        "bytes": 151552,
+        "previousQuarantine": true,
+        "rolledBack": false,
+        "reopened": true
+      },
+      "second": {
+        "restoredFrom": "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite",
+        "sha256": "ede78ae1641267f219aaa8c51e9e7a8f07d45399afb096d5b3b74a132ceff279",
+        "schemaVersion": 3,
+        "bytes": 303104,
+        "previousQuarantine": true,
+        "rolledBack": false,
+        "reopened": true
+      },
+      "secondList": [
+        {
+          "id": "4156c8a1-4699-45f8-a30d-8f30c06daa61",
+          "fileName": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+          "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+          "size": 151552,
+          "schemaVersion": 3,
+          "createdAt": "2026-12-24T14:30:40.175Z",
+          "verified": true
+        }
+      ],
+      "backToNewestLogical": true,
+      "hosts": [
+        {
+          "name": "本地",
+          "deletedAt": null
+        },
+        {
+          "name": "产线验收 · 重启后真实桌面",
+          "deletedAt": "2026-12-24T14:33:24.854Z"
+        }
+      ],
+      "layout": {
+        "value": {
+          "leftWidth": 280,
+          "rightWidth": 560,
+          "monitorHeight": 190,
+          "terminalHeight": 380,
+          "activeTool": "files"
+        },
+        "revision": 4
+      },
+      "freshDigest": "e35860da57149557d56f148a4d8927eea60726b929948f4ca0fca0049dd3fa8d",
+      "integrityOk": true,
+      "hooks": {
+        "first": 1,
+        "second": 2
+      },
+      "diskFiles": [
+        "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+        "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite"
+      ]
+    },
+    "rejections": {
+      "cases": [
+        {
+          "name": "no target",
+          "expected": [
+            400,
+            "RESTORE_TARGET_REQUIRED"
+          ],
+          "actual": [
+            400,
+            "RESTORE_TARGET_REQUIRED"
+          ],
+          "details": null,
+          "liveLogicalUnchanged": true,
+          "hooks": 0,
+          "closed": false,
+          "identityUnchanged": true,
+          "mainUnchanged": true,
+          "backupsEqual": true
+        },
+        {
+          "name": "both backupId and latest",
+          "expected": [
+            400,
+            "INVALID_RESTORE_REQUEST"
+          ],
+          "actual": [
+            400,
+            "INVALID_RESTORE_REQUEST"
+          ],
+          "details": null,
+          "liveLogicalUnchanged": true,
+          "hooks": 0,
+          "closed": false,
+          "identityUnchanged": true,
+          "mainUnchanged": true,
+          "backupsEqual": true
+        },
+        {
+          "name": "unknown backupId",
+          "expected": [
+            404,
+            "BACKUP_NOT_FOUND"
+          ],
+          "actual": [
+            404,
+            "BACKUP_NOT_FOUND"
+          ],
+          "details": null,
+          "liveLogicalUnchanged": true,
+          "hooks": 0,
+          "closed": false,
+          "identityUnchanged": true,
+          "mainUnchanged": true,
+          "backupsEqual": true
+        },
+        {
+          "name": "expected sha mismatch with selected record",
+          "expected": [
+            409,
+            "BACKUP_HASH_MISMATCH"
+          ],
+          "actual": [
+            409,
+            "BACKUP_HASH_MISMATCH"
+          ],
+          "details": {
+            "expectedSha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+            "rejected": [],
+            "primaryUntouched": true,
+            "retryable": false
+          },
+          "liveLogicalUnchanged": true,
+          "hooks": 0,
+          "closed": false,
+          "identityUnchanged": true,
+          "mainUnchanged": true,
+          "backupsEqual": true
+        },
+        {
+          "name": "malformed expected sha",
+          "expected": [
+            400,
+            "INVALID_RESTORE_REQUEST"
+          ],
+          "actual": [
+            400,
+            "INVALID_RESTORE_REQUEST"
+          ],
+          "details": null,
+          "liveLogicalUnchanged": true,
+          "hooks": 0,
+          "closed": false,
+          "identityUnchanged": true,
+          "mainUnchanged": true,
+          "backupsEqual": true
+        },
+        {
+          "name": "non-boolean latest",
+          "expected": [
+            400,
+            "INVALID_RESTORE_REQUEST"
+          ],
+          "actual": [
+            400,
+            "INVALID_RESTORE_REQUEST"
+          ],
+          "details": null,
+          "liveLogicalUnchanged": true,
+          "hooks": 0,
+          "closed": false,
+          "identityUnchanged": true,
+          "mainUnchanged": true,
+          "backupsEqual": true
+        },
+        {
+          "name": "blank backupId",
+          "expected": [
+            400,
+            "INVALID_RESTORE_REQUEST"
+          ],
+          "actual": [
+            400,
+            "INVALID_RESTORE_REQUEST"
+          ],
+          "details": null,
+          "liveLogicalUnchanged": true,
+          "hooks": 0,
+          "closed": false,
+          "identityUnchanged": true,
+          "mainUnchanged": true,
+          "backupsEqual": true
+        }
+      ],
+      "allLiveLogicalUnchanged": true,
+      "allMainHashesUnchanged": true,
+      "allHooksZero": true,
+      "finalLock": false,
+      "finalTemp": [],
+      "finalQuarantine": []
+    },
+    "corruptNewest": {
+      "corruptFile": {
+        "size": 303104,
+        "sha256": "e1a7211380334dbc69124d20fb65c41183fadf4fd8f886da2c81233c044c4373",
+        "mtimeIso": "2026-12-24T18:44:50.498Z"
+      },
+      "baselineIntegrity": {
+        "ok": false,
+        "errors": [
+          {
+            "scope": "backup-file",
+            "id": "002e55a1-5abe-452c-8ec7-72e4afe02f39",
+            "fileName": "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite",
+            "reason": "file is not a database"
+          }
+        ],
+        "checked": {
+          "blobs": 8,
+          "archiveRevisions": 0,
+          "archives": 0,
+          "backups": 2,
+          "backupFiles": 2
+        }
+      },
+      "baselineVerified": [
+        {
+          "id": "002e55a1-5abe-452c-8ec7-72e4afe02f39",
+          "verified": false
+        },
+        {
+          "id": "4156c8a1-4699-45f8-a30d-8f30c06daa61",
+          "verified": true
+        }
+      ],
+      "selected": {
+        "http": 409,
+        "error": {
+          "code": "BACKUP_HASH_MISMATCH",
+          "message": "备份哈希与预期不一致或候选校验失败；主库未改动",
+          "details": {
+            "rejected": [
+              {
+                "fileName": "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite",
+                "reason": "file is not a database"
+              }
+            ],
+            "expectedSha256": "ede78ae1641267f219aaa8c51e9e7a8f07d45399afb096d5b3b74a132ceff279",
+            "primaryUntouched": true,
+            "retryable": false
+          }
+        },
+        "hooks": 1,
+        "identityUnchanged": true,
+        "closed": false,
+        "liveLogicalUnchanged": true,
+        "backupsBytesUnchanged": true,
+        "lock": false,
+        "temp": [],
+        "quarantine": []
+      },
+      "latestFallback": {
+        "http": 200,
+        "restored": {
+          "restoredFrom": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+          "sha256": "c2560cc7a6087ed846790ae7fda2273a7d5d926093b24b58fe2817d20437ef38",
+          "schemaVersion": 3,
+          "bytes": 151552,
+          "previousQuarantine": true,
+          "rolledBack": false,
+          "reopened": true
+        },
+        "warnings": [],
+        "listAfter": [],
+        "hooks": 2,
+        "logicalDigest": "08a7ca2c373b2c7e7e1a309808b3ea138c03ecd5218c3112418ea16db0882917",
+        "equalsOlderLogical": true,
+        "hosts": [
+          {
+            "name": "产线验收 · 重启后真实桌面",
+            "username": "tester",
+            "deletedAt": null
+          }
+        ],
+        "layout": {
+          "value": {
+            "leftWidth": 280,
+            "rightWidth": 560,
+            "monitorHeight": 190,
+            "terminalHeight": 380,
+            "activeTool": "commands"
+          },
+          "revision": 3
+        },
+        "integrity": {
+          "ok": true,
+          "errors": [],
+          "checked": {
+            "blobs": 0,
+            "archiveRevisions": 0,
+            "archives": 0,
+            "backups": 0,
+            "backupFiles": 0
+          }
+        },
+        "diskFiles": [
+          "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+          "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite"
+        ],
+        "lock": false,
+        "temp": []
+      }
+    },
+    "corruptBoth": {
+      "http": 422,
+      "error": {
+        "code": "NO_VALID_BACKUP",
+        "message": "没有校验通过的兼容备份；主库未改动（2 份候选被拒绝）",
+        "details": {
+          "rejected": [
+            {
+              "fileName": "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite",
+              "reason": "file is not a database"
+            },
+            {
+              "fileName": "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+              "reason": "file is not a database"
+            }
+          ],
+          "primaryUntouched": true
+        }
+      },
+      "hooks": 1,
+      "identityUnchanged": true,
+      "closed": false,
+      "liveLogicalUnchanged": true,
+      "liveLogicalDigest": "37e007b860f163b9596e2c42f51bc7f1b105f7d8a630b6d58e8c333332bfb6ef",
+      "expectedLiveLogicalDigest": "37e007b860f163b9596e2c42f51bc7f1b105f7d8a630b6d58e8c333332bfb6ef",
+      "backupsBytesUnchanged": true,
+      "lock": false,
+      "temp": [],
+      "quarantine": [],
+      "baselineVerified": [
+        {
+          "id": "002e55a1-5abe-452c-8ec7-72e4afe02f39",
+          "verified": false
+        },
+        {
+          "id": "4156c8a1-4699-45f8-a30d-8f30c06daa61",
+          "verified": false
+        }
+      ],
+      "diskFiles": [
+        "shelldock-backup-2026-12-24T14-30-40-151Z-2760d2.sqlite",
+        "shelldock-backup-2026-12-24T18-27-50-913Z-773b0a.sqlite"
+      ]
+    },
+    "lock": {
+      "http": 409,
+      "error": {
+        "code": "RESTORE_IN_PROGRESS",
+        "message": "已有恢复操作正在进行",
+        "details": {
+          "retryable": true,
+          "primaryUntouched": true
+        }
+      },
+      "hooks": 1,
+      "identityUnchanged": true,
+      "closed": false,
+      "liveLogicalUnchanged": true,
+      "hooksBefore": 0,
+      "backupsBytesUnchanged": true,
+      "lockExistedAfterFailure": true,
+      "lockBytesUnchanged": true,
+      "foreignFixturePreserved": true,
+      "quarantine": [],
+      "temp": [],
+      "fixtureRemoved": true,
+      "finalLock": false
+    },
+    "fault": {
+      "error": {
+        "name": "ShellDockStorageError",
+        "code": "RESTORE_FAILED",
+        "message": "已注入恢复提交故障；旧主库已回滚保持不变",
+        "rolledBack": true,
+        "rollbackFailed": []
+      },
+      "mainShaUnchanged": true,
+      "mainSha": "29016368890b5c45f171bc5dc56fcc385ccdd0ccbcadc8f21532d5a8182c1824",
+      "logicalDigest": "37e007b860f163b9596e2c42f51bc7f1b105f7d8a630b6d58e8c333332bfb6ef",
+      "logicalUnchanged": true,
+      "backupsUnchanged": true,
+      "lockPresent": false,
+      "tempFiles": [],
+      "quarantine": [],
+      "topFiles": [
+        "shelldock.db"
+      ],
+      "mainIntegrity": true
+    }
+  }
+}

@@ -4,10 +4,12 @@ import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
 import { SETTINGS, SETTINGS_GROUPS, DEFAULT_SETTINGS, validateSettingsPatch, sanitizePersistedSettings, SettingsValidationError } from '../src/shared/settings.js'
 
-test('settings inventory: 6 groups, 17 canonical items and frozen defaults', () => {
-  assert.deepEqual(SETTINGS_GROUPS.map(g => g.id), ['general', 'layout', 'terminal', 'transfer', 'monitor', 'sync'])
-  assert.equal(SETTINGS.length, 17)
-  assert.equal(Object.keys(DEFAULT_SETTINGS).length, 17)
+test('settings inventory: only Stage 01/02 scoped groups and canonical items are exposed', () => {
+  assert.deepEqual(SETTINGS_GROUPS.map(g => g.id), ['general', 'layout', 'terminal', 'transfer', 'monitor'])
+  assert.equal(SETTINGS.length, 13)
+  for (const key of ['general.language','terminal.linkOpen','sync.conflictPolicy','sync.wifiOnly']) assert.equal(Object.hasOwn(DEFAULT_SETTINGS,key), false)
+  assert.equal(SETTINGS.find(item => item.key === 'terminal.rightClickPaste').apply, 'immediate')
+  assert.equal(Object.keys(DEFAULT_SETTINGS).length, 13)
   assert.ok(Object.isFrozen(DEFAULT_SETTINGS))
   for (const item of SETTINGS) assert.ok(SETTINGS_GROUPS.some(g => g.id === item.group))
 })
@@ -17,7 +19,7 @@ test('patch validation is atomic and rejects unknown keys and bad types', () => 
   assert.equal(next['terminal.copyOnSelect'], true)
   assert.equal(next['monitor.refreshMs'], 5000)
   assert.equal(DEFAULT_SETTINGS['terminal.copyOnSelect'], false)
-  for (const bad of [{ 'general.language': 'fr' }, { 'monitor.refreshMs': 3000 }, { 'monitor.refreshMs': '2000' }, { 'layout.showGrid': 1 }, { 'no.such': true }, { 'terminal.copyOnSelect': true, 'general.language': 'xx' }]) {
+  for (const bad of [{ 'terminal.cursorStyle': 'strike' }, { 'monitor.refreshMs': 3000 }, { 'monitor.refreshMs': '2000' }, { 'layout.showGrid': 1 }, { 'no.such': true }, { 'terminal.copyOnSelect': true, 'terminal.cursorStyle': 'xx' }]) {
     assert.throws(() => validateSettingsPatch(bad), SettingsValidationError)
   }
   const all = Object.fromEntries(SETTINGS.map(item => [item.key, item.defaultValue]))
@@ -27,11 +29,13 @@ test('patch validation is atomic and rejects unknown keys and bad types', () => 
 })
 
 test('persisted settings recover each bad value independently with warnings', () => {
-  const { value, warnings } = sanitizePersistedSettings({ ...DEFAULT_SETTINGS, 'general.language': 'broken', 'monitor.refreshMs': 999, 'layout.showGrid': false, 'alien.key': 3 })
-  assert.equal(value['general.language'], 'zh-CN')
+  const { value, warnings } = sanitizePersistedSettings({ ...DEFAULT_SETTINGS, 'terminal.cursorStyle': 'broken', 'monitor.refreshMs': 999, 'layout.showGrid': false, 'alien.key': 3, 'general.language': 'zh-CN' })
+  assert.equal(value['terminal.cursorStyle'], 'block')
+  assert.equal(Object.hasOwn(value,'general.language'), false)
   assert.equal(value['monitor.refreshMs'], 2000)
   assert.equal(value['layout.showGrid'], false)
-  assert.ok(warnings.length >= 3)
+  assert.ok(warnings.length >= 4)
+  assert.ok(warnings.some(w => w.code === 'UNKNOWN_SETTING' && w.key === 'general.language'))
   assert.deepEqual(sanitizePersistedSettings(null).value, DEFAULT_SETTINGS)
 })
 
@@ -61,11 +65,28 @@ test('browser table matches canonical settings and pure policies behave predicta
   const g = t.solveGeometry(900, { ...t.DEFAULT_LAYOUT, leftWidth: 380, rightWidth: 760 })
   assert.equal(g.stacked, false)
   assert.equal(g.leftWidth, 380)
-  assert.equal(g.leftWidth + g.rightWidth, 890)
+  assert.equal(g.leftWidth + g.rightWidth, 870) // two column gaps (20) + separator (10) are real grid overhead
+  assert.equal(g.leftWidth + g.rightWidth + 30, 900)
+  const ph = t.solvePanelHeights(883, { ...t.DEFAULT_LAYOUT, monitorHeight: 640, terminalHeight: 1600 })
+  assert.equal(ph.monitorMax, 640)
+  assert.equal(ph.terminalMax, 553)
+  assert.equal(ph.terminalHeight, 553)
+  assert.equal(ph.toolsMinHeight, 300)
+  assert.equal(ph.terminalHeight + ph.toolsMinHeight + 30, 883)
+  const tight = t.solvePanelHeights(760, { ...t.DEFAULT_LAYOUT, monitorHeight: 700, terminalHeight: 500 })
+  assert.equal(tight.monitorMax, 590)
+  assert.equal(tight.monitorHeight, 590)
+  assert.equal(tight.terminalMax, 430)
+  assert.equal(tight.terminalHeight, 430)
   assert.equal(t.solveGeometry(500, { ...t.DEFAULT_LAYOUT, activeTool: 'files' }).stacked, true)
   assert.equal(t.normalizeLayoutWidths({ ...t.DEFAULT_LAYOUT, activeTool: 'files', rightWidth: 300 }).rightWidth, 420)
   assert.equal(t.normalizeLayoutWidths({ ...t.DEFAULT_LAYOUT, activeTool: 'network', rightWidth: 4000 }).rightWidth, 960)
   assert.equal(t.normalizeLayoutWidths({ ...t.DEFAULT_LAYOUT, activeTool: 'tunnels', rightWidth: 10 }).rightWidth, 340)
+  assert.deepEqual({ ...t.normalizePanelOrder(null) }, { leftSessionsFirst: false, rightToolsFirst: false })
+  assert.deepEqual({ ...t.normalizePanelOrder('{bad json') }, { leftSessionsFirst: false, rightToolsFirst: false })
+  assert.deepEqual({ ...t.normalizePanelOrder({ leftSessionsFirst: true, rightToolsFirst: 'yes', extra: true }) }, { leftSessionsFirst: true, rightToolsFirst: false })
+  assert.deepEqual({ ...t.normalizePanelOrder({ leftSessionsFirst: true, rightToolsFirst: true }) }, { leftSessionsFirst: true, rightToolsFirst: true })
+  assert.deepEqual({ ...t.normalizePanelOrder([]) }, { leftSessionsFirst: false, rightToolsFirst: false })
   const normalized = t.normalizeBootstrap({ settings: { values: { 'layout.showGrid': false } }, layout: { value: { ...t.DEFAULT_LAYOUT, rightWidth: 300 } } })
   assert.equal(normalized.layout.value.rightWidth, 420)
   assert.equal(normalized.settings.values['layout.showGrid'], false)

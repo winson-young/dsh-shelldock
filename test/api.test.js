@@ -40,7 +40,7 @@ test('API health and bootstrap expose the stored defaults with no-store headers'
   assert.equal(boot.status, 200)
   assert.equal(boot.data.ok, true)
   assert.equal(boot.data.settings.revision, 0)
-  assert.equal(Object.keys(boot.data.settings.values).length, 17)
+  assert.equal(Object.keys(boot.data.settings.values).length, 13)
   assert.deepEqual(boot.data.layout.value, DEFAULT_LAYOUT)
   assert.deepEqual(boot.data.archives, [])
   assert.deepEqual(boot.data.backups, [])

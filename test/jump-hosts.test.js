@@ -15,7 +15,8 @@ class MemoryCredentials {
   async modifyRecord(key, update) { const next = await update(this.records.has(key) ? structuredClone(this.records.get(key)) : undefined); if (next !== undefined) this.records.set(key, structuredClone(next)) }
   async deleteRecord(key) { this.records.delete(key) }
 }
-const keyPair = () => { const pair = utils.generateKeyPairSync('ed25519'); return { public: utils.parseKey(pair.public).getPublicSSH(), private: pair.private } }
+// ssh2 1.17 can very rarely produce an OpenSSH public line that its own parser rejects; retry only the test key generation.
+const keyPair = () => { for (let attempt = 0; attempt < 32; attempt++) { const pair = utils.generateKeyPairSync('ed25519'); const parsed = utils.parseKey(pair.public); if (parsed && !(parsed instanceof Error) && !Array.isArray(parsed) && typeof parsed.getPublicSSH === 'function') return { public: parsed.getPublicSSH(), private: pair.private }; } throw new Error('Unable to generate a parseable ssh2 fixture key'); }
 class FakeNetwork {
   constructor() { this.keys = { outer:keyPair().public, inner:keyPair().public, target:keyPair().public, replacement:keyPair().public }; this.byAddress = { outer:'outer.bastion.test', inner:'inner.bastion.test', target:'target.internal.test' }; this.nameByAddress = Object.fromEntries(Object.entries(this.byAddress).map(([name,address]) => [address,name])); this.created = []; this.connectCalls = []; this.authLog = []; this.forwards = [] }
   rotate(name) { this.keys[name] = this.keys.replacement }

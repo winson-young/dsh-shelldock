@@ -1,0 +1,15 @@
+/** Browser extension entry: bundled to an IIFE and prepended to the hand-written DSH client module by scripts/build-client.mjs. */
+import { createEmulator, encodeKey } from './terminal-core.js'
+import * as Tools from './tools.js'
+import { MonitorPanel } from './monitor-view.js'
+import { TerminalPanel } from './terminal-view.js'
+import { StoragePanel } from './storage-view.js'
+import STYLE from './ext-style.js'
+import POLISH from './polish.css'
+
+const ToolsPane = Tools.ToolsPane
+window.__ShellDockExt = Object.freeze({
+  MonitorPanel, TerminalPanel, ToolsPane, StoragePanel, STYLE: STYLE + '\n' + POLISH, createEmulator, encodeKey,
+  formatBytes: Tools.formatBytes, formatRate: Tools.formatRate, normalizeTransfer: Tools.normalizeTransfer,
+  joinRemote: Tools.joinRemote, parentRemote: Tools.parentRemote, arrayBufferToBase64: Tools.arrayBufferToBase64,
+})

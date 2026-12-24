@@ -5,7 +5,7 @@
   "description": "ShellDock local SSH workbench shell, settings and SQLite archive for DeepSeek Harness",
   "type": "module",
   "engines": {
-    "dsh": "^0.3.0-rc.5"
+    "dsh": "^0.3.0-rc.4"
   },
   "exports": {
     ".": "./index.js",
@@ -25,7 +25,8 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:browser": "node test/browser/run.mjs",
-    "check": "node --check index.js && node --check client.js && node --check src/host/storage.js && node --check src/host/api.js && node --check src/host/connections.js && node --check src/host/credentials.js && node --check src/host/local-files.js && node --check src/host/host-options.js && node --check src/host/proxy.js && node --check src/host/connection-import.js && node --check src/shared/settings.js"
+    "build:client": "node scripts/build-client.mjs",
+    "check": "node --check index.js && node --check client.js && node --check src/host/storage.js && node --check src/host/api.js && node --check src/host/connections.js && node --check src/host/credentials.js && node --check src/host/local-files.js && node --check src/host/host-options.js && node --check src/host/proxy.js && node --check src/host/connection-import.js && node --check src/host/terminal.js && node --check src/host/transfers.js && node --check src/host/monitor.js && node --check src/host/api-remote.js && node --check src/host/api-storage.js && node --check src/shared/settings.js && node --check scripts/build-client.mjs && node --check src/client/app.js && node --check src/client/ext.js && node --check src/client/ext-style.js && node --check src/client/storage-view.js && node --check src/client/tools.js && node --check src/client/monitor-view.js && node --check src/client/terminal-view.js && node --check src/client/terminal-core.js && node --check test/browser/verify-stage03-extensions.mjs && node --check test/browser/verify-stage01-accessibility.mjs && node --check test/browser/verify-stage01-close.mjs && node --check test/browser/verify-stage01-multiwindow.mjs && node --check test/browser/verify-stage01-scope.mjs && node --check test/browser/verify-stage01-settings.mjs && node --check test/browser/verify-tideglass-visual.mjs"
   },
   "devDependencies": {
     "esbuild": "0.25.12",

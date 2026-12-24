@@ -1,50 +1,48 @@
 # ShellDock · 远港
 
-为 DeepSeek Harness（DSH）打造的现代化原生 SSH 工作台插件。
+为 DeepSeek Harness（DSH）打造的 SSH 工作台插件。
 
-> **当前状态：Stage 02 · 点亮主机，源码交付完成。** 13 项功能、39 条验收条件均有实现映射与自动化证据。本机已安装的 DSH profile 仍是 Stage 01；本次交付没有自动重装或重启真实 DSH，安装版的最终验收仍按发布流程单独执行。逐项证据、已实现边界和未纳入本阶段的模块见 [Stage 02 实现与验收状态](docs/stage02-status.md)。
->
-> Stage 02 在 Stage 01 的 SQLite 工作台基础上交付：主机/文件夹目录、DSH 凭据引用、真实 SSH 密码与私钥认证、TOFU 首次确认与指纹变更拒绝、逐跳独立校验的 SSH 跳板链、当前窗口会话标签、连接管理器、本机私钥文件选择器、按主机保存并在新会话冻结的终端覆盖、免认证 HTTP/SOCKS5 独立代理路由、exec 偏好，以及先预览再选择提交的 CSV/TSV/TXT/JSON 导入。
+ > **当前状态（2026-12-25，第九轮 Tideglass 视觉与恢复验证；用户确认的范围仍是只维护与验收 Stage 01/02 原 AC）：Stage 02 原 13 项 / 39 条 AC 自动化/隔离通过；Stage 01 为 23 / 25 条自动化/隔离通过、1 条部分、1 条范围外不交付。** 本轮没有用新界面替代功能或放宽原验收：`npm run check`、`npm test` **171 / 171**，真实 Chrome + 生产 API/services + 回环 ssh2 全量回归 **254 PASS / 4 SKIP（exit 0）**；独立 Tideglass 视觉/无障碍套件 **63 断言通过**。
+ >
+ > **Tideglass 界面整改。** [polish.css](src/client/polish.css) 通过 [ext.js](src/client/ext.js) 接入构建，保留原控件、键盘、焦点、拖拽与业务行为：墨海/薄荷/琥珀的统一视觉、玻璃内高光、三色监控、两行主机卡、有层次的终端与工具页、克制的入场/状态动效及减少动效旁路。修复两处真实布局错误：设置弹窗的 `nav`/`main`/`footer` 错误嵌套导致内容列被压窄；连接管理器的文件夹行错误拼接了渲染对象，显示 `[object Object]生产环境`，同时把名称也设为 `aria-hidden`。现显示「▸ 生产环境」，只有折叠符号隐藏于辅助技术，并已加入真实 Chrome 回归。最终截图均为隔离数据演示，不是用户真实桌面截屏。
+ >
+ > **恢复演练与边界。** 本轮用生产 SQLite 存储/API 代码在隔离副本上实际执行 **8 组恢复演练、68/68 断言通过**；真实数据库/WAL/SHM 与两份既有备份的 SHA/大小/mtime 前后未变，未在用户数据上执行恢复、未触碰其真实凭据或登录真实 SSH。演练证明正常恢复与错误拒绝，也暴露了重要风险：latest 损坏时可能静默回退旧备份且 `warnings: []`；旧恢复后若先创建新备份会遮蔽原最新备份；重复备份及未登记孤儿不纳入整体校验。详见[验收记录第九轮](docs/product-acceptance-2026-12-24.md#第九轮--tideglass-视觉恢复演练与风险边界2026-12-25)和 [恢复原报告](docs/evidence/restore-drill/report.md)（后者为本地临时证据；关键结论已记入验收记录）。**未修复这些恢复策略风险、未在真实 UI 点击恢复、未做真实物理断电/满盘，不能宣称恢复功能全签收。**
+ >
+ > **唯一部分项 SET-05/1** 的宿主原生主窗/菜单退出矩阵不在插件可控范围；**SET-05/3** 按用户约定范围外不交付。真实 desktop 最后的人工复验仍是第四轮核心构建；第五至九轮是此后写入的真实 Chrome 自动化增量，最终构建已核对桌面 profile 的安装链接与共享文件 SHA，并在原 GUI 发出后台重载，但未声称已通过人工视觉复验最终桌面。**421 条 AC 全量成品签收仍为 0 / 421。** 证据见 [Tideglass 截图目录](docs/evidence/tideglass/after-02-workbench.png)、[验收记录](docs/product-acceptance-2026-12-24.md)、[Stage 01 状态](docs/stage01-status.md)、[Stage 02 状态](docs/stage02-status.md)及[开发旅程](docs/shelldock-journey.html)。
 
-## Stage 02 已交付范围
+## 已实现并验证的能力
 
-| 范围 | 仓库实现 |
+| 范围 | 仓库实现与证据 |
 | --- | --- |
-| 目录与凭据 | [connections.js](src/host/connections.js) 管理主机、文件夹、最近记录、跳板引用与导入事务；[credentials.js](src/host/credentials.js) 通过 DSH 凭据接口保存密码/私钥口令，SQLite 只存主机资料。缺少凭据服务时拒绝持久化，不降级写明文。并发更新由 SQLite 跨实例租约与主机修订号共同保护；私钥口令提交失败恢复旧记录，新密码在替换失败或过期提交时不会误删他人写入的凭据。不记住的新密码先清除旧记录，仅用于本次连接；已保存凭据后取消记住并不输入新值，也会清除旧记录。 |
-| SSH 与代理 | ssh2 真实握手，支持密码和 OpenSSH 私钥；首次显示 SHA-256 指纹，变化只报警不覆盖且不发送凭据。跳板逐跳建立真实 `forwardOut`，每跳有独立密钥、凭据与保活。独立 HTTP CONNECT / SOCKS5 代理是免认证 TCP 隧道，可位于跳板之后，失败不静默回退直连。 |
-| 工作台界面 | 快速连接、连接管理器、连接编辑器、登录与指纹确认、私钥/文件选择器、真实导入预览与提交。目录写入经 BroadcastChannel/SSE 送达，另有焦点、可见性和轮询兜底。同一主机的重复快速连接仅建立一个连接中标签；空白标签可复用且取消不遗留；外部更新/删除冲突保留草稿并可恢复。仅展示真实连接状态，不伪造终端数据。密钥库入口只提供能力说明。 |
-| 高级主机选项 | [host-options.js](src/host/host-options.js) 严格校验并持久化终端、跳板、代理与 exec 偏好；[proxy.js](src/host/proxy.js) 实现独立代理流。保活、跳板和代理实际参与新连接，终端/代理/exec 配置写入冻结快照，后续编辑不影响已建立会话。编码、TERM、退格尚无交互终端消费；exec 只保存偏好，不创建额外通道；隧道是无字段的未接入占位。 |
-| 导入连接 | [connection-import.js](src/host/connection-import.js) 解析带表头 UTF-8 CSV/TSV/TXT 或 JSON 数组/`{hosts:[]}`，最多 2 MiB、2000 行。秘密列丢弃、未知列忽略、不覆盖已有条目；预览零写入，确认仅创建所选可导入行依赖的缺失文件夹和主机，单事务提交，过期选择返回 409 且可重新预览。 |
+| 目录与凭据 | [connections.js](src/host/connections.js)、[credentials.js](src/host/credentials.js)：主机/文件夹 CRUD、最近记录、搜索、跳板引用、CSV/TSV/TXT/JSON 导入；凭据经 DSH 凭据服务，不降级写明文；并发由 SQLite 租约与修订号保护。 |
+| SSH 与代理 | ssh2 真实握手，密码/私钥、TOFU 首次确认与变化拒绝、逐跳跳板；独立免认证 HTTP CONNECT / SOCKS5 代理。 |
+ | 工作台与设置 | [client.js](client.js)（由 [ext.js](src/client/ext.js) 与 [app.js](src/client/app.js) 构建）：DSH 侧栏与独立主区、四区六页、可拖/可键盘调节的三分隔条、**13 项 / 5 组设置**分组保存（每项都有消费方与即时或下一连接/终端的生效时点）、布局/偏好 SQLite 恢复、保存失败保留草稿与旧值、冷启动坏值逐键回退并显示全部恢复警告、后台新标签与关闭确认。每窗口标签/活动会话经同页重挂载保留，切回聊天不丢；跨浏览器窗口计数隔离、选中强调与焦点分离。管理器自动关闭将焦点严格归还原触发按钮。历史增强仍含双终端对比分屏与同列上下换位，不将其冒充任意跨列自由重排或完整工作台分屏。 |
+| 键盘与可访问性 | 页头提供 `布局与尺寸`、`键盘帮助`、`选项中心`、`存储管理` 可聚焦入口；选项/存储管理弹窗拦截焦点、Esc 关闭并归还焦点；状态点具可访问名称；深/浅色焦点环与字段对比度在隔离 Chrome 实测达标。终端内普通 `Tab` 仍发补全给 Shell，`F6` 只离开键盘捕获并聚焦命令输入框，不发送输入。 |
+| 交互终端 | [terminal.js](src/host/terminal.js)、[terminal-view.js](src/client/terminal-view.js)、[terminal-core.js](src/client/terminal-core.js)：真实 SSH PTY、输入/输出流、自适应尺寸、滚动、ANSI 颜色与控制序列、命令栏；编码与块/竖线/下划线光标形状只应用到下一个新终端，当前终端不重建；按会话保活并在连接关闭时回收。 |
+| SFTP 与传输 | [transfers.js](src/host/transfers.js)、[tools.js](src/client/tools.js)：远端目录浏览、上传/下载队列、并发限制、进度、取消、失败保留与重试、保存到本机；单文件上限 32 MiB。关闭确认会统计并停止目标会话的排队/运行传输，不影响其它会话。 |
+| 监控与诊断 | [monitor.js](src/host/monitor.js)、[monitor-view.js](src/client/monitor-view.js)、[api-remote.js](src/host/api-remote.js)：真实 Linux /proc 采集的 CPU、内存、网络；远端进程、连接与快捷命令；非 Linux/不可用有降级提示。 |
+| 存储管理 | [storage.js](src/host/storage.js)、storage-legacy/storage-secrets/sync-crypto、[api-storage.js](src/host/api-storage.js)、[storage-view.js](src/client/storage-view.js)：SQLite WAL/FULL、版本迁移、VACUUM INTO 备份/校验/恢复、旧档导入台账与清理重试、配额查询/设置与淘汰、秘密扫描/审计导出、整体密文信封。页头「存储管理」打开独立对话框，不增加工具页；真实浏览器已验证键盘进入/退出；在重启后的真实 desktop 中由界面实际创建备份、校验所选备份且整体完整性通过（blobs 3 / backups 1）；恢复、旧档清理、真实长时间配额压力与掉电仍不宣称全签收。 |
 
-### 运行验证
+ 按用户最终确认，本轮只补齐和验收 Stage 01/02 原 AC，不为 Stage 03–15 新增承诺；保留的历史增强不扩张原 AC 口径。隧道页仍为能力占位；托管密钥库、代理认证、应用级托盘/退出编排（SET-05/3 明确不交付）、语言翻译、任意跨列自由重排/完整工作台分屏未实现或未交付。存储同步仅单次加密工具，解密应用/网络同步流程未交付。详见状态文档。
+
+## 运行验证
 
 ```bash
-npm install
-npm run check
-npm test                 # 62/62：后端、HTTP/SSE、真实 SSH、代理、目录并发、凭据租约、导入与脱敏回归
-npm run test:browser     # 真实 Chrome：隔离宿主契约夹具下 Stage 01 8 组 + Stage 02 76 组
+npm ci
+npm run check             # 最终源码、构建产物与回归脚本的语法检查通过
+npm test                  # 171 项全部通过：后端/HTTP/SSE/真实 SSH/终端/SFTP/监控/存储管理与恢复故障注入
+npm run test:browser      # 254 PASS / 4 SKIP（exit 0）：真实 Chrome + 生产 API/services + 回环 ssh2
 ```
 
-浏览器回归使用临时 SQLite、回环 HTTP、测试凭据适配器，并经真实 `ssh2` Server、回环代理和可控跳板夹具验证；不加载真实 DSH profile，也不替代实际安装、重启、真实凭据存储和完整成品验收。浏览器不在默认位置时设置 `SHELLDOCK_BROWSER_PATH`。Stage 02 的 76 组包括基础 16、审计修复 6、目录/空态矩阵 13、高级选项/多跳 3、真实私钥 5、SSE 1、并发恢复 3、无凭据服务 2、字段校验 4、私钥轮换 5、长字段/筛选/键盘矩阵 6、导入 5、补充交互 3、最终并发/清理回归 4。
+### 第九轮 Tideglass 与恢复演练证据
 
+- **视觉与可访问性。** [verify-tideglass-visual.mjs](test/browser/verify-tideglass-visual.mjs) 最终 **63 断言通过**：视觉 token 与动效、10 档宽度（含 390/320）、正常/产品减少动效/OS reduced-motion、设置弹窗桌面/移动语义与键盘、管理器文件夹名称与辅助技术名称。全量仍有 4 条不计通过：旧关闭套件 3 条宿主生命周期/旧夹具限制及 scope 的 1 条宿主生命周期或原生提示。
+- **最终截图（隔离真实 API/SQLite + 虚构主机，非真实桌面）。** [未连接工作台](docs/evidence/tideglass/after-01-empty.png) · [工作台](docs/evidence/tideglass/after-02-workbench.png) · [存储管理](docs/evidence/tideglass/after-03-storage.png) · [设置](docs/evidence/tideglass/after-04-settings.png) · [连接管理器](docs/evidence/tideglass/after-05-manager.png) · [紧凑窗口](docs/evidence/tideglass/after-06-compact.png) · [宿主侧栏挤压示例](docs/evidence/tideglass/after-07-mobile.png)。最后一张仅记录受限宽度；响应式结论以隐藏模拟侧栏的 solo 390/480 测试为准。全部为真实系统 Chrome 渲染，不是概念预演。
+- **恢复演练证据。** [独立恢复报告](docs/evidence/restore-drill/report.md)、[演练摘要](docs/evidence/restore-drill/drill-summary.json)、[68 条断言原始结果](docs/evidence/restore-drill/assertions.json)。真实 SQLite/WAL/SHM 与备份只读复制，生产存储/API 在隔离目录和临时端口执行；报告包含正常按新/旧 ID 恢复语义、七种非法请求拒绝、损坏候选/锁/after-swap 回滚，以及三项重要风险。此证据不是对真实用户的数据库做恢复，也不是恢复功能全签收。
+- **历史真实宿主证据保留。** 安装版 DSH 0.3.0-rc.5 二进制 + 隔离 profile 的真实上传/下载等实测见[连接后截图](docs/evidence/real-dsh-connected.png)、[终端](docs/evidence/real-dsh-terminal-input.png)、[进程](docs/evidence/real-dsh-processes.png)；用户保存并重启后真实 desktop 当时加载的第四轮核心见 [desktop 验收记录](docs/product-acceptance-2026-12-24.md)。第五至九轮写于该次重启之后，只有真实 Chrome 自动化；最终构建文件已链接到 desktop profile，但未宣称在真实窗口人工复验。
+- **既有 Stage 01/02 回归继续保留。** 第八轮设置套件 21 PASS、关闭/取消/自动选中/焦点套件 16 PASS / 1 SKIP、可访问性 9/9 组及多窗口/关闭/扩展等均在全量回归中；[全量设计说明、逐条 AC 与历史边界](docs/product-acceptance-2026-12-24.md)未用视觉改版替换或放宽。
 ## 需求基线
 
-以下为长期需求基线；本次源码交付只针对 Stage 02，不代表其余阶段或完整 M1/M2 已实现。
+[需求说明与范围](docs/requirements/README.md) · [功能清单](docs/requirements/feature-inventory.md) · [交互规范](docs/requirements/interactions.md) · [验收标准](docs/requirements/acceptance.md) · [结构化需求目录](docs/requirements/catalog.json)（v0.2，139 项 / 421 条 AC）· [开发旅程与交付状态](docs/shelldock-journey.html)（离线单文件；动效区为概念预演，状态徽标来自静态交付快照）。
 
-| 文档 | 内容 |
-| --- | --- |
-| [需求说明与范围](docs/requirements/README.md) | 文档定位、快照来源、优先级、架构约束、风险与放行门禁。 |
-| [功能清单](docs/requirements/feature-inventory.md) | **16 个模块、139 项功能**，按 M1 / M2 / M3 / DSH 标出范围与边界。 |
-| [交互规范](docs/requirements/interactions.md) | 每项功能的操作、反馈、状态转换与失败处理；含 ShellDock 差异化 LINK 设计。 |
-| [验收标准](docs/requirements/acceptance.md) | **421 条目标检查**；阶段交付证据见对应阶段状态文档，不表示全量基线已通过。 |
-| [结构化需求目录](docs/requirements/catalog.json) | `v0.2` 基线机读源：稳定编号、优先级、来源、交互与验收条件。 |
-| [开发旅程 · 动效预演](docs/shelldock-journey.html) | 离线单文件：把 139 项需求串成三幕、15 个开发小阶段；均为目标预演，非实机截图。 |
-
-v0.2 定稿的存储基线：ShellDock 自己的结构化存档统一进应用私有 SQLite 主库；原始凭据留在 DSH 凭据服务，SQLite 只存引用；SSH `known_hosts` 的最终目标由 OpenSSH/宿主维护，当前 Stage 02 的 TOFU 暂存于 ShellDock SQLite，尚未接入或替代 OpenSSH 文件。受管工作副本、远端真实文件、导入源与第三方 `ip2region.xdb` 保持普通文件；远端同步仍是整体 AES-256-GCM 加密的单文件。主库已实现 schema v1→v3 迁移、备份与恢复；旧 JSON/历史文本导入、远端同步和更长保留策略不属于本阶段交付。
-
-## 基线摘要
-
-- **M1（首个可用闭环 MVP）：** 43 项；**M2（首个完整 V1）：** 68 项；**M3（后续增强）：** 27 项；**DSH（宿主生命周期）：** 1 项。
-- **来源坐标：** 外部功能蓝本提交 `30f3ebf6bfa0360f00aa3d30e922036182a941c5`；蓝本文件 SHA-256 `f465d76530c5d8a9eac103ab4a4cfb0b7b39ee066e6bd3e300c8e1398313816e`。
-- **差异化：** LINK-01…08 的本地编辑器自动回传是 `X` 产品要求，不是功能蓝本基线，须先完成宿主/文件系统 PoC 再承诺交付；宿主布局、进程与安装生命周期项同样以 DSH 实际公开能力为准。
-- **独立实现：** 不复制参考产品源码或美术资产；参考产品为 source-available 许可而非可直接取用代码的宽松开源许可，详见范围文档。
+长驻边界：原始凭据留在 DSH 凭据服务；ShellDock 自有结构化数据进私有 SQLite。工作副本、远端文件、导入源等普通文件与同步密文信封属于存储边界；TOFU 当前存于 ShellDock SQLite，不是 OpenSSH 文件接入。

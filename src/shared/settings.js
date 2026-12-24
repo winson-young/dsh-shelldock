@@ -5,11 +5,9 @@ export const SETTINGS_GROUPS = Object.freeze([
   { id: 'terminal', title: '终端' },
   { id: 'transfer', title: '传输' },
   { id: 'monitor', title: '网络监控' },
-  { id: 'sync', title: '同步' },
 ])
 
 const rows = [
-  ['general.language', 'general', '界面语言', 'zh-CN', ['zh-CN', 'en-US'], 'immediate'],
   ['general.reduceMotion', 'general', '减少动效', false, 'boolean', 'immediate'],
   ['layout.autoSelectNewTab', 'layout', '新会话自动选中标签', true, 'boolean', 'immediate'],
   ['layout.confirmCloseWindow', 'layout', '关闭主窗口前确认活动会话', true, 'boolean', 'immediate'],
@@ -17,15 +15,12 @@ const rows = [
   ['layout.showGrid', 'layout', '显示区域边界', true, 'boolean', 'immediate'],
   ['terminal.cursorStyle', 'terminal', '光标形状', 'block', ['block', 'bar', 'underline'], 'next-terminal'],
   ['terminal.encoding', 'terminal', '编码', 'utf-8', ['utf-8', 'gb18030'], 'next-connection'],
-  ['terminal.copyOnSelect', 'terminal', '选中即复制', false, 'boolean', 'next-terminal'],
-  ['terminal.rightClickPaste', 'terminal', '右键粘贴', true, 'boolean', 'next-terminal'],
-  ['terminal.linkOpen', 'terminal', '链接打开方式', 'confirm', ['confirm', 'browser', 'none'], 'next-terminal'],
+  ['terminal.copyOnSelect', 'terminal', '选中即复制', false, 'boolean', 'immediate'],
+  ['terminal.rightClickPaste', 'terminal', '右键粘贴', true, 'boolean', 'immediate'],
   ['terminal.keepaliveSeconds', 'terminal', '保活间隔（秒）', 30, ['enum-number', [0, 30, 60]], 'next-connection'],
   ['transfer.confirmOverwrite', 'transfer', '覆盖前确认', true, 'boolean', 'immediate'],
   ['transfer.concurrent', 'transfer', '并发传输数', 2, ['enum-number', [1, 2, 4]], 'immediate'],
   ['monitor.refreshMs', 'monitor', '监控刷新周期', 2000, ['enum-number', [1000, 2000, 5000]], 'immediate'],
-  ['sync.conflictPolicy', 'sync', '冲突策略', 'ask', ['ask', 'local', 'remote'], 'next-sync'],
-  ['sync.wifiOnly', 'sync', '仅 Wi-Fi 同步', false, 'boolean', 'immediate'],
 ]
 
 function typeOf(spec) { return Array.isArray(spec) ? spec[0] === 'enum-number' ? 'enum-number' : 'enum' : spec === 'boolean' ? 'boolean' : typeof spec }

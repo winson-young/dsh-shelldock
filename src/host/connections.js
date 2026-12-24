@@ -479,6 +479,6 @@ export function createConnectionService({ store, getCredentials = null, vault = 
   }
   async function disconnect(raw) { const s = sessions.get(raw?.sessionId); if (!s) return { disconnected:false }; sessions.delete(s.sessionId); terminateSession(s); return { disconnected:true } }
   async function dispose() { disposed = true; for (const attempt of activeAttempts) cancelAttempt(attempt); activeAttempts.clear(); pendingHostKeys.clear(); cancelledAttempts.clear(); for (const s of sessions.values()) terminateSession(s); sessions.clear() }
-  return { bootstrap, saveFolder, deleteFolder, saveHost, deleteHost, moveNode, trustHostKey, storePassphrase, clearRecent, previewImport, commitImport, connect, cancel, disconnect, dispose, listKnownHosts, getSessions: () => [...sessions.values()].map(publicSession), getCredentialStatus: async () => ({ available: await creds.probe() }), validateHost, loadPrivateKey }
+  return { bootstrap, saveFolder, deleteFolder, saveHost, deleteHost, moveNode, trustHostKey, storePassphrase, clearRecent, previewImport, commitImport, connect, cancel, disconnect, dispose, listKnownHosts, getSessions: () => [...sessions.values()].map(publicSession), getSessionClient: sessionId => sessions.get(sessionId)?.client || null, getCredentialStatus: async () => ({ available: await creds.probe() }), validateHost, loadPrivateKey }
 }
 export const connectionInternals = { parseKeyBlob, UUID }

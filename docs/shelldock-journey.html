@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#061118">
-<meta name="description" content="ShellDock 远港 · 15 个开发小阶段的完成态交互预演。基于 v0.2 需求目录，全部为概念模拟，非实机截图。">
-<title>ShellDock 开发旅程 · 15 个看得见的完成态</title>
+<meta name="description" content="ShellDock 远港 · 15 个开发小阶段的需求旅程与交付状态（2026-12-25 第九轮快照）。按用户最终确认只维护 Stage 01/02 原 AC：Stage 01 的 25 条中 23 条自动化/隔离通过、1 条部分（SET-05/1 宿主原生窗口）、1 条范围外不交付（SET-05/3）；Stage 02 原 13 项 / 39 条 AC 自动化/隔离通过。Tideglass 视觉与无障碍整改，独立恢复演练 68/68 断言但仍有安全风险未修；最终 171/171 Node、真实 Chrome 254 PASS / 4 SKIP（exit 0）。真实 desktop 仍仅历史第四轮核心；421 AC 全量签收仍 0。本页概念预演是手绘模拟，不是实机截图；真实产品截图与证据见验收记录链接，状态以 stage01/02 文档与需求目录为准。">
+<title>ShellDock 开发旅程 · 15 站航线与交付状态（2026-12-25）</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%2363ead0%22%2F%3E%3Cpath%20d%3D%22M20%207.5v6%22%20stroke%3D%22%2305262d%22%20stroke-width%3D%222.1%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M22%2011.2L30.2%2024.5H22V11.2ZM18%2014.8V24.5H11.4L18%2014.8Z%22%20fill%3D%22%2305262d%22%2F%3E%3Cpath%20d%3D%22M9.4%2027.2h21.2l-2.8%204.6H13.1l-3.7-4.6Z%22%20fill%3D%22%2305262d%22%2F%3E%3C%2Fsvg%3E">
 <style>
 
@@ -62,7 +62,7 @@ body::after{
 .page{width:100%;max-width:1488px;margin:0 auto;padding:0 28px 44px;position:relative;z-index:1}
 
 /* ---------- top bar ---------- */
-.topbar{max-width:1488px;margin:0 auto;padding:22px 28px 12px;display:flex;align-items:center;gap:18px;position:relative;z-index:4}
+.topbar{max-width:1488px;margin:0 auto;padding:22px 28px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:18px;position:relative;z-index:4}
 .brand{display:inline-flex;align-items:center;gap:11px;text-decoration:none;color:#f0faf8}
 .brand-mark{width:40px;height:40px;border-radius:12px;box-shadow:0 8px 26px -8px rgba(var(--accent-rgb),.55),inset 0 1px 0 rgba(255,255,255,.35);flex:none;transition:box-shadow .4s,transform .3s}
 .brand:hover .brand-mark{transform:translateY(-1px) rotate(-2deg)}
@@ -89,6 +89,8 @@ body::after{
 .hero-lead strong{color:#edf9f7;font-weight:700}
 .hero-lead .accent{color:#75ecd4}
 .hero-lead .en{font-family:var(--font-num);letter-spacing:.03em}
+.hero-lead .hero-detail-link{color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(100,240,207,.4)}
+.hero-lead .hero-detail-link:hover{color:#c7fff4}
 @keyframes heroEnter{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 @keyframes gradientFlow{to{background-position:100% 0}}
 @keyframes underlineIn{from{transform:scaleX(0);opacity:0}to{transform:scaleX(1);opacity:1}}
@@ -315,7 +317,7 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
   .statement{font-size:17px}
 }
 @media (max-width:1050px){
-  .route{grid-template-columns:1fr;gap:13px}
+  .route{grid-template-columns:1fr;gap:13px} .edition{display:none} .draft-badge{margin-left:auto}
   .act-caption .name{display:inline}
   .act-caption .count{margin-left:auto}
   .stage-btn{padding:9px 12px 10px}
@@ -398,11 +400,14 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
   .page-footer{padding-top:17px;font-size:10.5px}
   .footer-sig{white-space:normal}
 }
-@media (prefers-reduced-motion:reduce){
-  html{scroll-behavior:auto}
-  *,*::before,*::after{animation-duration:.001ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
-  .tour-line{display:none}
-}
+/* 动效默认开启：这是一页交互式动效预演。Windows 关闭系统动画时浏览器会报告
+   prefers-reduced-motion:reduce；旧规则据此把所有动画时长压成 0，重播也会“没反应”。
+   现在仅在用户明确选择“减弱动效”时静止（记在 localStorage，可随时恢复）；重播/巡航会自动退出减弱模式。 */
+html[data-motion="reduce"]{scroll-behavior:auto}
+html[data-motion="reduce"] *,html[data-motion="reduce"] *::before,html[data-motion="reduce"] *::after{animation-duration:.001ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+html[data-motion="reduce"] .tour-line{display:none}
+#motionBtn[aria-pressed="true"]{border-color:rgba(255,193,107,.28);color:#ffd081}
+
 
 
 /* ============================================================
@@ -1821,6 +1826,88 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
   .s15-st b{font-size:6.4px}.s15-st.host{margin-left:0;flex-basis:100%;font-size:6.1px;white-space:normal;line-height:1.45}
   .s15-hostdot{width:4px;height:4px}
 }
+/* 首屏编排：优先展示路线与剧场，明细统一留在页尾。 */
+.hero-lead{margin-top:16px;line-height:1.8}
+.route-panel{padding:12px 22px 11px}
+.route-head{margin-bottom:8px}
+.act-caption{min-height:22px;margin-bottom:5px}
+.stage-btn{gap:2px;padding:5px 8px}
+.route-legend{margin-top:5px;padding-top:5px}
+.theater{margin-top:16px}
+
+/* ============================================================
+   Delivery status layer · 2026-12-24（后续更新入口）
+   Additive only: marks the real delivery state on top of the
+   original 15-stage concept tour. Keep in sync with
+   docs/stage01-status.md, docs/stage02-status.md and
+   docs/requirements/catalog.json.
+   ============================================================ */
+:root{--st-delivered:#64f0cf;--st-progress:#ffc16b;--st-planned:#8fa8b0}
+.stage-btn .st{display:inline-flex;align-items:center;gap:4px;font:500 9.5px/1.45 var(--font-num),"Microsoft YaHei UI",sans-serif;letter-spacing:.02em;color:var(--st-planned);white-space:nowrap;position:relative;z-index:1}
+.stage-btn .st::before{content:"";width:4px;height:4px;border-radius:50%;background:currentColor;flex:none;opacity:.9}
+.stage-btn.is-delivered .st{color:var(--st-delivered)}
+.stage-btn.is-progress .st{color:var(--st-progress)}
+.stage-btn.is-planned .st{color:var(--st-planned)}
+.stage-btn[aria-selected="true"].is-planned .st{color:#c3d5da}
+.route-legend{display:flex;flex-wrap:wrap;align-items:center;gap:7px 18px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.07);font-size:11px;color:#8aa6ac}
+.route-legend .lg{display:inline-flex;align-items:center;gap:6px}
+.route-legend .lg i{display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.route-legend .lg.delivered{color:var(--st-delivered)}
+.route-legend .lg.progress{color:var(--st-progress)}
+.route-legend .lg.planned{color:#9db3b9}
+.route-legend .lg-note{margin-left:auto;color:#708c93;font-size:10.5px}
+.snapshot{position:relative;z-index:2;margin-top:22px;padding:20px 24px 18px;border-radius:23px;background:linear-gradient(180deg,rgba(12,31,40,.79),rgba(8,23,31,.72));border:1px solid rgba(171,219,224,.125);box-shadow:0 24px 55px -36px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.045)}
+.snapshot-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 14px;margin-bottom:14px}
+.snapshot-head h2{display:flex;align-items:center;flex-wrap:wrap;gap:6px 9px;margin:0;font-size:13px;font-weight:600;color:#c4dadd;letter-spacing:.04em}
+.snapshot-head h2 small{font:500 10px/1.5 var(--font-num),"Microsoft YaHei UI",sans-serif;letter-spacing:.1em;color:#6d8c94}
+.snapshot-head time{font:600 10.5px/1.4 var(--font-num),"Microsoft YaHei UI",sans-serif;color:#8fa8ad;letter-spacing:.04em}
+.snap-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.snap-card{--sc:#9db3b9;position:relative;min-width:0;padding:15px 16px 14px;border-radius:16px;border:1px solid rgba(160,212,220,.13);background:rgba(255,255,255,.024)}
+.snap-card.delivered{--sc:var(--st-delivered);border-color:rgba(100,240,207,.22)}
+.snap-card.progress{--sc:var(--st-progress);border-color:rgba(255,193,107,.24);background:linear-gradient(160deg,rgba(255,193,107,.055),rgba(255,255,255,.018) 60%)}
+.snap-card.pending{--sc:#9db3b9;border-color:rgba(160,212,220,.16)}
+.snap-top{display:flex;align-items:center;justify-content:space-between;gap:6px 8px;flex-wrap:wrap}
+.snap-stage{font:600 10px/1.4 var(--font-num),"Microsoft YaHei UI",sans-serif;letter-spacing:.09em;color:#7d9aa1}
+.snap-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;border:1px solid currentColor;color:var(--sc);background:rgba(255,255,255,.025);font-size:10px;font-weight:600;line-height:1.55;white-space:nowrap}
+.snap-badge::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
+.snap-card h3{margin:9px 0 0;font-size:15px;line-height:1.45;color:#eef9f7;font-weight:700}
+.snap-num{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;margin:8px 0 2px}
+.snap-num b{font:700 27px/1.15 var(--font-num),"Microsoft YaHei UI",sans-serif;letter-spacing:-.01em;color:#f2fbfa}
+.snap-num span{font-size:11px;line-height:1.6;color:#9bb4b9}
+.snap-card ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:5px}
+.snap-card li{position:relative;padding-left:12px;font-size:11.8px;line-height:1.75;color:#a6bfc3}
+.snap-card li::before{content:"";position:absolute;left:1px;top:.72em;width:4px;height:4px;border-radius:50%;background:var(--sc);opacity:.8}
+.snap-card li strong{color:#e3f1f0;font-weight:600}
+.snap-source{margin:15px 0 0;padding-top:12px;border-top:1px solid rgba(255,255,255,.075);font-size:11.5px;line-height:1.85;color:#8ea9ad}
+.snap-source a{color:#9fe7d9;text-decoration:none;border-bottom:1px solid rgba(100,240,207,.28)}
+.snap-source a:hover{color:#c7fff4;border-color:#c7fff4}
+.snap-source code{font-family:var(--font-code);font-size:10.8px;color:#b9d4d3}
+.delivery{display:flex;align-items:flex-start;flex-wrap:wrap;gap:6px 8px;margin:0 0 11px;padding:8px 10px;border-radius:11px;border:1px solid rgba(160,212,220,.16);background:rgba(255,255,255,.028);font-size:11.5px;line-height:1.65;color:#b9cfd2}
+.delivery-badge{flex:none;display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:999px;border:1px solid currentColor;font-size:10px;font-weight:700;line-height:1.6;white-space:nowrap;color:#a9bfc5}
+.delivery-badge::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
+.delivery-text{flex:1 1 200px;min-width:0}
+.delivery.is-delivered{border-color:rgba(100,240,207,.24);background:rgba(100,240,207,.06)}
+.delivery.is-delivered .delivery-badge{color:var(--st-delivered)}
+.delivery.is-progress{border-color:rgba(255,193,107,.26);background:rgba(255,193,107,.06)}
+.delivery.is-progress .delivery-badge{color:var(--st-progress)}
+.delivery.is-planned .delivery-badge{color:#a9bfc5}
+.narrative.is-delivered .gains li::before{content:"✓";color:var(--st-delivered)}
+.narrative.is-progress .gains li::before{content:"◐";color:var(--st-progress)}
+.narrative.is-planned .gains li::before{content:"→";color:#9db3b9}
+.narrative.is-delivered .gains li,.narrative.is-progress .gains li{white-space:normal;line-height:1.55;border-radius:13px;text-align:left}
+.narrative.swap > *:nth-child(6){animation-delay:235ms}
+.narrative.is-progress .beat.outcome{border-color:rgba(255,193,107,.28);background:linear-gradient(135deg,rgba(255,193,107,.11),rgba(255,193,107,.03))}
+.narrative.is-progress .beat.outcome .beat-label{color:#ffd088}
+.narrative.is-progress .beat.outcome .beat-icon{background:var(--st-progress);color:#2a1a05;box-shadow:0 0 16px -3px rgba(255,193,107,.55)}
+.req-state{display:inline-block;max-width:calc(100% - 6px);margin-left:6px;padding:0 5px;border-radius:8px;border:1px solid currentColor;font-size:9px;line-height:1.55;white-space:normal;overflow-wrap:anywhere;letter-spacing:.02em;vertical-align:1px}
+.req-state.is-delivered{color:#6fe6cf}
+.req-state.is-progress{color:#ffc987}
+.req-state.is-planned{color:#8fa8b0} @media (max-width:600px){.req-state{display:block;width:fit-content;max-width:100%;margin:4px 0 0;padding:1px 6px;border-radius:8px;line-height:1.6;white-space:normal;overflow-wrap:anywhere}}
+.req-note{margin:7px 0 1px;font-size:11px;line-height:1.75;color:#8ea9ad}
+@media (max-width:1180px){.stage-btn .st{font-size:9px}}
+@media (max-width:1050px){.snap-grid{grid-template-columns:1fr}}
+@media (max-width:820px){.route-legend .lg-note{width:100%;margin-left:0}}
+@media (max-width:600px){.stage-btn .st{font-size:8.5px}.snapshot{padding:16px 14px 15px;border-radius:19px}.snap-grid{gap:10px}.route-legend{font-size:10px;gap:6px 12px}.snap-num b{font-size:24px}}
 </style>
 </head>
 <body data-act="1">
@@ -1839,34 +1926,34 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
     </svg>
     <b>ShellDock</b><small>远港</small>
   </a>
-  <div class="top-meta"><span class="pulse-dot"></span><span>开发旅程</span><i>/</i><span>v0.2 评审稿</span></div>
+  <div class="top-meta"><span class="pulse-dot"></span><span>开发旅程</span><i>/</i><span>交付状态快照 2026-12-25 · 第九轮 Tideglass / 恢复演练</span></div>
   <span class="edition">PRODUCT JOURNEY · VOL.01</span>
-  <span class="draft-badge"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5l1.6 4.9L14.5 8l-4.9 1.6L8 14.5 6.4 9.6 1.5 8l4.9-1.6L8 1.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>目标预演 · 非实机截图</span>
+  <span class="draft-badge"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5l1.6 4.9L14.5 8l-4.9 1.6L8 14.5 6.4 9.6 1.5 8l4.9-1.6L8 1.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>概念预演 · 非实机截图</span>
 </header>
 
 <main class="page">
   <section class="hero" aria-labelledby="heroTitle">
     <div class="hero-copy">
-      <p class="hero-kicker"><span>PRODUCT JOURNEY</span><span class="sep"></span><span class="cn">从需求目录，到看得见的完成态</span></p>
+      <p class="hero-kicker"><span>PRODUCT JOURNEY</span><span class="sep"></span><span class="cn">从需求目录，到分阶段的交付进度</span></p>
       <h1 id="heroTitle">把干瘪的需求，<br>变成一条<span class="hl">看得见的航线。</span></h1>
-      <p class="hero-lead"><strong>15 个小阶段</strong>，每一站只回答两件事：做完之后，用户眼前是什么？原来那件麻烦事，是怎么被解决的？沿着这条路走一遍，你会先看见<strong>未来产品的模样</strong>。</p>
+      <p class="hero-lead"><strong>15 个小阶段、3 幕</strong>，先看每站做完后的概念动效，再看真实进度：Stage 02 原 13 项 / 39 条 AC 自动化通过；Stage 01 按约定收尾，25 条中 23 条自动化/隔离通过、1 条部分（SET-05/1 宿主原生窗口）、1 条范围外不交付（SET-05/3）。第九轮 Tideglass 将克制的墨海玻璃动效、三色监控与响应式层次落到真实产品，修复设置结构与可访问文件夹名称。最终 171/171 Node、真实 Chrome 254 PASS / 4 SKIP（exit 0）；恢复演练 68/68 断言但三项安全风险未修、未真实恢复用户库。真实 desktop 仍仅历史第四轮核心实测，421 AC 全量签收仍 0。 <a class="hero-detail-link" href="#delivery">交付明细 ↓</a></p>
     </div>
-    <aside class="baseline-card" aria-label="当前需求基线状态">
-      <div class="baseline-head"><span class="eyebrow">BASELINE / 当前基线</span><span class="live-chip">全未验收</span></div>
+    <aside class="baseline-card" aria-label="当前交付与验收基线">
+      <div class="baseline-head"><span class="eyebrow">DELIVERY / 交付与验收</span><span class="live-chip">按约定收尾 · 未全量签收</span></div>
       <div class="baseline-main">
         <div class="ring-wrap">
           <div class="ring" aria-hidden="true"><div class="ring-inner"><b>0</b><small>/ 421 AC</small></div></div>
-          <span class="ring-label">已验收 · 起点</span>
+          <span class="ring-label">真实 desktop 全量成品签收</span>
         </div>
         <div class="baseline-copy">
-          <p class="tiny">SHIP STATUS / 交付状态</p>
-          <p><strong>这里还没有成品。</strong>仓库里只有需求，没有实现代码；所以先声明：<span class="hl-inline">每一帧都是目标预演</span>，不是实机截图。</p>
+          <p class="tiny">SHIP STATUS / 交付状态 · 2026-12-25 快照</p>
+          <p><strong>真实 desktop 已实测第四轮核心链路（历史构建）；第九轮最终构建已核对安装链接与 SHA，未人工复验最终窗口。</strong>最终 171/171 Node、真实 Chrome 254 PASS / 4 SKIP（exit 0）。Tideglass 63 条专项断言与真实 Chrome 隔离截图见验收记录；恢复演练 68/68 断言不等于安全全签收。Stage 01 仍有 1 条宿主部分与 1 条范围外不交付，421 AC 全量签收仍 0/421。下方为概念预演。</p>
         </div>
       </div>
       <div class="baseline-stats">
-        <div><strong>139</strong><span>项功能需求</span></div>
-        <div><strong>15</strong><span>个完成态阶段</span></div>
-        <div><strong>3</strong><span>幕体验叙事</span></div>
+        <div><strong>139</strong><span>项功能需求 · 421 条 AC</span></div>
+        <div><strong>171</strong><span>项 Node 单测/集成通过 · 最终 Chrome 254 PASS / 4 SKIP（exit 0）</span></div>
+        <div><strong>0 / 421</strong><span>真实 desktop 全量成品签收</span></div>
       </div>
     </aside>
   </section>
@@ -1877,9 +1964,15 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
       <div class="route-hint"><kbd>←</kbd><kbd>→</kbd><span>切换阶段</span><span class="divider">·</span><kbd>空格</kbd><span>巡航 / 暂停</span></div>
     </div>
     <div class="route" id="route"></div>
+    <div class="route-legend" aria-label="阶段状态图例">
+      <span class="lg delivered"><i aria-hidden="true"></i>源码交付 · 原 AC 自动化通过（Stage 02）</span>
+      <span class="lg progress"><i aria-hidden="true"></i>按约定收尾 · 1 部分 / 1 范围外（Stage 01）</span>
+      <span class="lg planned"><i aria-hidden="true"></i>未交付 · 目标预演（Stage 03–15）</span>
+      <span class="lg-note">徽标＝原 AC 自动化口径，不是全量签收；真实 desktop 仅历史第四轮核心构建实测，第五至九轮只自动化 · 恢复演练 68/68 断言、未真实恢复用户库 · 421 AC 全量成品签收 0 / 421</span>
+    </div>
   </nav>
 
-  <section class="theater" id="theater" tabindex="-1" aria-label="开发阶段完成态交互预演">
+  <section class="theater" id="theater" tabindex="-1" aria-label="开发阶段交付状态与界面概念预演">
     <div class="tour-line" aria-hidden="true"><i id="tourBar"></i></div>
     <article class="story">
       <div class="story-top">
@@ -1890,21 +1983,24 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
         <div class="story-tools">
           <button class="tool-btn" id="tourBtn" type="button" aria-pressed="false" title="空格键：开始或暂停自动巡航"><span class="ico" id="tourIco" aria-hidden="true">▶</span><span id="tourTxt">自动巡航</span></button>
           <button class="tool-btn" id="replayBtn" type="button" title="重播当前阶段的动效"><span class="ico" aria-hidden="true">↻</span><span>重播</span></button>
+          <button class="tool-btn" id="motionBtn" type="button" aria-pressed="false" title="减弱动效：暂停动画并让巡航保持静止"><span class="ico" id="motionIco" aria-hidden="true">✦</span><span id="motionTxt">减弱动效</span></button>
         </div>
       </div>
       <div class="narrative" id="narrative" aria-live="polite" aria-atomic="true">
+        <div class="delivery is-planned" id="deliveryBanner"><span class="delivery-badge" id="deliveryBadge">未交付 · 目标预演</span><span class="delivery-text" id="deliveryText"></span></div>
         <div class="stage-kicker"><span id="stageIndex">STAGE 01 / 15</span><span class="dot-sep" aria-hidden="true"></span><span id="stageSize">8 项需求 · 25 条 AC</span></div>
         <h2 id="stageShort">开港基石</h2>
         <p class="statement" id="stageHeadline"></p>
         <div class="contrast">
           <div class="beat problem"><div class="beat-label"><span class="beat-icon" aria-hidden="true">!</span>没有它的时候</div><p id="stageProblem"></p></div>
           <div class="flow-arrow" aria-hidden="true"></div>
-          <div class="beat outcome"><div class="beat-label"><span class="beat-icon" aria-hidden="true">✓</span>这一阶段完成后</div><p id="stageAfter"></p></div>
+          <div class="beat outcome"><div class="beat-label"><span class="beat-icon" id="afterIcon" aria-hidden="true">→</span><span id="afterLabel">这一阶段完成后（目标形态）</span></div><p id="stageAfter"></p></div>
         </div>
         <ul class="gains" id="stageGains" aria-label="这一阶段带来的改变"></ul>
       </div>
       <details class="blueprint" id="reqDetails">
         <summary><span>翻开需求底稿</span><span class="count" id="reqCount"></span></summary>
+        <p class="req-note" id="reqNote"></p>
         <div class="req-list" id="reqList"></div>
       </details>
       <div class="story-nav">
@@ -1915,31 +2011,75 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
     </article>
 
     <div class="visual">
-      <div class="visual-head"><span class="status"><i class="rec-dot" aria-hidden="true"></i>完成后 · 交互预演</span><span class="visual-tag">概念模拟 · SIMULATION</span></div>
-      <div class="screen" id="screen" role="img" aria-label="当前阶段完成后界面模拟">
+      <div class="visual-head"><span class="status"><i class="rec-dot" aria-hidden="true"></i><span id="visualStatusText">目标形态 · 界面为手绘模拟</span></span><span class="visual-tag" id="visualTag">界面模拟 · 非实机截图</span></div>
+      <div class="screen" id="screen" role="img" aria-label="概念界面模拟，非实机截图，也不是验收证据">
         <div class="screen-grid" aria-hidden="true"></div>
         <div class="scene-host" id="sceneHost"></div>
         <div class="screen-glare" aria-hidden="true"></div>
       </div>
-      <div class="visual-foot"><span class="caption-mark" aria-hidden="true">▸</span><p id="sceneCaption"></p><span class="runtime">NOT A SCREENSHOT</span></div>
+      <div class="visual-foot"><span class="caption-mark" aria-hidden="true">▸</span><p id="sceneCaption"></p><span class="runtime">SIMULATION · 非实机截图</span></div>
     </div>
+  </section>
+
+  <!-- STATUS-DATA — 交付状态明细（2026-12-25，第九轮 Tideglass 与恢复演练；按用户确认只维护 Stage 01/02 原 AC）。放在动效之后，首屏优先呈现可交互的概念预演。更新入口：先改 docs/stage01-status.md / docs/stage02-status.md / docs/requirements/catalog.json，再同步本块、页首统计与 window.STAGES 的 status 字段。 -->
+  <section class="snapshot" id="delivery" aria-labelledby="snapshotTitle">
+    <div class="snapshot-head">
+      <h2 id="snapshotTitle">交付状态一览<small>DELIVERY SNAPSHOT · 源码侧与验收侧分开看</small></h2>
+      <time datetime="2026-12-25">页面快照 · 2026-12-25</time>
+    </div>
+    <div class="snap-grid">
+      <article class="snap-card delivered" aria-labelledby="snapS2">
+        <div class="snap-top"><span class="snap-stage">STAGE 02 · 点亮主机</span><span class="snap-badge">原 AC 自动化通过 · 历史桌面核心实测</span></div>
+        <h3 id="snapS2">13 项 / 39 条 AC 自动化通过</h3>
+        <div class="snap-num"><b>39</b><span>/ 39 条 AC · 原需求源码与隔离自动化；历史桌面核心与集成能力另列</span></div>
+        <ul>
+          <li><strong>自动化证据：</strong>最终 171/171 Node 单测/集成；真实 Chrome 最终全量 254 PASS / 4 SKIP（exit 0）（Stage 02 各入口、扩展与既有回归保持通过）。第九轮保持这些行为并新增 63 条 Tideglass 视觉/动效/结构/名称断言；真实安装版 DSH 0.3.0-rc.5 隔离宿主 + 回环 ssh2 历史实测 whoami/pwd、监控、SFTP 字节一致、进程/网络/命令；回环真实协议夹具不等于公网主机。</li>
+          <li><strong>已交付范围：</strong>目录/最近记录/搜索/标签/管理器；DSH 凭据引用、密码/私钥、TOFU、跳板、免认证代理、元数据导入；集成轮补齐真实交互终端、SFTP 上下传队列、Linux 监控、进程/网络、快捷命令及存储管理 API/对话框。</li>
+          <li><strong>边界：</strong>此 39 条是原 Stage 02 AC 的自动化口径，不是 421 AC 全量签收。真实 desktop 仅历史第四轮核心构建；第五至九轮仅自动化。隧道占位、托管密钥库、代理认证、远端同步 UI 等超出此次收尾承诺，不交付；SET-05/3 由用户确认不要求交付。</li>
+        </ul>
+      </article>
+      <article class="snap-card progress" aria-labelledby="snapS1">
+        <div class="snap-top"><span class="snap-stage">STAGE 01 · 开港基石</span><span class="snap-badge">按约定收尾 · 1 部分 / 1 范围外</span></div>
+        <h3 id="snapS1">25 条 AC：23 自动化/隔离通过 · 1 部分 · 1 范围外不交付</h3>
+        <div class="snap-num"><b>23</b><span>/ 25 条 AC 自动化/隔离通过 · 1 条部分 · 1 条范围外不交付</span></div>
+        <ul>
+          <li><strong>第八轮补齐：</strong>13 项 / 5 组设置逐项有真实消费方和即时/延迟边界；真 SQLite 写锁返回 503 保留草稿与旧设置、解锁后只提交所选；坏值冷启动逐键回退、5 条恢复警告持久可见、修复清警告。管理器关闭/Escape/自动结束把焦点归还原触发控件；后台连接不抢标签、分屏、终端与键盘。挂起握手取消零影响、确认只取消目标；混合队列取消/关闭只清目标传输并保留其它会话与凭据。存储经真 SIGKILL、迁移回滚、Windows ACL 拒写、秘密扫描/整体密文信封与配额真实淘汰回归。既有真实 PTY 终端、SFTP、监控、命令与存储管理入口保持。</li>
+          <li><strong>边界与未签收：</strong>SET-05/1 的插件可控标签矩阵已通过，但原生主窗 X、菜单退出依赖宿主 Electron 生命周期，整条保守保留部分；SET-05/3 按用户约定不交付、不计通过，不再称阻塞。自动化/隔离通过不等于 421 AC 全量成品签收：未做真实硬件掉电/EIO/物理满盘、公网远端同步或人工读屏器听播；不把既有同列换位/双终端对比分屏夸为任意跨列自由重排或完整工作台分屏。</li>
+          <li><strong>第九轮 Tideglass / 恢复演练：</strong>新增独立 polish.css 与构建接入，保留控件/键盘/ARIA/拖拽；设置弹窗的 nav/pane/footer 错位、管理器文件夹名称被虚拟节点相加且整段隐藏、选中态背景合成均修复；空/工作台/存储/设置/管理器/紧凑截图是真实 Chrome + 隔离 API/SQLite 的虚构主机。恢复演练在生产存储/API 隔离副本上 68/68 断言：验证快照恢复、拒绝坏请求/锁与 after-swap 回滚，真实库和备份未变；保留三项未修风险（latest 坏档静默选旧好档、旧恢复后先备份改 latest、重复/孤儿备份），未真实恢复用户库、不称恢复安全签收。</li>
+          <li><strong>最终验收：</strong>Node 171/171、真实 Chrome 254 PASS / 4 SKIP（exit 0）；Tideglass 63 断言，设置套件最终通过，关闭/取消/焦点/队列 16 PASS / 1 SKIP，可访问性最终 9 组 / 321 断言（206 次按键、40 焦点环、8 字段），多窗口 34 断言。4 SKIP 不计通过；其中旧夹具的连接中取消、下载取消已由最终 scope 独立验证。真实 desktop 仅历史第四轮核心构建通过核心链路；第五至九轮仅自动化，最终安装 client.js 与工作区 SHA 相同，未再人工复验最终构建。</li>
+        </ul>
+      </article>
+      <article class="snap-card pending" aria-labelledby="snapS3">
+        <div class="snap-top"><span class="snap-stage">REAL DSH · 全量基线</span><span class="snap-badge">隔离宿主历史实测 · 全量基线未签收</span></div>
+        <h3 id="snapS3">真实 DSH 隔离宿主与当时 desktop 第四轮核心已实测；全量基线仍未签收</h3>
+        <div class="snap-num"><b>0</b><span>/ 421 条 AC 真实 desktop 全量成品签收</span></div>
+        <ul>
+          <li><strong>隔离实测：</strong>真实安装 DSH 0.3.0-rc.5 二进制+独立 DSH_HOME/profile，真实 Chrome 点开侧栏、密码连接回环 ssh2、TOFU、whoami→tester、pwd→/home/tester、监控37.5%内存、文件上传下载字节一致、进程/网络/命令退出码0。</li>
+          <li><strong>安装与验收边界：</strong>工作区链接已装入用户 desktop profile；用户保存并完全重启后，当时构建（第四轮核心）在真实窗口确认并完成核心复验，截图见 docs/evidence。第五至九轮写于此后，仅有真实 Chrome+回环 ssh2 自动化，未再人工验收最终 desktop，不冒充桌面复验。远程对端为本机回环 ssh2 行为夹具；核心实测不等于 421 AC 全量成品签收。</li>
+          <li><strong>其余阶段：</strong>Stage 03–15 共 13 站仍只有目标预演/概念动效；超出此次 Stage 01/02 原 AC 收尾范围的局部既有基础能力，不作为这些阶段的整体交付或签收。全量 421 条 AC 基线未签收。真实证据见 <a href="evidence/real-dsh-connected.png">连接后工作台</a>、<a href="evidence/real-dsh-terminal-input.png">终端输入</a>、<a href="evidence/real-dsh-processes.png">进程页</a> 、<a href="product-acceptance-2026-12-24.md">验收记录</a>；第九轮<a href="evidence/tideglass/after-02-workbench.png">Tideglass 工作台（隔离真实 Chrome）</a>与<a href="evidence/restore-drill/report.md">恢复演练报告（68/68 断言及风险）</a>为独立新证据。</li>
+        </ul>
+      </article>
+    </div>
+    <p class="snap-source">状态来源：<a href="stage01-status.md">docs/stage01-status.md</a>（Stage 01 逐条 AC）· <a href="stage02-status.md">docs/stage02-status.md</a>（Stage 02 逐项映射）· <a href="requirements/catalog.json">docs/requirements/catalog.json</a>（v0.2 基线：139 项 / 421 AC）。页面为 2026-12-25 第九轮静态快照，不会自动读取文档；后续请同步本块、页首统计与 script 中的 <code>STAGES</code> 状态字段。<br>验收记录：<a href="product-acceptance-2026-12-24.md">docs/product-acceptance-2026-12-24.md</a>。计数校正：Stage 01 共 25 条 AC（23 自动化/隔离通过 · 1 部分 · 1 范围外不交付）；Stage 02 原 13 项 / 39 条自动化通过；自动化/隔离不等于真实 desktop 全量成品签收。第九轮恢复演练于独立副本完成，三项安全风险未修；[持久恢复报告](evidence/restore-drill/report.md)与[最终验收记录](product-acceptance-2026-12-24.md)为本轮证据。</p>
   </section>
 
   <section class="field-notes" aria-labelledby="notesTitle">
     <header class="notes-intro">
       <p class="eyebrow">READING NOTES / 使用说明</p>
-      <h2 id="notesTitle">这不是一张排期表，<br>而是一架<em>“完成态望远镜”</em>。</h2>
-      <p>我们把 139 项需求按“用户第一次获得什么能力”重新编排，于是有了这 15 站。点任意一站、按左右方向键，或让它自动巡航。屏幕里的每一幅界面，都是用 CSS 手绘的目标预演。</p>
+      <h2 id="notesTitle">这不是一张排期表，<br>而是<em>目标 × 现状</em>对照。</h2>
+      <p>我们把 139 项需求按“用户第一次获得什么能力”重新编排成 15 站。点任意一站、按左右方向键，或让它自动巡航：右侧界面是用 CSS/HTML 手绘的概念模拟，用来讲清目标形态，<strong>不是实机截图、录屏或验收证据</strong>；左侧状态条与页首“交付状态一览”才回答“现在做到哪了”。</p>
     </header>
     <div class="notes-grid">
       <article class="note-card"><div class="idx"><span>01 / CAPABILITY</span><i aria-hidden="true"></i></div><h3>每一站，都是一次能力跃迁</h3><p>有的阶段让一条链路第一次跑通，有的把“能用”磨成“顺手”，还有的只为了让你用久了依然觉得：这是自己的工具。</p><div class="foot">15 STAGES · 从基石到个性</div></article>
-      <article class="note-card"><div class="idx"><span>02 / TRACEABILITY</span><i aria-hidden="true"></i></div><h3>每一串编号，都能回查</h3><p>15 站不重不漏地覆盖需求目录的 139 项、421 条验收标准。展开任意阶段的“需求底稿”，就能看到原始编号、标题与优先级。</p><div class="foot">139 / 139 已映射 · 无重复无遗漏</div></article>
-      <article class="note-card caution"><div class="idx"><span>03 / HONESTY</span><i aria-hidden="true"></i></div><h3>此刻，它们都还只是目标</h3><p>需求仍是评审稿，全部验收项未勾选，也还没有实现代码。动效不是录屏，更不是排期承诺——它们只负责把“做完的样子”讲清楚。</p><div class="foot">CURRENTLY · 0 / 421 ACCEPTED</div></article>
+      <article class="note-card"><div class="idx"><span>02 / TRACEABILITY</span><i aria-hidden="true"></i></div><h3>每一串编号，都能回查</h3><p>15 站不重不漏地覆盖需求目录的 139 项、421 条验收标准。展开任意阶段的“需求底稿”，就能看到原始编号、标题、优先级，以及该项当前的交付状态。<strong>编号被映射不等于已交付或已验收。</strong></p><div class="foot">139 / 139 已映射 · 421 条 AC · 无重复无遗漏</div></article>
+      <article class="note-card caution"><div class="idx"><span>03 / HONESTY</span><i aria-hidden="true"></i></div><h3>此刻：第九轮 Tideglass 与恢复演练；421 AC 全量仍未签收</h3><p>Stage 02 原 13 项 / 39 条 AC 的隔离自动化保持；Stage 01「开港基石」仍是 23 条自动化/隔离通过、1 条部分（SET-05/1 宿主原生主窗/菜单退出矩阵）、1 条范围外不交付（SET-05/3）。第九轮按用户授权改善画面/动效且不损功能与可访问性：设置 DOM 错位、管理器真实文件夹标签缺陷、选中态真实背景均已修复；63 条 Tideglass 专项断言和最终 171/171 Node 通过。生产存储/API 的隔离恢复演练 68/68 断言，正常恢复语义、坏档拒绝、锁/after-swap 回滚均实证，真实数据库与两份备份未改变；未真实恢复用户库，仍保留坏 latest 静默降级、旧恢复后备份遮蔽原 latest、孤儿未整体校验三项风险，不称恢复安全全签收。真实 desktop 只人工验过历史第四轮核心；最终安装链接已核且 client.js SHA 相同，第五至九轮没有再次人工复验最终桌面。421 AC 全量成品签收仍 0/421。本页概念预演是手绘模拟，不是产品截图或验收证据；真实 Chrome 产品截图与报告见验收记录。</p><div class="foot">SNAPSHOT 2026-12-25 · Stage 02 39 AC 自动化 · Stage 01 23 通过 / 1 部分 / 1 范围外 · Tideglass 63 断言 · 恢复演练 68/68（有未修风险）· 421 AC 全量签收 0 / 421</div></article>
     </div>
   </section>
 
   <footer class="page-footer">
     <div class="footer-links">
+      <a href="stage01-status.md">Stage 01 状态（逐条 AC）</a>
+      <a href="stage02-status.md">Stage 02 状态（逐项映射）</a>
       <a href="requirements/catalog.json">需求目录 catalog.json</a>
       <a href="requirements/acceptance.md">验收清单</a>
       <a href="requirements/feature-inventory.md">功能清单</a>
@@ -1947,7 +2087,7 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
       <a href="requirements/README.md">需求说明</a>
       <a href="../README.md">项目 README</a>
     </div>
-    <span class="footer-sig">SHELLDOCK · v0.2 REVIEW DRAFT · CONCEPT TOUR</span>
+    <span class="footer-sig">SHELLDOCK · SNAPSHOT 2026-12-25 · 界面为模拟 · NOT A SCREENSHOT</span>
   </footer>
 </main>
 
@@ -1956,7 +2096,7 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
 <!-- ===================== 01 开港基石 ===================== -->
 <template id="tpl-01">
 <div class="scene s01">
-  <div class="s01-hud"><span class="pill ok"><i class="dot-g"></i>工作台已就位</span><span class="s01-note mono">首次启动 · 从空白到可用</span></div>
+  <div class="s01-hud"><span class="pill warm"><i class="dot-a"></i>空壳工作台 · 隔离通过</span><span class="s01-note mono">首次启动 · 概念示意</span></div>
   <div class="s01-app mock-card">
     <div class="s01-top">
       <span class="s01-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 4.5v5M13.3 6.6l5 8.2h-5V6.6ZM10.7 9v5.8h-4L10.7 9ZM5.8 17.2h12.4l-1.7 2.5H7.5l-1.7-2.5Z" fill="#06242b"/></svg></span>
@@ -1968,8 +2108,8 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
         <div class="s01-placeholder"><span class="s01-ghost-ring" aria-hidden="true"></span><div><strong>尚未连接主机</strong><small>连接后，这里会出现实时监控</small></div></div>
       </div>
       <div class="s01-zone z-term">
-        <div class="s01-zone-head"><span><i class="dot-g"></i>终端</span><span class="mono s01-ready">本地就绪</span></div>
-        <div class="s01-term-body mono"><p><span class="s01-tilde">~</span> <span class="s01-dollar">$</span> echo "hello, ShellDock"</p><p class="s01-dim">hello, ShellDock</p><p><span class="s01-tilde">~</span> <span class="s01-dollar">$</span> <span class="s01-caret"></span></p></div>
+        <div class="s01-zone-head"><span>终端</span><span class="mono s01-dim">占位 · 未接入</span></div>
+        <div class="s01-term-body mono"><p class="s01-dim">本区域为视觉概念预演</p><p class="s01-dim">真实终端与监控已在隔离 DSH 实测</p><p class="s01-dim">实机截图见 docs/evidence</p></div>
       </div>
       <div class="s01-zone z-ses">
         <div class="s01-zone-head"><span>会话 <b>0</b></span><span class="s01-switch"><i>会话</i><span>连接</span></span></div>
@@ -1985,8 +2125,8 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
   <div class="s01-db mock-card">
     <span class="s01-db-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><ellipse cx="12" cy="6" rx="7" ry="3" stroke="currentColor" stroke-width="1.5"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" stroke="currentColor" stroke-width="1.5"/><path d="M9.5 10.6l1.8 1.8 3.4-3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
     <div class="s01-db-main">
-      <div class="s01-db-line"><strong>shelldock.db</strong><span class="pill ok"><span class="check">✓</span>COMMIT 成功</span><span class="pill mono">WAL</span></div>
-      <div class="s01-db-sub"><span>布局草稿</span><span>偏好设置</span><span>迁移版本 v1</span><span class="s01-dim">只存结构化状态</span></div>
+      <div class="s01-db-line"><strong>shelldock.db</strong><span class="pill ok"><span class="check">✓</span>COMMIT 成功（隔离测试）</span><span class="pill mono">WAL</span></div>
+      <div class="s01-db-sub"><span>13 项设置</span><span>布局与分隔</span><span>schema 迁移 · 隔离回归</span><span class="s01-dim">只存结构化状态</span></div>
     </div>
     <div class="s01-db-meter" aria-hidden="true"><i></i></div>
   </div>
@@ -1996,7 +2136,7 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
 <!-- ===================== 02 点亮主机 ===================== -->
 <template id="tpl-02">
 <div class="scene s02">
-  <div class="s02-hud"><span class="pill ok"><i class="dot-g"></i>第一台主机 · 已点亮</span><span class="s02-proto mono">SSH · ED25519</span></div>
+  <div class="s02-hud"><span class="pill ok"><i class="dot-g"></i>主机已保存 · 概念示意</span><span class="s02-proto mono">SSH2 · 自动化回归覆盖</span></div>
   <div class="s02-grid">
     <div class="s02-form mock-card">
       <div class="mock-head"><span class="lights"><i></i><i></i><i></i></span>快速连接<span class="head-right">新建主机</span></div>
@@ -2006,24 +2146,24 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
           <div class="s02-field"><label>端口</label><div class="s02-input mono">22</div><span class="check">✓</span></div>
           <div class="s02-field"><label>用户名</label><div class="s02-input mono">deploy</div><span class="check">✓</span></div>
         </div>
-        <div class="s02-secret-row"><div><label>认证凭据</label><span class="s02-dots mono">••••••••••••</span></div><span class="s02-vault-chip"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5.3a2.5 2.5 0 015 0V7" stroke="currentColor" stroke-width="1.4"/></svg>写入保险箱</span></div>
-        <div class="s02-fp"><span class="s02-fp-ico"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4c-3.8 0-6.5 2.8-6.5 6.4 0 3.3.6 6.1 2 8.5M18.5 10.4C18.5 6.8 15.8 4 12 4M8 19.2c.6 1 1.4 1.8 2.3 2.3M18 15c-.1 1.5-.4 2.9-.9 4.1M15.5 11.2c0-2-1.5-3.5-3.5-3.5s-3.5 1.5-3.5 3.5c0 3 .4 5.2 1.6 7.3M15.5 11.2c0 2.6-.2 4.8-.9 7.4M12 11.4c0 2.7.2 5 1 7.4" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg></span><div class="s02-fp-copy"><span>首次连接 · 主机指纹</span><code>SHA256:x9Qe…7tKm</code></div><span class="s02-fp-ok"><span class="check">✓</span>由你确认</span></div>
+        <div class="s02-secret-row"><div><label>认证凭据</label><span class="s02-dots mono">••••••••••••</span></div><span class="s02-vault-chip"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5.3a2.5 2.5 0 015 0V7" stroke="currentColor" stroke-width="1.4"/></svg>写入凭据服务</span></div>
+        <div class="s02-fp"><span class="s02-fp-ico"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4c-3.8 0-6.5 2.8-6.5 6.4 0 3.3.6 6.1 2 8.5M18.5 10.4C18.5 6.8 15.8 4 12 4M8 19.2c.6 1 1.4 1.8 2.3 2.3M18 15c-.1 1.5-.4 2.9-.9 4.1M15.5 11.2c0-2-1.5-3.5-3.5-3.5s-3.5 1.5-3.5 3.5c0 3 .4 5.2 1.6 7.3M15.5 11.2c0 2.6-.2 4.8-.9 7.4M12 11.4c0 2.7.2 5 1 7.4" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg></span><div class="s02-fp-copy"><span>首次连接 · 主机指纹（示意）</span><code>SHA256:x9Qe…7tKm</code></div><span class="s02-fp-ok"><span class="check">✓</span>由你确认</span></div>
       </div>
     </div>
     <div class="s02-side">
       <div class="s02-vault mock-card">
-        <div class="s02-vault-head"><div class="s02-lock"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4.5" y="10" width="15" height="11" rx="3" fill="rgba(100,240,207,.11)" stroke="currentColor" stroke-width="1.5"/><path d="M8 10V7.6a4 4 0 018 0V10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="15" r="1.5" fill="currentColor"/><path d="M12 15.6v2.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div><div><span class="s02-overline">系统安全存储</span><strong>凭据保险箱</strong></div><span class="pill ok s02-locked">已上锁</span></div>
-        <div class="s02-vault-key"><span class="mono">prod-gw / deploy</span><span>密码原文 · 仅存于此</span></div>
+        <div class="s02-vault-head"><div class="s02-lock"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4.5" y="10" width="15" height="11" rx="3" fill="rgba(100,240,207,.11)" stroke="currentColor" stroke-width="1.5"/><path d="M8 10V7.6a4 4 0 018 0V10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="15" r="1.5" fill="currentColor"/><path d="M12 15.6v2.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></div><div><span class="s02-overline">DSH CREDENTIALS</span><strong>凭据服务持有</strong></div><span class="pill ok s02-locked">主库无明文</span></div>
+        <div class="s02-vault-key"><span class="mono">prod-gw / deploy</span><span>由 DSH 持有 · 不落主库</span></div>
         <div class="s02-vault-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       </div>
       <div class="s02-ref mock-card">
         <span class="s02-ref-ico"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3" stroke="currentColor" stroke-width="1.5"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" stroke="currentColor" stroke-width="1.5"/></svg></span>
-        <div class="s02-ref-copy"><span class="s02-overline">应用主库 · shelldock.db</span><strong>只留下一条凭据引用</strong><div><code>host: prod-gw</code><code class="s02-ref-link">secret_ref ↦ 保险箱</code></div></div>
+        <div class="s02-ref-copy"><span class="s02-overline">应用主库 · shelldock.db</span><strong>只留下一条凭据引用</strong><div><code>host: prod-gw</code><code class="s02-ref-link">secret_ref ↦ DSH 凭据</code></div></div>
         <span class="pill s02-nohash">无明文密码</span>
       </div>
     </div>
   </div>
-  <div class="s02-foot"><span><i class="dot-g"></i>地址、端口、字段校验通过</span><span class="s02-line"></span><span>凭据与配置，各回各家</span></div>
+  <div class="s02-foot"><span><i class="dot-g"></i>字段校验 · 自动化覆盖</span><span class="s02-line"></span><span>凭据与配置，各回各家</span></div>
 </div>
 </template>
 
@@ -2416,7 +2556,7 @@ kbd{font:600 10px/1 var(--font-num);padding:3px 5px;border-radius:5px;background
 
 <script>
 window.ACTS = [{"act":1,"roman":"第一幕","name":"先让它能干活","pri":"M1","tagline":"首个可用闭环 MVP","thesis":"从一张空桌子，到一条能完成真实日常工作的可信闭环。"},{"act":2,"roman":"第二幕","name":"从能用到完整 V1","pri":"M2","tagline":"首个完整 V1","thesis":"把顺手、规模、洞察和重复劳动，一并纳入日常。"},{"act":3,"roman":"第三幕","name":"驶向更远的水域","pri":"M3 + DSH","tagline":"增强与宿主边界","thesis":"多机、深层诊断、更多入口，以及只属于你的那点不同。"}];
-window.STAGES = [{"short":"开港基石","headline":"先有一张真正的工作台，和一本不会丢账的本子。","problem":"入口只是摆设、四块区域各自为政，设置到底何时生效说不清；状态散成多个文件，崩溃或升级后，用户甚至不知道哪一份才算数。","after":"从 DSH 左栏进入独立工作台，四区与六页一次就位；拖分隔条不越界，键盘走得通；保存只在 COMMIT 后报成功，关闭前保护活动会话，旧版存档只迁移一次、坏了还能回到校验过的备份。","gains":["独立工作台，不挤占聊天","保存、升级、恢复都有确定答案","设置即时或延后，一眼看明白"],"caption":"四区就位 · shelldock.db 提交成功","ids":["WS-01","WS-02","WS-07","WS-11","SET-01","SET-04","SET-05","SET-10"],"index":1,"pad":"01","act":1,"items":[{"id":"WS-01","title":"左侧入口与独立工作台","pri":"M1","ac":2},{"id":"WS-02","title":"默认四区工作台","pri":"M1","ac":3},{"id":"WS-07","title":"分隔条、最小尺寸与持久化","pri":"M1","ac":3},{"id":"WS-11","title":"无障碍与键盘可操作性","pri":"M1","ac":3},{"id":"SET-01","title":"选项中心的保存、即时生效与延迟边界","pri":"M1","ac":3},{"id":"SET-04","title":"自动选中新标签与后台打开","pri":"M1","ac":3},{"id":"SET-05","title":"关闭确认、活动连接与退出保护","pri":"M1","ac":3},{"id":"SET-10","title":"SQLite 统一存档、迁移与备份","pri":"M1","ac":5}],"itemCount":8,"acCount":25},{"short":"点亮主机","headline":"把一串地址，变成可以放心点击的主机。","problem":"主机散落、连接方式各记一份，密码明文或忘记存哪里；输错参数要连上才知道，主机指纹变了还可能被悄悄接受。","after":"树视图和快速连接共用一份事实，搜索、最近记录与日常维护都顺手。连接前校验字段，密码和私钥口令进系统凭据库，主库只留引用；首次主机指纹由你确认，之后一旦变化就拒绝，并保护已被别处删除的编辑。","gains":["一份主机档案，两个入口都同步","凭据只进保险箱，主库只见引用","指纹首次确认，变化即刹车"],"caption":"主机点亮 · 凭据进入保险箱，主库不留明文","ids":["CON-01","CON-03","CON-04","CON-05","CON-06","CON-07","CON-09","CON-11","AUTH-01","AUTH-02","AUTH-03","AUTH-11","SES-07"],"index":2,"pad":"02","act":1,"items":[{"id":"CON-01","title":"连接树双入口与单一事实源","pri":"M1","ac":3},{"id":"CON-03","title":"快速连接排序与最近记录","pri":"M1","ac":3},{"id":"CON-04","title":"快速连接搜索、清空与空状态","pri":"M1","ac":3},{"id":"CON-05","title":"激活连接与标签复用","pri":"M1","ac":3},{"id":"CON-06","title":"连接管理器表格与工具栏","pri":"M1","ac":3},{"id":"CON-07","title":"管理器搜索、折叠与过滤","pri":"M1","ac":3},{"id":"CON-09","title":"连接与文件夹的菜单和键盘 CRUD","pri":"M1","ac":3},{"id":"CON-11","title":"文件夹删除与子项提升","pri":"M1","ac":3},{"id":"AUTH-01","title":"连接编辑器与输入校验","pri":"M1","ac":3},{"id":"AUTH-02","title":"密码认证与凭据落库","pri":"M1","ac":3},{"id":"AUTH-03","title":"私钥文件认证","pri":"M1","ac":3},{"id":"AUTH-11","title":"编辑生效范围与并发删除保护","pri":"M1","ac":3},{"id":"SES-07","title":"首次主机指纹与变更拒绝","pri":"M1","ac":3}],"itemCount":13,"acCount":39},{"short":"走进终端","headline":"点下去，不是漫长的“连接中”，而是真的进来了。","problem":"标签一关就丢，空标签与会话分不清；网络抖一下只看到卡死；多个监控和额外通道挂在主机上，断线后还可能留下幽灵资源。","after":"会话有清楚的状态、标签与关闭语义；保活判断失联，重连不假装成功，还能按主机关闭监控和额外通道。核心终端能交互、重绘、调整尺寸，键盘输入与远端输出不再只是“看起来像终端”。","gains":["会话状态有迹可循","保活、失联判定与资源收尾","真正的交互式终端"],"caption":"终端进入实时会话 · 保活信号稳定输送","ids":["SES-01","SES-02","SES-03","SES-06","SES-08","TERM-01"],"index":3,"pad":"03","act":1,"items":[{"id":"SES-01","title":"竖向会话列表、状态与排序","pri":"M1","ac":3},{"id":"SES-02","title":"标签与空白新标签语义","pri":"M1","ac":3},{"id":"SES-03","title":"标签基础操作","pri":"M1","ac":3},{"id":"SES-06","title":"SSH 保活与失联判定","pri":"M1","ac":3},{"id":"SES-08","title":"按主机关闭监控与额外通道","pri":"M1","ac":3},{"id":"TERM-01","title":"核心交互式终端","pri":"M1","ac":3}],"itemCount":6,"acCount":18},{"short":"文件与编辑","headline":"搬得稳、改得安，才算真的能干活。","problem":"只会看目录不算文件管理：上传一半断了、重名覆盖没有商量、失败任务无从重试；打开远程文件又怕没保存就被关掉。","after":"双栏 SFTP 可浏览、新建、改名、删除、上传下载；冲突先问覆盖、合并、跳过还是取消，队列能重试并保留失败现场。内置远程编辑器支持多标签；语法增强之前先守住底线：还有未保存修改，就别让窗口悄悄溜走。","gains":["双栏 SFTP 与可恢复的传输队列","覆盖前有选择，不是静默替换","多标签编辑器与离开保护"],"caption":"传输队列推进 · 未保存星号被守护","ids":["FILE-01","FILE-06","FILE-08","FILE-12","FILE-13","FILE-14","FILE-18","EDIT-01","EDIT-07"],"index":4,"pad":"04","act":1,"items":[{"id":"FILE-01","title":"SFTP 双栏文件浏览与地址栏","pri":"M1","ac":3},{"id":"FILE-06","title":"新建与重命名远程文件","pri":"M1","ac":3},{"id":"FILE-08","title":"普通 SFTP 删除（含取消）","pri":"M1","ac":3},{"id":"FILE-12","title":"上传文件与文件夹","pri":"M1","ac":3},{"id":"FILE-13","title":"下载文件与文件夹","pri":"M1","ac":3},{"id":"FILE-14","title":"传输冲突：覆盖、合并、跳过或取消","pri":"M1","ac":3},{"id":"FILE-18","title":"传输队列与失败重试","pri":"M1","ac":3},{"id":"EDIT-01","title":"内置远程编辑器窗口、打开与多标签","pri":"M1","ac":3},{"id":"EDIT-07","title":"未保存修改、关闭与退出保护","pri":"M1","ac":3}],"itemCount":9,"acCount":27},{"short":"保存即回传","headline":"在熟悉的编辑器里按下 Ctrl+S，变化自己回到服务器。","problem":"手工下载、改完再上传，最容易传错版本；远端同时被改过就可能盲覆盖，断网后重试还可能重复写。","after":"从 DSH 交接到本机熟悉的编辑器，使用隔离副本与明确路径映射。保存先比对版本基线：无冲突才安全替换远端并备份前版，有冲突交给你决定；失败、离线、重连都幂等重试，状态与崩溃恢复始终可见。","gains":["本地编辑，远端自动跟进","基线比对，拒绝盲目覆盖","断网可续，失败可查"],"caption":"Ctrl+S → 基线一致 → 安全替换 → 前版已备份","ids":["LINK-01","LINK-02","LINK-03","LINK-04","LINK-05","LINK-06","LINK-07"],"index":5,"pad":"05","act":1,"items":[{"id":"LINK-01","title":"宿主侧交接到本地编辑器","pri":"M1","ac":3},{"id":"LINK-02","title":"隔离本地工作副本与路径映射","pri":"M1","ac":3},{"id":"LINK-03","title":"监听本地保存并自动回传","pri":"M1","ac":3},{"id":"LINK-04","title":"版本基线、远端变化冲突与解决","pri":"M1","ac":3},{"id":"LINK-05","title":"失败、离线与重连幂等重试","pri":"M1","ac":3},{"id":"LINK-06","title":"安全远端写、属性保持与本地备份","pri":"M1","ac":3},{"id":"LINK-07","title":"同步状态呈现、生命周期与崩溃恢复","pri":"M1","ac":3}],"itemCount":7,"acCount":21},{"short":"我的驾驶舱","headline":"工具不该来适应我，应该由我把它摆成顺手的形状。","problem":"固定四区只适合第一次打开。会话多了想并排，工具想收起或停靠右栏，看久了眼睛累，界面还不是母语。","after":"工具面板可重排、五落位、保存预设、恢复默认，也能收起、右栏停靠和最大化；布局与尺寸重启仍记得。会话可改名、重连保留主屏历史、分屏并联动上下文。中文或 English、明暗外观都可跟随系统或固定。","gains":["布局、预设、折叠与最大化","重连保历史，分屏可联动","语言与明暗跟着你走"],"caption":"拖动的面板吸附就位 · 主题跟着系统切换","ids":["WS-03","WS-04","WS-05","WS-06","WS-08","SES-04","SES-05","SES-09","SES-10","SES-11","SES-12","SET-02","SET-03"],"index":6,"pad":"06","act":2,"items":[{"id":"WS-03","title":"工作区重排与五落位","pri":"M2","ac":3},{"id":"WS-04","title":"布局预设与恢复默认","pri":"M2","ac":3},{"id":"WS-05","title":"工具面板收起、展开与切换页","pri":"M2","ac":3},{"id":"WS-06","title":"工具面板右栏停靠与窄条","pri":"M2","ac":3},{"id":"WS-08","title":"工具面板最大化","pri":"M2","ac":3},{"id":"SES-04","title":"会话临时重命名","pri":"M2","ac":3},{"id":"SES-05","title":"关闭全部与会话关闭确认","pri":"M2","ac":3},{"id":"SES-09","title":"重连保留主屏历史","pri":"M2","ac":3},{"id":"SES-10","title":"分屏创建、焦点与关闭","pri":"M2","ac":3},{"id":"SES-11","title":"分屏尺寸、移动与状态恢复","pri":"M2","ac":3},{"id":"SES-12","title":"分屏上下文联动","pri":"M2","ac":3},{"id":"SET-02","title":"界面语言：跟随系统、English、简体中文","pri":"M2","ac":3},{"id":"SET-03","title":"外观三态：跟随系统实时切换及固定主题","pri":"M2","ac":3}],"itemCount":13,"acCount":39},{"short":"更快更稳","headline":"快，是少按几个键；稳，是意外发生时也不丢字。","problem":"长输出里翻不到错误，终端被挤在小格。代码高亮不够只是难读；更危险的是保存写到一半断线，或者远端已经变了还照旧覆盖。","after":"终端可查找、全屏，命令输入框带历史，字体、配色、编码、鼠标和快捷键都能调。编辑器有语法高亮、查找替换、二进制识别、原子保存和远端变化冲突处理，保持编码换行，断线可续；LINK 也明确二进制、大文件与换行边界，不假装什么都能自动回传。","gains":["看得清：查找、全屏、字体配色","少按键：历史与可定制输入","写得稳：原子替换，冲突不静默"],"caption":"查找命中 3 / 7 · 远端变化时先停下来问你","ids":["TERM-02","TERM-03","TERM-04","TERM-06","TERM-07","TERM-08","TERM-10","TERM-11","TERM-12","EDIT-02","EDIT-03","EDIT-04","EDIT-05","EDIT-06","EDIT-08","LINK-08"],"index":7,"pad":"07","act":2,"items":[{"id":"TERM-02","title":"终端查找","pri":"M2","ac":3},{"id":"TERM-03","title":"终端全屏模式","pri":"M2","ac":3},{"id":"TERM-04","title":"命令输入框基础","pri":"M2","ac":3},{"id":"TERM-06","title":"命令输入框历史","pri":"M2","ac":3},{"id":"TERM-07","title":"终端字体与排版","pri":"M2","ac":3},{"id":"TERM-08","title":"终端配色与明暗主题","pri":"M2","ac":3},{"id":"TERM-10","title":"终端编码与按键映射","pri":"M2","ac":3},{"id":"TERM-11","title":"光标样式与鼠标行为","pri":"M2","ac":3},{"id":"TERM-12","title":"快捷键自定义、冲突与保留键","pri":"M2","ac":3},{"id":"EDIT-02","title":"语法高亮、查找替换与编辑辅助","pri":"M2","ac":3},{"id":"EDIT-03","title":"读取限制、二进制识别与默认程序副本","pri":"M2","ac":3},{"id":"EDIT-04","title":"保存策略：原子替换与受控回退","pri":"M2","ac":3},{"id":"EDIT-05","title":"远程变化冲突：覆盖或重载","pri":"M2","ac":3},{"id":"EDIT-06","title":"逐行换行与编码保持","pri":"M2","ac":3},{"id":"EDIT-08","title":"断线保存、跨会话续连与权限边界","pri":"M2","ac":3},{"id":"LINK-08","title":"二进制、大文件与编码换行边界","pri":"M2","ac":3}],"itemCount":16,"acCount":48},{"short":"更大的舰队","headline":"主机从三台变成三百台，管理方式不能还是复制粘贴。","problem":"连接一多就找不到；换电脑要重录，旧客户端和表格更难搬。密码散记，密钥轮换怕漏条目；跳板、代理、多跳链配错一层就连不上。","after":"连接可搜索、多选批量连接、拖放归档、回收站恢复，跳板依赖提前告警。托管密钥库能导入、看指纹、轮换和缺失恢复；每主机登录命令、终端覆盖、代理与多跳认证链有统一位置。导入器接受旧客户端、OpenSSH config 与表格文本，去重后如实报告成败。","gains":["批量连接、分组、回收站","密钥库可轮换，多跳链可配","旧资料带着去重报告搬进来"],"caption":"多源导入汇入同一份主机清单 · 密钥库轮换完成","ids":["CON-02","CON-08","CON-10","CON-12","CON-13","CON-14","AUTH-04","AUTH-05","AUTH-07","AUTH-08","AUTH-09","AUTH-10","IMP-01","IMP-02","IMP-06","IMP-07"],"index":8,"pad":"08","act":2,"items":[{"id":"CON-02","title":"连接页展示、搜索与键盘操作","pri":"M2","ac":3},{"id":"CON-08","title":"多选与批量连接","pri":"M2","ac":3},{"id":"CON-10","title":"拖放移动的落点与层级","pri":"M2","ac":3},{"id":"CON-12","title":"回收站、恢复与彻底删除","pri":"M2","ac":3},{"id":"CON-13","title":"跳板机依赖警告","pri":"M2","ac":3},{"id":"CON-14","title":"复制连接与凭据复制","pri":"M2","ac":3},{"id":"AUTH-04","title":"托管密钥库的导入与指纹","pri":"M2","ac":3},{"id":"AUTH-05","title":"密钥库条目管理、轮换与缺失恢复","pri":"M2","ac":3},{"id":"AUTH-07","title":"每主机登录命令","pri":"M2","ac":3},{"id":"AUTH-08","title":"主机级终端覆盖","pri":"M2","ac":3},{"id":"AUTH-09","title":"代理连接","pri":"M2","ac":3},{"id":"AUTH-10","title":"跳板机与多跳认证链","pri":"M2","ac":3},{"id":"IMP-01","title":"统一导入流程、去重与结果报告","pri":"M2","ac":3},{"id":"IMP-02","title":"参考客户端数据导入","pri":"M2","ac":3},{"id":"IMP-06","title":"OpenSSH config 导入","pri":"M2","ac":3},{"id":"IMP-07","title":"CSV、TSV、TXT 与 XLSX 批量导入","pri":"M2","ac":4}],"itemCount":16,"acCount":49},{"short":"重复变按钮","headline":"日常最耗神的不是难命令，而是第 101 次重复。","problem":"回到项目目录、找文件、改权限、再上传一遍，拖拽失败只丢来一句“出错了”。命令每次重敲，发给一台还好，发多台又怕漏了确认。","after":"文件面板能排序筛选、跟随终端目录、处理软链接、改权限，拖放合并与流式并发有进度，下载队列有独立入口。快捷命令按组展示，可搜索、编辑、拖拽；发送时保留编码、目录、历史与多行，可选当前、全部或勾选会话，多目标先确认，失效目标明确提示。","gains":["移动、权限与并发传输","快捷命令分组，一键可达","多目标发送先确认"],"caption":"两个传输并发推进 · 一键命令等待多会话确认","ids":["FILE-02","FILE-03","FILE-05","FILE-07","FILE-11","FILE-15","FILE-19","CMD-01","CMD-02","CMD-03","CMD-04"],"index":9,"pad":"09","act":2,"items":[{"id":"FILE-02","title":"文件排序与当前目录筛选","pri":"M2","ac":3},{"id":"FILE-03","title":"文件面板跟随终端目录","pri":"M2","ac":3},{"id":"FILE-05","title":"软链接展示与解析","pri":"M2","ac":3},{"id":"FILE-07","title":"远程修改权限 chmod","pri":"M2","ac":3},{"id":"FILE-11","title":"拖放移动、合并与部分失败","pri":"M2","ac":3},{"id":"FILE-15","title":"并发、流式传输与失败停止","pri":"M2","ac":3},{"id":"FILE-19","title":"下载列表弹出框与入口同步","pri":"M2","ac":3},{"id":"CMD-01","title":"快捷命令分组按钮、搜索与溢出显示","pri":"M2","ac":3},{"id":"CMD-02","title":"命令与分组的增删改、复制及拖放","pri":"M2","ac":3},{"id":"CMD-03","title":"发送快捷命令：编码、目录、历史与多行回车","pri":"M2","ac":3},{"id":"CMD-04","title":"发送目标：当前、全部与勾选会话的确认和失效","pri":"M2","ac":3}],"itemCount":11,"acCount":33},{"short":"眼观六路","headline":"服务器出问题时，屏幕上应该先有线索，而不是先有猜测。","problem":"SSH 能连不等于看得见：谁在吃 CPU、内存涨没涨、网卡跑了多少、端口归谁、隧道通没通。很多工具要 root，或者把缺数据伪装成零。","after":"监控只在页面可见时按需采集，Linux 指标缺失会明确降级，分区与网卡显隐可记，系统信息只读汇总可复制。进程表按 CPU 口径筛选，socket 标出归属；本地、远程、动态转发各自启动、失败、重连、计数和诊断，SOCKS 边界与安全默认说清楚。","gains":["可见时采集，缺数据不造假","隧道独立失败、独立重连","进程与连接都能找到主人"],"caption":"指标随采样跳动 · 隧道各自在线，缺项如实降级","ids":["MON-01","MON-02","MON-03","MON-04","TUN-01","TUN-02","TUN-03","TUN-04","PROC-01","PROC-02","PROC-05","NET-01"],"index":10,"pad":"10","act":2,"items":[{"id":"MON-01","title":"Linux 服务器监控采集与降级","pri":"M2","ac":3},{"id":"MON-02","title":"监控分区显隐与本地持久化","pri":"M2","ac":3},{"id":"MON-03","title":"网卡选择、合计历史与缺失降级","pri":"M2","ac":3},{"id":"MON-04","title":"系统信息只读汇总与复制","pri":"M2","ac":3},{"id":"TUN-01","title":"隧道添加编辑、类型与字段校验","pri":"M2","ac":3},{"id":"TUN-02","title":"隧道生命周期、独立失败与重连","pri":"M2","ac":3},{"id":"TUN-03","title":"隧道状态、计数与诊断","pri":"M2","ac":3},{"id":"TUN-04","title":"转发语义、SOCKS 边界与安全默认","pri":"M2","ac":3},{"id":"PROC-01","title":"进程表、筛选、排序与 CPU 口径","pri":"M2","ac":3},{"id":"PROC-02","title":"可见时按需刷新与选择跟随","pri":"M2","ac":3},{"id":"PROC-05","title":"进程页能力边界与断线状态","pri":"M2","ac":3},{"id":"NET-01","title":"网络 socket 表、归属与筛选排序","pri":"M2","ac":3}],"itemCount":12,"acCount":36},{"short":"多机同步","headline":"换一台电脑打开，还是那座熟悉的远港。","problem":"手工拷配置像寄一包散纸：旧电脑可能覆盖新电脑，密码与私钥也可能跟着跑出去；云盘只看得到一整个文件，冲突了没人知道哪边赢。","after":"可用 GitHub Gist、WebDAV 或 S3 兼容存储，远端只放一个整体密文 shelldock-sync.db.enc，经 Argon2id 与 AES-256-GCM 保护，服务只见密文。同步基于共有基线做三方合并，冲突计数后由你决定；只带跨机有意义的数据，默认不带保存的密码，私钥永不出走。","gains":["三家存储，一份端到端密文","三方合并，冲突由你裁决","只带该带的，私钥零暴露"],"caption":"同步范围导出 → 整体上锁 → 单份密文 → 解密合并","ids":["SET-06","SET-07","SET-08"],"index":11,"pad":"11","act":3,"items":[{"id":"SET-06","title":"同步服务接入与端到端加密边界","pri":"M3","ac":4},{"id":"SET-07","title":"三方合并、自动调度、冲突计数与强制替换","pri":"M3","ac":3},{"id":"SET-08","title":"同步范围与密码、私钥的最小暴露","pri":"M3","ac":3}],"itemCount":3,"acCount":10},{"short":"看见更深","headline":"不止知道“有点慢”，还要知道慢在谁身上、堵在哪一跳。","problem":"只看到 PID 和名字，不足以判断它是不是原来的进程；误发信号可能落到复用了 PID 的新进程。网络只看总量分不清方向，陌生端口归谁不知道，路由追踪还可能偷偷装工具。","after":"进程详情给出身份、环境与可复制信息，发信号或结束前校验启动时间，防 PID 复用。网络有清楚的吞吐口径、非 root 与协议降级、连接详情和快速定位；可选 IP 归属地先校验离线包并尊重隐私，xdb 仍是第三方普通文件；远端路由追踪不自动安装任何工具。","gains":["看清进程，也拦住误杀","吞吐与 socket 归属有上下文","归属地与路由，可选、可解释"],"caption":"进程身份通过复用保护 · 路由逐跳点亮，不自动装工具","ids":["PROC-03","PROC-04","NET-02","NET-03","NET-04","NET-05"],"index":12,"pad":"12","act":3,"items":[{"id":"PROC-03","title":"进程详情：身份、环境与复制","pri":"M3","ac":3},{"id":"PROC-04","title":"发送信号与结束进程的防 PID 复用","pri":"M3","ac":3},{"id":"NET-02","title":"吞吐口径、非 root 与协议降级","pri":"M3","ac":3},{"id":"NET-03","title":"连接详情标签与快速定位","pri":"M3","ac":3},{"id":"NET-04","title":"可选 IP 归属地下载、校验与隐私","pri":"M3","ac":3},{"id":"NET-05","title":"远端路由追踪与无自动安装","pri":"M3","ac":3}],"itemCount":6,"acCount":18},{"short":"更多入口","headline":"来的路更多，开出去的窗也更多，但仍是同一座港口。","problem":"换个客户端就有一批会话要重录；工具面板被主窗口边框困住，多项目只能反复切标签；外部 CLI 智能体与手工会话混在一起，SSH Agent 也需要安全接入。","after":"Xshell、SecureCRT、MobaXterm 的会话也能沿统一流程导入。工具面板可成为独立窗口，主窗口可以多开并迁移会话；外部 CLI 编程智能体会话有清晰标识，SSH Agent 可作为认证方式接入，各自身份边界仍然清楚。","gains":["更多旧客户端数据迁入","工具可弹出，主窗口可多开","外部智能体与 SSH Agent 有身份"],"caption":"多源迁移逐项完成 · 工具窗弹出 · Agent 会话被标记","ids":["IMP-03","IMP-04","IMP-05","WS-09","WS-10","SES-13","AUTH-06"],"index":13,"pad":"13","act":3,"items":[{"id":"IMP-03","title":"Xshell 会话导入","pri":"M3","ac":3},{"id":"IMP-04","title":"SecureCRT 会话导入","pri":"M3","ac":3},{"id":"IMP-05","title":"MobaXterm 会话导入","pri":"M3","ac":3},{"id":"WS-09","title":"工具面板独立窗口","pri":"M3","ac":3},{"id":"WS-10","title":"多主窗口与会话迁移","pri":"M3","ac":3},{"id":"SES-13","title":"外部 CLI 编程智能体标识","pri":"M3","ac":3},{"id":"AUTH-06","title":"SSH Agent 认证","pri":"M3","ac":3}],"itemCount":7,"acCount":21},{"short":"高手的细节","headline":"真正顺手的工具，藏在那些“要是能……就好了”的瞬间。","problem":"命令记得一半；危险 rm 太容易误触；右键菜单不合手；远程文件复制还要手打路径；打包解包吃满内存。命令编辑器想先试两行，草稿却可能先丢了。","after":"命令输入框会补全；快速删除 rm 默认关闭，必须明确开启。SFTP 右键菜单可自定义，远程复制写入本地临时剪贴板缓存，tar.gz 流式打包并安全解包。命令编辑器能选择整行发送、事务性暂存草稿，或把调试好的内容存为命令；异常退出也能恢复最后已提交的草稿。","gains":["少敲一半，也不误触危险操作","文件右键按你的习惯来","命令草稿不丢，片段能升为命令"],"caption":"补全在按键后出现 · 选中一行发送 · 草稿已提交","ids":["TERM-05","FILE-09","FILE-10","FILE-16","FILE-17","CMD-05"],"index":14,"pad":"14","act":3,"items":[{"id":"TERM-05","title":"命令输入框自动补全","pri":"M3","ac":3},{"id":"FILE-09","title":"快速删除 rm（默认关闭）","pri":"M3","ac":3},{"id":"FILE-10","title":"SFTP 右键菜单自定义","pri":"M3","ac":3},{"id":"FILE-16","title":"远程复制到本地剪贴板的临时缓存","pri":"M3","ac":3},{"id":"FILE-17","title":"tar.gz 流式打包传输与安全解包","pri":"M3","ac":4},{"id":"CMD-05","title":"命令编辑器：选择整行发送、暂存与存为命令","pri":"M3","ac":3}],"itemCount":6,"acCount":19},{"short":"远港由你定义","headline":"最后，它不是一套“通用主题”，而是一座写着你的名字的远港。","problem":"功能都齐了，却还像别人的工作台：终端底色单调、文件图标千篇一律；本地 shell 缺位，或者与远程会话混成一团；更新、托盘和生命周期又不该由插件硬抢。","after":"终端可以有自己的背景存档，已安装的 VSIX 图标主题让文件一眼可辨；两者留在本机主库，不随同步上传。本地终端同样能启动、识别本机身份与生命周期，但绝不冒充远程，不混入远程历史或同步。应用更新、托盘与系统生命周期交还 DSH，ShellDock 专注做好港口本身。","gains":["终端与文件图标有自己的样子","本地与远程边界清清楚楚","生命周期归宿主，插件不越位"],"caption":"主题背景与文件图标就位 · 本机终端标明身份 · 宿主接管生命周期","ids":["TERM-09","FILE-04","LOC-01","LOC-02","LOC-03","SET-09"],"index":15,"pad":"15","act":3,"items":[{"id":"TERM-09","title":"终端背景图片","pri":"M3","ac":3},{"id":"FILE-04","title":"文件图标主题","pri":"M3","ac":3},{"id":"LOC-01","title":"本地终端启动、shell 配置与运行支持","pri":"M3","ac":3},{"id":"LOC-02","title":"本地终端身份、生命周期、计数与重连","pri":"M3","ac":3},{"id":"LOC-03","title":"本地终端边界、共享入口与不持久化声明","pri":"M3","ac":3},{"id":"SET-09","title":"应用更新、托盘与系统生命周期归属","pri":"DSH","ac":3}],"itemCount":6,"acCount":18}];
+window.STAGES = [{"short":"开港基石","headline":"先有一张真正的工作台，和一本不会丢账的本子。","problem":"入口只是摆设、四块区域各自为政，设置到底何时生效说不清；状态散成多个文件，崩溃或升级后，用户甚至不知道哪一份才算数。","after":"按原 AC 收尾交付并完成第九轮 Tideglass：克制的墨海玻璃语言、三色监控、统一面板/终端/工具/弹窗层次与减少动效；修复设置 DOM 结构、管理器名称可访问性、选中态背景与显示网格关闭的素面语义。保留原终端/SFTP/监控以及设置、关闭、SQLite 故障注入能力；独立恢复演练验证正常/异常行为，但三项安全风险仍未修，范围外功能不做。","gains":["25 条 AC：23 条自动化/隔离通过、1 条部分（SET-05/1 宿主原生主窗/菜单退出）、1 条范围外不交付（SET-05/3，不计通过）","第八轮保留：13 项 / 5 组设置各有真实消费；关闭/取消/混合队列只影响目标；存储 SET-10 五条故障注入回归","第九轮：Tideglass 独立 CSS，63 条视觉/动效/结构/可访问名断言；真实用户连接仅授权用于测试，产品和数据未替换；恢复演练 68/68 断言于隔离副本，原库/备份不变","最终 171/171 Node、真实 Chrome 254 PASS / 4 SKIP（exit 0）；可访问性 9组/321断言/206按键/40焦点环；正常与 OS/产品减少动效均真实检查","边界：恢复演练暴露 bad-latest 静默降级、旧恢复后备份改 latest、孤儿不校验，风险未修，不把自动断言说成恢复安全签收；未真恢复用户库/未最终 desktop 人工复验；421 AC 全量成品签收 0/421"],"caption":"真实 DSH 隔离宿主与 desktop 历史第四轮核心实测截图存 docs/evidence；第五至八轮仅自动化；下方动效区为概念预演","ids":["WS-01","WS-02","WS-07","WS-11","SET-01","SET-04","SET-05","SET-10"],"index":1,"pad":"01","act":1,"items":[{"id":"WS-01","title":"左侧入口与独立工作台","pri":"M1","ac":2,"state":"2/2 自动化/隔离通过","stateClass":"delivered"},{"id":"WS-02","title":"默认四区工作台","pri":"M1","ac":3,"state":"3/3 自动化/隔离通过","stateClass":"delivered"},{"id":"WS-07","title":"分隔条、最小尺寸与持久化","pri":"M1","ac":3,"state":"3/3 自动化/隔离通过","stateClass":"delivered"},{"id":"WS-11","title":"无障碍与键盘可操作性","pri":"M1","ac":3,"state":"3/3 自动化/隔离通过","stateClass":"delivered"},{"id":"SET-01","title":"选项中心的保存、即时生效与延迟边界","pri":"M1","ac":3,"state":"3/3 自动化/隔离通过","stateClass":"delivered"},{"id":"SET-04","title":"自动选中新标签与后台打开","pri":"M1","ac":3,"state":"3/3 自动化/隔离通过","stateClass":"delivered"},{"id":"SET-05","title":"关闭确认、活动连接与退出保护","pri":"M1","ac":3,"state":"1 自动化/隔离通过 · 1 部分（SET-05/1 宿主原生主窗/菜单退出）· 1 范围外不交付（SET-05/3）","stateClass":"progress"},{"id":"SET-10","title":"SQLite 统一存档、迁移与备份","pri":"M1","ac":5,"state":"5/5 自动化/隔离通过","stateClass":"delivered"}],"itemCount":8,"acCount":25,"status":"progress","statusLabel":"按约定收尾 · 23 通过 · 1 部分","statusShort":"按约定收尾","statusText":"Stage 01 · 按用户最终确认收尾：25 条 AC 中 23 条自动化/隔离通过、1 条部分（SET-05/1 的宿主原生主窗/菜单退出矩阵）、1 条范围外不交付（SET-05/3，按约定不接管宿主托盘/退出，不计通过）。第八轮补齐 13 项 / 5 组设置的真实消费方与即时/延迟边界、真 SQLite 写锁 503 保留草稿与旧值、坏持久值冷启逐键回退/5 条警告持久可见/修复清警告；管理器关闭、Escape、自动结束均把焦点还给原触发控件，后台连接不抢标签/分屏/终端/键盘；挂起握手取消零影响、确认只取消目标，混合队列只清目标传输并保留其它会话/凭据；存储强杀、迁移回滚、Windows ACL 拒写、秘密扫描/整体密文与配额淘汰真实故障注入通过。最终 Node 171/171、真实 Chrome 191 PASS / 4 SKIP / 0 FAIL、0 pageerror。真实 desktop 仅历史第四轮核心构建实测；第五至八轮仅自动化，未再人工复验最终 desktop；421 AC 全量成品签收仍 0/421。","afterLabel":"已补齐与仍缺的部分","reqNote":"状态来源：docs/stage01-status.md（逐条 AC）与 docs/product-acceptance-2026-12-24.md。最终结论：Stage 01 23 条自动化/隔离通过、1 条部分（SET-05/1 的宿主原生部分）、1 条范围外不交付（SET-05/3，不计通过）。自动化/隔离与历史真实 desktop 核心实测均不等于 421 AC 全量成品签收；第五至八轮仅自动化，未再人工复验最终 desktop。"},{"short":"点亮主机","headline":"把一串地址，变成可以放心点击的主机。","problem":"主机散落、连接方式各记一份，密码明文或忘记存哪里；输错参数要连上才知道，主机指纹变了还可能被悄悄接受。","after":"目录、凭据、SSH、跳板、TOFU 与代理的 13 项 / 39 条 AC 源码和隔离自动化通过；历史集成轮补上真实交互终端、SFTP 上下传、Linux 监控、进程/网络/快捷命令与存储管理。用户保存并重启后，真实 desktop 当时构建（仅第四轮核心）通过终端键盘、F6 命令栏、监控与备份校验；第五至八轮仅真实 Chrome+回环 ssh2 自动化，未再人工复验。隧道仅占位；托管密钥库、代理认证、远端同步 UI 等不在此次收尾承诺；421 AC 全量成品签收仍 0/421。","gains":["Stage 02 原 13 项 / 39 条 AC 自动化/隔离通过，需求映射不变","最终 171/171 Node、真实 Chrome 191 PASS / 4 SKIP / 0 FAIL、0 pageerror；Stage 02 各入口与历史扩展保持通过，4 SKIP 不计通过","历史真实 DSH 隔离宿主与用户重启后的 desktop 第四轮核心已实测终端 whoami→tester、F6 命令栏 pwd→/home/tester、监控、进程/网络、快捷命令与备份双校验并留图；隔离成品用真实安装版 0.3.0-rc.5，截图来自当时构建","边界：第五至八轮仅自动化、未再人工验最终 desktop；隧道占位、托管密钥库/代理认证/远端同步 UI 不交付；自动化与隔离证据不等于 421 AC 全量成品签收，仍 0/421"],"caption":"真实 DSH 隔离宿主与 desktop 历史第四轮核心实测截图存 docs/evidence；第五至八轮仅自动化；下方动效区为概念预演","ids":["CON-01","CON-03","CON-04","CON-05","CON-06","CON-07","CON-09","CON-11","AUTH-01","AUTH-02","AUTH-03","AUTH-11","SES-07"],"index":2,"pad":"02","act":1,"items":[{"id":"CON-01","title":"连接树双入口与单一事实源","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"},{"id":"CON-03","title":"快速连接排序与最近记录","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"},{"id":"CON-04","title":"快速连接搜索、清空与空状态","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"},{"id":"CON-05","title":"激活连接与标签复用","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"},{"id":"CON-06","title":"连接管理器表格与工具栏","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"},{"id":"CON-07","title":"管理器搜索、折叠与过滤","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"},{"id":"CON-09","title":"连接与文件夹的菜单和键盘 CRUD","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"},{"id":"CON-11","title":"文件夹删除与子项提升","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"},{"id":"AUTH-01","title":"连接编辑器与输入校验","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"},{"id":"AUTH-02","title":"密码认证与凭据落库","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"},{"id":"AUTH-03","title":"私钥文件认证","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"},{"id":"AUTH-11","title":"编辑生效范围与并发删除保护","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"},{"id":"SES-07","title":"首次主机指纹与变更拒绝","pri":"M1","ac":3,"state":"3/3 自动化通过","stateClass":"delivered"}],"itemCount":13,"acCount":39,"status":"delivered","statusLabel":"原 AC 自动化通过 · 历史桌面核心实测","statusShort":"原 AC 自动化通过","statusText":"Stage 02 · 原需求 13 项 / 39 条 AC 源码与隔离自动化通过，最终纳入 Node 171/171、真实 Chrome 191 PASS / 4 SKIP / 0 FAIL 全量，无 pageerror。目录/凭据/SSH/跳板/TOFU、历史集成终端交互、SFTP 队列、Linux 监控、进程/网络、快捷命令与存储备份等回归继续通过。真实安装 DSH 0.3.0-rc.5 隔离宿主与用户重启后当时的 desktop 第四轮核心构建已实测；第五至八轮仅自动化、未再人工复验最终 desktop。隧道占位等非原 AC/超范围能力不交付；421 AC 全量成品签收仍 0/421。","afterLabel":"已交付并验证的能力","reqNote":"状态来源：docs/stage02-status.md（逐项映射）与 docs/product-acceptance-2026-12-24.md。13 项各 3 条共 39 条为源码/单测/真实浏览器/协议级自动化口径；历史真实 desktop 第四轮核心实测另列证据；第五至八轮仅自动化。421 AC 全量成品签收仍 0/421。"},{"short":"走进终端","headline":"点下去，不是漫长的“连接中”，而是真的进来了。","problem":"标签一关就丢，空标签与会话分不清；网络抖一下只看到卡死；多个监控和额外通道挂在主机上，断线后还可能留下幽灵资源。","after":"会话有清楚的状态、标签与关闭语义；保活判断失联，重连不假装成功，还能按主机关闭监控和额外通道。核心终端能交互、重绘、调整尺寸，键盘输入与远端输出不再只是“看起来像终端”。","gains":["会话状态有迹可循","保活、失联判定与资源收尾","真正的交互式终端"],"caption":"终端进入实时会话 · 保活信号稳定输送","ids":["SES-01","SES-02","SES-03","SES-06","SES-08","TERM-01"],"index":3,"pad":"03","act":1,"items":[{"id":"SES-01","title":"竖向会话列表、状态与排序","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SES-02","title":"标签与空白新标签语义","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SES-03","title":"标签基础操作","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SES-06","title":"SSH 保活与失联判定","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SES-08","title":"按主机关闭监控与额外通道","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TERM-01","title":"核心交互式终端","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"}],"itemCount":6,"acCount":18,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 03 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"},{"short":"文件与编辑","headline":"搬得稳、改得安，才算真的能干活。","problem":"只会看目录不算文件管理：上传一半断了、重名覆盖没有商量、失败任务无从重试；打开远程文件又怕没保存就被关掉。","after":"双栏 SFTP 可浏览、新建、改名、删除、上传下载；冲突先问覆盖、合并、跳过还是取消，队列能重试并保留失败现场。内置远程编辑器支持多标签；语法增强之前先守住底线：还有未保存修改，就别让窗口悄悄溜走。","gains":["双栏 SFTP 与可恢复的传输队列","覆盖前有选择，不是静默替换","多标签编辑器与离开保护"],"caption":"传输队列推进 · 未保存星号被守护","ids":["FILE-01","FILE-06","FILE-08","FILE-12","FILE-13","FILE-14","FILE-18","EDIT-01","EDIT-07"],"index":4,"pad":"04","act":1,"items":[{"id":"FILE-01","title":"SFTP 双栏文件浏览与地址栏","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-06","title":"新建与重命名远程文件","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-08","title":"普通 SFTP 删除（含取消）","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-12","title":"上传文件与文件夹","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-13","title":"下载文件与文件夹","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-14","title":"传输冲突：覆盖、合并、跳过或取消","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-18","title":"传输队列与失败重试","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"EDIT-01","title":"内置远程编辑器窗口、打开与多标签","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"EDIT-07","title":"未保存修改、关闭与退出保护","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"}],"itemCount":9,"acCount":27,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 04 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"},{"short":"保存即回传","headline":"在熟悉的编辑器里按下 Ctrl+S，变化自己回到服务器。","problem":"手工下载、改完再上传，最容易传错版本；远端同时被改过就可能盲覆盖，断网后重试还可能重复写。","after":"从 DSH 交接到本机熟悉的编辑器，使用隔离副本与明确路径映射。保存先比对版本基线：无冲突才安全替换远端并备份前版，有冲突交给你决定；失败、离线、重连都幂等重试，状态与崩溃恢复始终可见。","gains":["本地编辑，远端自动跟进","基线比对，拒绝盲目覆盖","断网可续，失败可查"],"caption":"Ctrl+S → 基线一致 → 安全替换 → 前版已备份","ids":["LINK-01","LINK-02","LINK-03","LINK-04","LINK-05","LINK-06","LINK-07"],"index":5,"pad":"05","act":1,"items":[{"id":"LINK-01","title":"宿主侧交接到本地编辑器","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"LINK-02","title":"隔离本地工作副本与路径映射","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"LINK-03","title":"监听本地保存并自动回传","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"LINK-04","title":"版本基线、远端变化冲突与解决","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"LINK-05","title":"失败、离线与重连幂等重试","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"LINK-06","title":"安全远端写、属性保持与本地备份","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"},{"id":"LINK-07","title":"同步状态呈现、生命周期与崩溃恢复","pri":"M1","ac":3,"state":"未交付","stateClass":"planned"}],"itemCount":7,"acCount":21,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 05 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"},{"short":"我的驾驶舱","headline":"工具不该来适应我，应该由我把它摆成顺手的形状。","problem":"固定四区只适合第一次打开。会话多了想并排，工具想收起或停靠右栏，看久了眼睛累，界面还不是母语。","after":"工具面板可重排、五落位、保存预设、恢复默认，也能收起、右栏停靠和最大化；布局与尺寸重启仍记得。会话可改名、重连保留主屏历史、分屏并联动上下文。中文或 English、明暗外观都可跟随系统或固定。","gains":["布局、预设、折叠与最大化","重连保历史，分屏可联动","语言与明暗跟着你走"],"caption":"拖动的面板吸附就位 · 主题跟着系统切换","ids":["WS-03","WS-04","WS-05","WS-06","WS-08","SES-04","SES-05","SES-09","SES-10","SES-11","SES-12","SET-02","SET-03"],"index":6,"pad":"06","act":2,"items":[{"id":"WS-03","title":"工作区重排与五落位","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"WS-04","title":"布局预设与恢复默认","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"WS-05","title":"工具面板收起、展开与切换页","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"WS-06","title":"工具面板右栏停靠与窄条","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"WS-08","title":"工具面板最大化","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SES-04","title":"会话临时重命名","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SES-05","title":"关闭全部与会话关闭确认","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SES-09","title":"重连保留主屏历史","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SES-10","title":"分屏创建、焦点与关闭","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SES-11","title":"分屏尺寸、移动与状态恢复","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SES-12","title":"分屏上下文联动","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SET-02","title":"界面语言：跟随系统、English、简体中文","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SET-03","title":"外观三态：跟随系统实时切换及固定主题","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"}],"itemCount":13,"acCount":39,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 06 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"},{"short":"更快更稳","headline":"快，是少按几个键；稳，是意外发生时也不丢字。","problem":"长输出里翻不到错误，终端被挤在小格。代码高亮不够只是难读；更危险的是保存写到一半断线，或者远端已经变了还照旧覆盖。","after":"终端可查找、全屏，命令输入框带历史，字体、配色、编码、鼠标和快捷键都能调。编辑器有语法高亮、查找替换、二进制识别、原子保存和远端变化冲突处理，保持编码换行，断线可续；LINK 也明确二进制、大文件与换行边界，不假装什么都能自动回传。","gains":["看得清：查找、全屏、字体配色","少按键：历史与可定制输入","写得稳：原子替换，冲突不静默"],"caption":"查找命中 3 / 7 · 远端变化时先停下来问你","ids":["TERM-02","TERM-03","TERM-04","TERM-06","TERM-07","TERM-08","TERM-10","TERM-11","TERM-12","EDIT-02","EDIT-03","EDIT-04","EDIT-05","EDIT-06","EDIT-08","LINK-08"],"index":7,"pad":"07","act":2,"items":[{"id":"TERM-02","title":"终端查找","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TERM-03","title":"终端全屏模式","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TERM-04","title":"命令输入框基础","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TERM-06","title":"命令输入框历史","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TERM-07","title":"终端字体与排版","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TERM-08","title":"终端配色与明暗主题","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TERM-10","title":"终端编码与按键映射","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TERM-11","title":"光标样式与鼠标行为","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TERM-12","title":"快捷键自定义、冲突与保留键","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"EDIT-02","title":"语法高亮、查找替换与编辑辅助","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"EDIT-03","title":"读取限制、二进制识别与默认程序副本","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"EDIT-04","title":"保存策略：原子替换与受控回退","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"EDIT-05","title":"远程变化冲突：覆盖或重载","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"EDIT-06","title":"逐行换行与编码保持","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"EDIT-08","title":"断线保存、跨会话续连与权限边界","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"LINK-08","title":"二进制、大文件与编码换行边界","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"}],"itemCount":16,"acCount":48,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 07 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"},{"short":"更大的舰队","headline":"主机从三台变成三百台，管理方式不能还是复制粘贴。","problem":"连接一多就找不到；换电脑要重录，旧客户端和表格更难搬。密码散记，密钥轮换怕漏条目；跳板、代理、多跳链配错一层就连不上。","after":"连接可搜索、多选批量连接、拖放归档、回收站恢复，跳板依赖提前告警。托管密钥库能导入、看指纹、轮换和缺失恢复；每主机登录命令、终端覆盖、代理与多跳认证链有统一位置。导入器接受旧客户端、OpenSSH config 与表格文本，去重后如实报告成败。","gains":["批量连接、分组、回收站","密钥库可轮换，多跳链可配","旧资料带着去重报告搬进来"],"caption":"多源导入汇入同一份主机清单 · 密钥库轮换完成","ids":["CON-02","CON-08","CON-10","CON-12","CON-13","CON-14","AUTH-04","AUTH-05","AUTH-07","AUTH-08","AUTH-09","AUTH-10","IMP-01","IMP-02","IMP-06","IMP-07"],"index":8,"pad":"08","act":2,"items":[{"id":"CON-02","title":"连接页展示、搜索与键盘操作","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"CON-08","title":"多选与批量连接","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"CON-10","title":"拖放移动的落点与层级","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"CON-12","title":"回收站、恢复与彻底删除","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"CON-13","title":"跳板机依赖警告","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"CON-14","title":"复制连接与凭据复制","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"AUTH-04","title":"托管密钥库的导入与指纹","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"AUTH-05","title":"密钥库条目管理、轮换与缺失恢复","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"AUTH-07","title":"每主机登录命令","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"AUTH-08","title":"主机级终端覆盖","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"AUTH-09","title":"代理连接","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"AUTH-10","title":"跳板机与多跳认证链","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"IMP-01","title":"统一导入流程、去重与结果报告","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"IMP-02","title":"参考客户端数据导入","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"IMP-06","title":"OpenSSH config 导入","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"IMP-07","title":"CSV、TSV、TXT 与 XLSX 批量导入","pri":"M2","ac":4,"state":"未交付","stateClass":"planned"}],"itemCount":16,"acCount":49,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 08 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"},{"short":"重复变按钮","headline":"日常最耗神的不是难命令，而是第 101 次重复。","problem":"回到项目目录、找文件、改权限、再上传一遍，拖拽失败只丢来一句“出错了”。命令每次重敲，发给一台还好，发多台又怕漏了确认。","after":"文件面板能排序筛选、跟随终端目录、处理软链接、改权限，拖放合并与流式并发有进度，下载队列有独立入口。快捷命令按组展示，可搜索、编辑、拖拽；发送时保留编码、目录、历史与多行，可选当前、全部或勾选会话，多目标先确认，失效目标明确提示。","gains":["移动、权限与并发传输","快捷命令分组，一键可达","多目标发送先确认"],"caption":"两个传输并发推进 · 一键命令等待多会话确认","ids":["FILE-02","FILE-03","FILE-05","FILE-07","FILE-11","FILE-15","FILE-19","CMD-01","CMD-02","CMD-03","CMD-04"],"index":9,"pad":"09","act":2,"items":[{"id":"FILE-02","title":"文件排序与当前目录筛选","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-03","title":"文件面板跟随终端目录","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-05","title":"软链接展示与解析","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-07","title":"远程修改权限 chmod","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-11","title":"拖放移动、合并与部分失败","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-15","title":"并发、流式传输与失败停止","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-19","title":"下载列表弹出框与入口同步","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"CMD-01","title":"快捷命令分组按钮、搜索与溢出显示","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"CMD-02","title":"命令与分组的增删改、复制及拖放","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"CMD-03","title":"发送快捷命令：编码、目录、历史与多行回车","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"CMD-04","title":"发送目标：当前、全部与勾选会话的确认和失效","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"}],"itemCount":11,"acCount":33,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 09 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"},{"short":"眼观六路","headline":"服务器出问题时，屏幕上应该先有线索，而不是先有猜测。","problem":"SSH 能连不等于看得见：谁在吃 CPU、内存涨没涨、网卡跑了多少、端口归谁、隧道通没通。很多工具要 root，或者把缺数据伪装成零。","after":"监控只在页面可见时按需采集，Linux 指标缺失会明确降级，分区与网卡显隐可记，系统信息只读汇总可复制。进程表按 CPU 口径筛选，socket 标出归属；本地、远程、动态转发各自启动、失败、重连、计数和诊断，SOCKS 边界与安全默认说清楚。","gains":["可见时采集，缺数据不造假","隧道独立失败、独立重连","进程与连接都能找到主人"],"caption":"指标随采样跳动 · 隧道各自在线，缺项如实降级","ids":["MON-01","MON-02","MON-03","MON-04","TUN-01","TUN-02","TUN-03","TUN-04","PROC-01","PROC-02","PROC-05","NET-01"],"index":10,"pad":"10","act":2,"items":[{"id":"MON-01","title":"Linux 服务器监控采集与降级","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"MON-02","title":"监控分区显隐与本地持久化","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"MON-03","title":"网卡选择、合计历史与缺失降级","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"MON-04","title":"系统信息只读汇总与复制","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TUN-01","title":"隧道添加编辑、类型与字段校验","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TUN-02","title":"隧道生命周期、独立失败与重连","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TUN-03","title":"隧道状态、计数与诊断","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"TUN-04","title":"转发语义、SOCKS 边界与安全默认","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"PROC-01","title":"进程表、筛选、排序与 CPU 口径","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"PROC-02","title":"可见时按需刷新与选择跟随","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"PROC-05","title":"进程页能力边界与断线状态","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"},{"id":"NET-01","title":"网络 socket 表、归属与筛选排序","pri":"M2","ac":3,"state":"未交付","stateClass":"planned"}],"itemCount":12,"acCount":36,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 10 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"},{"short":"多机同步","headline":"换一台电脑打开，还是那座熟悉的远港。","problem":"手工拷配置像寄一包散纸：旧电脑可能覆盖新电脑，密码与私钥也可能跟着跑出去；云盘只看得到一整个文件，冲突了没人知道哪边赢。","after":"可用 GitHub Gist、WebDAV 或 S3 兼容存储，远端只放一个整体密文 shelldock-sync.db.enc，经 Argon2id 与 AES-256-GCM 保护，服务只见密文。同步基于共有基线做三方合并，冲突计数后由你决定；只带跨机有意义的数据，默认不带保存的密码，私钥永不出走。","gains":["三家存储，一份端到端密文","三方合并，冲突由你裁决","只带该带的，私钥零暴露"],"caption":"同步范围导出 → 整体上锁 → 单份密文 → 解密合并","ids":["SET-06","SET-07","SET-08"],"index":11,"pad":"11","act":3,"items":[{"id":"SET-06","title":"同步服务接入与端到端加密边界","pri":"M3","ac":4,"state":"未交付","stateClass":"planned"},{"id":"SET-07","title":"三方合并、自动调度、冲突计数与强制替换","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SET-08","title":"同步范围与密码、私钥的最小暴露","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"}],"itemCount":3,"acCount":10,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 11 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"},{"short":"看见更深","headline":"不止知道“有点慢”，还要知道慢在谁身上、堵在哪一跳。","problem":"只看到 PID 和名字，不足以判断它是不是原来的进程；误发信号可能落到复用了 PID 的新进程。网络只看总量分不清方向，陌生端口归谁不知道，路由追踪还可能偷偷装工具。","after":"进程详情给出身份、环境与可复制信息，发信号或结束前校验启动时间，防 PID 复用。网络有清楚的吞吐口径、非 root 与协议降级、连接详情和快速定位；可选 IP 归属地先校验离线包并尊重隐私，xdb 仍是第三方普通文件；远端路由追踪不自动安装任何工具。","gains":["看清进程，也拦住误杀","吞吐与 socket 归属有上下文","归属地与路由，可选、可解释"],"caption":"进程身份通过复用保护 · 路由逐跳点亮，不自动装工具","ids":["PROC-03","PROC-04","NET-02","NET-03","NET-04","NET-05"],"index":12,"pad":"12","act":3,"items":[{"id":"PROC-03","title":"进程详情：身份、环境与复制","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"PROC-04","title":"发送信号与结束进程的防 PID 复用","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"NET-02","title":"吞吐口径、非 root 与协议降级","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"NET-03","title":"连接详情标签与快速定位","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"NET-04","title":"可选 IP 归属地下载、校验与隐私","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"NET-05","title":"远端路由追踪与无自动安装","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"}],"itemCount":6,"acCount":18,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 12 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"},{"short":"更多入口","headline":"来的路更多，开出去的窗也更多，但仍是同一座港口。","problem":"换个客户端就有一批会话要重录；工具面板被主窗口边框困住，多项目只能反复切标签；外部 CLI 智能体与手工会话混在一起，SSH Agent 也需要安全接入。","after":"Xshell、SecureCRT、MobaXterm 的会话也能沿统一流程导入。工具面板可成为独立窗口，主窗口可以多开并迁移会话；外部 CLI 编程智能体会话有清晰标识，SSH Agent 可作为认证方式接入，各自身份边界仍然清楚。","gains":["更多旧客户端数据迁入","工具可弹出，主窗口可多开","外部智能体与 SSH Agent 有身份"],"caption":"多源迁移逐项完成 · 工具窗弹出 · Agent 会话被标记","ids":["IMP-03","IMP-04","IMP-05","WS-09","WS-10","SES-13","AUTH-06"],"index":13,"pad":"13","act":3,"items":[{"id":"IMP-03","title":"Xshell 会话导入","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"IMP-04","title":"SecureCRT 会话导入","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"IMP-05","title":"MobaXterm 会话导入","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"WS-09","title":"工具面板独立窗口","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"WS-10","title":"多主窗口与会话迁移","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SES-13","title":"外部 CLI 编程智能体标识","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"AUTH-06","title":"SSH Agent 认证","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"}],"itemCount":7,"acCount":21,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 13 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"},{"short":"高手的细节","headline":"真正顺手的工具，藏在那些“要是能……就好了”的瞬间。","problem":"命令记得一半；危险 rm 太容易误触；右键菜单不合手；远程文件复制还要手打路径；打包解包吃满内存。命令编辑器想先试两行，草稿却可能先丢了。","after":"命令输入框会补全；快速删除 rm 默认关闭，必须明确开启。SFTP 右键菜单可自定义，远程复制写入本地临时剪贴板缓存，tar.gz 流式打包并安全解包。命令编辑器能选择整行发送、事务性暂存草稿，或把调试好的内容存为命令；异常退出也能恢复最后已提交的草稿。","gains":["少敲一半，也不误触危险操作","文件右键按你的习惯来","命令草稿不丢，片段能升为命令"],"caption":"补全在按键后出现 · 选中一行发送 · 草稿已提交","ids":["TERM-05","FILE-09","FILE-10","FILE-16","FILE-17","CMD-05"],"index":14,"pad":"14","act":3,"items":[{"id":"TERM-05","title":"命令输入框自动补全","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-09","title":"快速删除 rm（默认关闭）","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-10","title":"SFTP 右键菜单自定义","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-16","title":"远程复制到本地剪贴板的临时缓存","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-17","title":"tar.gz 流式打包传输与安全解包","pri":"M3","ac":4,"state":"未交付","stateClass":"planned"},{"id":"CMD-05","title":"命令编辑器：选择整行发送、暂存与存为命令","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"}],"itemCount":6,"acCount":19,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 14 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"},{"short":"远港由你定义","headline":"最后，它不是一套“通用主题”，而是一座写着你的名字的远港。","problem":"功能都齐了，却还像别人的工作台：终端底色单调、文件图标千篇一律；本地 shell 缺位，或者与远程会话混成一团；更新、托盘和生命周期又不该由插件硬抢。","after":"终端可以有自己的背景存档，已安装的 VSIX 图标主题让文件一眼可辨；两者留在本机主库，不随同步上传。本地终端同样能启动、识别本机身份与生命周期，但绝不冒充远程，不混入远程历史或同步。应用更新、托盘与系统生命周期交还 DSH，ShellDock 专注做好港口本身。","gains":["终端与文件图标有自己的样子","本地与远程边界清清楚楚","生命周期归宿主，插件不越位"],"caption":"主题背景与文件图标就位 · 本机终端标明身份 · 宿主接管生命周期","ids":["TERM-09","FILE-04","LOC-01","LOC-02","LOC-03","SET-09"],"index":15,"pad":"15","act":3,"items":[{"id":"TERM-09","title":"终端背景图片","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"FILE-04","title":"文件图标主题","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"LOC-01","title":"本地终端启动、shell 配置与运行支持","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"LOC-02","title":"本地终端身份、生命周期、计数与重连","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"LOC-03","title":"本地终端边界、共享入口与不持久化声明","pri":"M3","ac":3,"state":"未交付","stateClass":"planned"},{"id":"SET-09","title":"应用更新、托盘与系统生命周期归属","pri":"DSH","ac":3,"state":"未交付","stateClass":"planned"}],"itemCount":6,"acCount":18,"status":"planned","statusLabel":"未交付 · 目标预演","statusShort":"未交付","statusText":"Stage 15 · 未交付：当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。","afterLabel":"这一阶段完成后（目标形态）","reqNote":"本阶段仍以 docs/requirements/catalog.json 的目标/概念预演为主，未整体交付或签收；局部基础能力（如 Stage03/04/06/10 涉及的终端、文件、监控）本轮有原型或实现，不代表本阶段全部 AC 通过。"}];
 </script>
 <script>
 (() => {
@@ -2434,9 +2574,29 @@ window.STAGES = [{"short":"开港基石","headline":"先有一张真正的工作
     stageProblem: $('stageProblem'), stageAfter: $('stageAfter'), stageGains: $('stageGains'),
     reqDetails: $('reqDetails'), reqCount: $('reqCount'), reqList: $('reqList'), prevBtn: $('prevBtn'),
     nextBtn: $('nextBtn'), storyPos: $('storyPos'), sceneHost: $('sceneHost'), sceneCaption: $('sceneCaption'),
-    screen: $('screen'), tourBtn: $('tourBtn'), tourIco: $('tourIco'), tourTxt: $('tourTxt'), replayBtn: $('replayBtn')
+    screen: $('screen'), tourBtn: $('tourBtn'), tourIco: $('tourIco'), tourTxt: $('tourTxt'), replayBtn: $('replayBtn'),
+    deliveryBanner: $('deliveryBanner'), deliveryBadge: $('deliveryBadge'), deliveryText: $('deliveryText'),
+    afterIcon: $('afterIcon'), afterLabel: $('afterLabel'), reqNote: $('reqNote'),
+    visualStatusText: $('visualStatusText'), visualTag: $('visualTag'),
+    motionBtn: $('motionBtn'), motionIco: $('motionIco'), motionTxt: $('motionTxt')
   };
   const TOUR_MS = 12000;
+  const MOTION_KEY = 'shelldock.journey.motion';
+  let motionMode = 'full';
+  try { if (window.localStorage.getItem(MOTION_KEY) === 'reduce') motionMode = 'reduce'; } catch (err) { /* file:// 或隐私模式无存储 */ }
+  function applyMotion(mode, persist) {
+    motionMode = mode === 'reduce' ? 'reduce' : 'full';
+    document.documentElement.dataset.motion = motionMode;
+    if (persist) { try { window.localStorage.setItem(MOTION_KEY, motionMode); } catch (err) { /* 本次会话仍生效 */ } }
+    updateMotionUI();
+  }
+  function updateMotionUI() {
+    const reduced = motionMode === 'reduce';
+    els.motionBtn.setAttribute('aria-pressed', String(reduced));
+    els.motionBtn.title = reduced ? '动效已减弱；点击或在剧场点击重播即可恢复动画' : '减弱动效：暂停动画并让巡航保持静止';
+    els.motionIco.textContent = reduced ? '◌' : '✦';
+    els.motionTxt.textContent = reduced ? '开启动效' : '减弱动效';
+  }
   let idx = 0;
   let playing = false;
   let rafId = null;
@@ -2468,10 +2628,14 @@ window.STAGES = [{"short":"开港基石","headline":"先有一张真正的工作
         btn.dataset.stageIndex = String(k);
         btn.setAttribute('role', 'tab'); btn.setAttribute('aria-selected', 'false');
         btn.setAttribute('aria-controls', 'theater'); btn.tabIndex = -1;
-        btn.title = pad(k + 1) + ' · ' + s.short + '｜' + s.itemCount + ' 项需求 · ' + s.acCount + ' 条 AC';
+        const state = s.status || 'planned';
+        btn.classList.add('is-' + state);
+        btn.title = pad(k + 1) + ' · ' + s.short + '｜' + (s.statusLabel || '未交付 · 目标预演') + '｜' + s.itemCount + ' 项需求 · ' + s.acCount + ' 条 AC';
+        btn.setAttribute('aria-label', pad(k + 1) + ' ' + s.short + '，' + (s.statusLabel || '未交付 · 目标预演') + '，' + s.itemCount + ' 项需求 ' + s.acCount + ' 条 AC');
         const n = document.createElement('span'); n.className = 'n'; n.textContent = pad(k + 1);
         const short = document.createElement('span'); short.className = 'short'; short.textContent = s.short;
-        btn.append(n, short);
+        const st = document.createElement('span'); st.className = 'st'; st.textContent = s.statusShort || '未交付';
+        btn.append(n, short, st);
         row.append(btn);
       });
       group.append(caption, row);
@@ -2489,6 +2653,10 @@ window.STAGES = [{"short":"开港基石","headline":"先有一张真正的工作
       const row = document.createElement('div'); row.className = 'req-row';
       const id = document.createElement('span'); id.className = 'req-id'; id.textContent = it.id;
       const title = document.createElement('span'); title.className = 'req-title'; title.textContent = it.title;
+      if (it.state) {
+        const st = document.createElement('span'); st.className = 'req-state is-' + (it.stateClass || 'planned'); st.textContent = it.state;
+        title.append(st);
+      }
       const pri = document.createElement('span'); pri.className = 'req-pri'; pri.textContent = it.pri;
       pri.title = it.pri + ' · ' + it.ac + ' 条验收标准';
       row.append(id, title, pri); frag.append(row);
@@ -2527,6 +2695,7 @@ window.STAGES = [{"short":"开港基石","headline":"先有一张真正的工作
 
   function startTour() {
     if (playing) return;
+    if (motionMode === 'reduce') applyMotion('full', true);
     if (idx >= stages.length - 1) setStage(0, { fromTour: true });
     playing = true;
     updateTourUI();
@@ -2556,6 +2725,8 @@ window.STAGES = [{"short":"开港基石","headline":"先有一张真正的工作
     const s = stages[idx];
     const act = acts.find((a) => a.act === s.act) || acts[0] || { act: s.act, roman: '', name: '', pri: '', tagline: '' };
     const num = pad(idx + 1);
+    const state = s.status || 'planned';
+    const stateLabel = s.statusLabel || '未交付 · 目标预演';
 
     document.body.dataset.act = String(s.act);
     els.theater.dataset.act = String(s.act);
@@ -2580,6 +2751,18 @@ window.STAGES = [{"short":"开港基石","headline":"先有一张真正的工作
     els.stageGains.replaceChildren.apply(els.stageGains, s.gains.map((gain) => {
       const li = document.createElement('li'); li.textContent = gain; return li;
     }));
+    els.narrative.classList.remove('is-delivered', 'is-progress', 'is-planned');
+    els.narrative.classList.add('is-' + state);
+    els.deliveryBanner.className = 'delivery is-' + state;
+    els.deliveryBadge.textContent = stateLabel;
+    els.deliveryText.textContent = s.statusText || '当前只有需求目标与界面概念预演，尚无源码交付或自动化证据。';
+    els.deliveryBanner.setAttribute('aria-label', stateLabel + '：' + els.deliveryText.textContent);
+    els.afterIcon.textContent = state === 'delivered' ? '✓' : state === 'progress' ? '◐' : '→';
+    els.afterLabel.textContent = s.afterLabel || '这一阶段完成后（目标形态）';
+    els.reqNote.textContent = s.reqNote || '';
+    els.visualStatusText.textContent = state === 'delivered' ? '已交付自动化范围 · 界面为手绘模拟' : state === 'progress' ? '当前已确认部分 · 界面为手绘模拟' : '目标形态 · 界面为手绘模拟';
+    els.visualTag.textContent = '界面模拟 · 非实机截图';
+    els.stageGains.setAttribute('aria-label', state === 'delivered' ? '已交付的自动化范围对应的能力' : state === 'progress' ? '当前已确认的部分能力与证据' : '目标形态下的能力变化（尚未实现）');
 
     els.reqDetails.open = false;
     els.reqCount.textContent = s.itemCount + ' 项 · ' + s.acCount + ' 条 AC';
@@ -2588,8 +2771,9 @@ window.STAGES = [{"short":"开港基石","headline":"先有一张真正的工作
     els.prevBtn.disabled = idx === 0;
     els.nextBtn.disabled = idx === n - 1;
     els.storyPos.innerHTML = '<b>' + num + '</b> / ' + n;
-    els.sceneCaption.textContent = s.caption;
-    els.screen.setAttribute('aria-label', '概念模拟，并非实机截图。' + s.short + '阶段完成后：' + s.caption);
+    const captionPrefix = state === 'planned' ? '目标预演 · ' : '模拟示意 · ';
+    els.sceneCaption.textContent = captionPrefix + s.caption;
+    els.screen.setAttribute('aria-label', '概念界面模拟，非实机截图，也不是验收证据。' + s.short + '阶段，' + stateLabel + '：' + s.caption);
 
     // Re-mounting a cloned template restarts every CSS animation deterministically.
     const tpl = document.getElementById('tpl-' + num);
@@ -2633,8 +2817,16 @@ window.STAGES = [{"short":"开港基石","headline":"先有一张真正的工作
   });
   els.prevBtn.addEventListener('click', () => setStage(idx - 1));
   els.nextBtn.addEventListener('click', () => setStage(idx + 1));
-  els.replayBtn.addEventListener('click', () => setStage(idx));
+  els.replayBtn.addEventListener('click', () => {
+    // 重播是明确的播放意图：即使系统/上次选择要求减弱，也要恢复动画并从头重放。
+    if (motionMode === 'reduce') applyMotion('full', true);
+    setStage(idx);
+  });
   els.tourBtn.addEventListener('click', toggleTour);
+  els.motionBtn.addEventListener('click', () => {
+    if (motionMode === 'reduce') { applyMotion('full', true); setStage(idx); }
+    else { stopTour(); applyMotion('reduce', true); setStage(idx); }
+  });
 
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -2667,6 +2859,7 @@ window.STAGES = [{"short":"开港基石","headline":"先有一张真正的工作
     if (document.hidden && playing) stopTour();
   });
 
+  applyMotion(motionMode, false);
   buildRoute();
   updateTourUI();
   const initial = readHash();
@@ -2676,6 +2869,9 @@ window.STAGES = [{"short":"开港基石","headline":"先有一张真正的工作
   window.ShellDockJourney = Object.freeze({
     get stage() { return idx + 1; },
     get playing() { return playing; },
+    get motion() { return motionMode; },
+    get status() { return (stages[idx] || {}).status || 'planned'; },
+    get statusLabel() { return (stages[idx] || {}).statusLabel || ''; },
     go: (oneBased) => setStage(Number(oneBased) - 1),
     play: startTour,
     pause: stopTour
