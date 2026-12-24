@@ -12,14 +12,16 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 async function setup(t, handlerOptions = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-api-'))
   const store = openShellDockStore({ dataDir: dir })
-  const server = http.createServer(createApiHandler({ store, logger: { warn() {} }, ...handlerOptions }))
+  const handler = createApiHandler({ store, logger: { warn() {} }, ...handlerOptions })
+  const server = http.createServer(handler)
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
   t.after(async () => {
+    handler.dispose()
     await new Promise(resolve => { server.close(resolve); server.closeAllConnections() })
     store.close()
     fs.rmSync(dir, { recursive: true, force: true })
   })
-  return { dir, store, base: `http://127.0.0.1:${server.address().port}${SHELLDOCK_API_PREFIX}` }
+  return { dir, store, handler, server, base: `http://127.0.0.1:${server.address().port}${SHELLDOCK_API_PREFIX}` }
 }
 function post(base, route, value, headers = { 'Content-Type': 'application/json' }) {
   return fetch(base + route, { method: 'POST', headers, body: typeof value === 'string' ? value : JSON.stringify(value) })
@@ -30,7 +32,7 @@ test('API health and bootstrap expose the stored defaults with no-store headers'
   const { base } = await setup(t)
   const health = await json(await fetch(base + '/health'))
   assert.equal(health.status, 200)
-  assert.deepEqual(health.data, { ok: true, service: 'shelldock', schemaVersion: 1, ready: true })
+  assert.deepEqual(health.data, { ok: true, service: 'shelldock', schemaVersion: 3, ready: true })
   assert.equal(health.headers.get('cache-control'), 'no-store')
   assert.equal(health.headers.get('x-content-type-options'), 'nosniff')
   assert.match(health.headers.get('content-type'), /^application\/json/)
@@ -156,4 +158,20 @@ test('archive size limit and maintenance failure are reported without claiming a
   assert.equal(partial.data.compact, null)
   assert.equal(partial.data.maintenanceError.code, 'COMPACT_FAILED')
   assert.deepEqual((await json(await fetch(base + '/bootstrap'))).data.archives.map(row => row.version), [1, 2])
+})
+test('catalog event stream pushes external writes without exposing records, ignores rejected writes and closes on dispose', async t => {
+  const { base, handler } = await setup(t)
+  const req = http.get(base + '/events'); const response = await new Promise((resolve, reject) => { req.once('response', resolve); req.once('error', reject) }); response.setEncoding('utf8'); let buffer = ''; response.on('data', chunk => { buffer += chunk })
+  const waitFor = async (pattern, label) => { const deadline = Date.now() + 1500; while (!pattern.test(buffer)) { if (Date.now() > deadline) throw new Error('event stream did not deliver ' + label + ': ' + buffer); await new Promise(resolve => setTimeout(resolve, 10)) } }
+  assert.equal(response.statusCode, 200); assert.match(response.headers['content-type'], /^text\/event-stream/); assert.match(response.headers['cache-control'], /no-store/); assert.equal(response.headers['x-content-type-options'], 'nosniff')
+  await waitFor(/retry: 1500/, 'subscription acknowledgement')
+  const rejected = await post(base, '/folders/save', { name:'', parentId:null }); assert.equal(rejected.status, 400)
+  const wrongMethod = await json(await post(base, '/events', {})); assert.equal(wrongMethod.status, 405); assert.equal(wrongMethod.data.error.code, 'METHOD_NOT_ALLOWED')
+  await new Promise(resolve => setTimeout(resolve, 30)); assert.doesNotMatch(buffer, /event: catalog/)
+  const saved = await json(await post(base, '/folders/save', { name:'外部入口写入', parentId:null })); assert.equal(saved.status, 200)
+  await waitFor(/event: catalog\ndata: \{"seq":1,"at":"[0-9TZ:.\-]+"\}\n\n/, 'first catalog notification')
+  const changed = await json(await post(base, '/folders/save', { id:saved.data.folder.id, baseRevision:saved.data.folder.revision, name:'另一入口改名', parentId:null })); assert.equal(changed.status, 200)
+  await waitFor(/event: catalog\ndata: \{"seq":2,"at":/, 'second catalog notification')
+  assert.doesNotMatch(buffer, /外部入口写入|另一入口改名|parentId|credential/)
+  const ended = new Promise(resolve => response.once('end', resolve)); handler.dispose(); await ended
 })

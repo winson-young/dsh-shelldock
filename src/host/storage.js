@@ -6,7 +6,7 @@ import os from 'node:os'
 import crypto from 'node:crypto'
 import { SETTINGS, DEFAULT_SETTINGS, validateSettingsPatch, sanitizePersistedSettings } from '../shared/settings.js'
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 3
 export const DB_FILE = 'shelldock.db'
 export const CHUNK_SIZE = 64 * 1024
 const RECOVERY_MARKER = 'recovery-required.json'
@@ -44,7 +44,24 @@ CREATE TABLE IF NOT EXISTS archive_revisions (archive_id TEXT NOT NULL REFERENCE
 CREATE TABLE IF NOT EXISTS archive_parts (archive_id TEXT NOT NULL, version INTEGER NOT NULL, seq INTEGER NOT NULL, hash TEXT NOT NULL REFERENCES blobs(hash) ON DELETE RESTRICT, size_bytes INTEGER NOT NULL, PRIMARY KEY(archive_id, version, seq), FOREIGN KEY(archive_id, version) REFERENCES archive_revisions(archive_id, version) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS backup_records (id TEXT PRIMARY KEY, file_name TEXT NOT NULL, whole_sha256 TEXT NOT NULL UNIQUE, size_bytes INTEGER NOT NULL, schema_version INTEGER NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS backup_parts (backup_id TEXT NOT NULL REFERENCES backup_records(id) ON DELETE CASCADE, seq INTEGER NOT NULL, hash TEXT NOT NULL REFERENCES blobs(hash) ON DELETE RESTRICT, size_bytes INTEGER NOT NULL, PRIMARY KEY(backup_id, seq));
+CREATE TABLE IF NOT EXISTS folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL, parent_id TEXT REFERENCES folders(id) ON DELETE RESTRICT, sort_order INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision >= 1), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
+CREATE TABLE IF NOT EXISTS hosts (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535), username TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', folder_id TEXT REFERENCES folders(id) ON DELETE RESTRICT, sort_order INTEGER NOT NULL DEFAULT 0, auth_type TEXT NOT NULL CHECK(auth_type IN ('password','privateKey')), private_key_path TEXT, last_connect_at TEXT, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision >= 1), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
+CREATE TABLE IF NOT EXISTS known_hosts (address TEXT NOT NULL, port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535), algorithm TEXT NOT NULL, fingerprint TEXT NOT NULL, first_seen_at TEXT NOT NULL, PRIMARY KEY(address,port));
+CREATE INDEX IF NOT EXISTS hosts_folder_order ON hosts(folder_id, deleted_at, sort_order, created_at, id);
+CREATE INDEX IF NOT EXISTS folders_parent_order ON folders(parent_id, deleted_at, sort_order, created_at, id);
 `
+
+// Version 2 adds the structured connection catalogue. Secrets never appear in these tables.
+const MIGRATION_V2 = `
+CREATE TABLE IF NOT EXISTS folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL, parent_id TEXT REFERENCES folders(id) ON DELETE RESTRICT, sort_order INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision >= 1), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
+CREATE TABLE IF NOT EXISTS hosts (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535), username TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', folder_id TEXT REFERENCES folders(id) ON DELETE RESTRICT, sort_order INTEGER NOT NULL DEFAULT 0, auth_type TEXT NOT NULL CHECK(auth_type IN ('password','privateKey')), private_key_path TEXT, last_connect_at TEXT, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision >= 1), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
+CREATE TABLE IF NOT EXISTS known_hosts (address TEXT NOT NULL, port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535), algorithm TEXT NOT NULL, fingerprint TEXT NOT NULL, first_seen_at TEXT NOT NULL, PRIMARY KEY(address,port));
+CREATE INDEX IF NOT EXISTS hosts_folder_order ON hosts(folder_id, deleted_at, sort_order, created_at, id);
+CREATE INDEX IF NOT EXISTS folders_parent_order ON folders(parent_id, deleted_at, sort_order, created_at, id);
+`
+
+// Version 3 adds non-secret, optional per-host connection overrides. Existing host rows inherit defaults.
+const MIGRATION_V3 = `ALTER TABLE hosts ADD COLUMN options_json TEXT NOT NULL DEFAULT '{}';`
 
 export function validateLayout(input) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new ShellDockStorageError('INVALID_LAYOUT', '布局必须是对象')
@@ -117,14 +134,28 @@ export class ShellDockStore {
       if (existed) backupFile = this.snapshotFile(`pre-migration-v${from}`)
       this.db.exec('BEGIN IMMEDIATE')
       try {
-        if (from !== 0) throw new ShellDockStorageError('MIGRATION_UNSUPPORTED', `没有从 schema ${from} 升级到 ${SCHEMA_VERSION} 的迁移路径`)
-        this.db.exec(SCHEMA)
         const stamp = now(this.clock)
-        const put = this.db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
-        put.run('application', 'shelldock'); put.run('schema_version', String(SCHEMA_VERSION)); put.run('created_at', stamp); put.run('settings_revision', '0'); put.run('layout_revision', '0')
-        this.db.prepare('INSERT INTO layout(id,value_json,revision) VALUES(1,?,0)').run(JSON.stringify(DEFAULT_LAYOUT))
-        const stmt = this.db.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?)')
-        for (const item of SETTINGS) stmt.run(item.key, JSON.stringify(item.defaultValue), stamp)
+        let put
+        if (from === 0) {
+          this.db.exec(SCHEMA)
+          this.db.exec(MIGRATION_V3)
+          put = this.db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+          put.run('application', 'shelldock'); put.run('schema_version', String(SCHEMA_VERSION)); put.run('created_at', stamp); put.run('settings_revision', '0'); put.run('layout_revision', '0')
+          this.db.prepare('INSERT INTO layout(id,value_json,revision) VALUES(1,?,0)').run(JSON.stringify(DEFAULT_LAYOUT))
+          const stmt = this.db.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?)')
+          for (const item of SETTINGS) stmt.run(item.key, JSON.stringify(item.defaultValue), stamp)
+        } else if (from === 1) {
+          // Only additive tables: all version-1 preferences, archives and backup records remain byte-for-byte intact.
+          this.db.exec(MIGRATION_V2)
+          this.db.exec(MIGRATION_V3)
+          put = this.db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+          put.run('schema_version', String(SCHEMA_VERSION))
+          put.run('connections_created_at', stamp)
+        } else if (from === 2) {
+          this.db.exec(MIGRATION_V3)
+          put = this.db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+          put.run('schema_version', String(SCHEMA_VERSION))
+        } else throw new ShellDockStorageError('MIGRATION_UNSUPPORTED', `没有从 schema ${from} 升级到 ${SCHEMA_VERSION} 的迁移路径`)
         this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
         this.db.exec('COMMIT')
       } catch (error) { try { this.db.exec('ROLLBACK') } catch {} throw error }
@@ -264,8 +295,9 @@ export function restoreLatestValidBackup(options = {}) {
 export function verifyBackupFile(file) {
   let db; try {
     db = new DatabaseSync(file, { readOnly: true }); const rows = db.prepare('PRAGMA integrity_check').all(); if (rows.length !== 1 || rows[0].integrity_check !== 'ok') return { ok: false, reason: 'integrity_check failed' }; const schemaVersion = Number(db.prepare('PRAGMA user_version').get().user_version)
-    if (schemaVersion !== SCHEMA_VERSION) return { ok: false, reason: `schema ${schemaVersion} 与当前支持 ${SCHEMA_VERSION} 不兼容` }
-    const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row => row.name)); if (!['meta', 'settings', 'layout', 'blobs', 'archives', 'archive_revisions', 'archive_parts', 'backup_records', 'backup_parts'].every(name => tables.has(name))) return { ok: false, reason: '缺少 ShellDock 数据表' }
+    if (![1, 2, SCHEMA_VERSION].includes(schemaVersion)) return { ok: false, reason: `schema ${schemaVersion} 与当前支持 ${SCHEMA_VERSION} 不兼容` }
+    const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row => row.name)); const required = ['meta', 'settings', 'layout', 'blobs', 'archives', 'archive_revisions', 'archive_parts', 'backup_records', 'backup_parts', ...(schemaVersion >= 2 ? ['folders', 'hosts', 'known_hosts'] : [])]; if (!required.every(name => tables.has(name))) return { ok: false, reason: '缺少 ShellDock 数据表' }
+    if (schemaVersion >= 3 && !db.prepare('PRAGMA table_info(hosts)').all().some(column => column.name === 'options_json')) return { ok: false, reason: '主机表缺少高级选项列' }
     const meta = Object.fromEntries(db.prepare('SELECT key,value FROM meta').all().map(row => [row.key, row.value])); if (meta.application !== 'shelldock' || meta.schema_version !== String(schemaVersion)) return { ok: false, reason: 'ShellDock schema 标识不匹配' }
     const layout = db.prepare('SELECT value_json FROM layout WHERE id=1').get(); if (!layout) return { ok: false, reason: '缺少布局记录' }; let parsed; try { parsed = JSON.parse(layout.value_json) } catch { return { ok: false, reason: '布局 JSON 无效' } } validateLayout(parsed)
     const settingKeys = new Set(db.prepare('SELECT key FROM settings').all().map(row => row.key)); if (!SETTINGS.every(item => settingKeys.has(item.key))) return { ok: false, reason: '设置记录不完整' }

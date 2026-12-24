@@ -1,9 +1,13 @@
-/** Authenticated named HTTP resource for the ShellDock UI. IO happens outside SQLite transactions. */
+/** Authenticated named HTTP resource for ShellDock. Secret values are only accepted by POST and never returned. */
 import { ShellDockStorageError, SCHEMA_VERSION } from './storage.js'
-
+import { createConnectionService } from './connections.js'
+import { listLocalFiles } from './local-files.js'
+import { MAX_IMPORT_BYTES } from './connection-import.js'
 const PREFIX = '/shelldock/api'
 const MAX_JSON = 256 * 1024
 const MAX_ARCHIVE = 16 * 1024 * 1024
+// A JSON envelope may expand control characters and quotes beyond the file's UTF-8 byte limit.
+const MAX_IMPORT_BODY = 16 * 1024 * 1024
 const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
 function send(res, status, payload) { if (res.destroyed || res.writableEnded) return; const body = JSON.stringify(payload); res.writeHead(status, { ...headers, 'Content-Length': Buffer.byteLength(body) }); res.end(body) }
 function readJson(req, maxBytes) {
@@ -12,12 +16,12 @@ function readJson(req, maxBytes) {
     const chunks = []; let total = 0; let done = false
     const fail = error => { if (done) return; done = true; reject(error); req.resume() }
     req.on('data', chunk => { if (done) return; total += chunk.length; if (total > maxBytes) { fail(Object.assign(new Error('请求正文超过上限'), { status: 413, code: 'PAYLOAD_TOO_LARGE' })); return } chunks.push(chunk) })
-    req.on('end', () => { if (done) return; done = true; try { const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('JSON 根必须是对象'); resolve(parsed) } catch (error) { reject(Object.assign(new Error('JSON 正文无效'), { status: 400, code: 'INVALID_JSON' })) } })
+    req.on('end', () => { if (done) return; done = true; try { const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('JSON 根必须是对象'); resolve(parsed) } catch { reject(Object.assign(new Error('JSON 正文无效'), { status: 400, code: 'INVALID_JSON' })) } })
     req.on('error', () => fail(Object.assign(new Error('请求读取中断'), { status: 400, code: 'REQUEST_ABORTED' }))); req.on('aborted', () => fail(Object.assign(new Error('请求已中断'), { status: 400, code: 'REQUEST_ABORTED' })))
   })
 }
 function errorInfo(error) {
-  if (error?.status) return { status: error.status, code: error.code || 'REQUEST_ERROR', message: error.message }
+  if (error?.status) return { status: error.status, code: error.code || 'REQUEST_ERROR', message: error.message, details: error.details }
   if (error instanceof ShellDockStorageError) {
     const status = error.code === 'REVISION_CONFLICT' || error.code === 'ARCHIVE_KIND_CONFLICT' ? 409
       : error.code === 'ARCHIVE_NOT_FOUND' || error.code === 'BACKUP_NOT_FOUND' ? 404
@@ -28,7 +32,7 @@ function errorInfo(error) {
   }
   if (error?.code === 'INVALID_VALUE' || error?.code === 'UNKNOWN_SETTING' || error?.code === 'INVALID_PATCH' || error?.code === 'EMPTY_PATCH') return { status: 400, code: error.code, message: error.message }
   if ([5, 6].includes(error?.errcode & 0xff)) return { status: 503, code: 'STORE_BUSY', message: '本地存档正忙，请稍后重试；本次修改未提交' }
-  return { status: 500, code: 'INTERNAL_ERROR', message: '本地存档操作失败；请重新载入核对当前状态' }
+  return { status: 500, code: 'INTERNAL_ERROR', message: '本地操作失败；请重新载入核对当前状态' }
 }
 const isRevision = value => Number.isSafeInteger(value) && value >= 0
 function decodeArchiveBase64(raw) {
@@ -36,13 +40,30 @@ function decodeArchiveBase64(raw) {
   return Buffer.from(raw, 'base64')
 }
 
-export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger = null }) {
-  return async function shelldockApi(req, res) {
+export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger = null, connections = null, getCredentials = null }) {
+  const catalog = connections || createConnectionService({ store, getCredentials })
+  const listeners = new Set(); let eventSequence = 0
+  const publishCatalog = () => { const frame = `event: catalog\ndata: ${JSON.stringify({ seq: ++eventSequence, at: new Date().toISOString() })}\n\n`; for (const client of listeners) { try { if (!client.destroyed && !client.writableEnded) client.write(frame) } catch { listeners.delete(client) } } }
+  const closeEvents = () => { for (const client of listeners) { try { client.end() } catch {} } listeners.clear() }
+  const openEvents = (req, res) => {
+    res.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'Content-Encoding': 'identity' }); res.flushHeaders?.(); res.write('retry: 1500\n: shelldock catalog events\n\n')
+    listeners.add(res)
+    const heartbeat = setInterval(() => { try { if (!res.destroyed && !res.writableEnded) res.write(': heartbeat\n\n') } catch { cleanup() } }, 15000); heartbeat.unref?.()
+    const cleanup = () => { clearInterval(heartbeat); listeners.delete(res); req.removeListener('close', cleanup); res.removeListener('close', cleanup) }
+    res.on('error', cleanup); req.on('close', cleanup); res.on('close', cleanup)
+  }
+  const shelldockApi = async function (req, res) {
     try {
       const url = new URL(req.url || '/', 'http://shelldock.local'); let route = url.pathname.slice(PREFIX.length) || '/'; if (!route.startsWith('/')) route = '/' + route
+      if (route === '/events') { if (req.method !== 'GET') return send(res, 405, { ok:false, error:{ code:'METHOD_NOT_ALLOWED', message:'事件流仅支持 GET' } }); openEvents(req, res); return }
       if (req.method === 'GET') {
         if (route === '/health') return send(res, 200, { ok: true, service: 'shelldock', schemaVersion: SCHEMA_VERSION, ready: !store.closed })
-        if (route === '/bootstrap') return send(res, 200, { ok: true, schemaVersion: SCHEMA_VERSION, settings: store.settingsSnapshot(), layout: store.layoutSnapshot(), archives: store.listArchives(), backups: store.listBackups() })
+        if (route === '/bootstrap') return send(res, 200, { ok: true, schemaVersion: SCHEMA_VERSION, settings: store.settingsSnapshot(), layout: store.layoutSnapshot(), archives: store.listArchives(), backups: store.listBackups(), ...(await catalog.bootstrap(url.searchParams.get('includeDeleted') === '1')) })
+        if (route === '/catalog') return send(res, 200, { ok: true, ...(await catalog.bootstrap(url.searchParams.get('includeDeleted') === '1')) })
+        if (route === '/sessions') return send(res, 200, { ok: true, sessions: catalog.getSessions() })
+        if (route === '/known-hosts') return send(res, 200, { ok: true, knownHosts: catalog.listKnownHosts() })
+        if (route === '/local-files') return send(res, 200, { ok: true, ...listLocalFiles(url.searchParams.get('directory')) })
+        if (route === '/credentials/status') return send(res, 200, { ok: true, ...(await catalog.getCredentialStatus()) })
         if (route === '/archive') {
           const id = url.searchParams.get('id'); if (!id) return send(res, 400, { ok: false, error: { code: 'MISSING_ID', message: '缺少存档 id' } }); const rawVersion = url.searchParams.get('version');
           if (rawVersion !== null && !/^[1-9][0-9]{0,15}$/.test(rawVersion)) return send(res, 400, { ok: false, error: { code: 'INVALID_VERSION', message: 'version 必须是正整数' } })
@@ -55,8 +76,23 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
       if (route === '/layout') { const body = await readJson(req, MAX_JSON); if (!isRevision(body.baseRevision)) return send(res, 400, { ok: false, error: { code: 'INVALID_REVISION', message: 'baseRevision 必须是非负整数' } }); return send(res, 200, { ok: true, layout: store.saveLayout(body.layout, body.baseRevision) }) }
       if (route === '/archive') { const body = await readJson(req, Math.ceil(maxArchiveBytes * 4 / 3) + 65536); const data = decodeArchiveBase64(body.dataBase64); if (data.length > maxArchiveBytes) return send(res, 413, { ok: false, error: { code: 'ARCHIVE_TOO_LARGE', message: '存档正文超过上限' } }); return send(res, 201, { ok: true, archive: store.storeArchive({ id: body.id, kind: body.kind, title: body.title, data, state: body.state }) }) }
       if (route === '/archive/prune') { const body = await readJson(req, MAX_JSON); if (body.id !== undefined && (typeof body.id !== 'string' || !body.id)) return send(res, 400, { ok: false, error: { code: 'INVALID_ARCHIVE', message: 'id 必须是非空字符串或省略' } }); const result = store.pruneSyncedArchives(body.id); let compact = null, maintenanceError = null; try { compact = store.compact() } catch (error) { maintenanceError = { code: 'COMPACT_FAILED', message: '清理已提交，但空间回收未完成；稍后可重试' }; logger?.warn?.(`shelldock compact: ${error?.stack || error}`) } return send(res, 200, { ok: true, result, compact, ...(maintenanceError ? { maintenanceError } : {}) }) }
+      if (route === '/folders/save') { const folder = await catalog.saveFolder(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, folder }); publishCatalog(); return }
+      if (route === '/folders/delete') { const result = await catalog.deleteFolder(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, result }); publishCatalog(); return }
+      if (route === '/hosts/save') { const host = await catalog.saveHost(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, host }); publishCatalog(); return }
+      if (route === '/hosts/delete') { const result = await catalog.deleteHost(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, result }); publishCatalog(); return }
+      if (route === '/hosts/passphrase') { const credential = await catalog.storePassphrase(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, credential }); publishCatalog(); return }
+      if (route === '/hosts/clear-recent') { await readJson(req, MAX_JSON); const result = await catalog.clearRecent(); send(res, 200, { ok: true, ...result }); publishCatalog(); return }
+      if (route === '/imports/preview') { const result = await catalog.previewImport(await readJson(req, MAX_IMPORT_BODY)); send(res, 200, { ok: true, ...result }); return }
+      if (route === '/imports/commit') { const result = await catalog.commitImport(await readJson(req, MAX_IMPORT_BODY)); send(res, 200, { ok: true, result }); if (result.importedCount > 0) publishCatalog(); return }
+      if (route === '/catalog/move') { const node = await catalog.moveNode(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, node }); publishCatalog(); return }
+      if (route === '/known-hosts/trust') return send(res, 200, { ok: true, result: await catalog.trustHostKey(await readJson(req, MAX_JSON)) })
+      if (route === '/hosts/connect') { const session = await catalog.connect(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, session }); publishCatalog(); return }
+      if (route === '/hosts/cancel') return send(res, 200, { ok: true, ...(await catalog.cancel(await readJson(req, MAX_JSON))) })
+      if (route === '/hosts/disconnect') return send(res, 200, { ok: true, ...(await catalog.disconnect(await readJson(req, MAX_JSON))) })
       return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: '未知的 ShellDock 接口' } })
-    } catch (error) { const info = errorInfo(error); if (info.status >= 500) logger?.warn?.(`shelldock api: ${error?.stack || error}`); send(res, info.status, { ok: false, error: { code: info.code, message: info.message } }) }
+    } catch (error) { const info = errorInfo(error); if (info.status >= 500) logger?.warn?.(`shelldock api: ${error?.stack || error}`); send(res, info.status, { ok: false, error: { code: info.code, message: info.message, ...(info.details ? { details: info.details } : {}) } }) }
   }
+  shelldockApi.dispose = closeEvents
+  return shelldockApi
 }
 export const SHELLDOCK_API_PREFIX = PREFIX

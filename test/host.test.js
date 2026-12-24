@@ -34,7 +34,7 @@ test('host entry registers one authenticated route and owns the store lifetime',
   assert.equal(route.auth, 'required')
   assert.equal(typeof route.handler, 'function')
   assert.equal(fs.existsSync(path.join(dir, 'shelldock.db')), true)
-  assert.deepEqual(await health(route.handler), { status: 200, data: { ok: true, service: 'shelldock', schemaVersion: 1, ready: true } })
+  assert.deepEqual(await health(route.handler), { status: 200, data: { ok: true, service: 'shelldock', schemaVersion: 3, ready: true } })
   assert.equal(disposed, false)
   disposers[0]()
   assert.equal(disposed, true)

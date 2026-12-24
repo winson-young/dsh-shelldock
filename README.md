@@ -2,47 +2,45 @@
 
 为 DeepSeek Harness（DSH）打造的现代化原生 SSH 工作台插件。
 
-> **当前状态：Stage 01 · 开港基石，开发预览。** 需求基线仍为 v0.2；仓库已有可运行的本地工作台壳层、选项中心、SQLite 存档/备份和隔离浏览器回归。**已通过 DSH 的插件管理器以本地目录链接方式安装并启用到本机 `desktop` profile（运行版本 `0.3.0-rc.5`）；尚未连接真实 SSH。** 管理器报告 `application: applied`，运行中的宿主已打开插件 SQLite；真实 GUI 的最终视觉、交互与跨重启验收仍待补证。下方 139 项功能清单与 421 条验收标准仍是目标约定，不代表已经交付。
+> **当前状态：Stage 02 · 点亮主机，源码交付完成。** 13 项功能、39 条验收条件均有实现映射与自动化证据。本机已安装的 DSH profile 仍是 Stage 01；本次交付没有自动重装或重启真实 DSH，安装版的最终验收仍按发布流程单独执行。逐项证据、已实现边界和未纳入本阶段的模块见 [Stage 02 实现与验收状态](docs/stage02-status.md)。
 >
-> 本阶段真正落地的内容、测试证据和未完成项见 [Stage 01 实现与验收状态](docs/stage01-status.md)。
+> Stage 02 在 Stage 01 的 SQLite 工作台基础上交付：主机/文件夹目录、DSH 凭据引用、真实 SSH 密码与私钥认证、TOFU 首次确认与指纹变更拒绝、逐跳独立校验的 SSH 跳板链、当前窗口会话标签、连接管理器、本机私钥文件选择器、按主机保存并在新会话冻结的终端覆盖、免认证 HTTP/SOCKS5 独立代理路由、exec 偏好，以及先预览再选择提交的 CSV/TSV/TXT/JSON 导入。
 
-## Stage 01 已落地（开发预览）
+## Stage 02 已交付范围
 
-| 范围 | 本仓库现状 |
+| 范围 | 仓库实现 |
 | --- | --- |
-| 插件包 | [package.json](package.json)、[cordis.patch.yml](cordis.patch.yml)、[icon.svg](icon.svg)、中英 locale；开发依赖只用于浏览器回归，不随 `npm pack` 发布。 |
-| 宿主入口 | [index.js](index.js) 注入 `webServer`，用生命周期持有 SQLite 实例并注册带 `auth: 'required'` 的 `/shelldock/api`；卸载先注销路由再关闭库。 |
-| 客户端 | [client.js](client.js) 注册侧栏入口和独立主面板；四区六工具页空壳、三根可拖/键盘/双击的布局分隔条、选项中心 6 组 17 项。仅减少动效、区域边界及尺寸/选择持久化等壳层行为已接线；空白占位不是 SSH 会话。 |
-| 统一存档 | [src/host/storage.js](src/host/storage.js) 使用目标运行时的 `node:sqlite`，实现设置/布局 CAS、分块内容归档、去重校验、同步旧修订清理、`VACUUM INTO` 备份、损坏隔离、迁移失败恢复和显式备份恢复。 |
-| 接口 | [src/host/api.js](src/host/api.js) 提供 health/bootstrap/settings/layout/archive/archive prune；严格 JSON/大小检查、无缓存、错误码与失败回滚提示。 |
-
-**不是可宣称“Stage 01 完成”的版本。** 真实 SSH 连接、终端输入输出、传输、隧道、进程和监控数据、会话标签状态、关闭确认与退出编排均尚未接入。SQLite 可用的是 schema 0→1 新库与本地备份 PoC，不是旧 JSON/文本存量升级或强制杀进程/掉电验收。右上/左侧占位、无活动会话的确认策略纯函数不等于业务验收。
+| 目录与凭据 | [connections.js](src/host/connections.js) 管理主机、文件夹、最近记录、跳板引用与导入事务；[credentials.js](src/host/credentials.js) 通过 DSH 凭据接口保存密码/私钥口令，SQLite 只存主机资料。缺少凭据服务时拒绝持久化，不降级写明文。并发更新由 SQLite 跨实例租约与主机修订号共同保护；私钥口令提交失败恢复旧记录，新密码在替换失败或过期提交时不会误删他人写入的凭据。不记住的新密码先清除旧记录，仅用于本次连接；已保存凭据后取消记住并不输入新值，也会清除旧记录。 |
+| SSH 与代理 | ssh2 真实握手，支持密码和 OpenSSH 私钥；首次显示 SHA-256 指纹，变化只报警不覆盖且不发送凭据。跳板逐跳建立真实 `forwardOut`，每跳有独立密钥、凭据与保活。独立 HTTP CONNECT / SOCKS5 代理是免认证 TCP 隧道，可位于跳板之后，失败不静默回退直连。 |
+| 工作台界面 | 快速连接、连接管理器、连接编辑器、登录与指纹确认、私钥/文件选择器、真实导入预览与提交。目录写入经 BroadcastChannel/SSE 送达，另有焦点、可见性和轮询兜底。同一主机的重复快速连接仅建立一个连接中标签；空白标签可复用且取消不遗留；外部更新/删除冲突保留草稿并可恢复。仅展示真实连接状态，不伪造终端数据。密钥库入口只提供能力说明。 |
+| 高级主机选项 | [host-options.js](src/host/host-options.js) 严格校验并持久化终端、跳板、代理与 exec 偏好；[proxy.js](src/host/proxy.js) 实现独立代理流。保活、跳板和代理实际参与新连接，终端/代理/exec 配置写入冻结快照，后续编辑不影响已建立会话。编码、TERM、退格尚无交互终端消费；exec 只保存偏好，不创建额外通道；隧道是无字段的未接入占位。 |
+| 导入连接 | [connection-import.js](src/host/connection-import.js) 解析带表头 UTF-8 CSV/TSV/TXT 或 JSON 数组/`{hosts:[]}`，最多 2 MiB、2000 行。秘密列丢弃、未知列忽略、不覆盖已有条目；预览零写入，确认仅创建所选可导入行依赖的缺失文件夹和主机，单事务提交，过期选择返回 409 且可重新预览。 |
 
 ### 运行验证
 
 ```bash
 npm install
 npm run check
-npm test                 # 19 项：设置、SQLite、HTTP API、宿主生命周期与清单
-npm run test:browser     # 真实 Chrome/Chromium，经隔离宿主契约夹具；非真实 DSH GUI 验收
+npm test                 # 62/62：后端、HTTP/SSE、真实 SSH、代理、目录并发、凭据租约、导入与脱敏回归
+npm run test:browser     # 真实 Chrome：隔离宿主契约夹具下 Stage 01 8 组 + Stage 02 76 组
 ```
 
-浏览器回归使用临时数据目录和模拟的 slots/layout 公开契约，验证实际 React 渲染、侧栏入口、六工具页、17 个设置控件、SQLite 往返、键盘/双击/最小值几何与响应式换列。它不会加载 profile 或修改当前 DSH GUI。浏览器不在默认位置时设置 `SHELLDOCK_BROWSER_PATH`；缺少浏览器时该可选命令会明确报错，而 `npm test` 不依赖 Chrome。
+浏览器回归使用临时 SQLite、回环 HTTP、测试凭据适配器，并经真实 `ssh2` Server、回环代理和可控跳板夹具验证；不加载真实 DSH profile，也不替代实际安装、重启、真实凭据存储和完整成品验收。浏览器不在默认位置时设置 `SHELLDOCK_BROWSER_PATH`。Stage 02 的 76 组包括基础 16、审计修复 6、目录/空态矩阵 13、高级选项/多跳 3、真实私钥 5、SSE 1、并发恢复 3、无凭据服务 2、字段校验 4、私钥轮换 5、长字段/筛选/键盘矩阵 6、导入 5、补充交互 3、最终并发/清理回归 4。
 
 ## 需求基线
 
-ShellDock 以固定的外部公开功能文档为体验蓝本，面向 DSH 原生插件形态独立设计，并纳入用户要求的“本地编辑器保存后自动安全回传远端”能力。
+以下为长期需求基线；本次源码交付只针对 Stage 02，不代表其余阶段或完整 M1/M2 已实现。
 
 | 文档 | 内容 |
 | --- | --- |
 | [需求说明与范围](docs/requirements/README.md) | 文档定位、快照来源、优先级、架构约束、风险与放行门禁。 |
 | [功能清单](docs/requirements/feature-inventory.md) | **16 个模块、139 项功能**，按 M1 / M2 / M3 / DSH 标出范围与边界。 |
 | [交互规范](docs/requirements/interactions.md) | 每项功能的操作、反馈、状态转换与失败处理；含 ShellDock 差异化 LINK 设计。 |
-| [验收标准](docs/requirements/acceptance.md) | **421 条可独立验证的检查**，便于实施后逐项勾选并留存证据；目前全部未通过。 |
+| [验收标准](docs/requirements/acceptance.md) | **421 条目标检查**；阶段交付证据见对应阶段状态文档，不表示全量基线已通过。 |
 | [结构化需求目录](docs/requirements/catalog.json) | `v0.2` 基线机读源：稳定编号、优先级、来源、交互与验收条件。 |
-| [开发旅程 · 动效预演](docs/shelldock-journey.html) | 离线单文件：把 139 项需求串成三幕、15 个开发小阶段，逐幕看完成态与所解决的问题；均为目标预演，非实机截图。 |
+| [开发旅程 · 动效预演](docs/shelldock-journey.html) | 离线单文件：把 139 项需求串成三幕、15 个开发小阶段；均为目标预演，非实机截图。 |
 
-v0.2 定稿的存储基线：ShellDock 自己的结构化存档（含命令输入历史、草稿与恢复）、同步基线与私有内容存档/备份统一进应用私有 SQLite 主库 `shelldock.db`；原始凭据留在系统安全存储，SSH `known_hosts` 信任记录仍由 OpenSSH/宿主维护，受管工作副本、远端真实文件、导入源与第三方 `ip2region.xdb` 保持普通文件；远端同步仍是整体 AES-256-GCM 加密的单文件 `shelldock-sync.db.enc`。SQLite 打包、WAL 并发/崩溃恢复和旧存档迁移（含 JSON 与旧草稿/本地历史文本）已列为 M1 放行 PoC，尚未验证。
+v0.2 定稿的存储基线：ShellDock 自己的结构化存档统一进应用私有 SQLite 主库；原始凭据留在 DSH 凭据服务，SQLite 只存引用；SSH `known_hosts` 的最终目标由 OpenSSH/宿主维护，当前 Stage 02 的 TOFU 暂存于 ShellDock SQLite，尚未接入或替代 OpenSSH 文件。受管工作副本、远端真实文件、导入源与第三方 `ip2region.xdb` 保持普通文件；远端同步仍是整体 AES-256-GCM 加密的单文件。主库已实现 schema v1→v3 迁移、备份与恢复；旧 JSON/历史文本导入、远端同步和更长保留策略不属于本阶段交付。
 
 ## 基线摘要
 

@@ -1,0 +1,24 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+import { readFileSync } from 'node:fs'
+const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
+function loadClient() { let registration; const window = { __ModuleLoader__: { load(entry) { registration = entry } } }; vm.runInNewContext(source, { window }); const React = { createElement() {}, useState() {}, useEffect() {}, useRef() {}, useMemo() {}, useCallback() {} }; return registration.factory(() => React).__test }
+const ids = value => [...value.map(host => host.id)]
+const stamp = n => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString()
+const host = (id, overrides = {}) => ({ id, name: 'Host ' + id, address: '127.0.0.1', port: 22, username: 'alice', note: '', createdAt: stamp(0), sortOrder: 0, lastConnectAt: null, ...overrides })
+test('quick entries order recent hosts by successful timestamp, promote without duplicates and keep over-cap hosts visible', () => {
+  const { quickEntries } = loadClient(); let hosts = ['A', 'B', 'C'].map((id, index) => host(id, { sortOrder: index + 1 }));
+  let view = quickEntries(hosts); assert.deepEqual(ids(view.recent), []); assert.deepEqual(ids(view.others), ['A', 'B', 'C']);
+  hosts = hosts.map(item => ({ ...item, lastConnectAt: stamp({ A: 1, B: 2, C: 3 }[item.id]) })); view = quickEntries(hosts); assert.deepEqual(ids(view.recent), ['C', 'B', 'A']); assert.deepEqual(ids(view.others), []);
+  hosts = hosts.map(item => item.id === 'A' ? { ...item, lastConnectAt: stamp(4) } : item); view = quickEntries(hosts); assert.deepEqual(ids(view.recent), ['A', 'C', 'B']); assert.equal(new Set(ids(view.recent)).size, 3);
+  hosts = Array.from({ length: 31 }, (_, index) => host('H' + String(index).padStart(2, '0'), { lastConnectAt: index === 0 ? null : stamp(index), sortOrder: index })); view = quickEntries(hosts); assert.equal(view.recent.length, 30); assert.equal(view.recent[0].id, 'H30'); assert.equal(view.recent[29].id, 'H01'); assert.deepEqual(ids(view.others), ['H00']);
+  const ties = [host('z', { lastConnectAt: stamp(1), sortOrder: 2 }), host('a', { lastConnectAt: stamp(1), sortOrder: 1 }), host('m', { lastConnectAt: stamp(1), sortOrder: 2 })]; assert.deepEqual(ids(quickEntries(ties).recent), ['a', 'm', 'z']);
+  hosts = [...hosts, host('deleted', { deletedAt: stamp(9), lastConnectAt: stamp(99) })]; view = quickEntries(hosts); assert.equal(view.recent.length, 30); assert.equal([...view.recent, ...view.others].some(item => item.id === 'deleted'), false);
+  const blank = [host('old', { createdAt: stamp(1) }), host('new', { createdAt: stamp(2) })]; assert.deepEqual(ids(quickEntries(blank).others), ['new', 'old']);
+})
+test('multi-field search normalizes case, ignores surrounding whitespace and never includes deleted hosts', () => {
+  const { hostMatches, searchTokens, quickEntries } = loadClient(); const item = host('prod', { name: 'Production API', address: '10.20.30.40', port: 2222, username: 'Deploy', note: 'Blue team' });
+  assert.deepEqual([...searchTokens('  PROD   blue  ')], ['prod', 'blue']); assert.equal(hostMatches(item, 'prod 2222 deploy blue'), true); assert.equal(hostMatches(item, 'production 10.20.30.40 BLUE'), true); assert.equal(hostMatches(item, 'prod missing'), false); assert.equal(hostMatches(item, '   '), true);
+  const view = quickEntries([item, { ...item, id: 'gone', deletedAt: stamp(1) }], 'blue'); assert.equal(view.search, true); assert.deepEqual(ids(view.matches), ['prod']);
+})

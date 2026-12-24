@@ -196,7 +196,7 @@ test('two handles see committed revisions and a busy writer yields STORE_BUSY-co
     assert.equal(b.saveSettings({ 'terminal.copyOnSelect': false }, 1).revision, 2)
     assert.equal(a.settingsSnapshot().revision, 2)
     a.close(); b.close()
-    assert.equal(SCHEMA_VERSION, 1)
+    assert.equal(SCHEMA_VERSION, 3)
     assert.ok(fs.existsSync(path.join(dir, DB_FILE)))
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
