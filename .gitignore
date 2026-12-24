@@ -1,0 +1,4 @@
+node_modules/
+.tmp-*/
+test/browser/harness.js
+test/browser/stage01-harness.png

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ShellDock 远港工作台",
+    "description": "ShellDock 第一阶段：可调整的四区 SSH 工作台壳层、设置中心、本机 SQLite 偏好与布局存档。当前不连接真实 SSH 主机，不保存密码或私钥。"
+  }
+}

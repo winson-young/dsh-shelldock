@@ -1,0 +1,36 @@
+{
+  "name": "@local/shelldock",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ShellDock local SSH workbench shell, settings and SQLite archive for DeepSeek Harness",
+  "type": "module",
+  "engines": { "dsh": "^0.3.0-rc.5" },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js", "client.js", "src", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:browser": "node test/browser/run.mjs",
+    "check": "node --check index.js && node --check client.js && node --check src/host/storage.js && node --check src/host/api.js && node --check src/shared/settings.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright-core": "1.66.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation", "@deepseek-ai/dsh-client-ui-layout", "@deepseek-ai/dsh-client-ui-sidebar"]
+    }
+  }
+}

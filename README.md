@@ -2,7 +2,32 @@
 
 为 DeepSeek Harness（DSH）打造的现代化原生 SSH 工作台插件。
 
-> **当前阶段：需求基线 v0.2 · 评审稿。** 仓库目前只有需求文档，尚未实现插件代码、未修改任何 DSH profile、未进行成品验收。下方功能清单与验收标准是待实现约定，不是已可用能力声明。
+> **当前状态：Stage 01 · 开港基石，开发预览。** 需求基线仍为 v0.2；仓库已有可运行的本地工作台壳层、选项中心、SQLite 存档/备份和隔离浏览器回归。**已通过 DSH 的插件管理器以本地目录链接方式安装并启用到本机 `desktop` profile（运行版本 `0.3.0-rc.5`）；尚未连接真实 SSH。** 管理器报告 `application: applied`，运行中的宿主已打开插件 SQLite；真实 GUI 的最终视觉、交互与跨重启验收仍待补证。下方 139 项功能清单与 421 条验收标准仍是目标约定，不代表已经交付。
+>
+> 本阶段真正落地的内容、测试证据和未完成项见 [Stage 01 实现与验收状态](docs/stage01-status.md)。
+
+## Stage 01 已落地（开发预览）
+
+| 范围 | 本仓库现状 |
+| --- | --- |
+| 插件包 | [package.json](package.json)、[cordis.patch.yml](cordis.patch.yml)、[icon.svg](icon.svg)、中英 locale；开发依赖只用于浏览器回归，不随 `npm pack` 发布。 |
+| 宿主入口 | [index.js](index.js) 注入 `webServer`，用生命周期持有 SQLite 实例并注册带 `auth: 'required'` 的 `/shelldock/api`；卸载先注销路由再关闭库。 |
+| 客户端 | [client.js](client.js) 注册侧栏入口和独立主面板；四区六工具页空壳、三根可拖/键盘/双击的布局分隔条、选项中心 6 组 17 项。仅减少动效、区域边界及尺寸/选择持久化等壳层行为已接线；空白占位不是 SSH 会话。 |
+| 统一存档 | [src/host/storage.js](src/host/storage.js) 使用目标运行时的 `node:sqlite`，实现设置/布局 CAS、分块内容归档、去重校验、同步旧修订清理、`VACUUM INTO` 备份、损坏隔离、迁移失败恢复和显式备份恢复。 |
+| 接口 | [src/host/api.js](src/host/api.js) 提供 health/bootstrap/settings/layout/archive/archive prune；严格 JSON/大小检查、无缓存、错误码与失败回滚提示。 |
+
+**不是可宣称“Stage 01 完成”的版本。** 真实 SSH 连接、终端输入输出、传输、隧道、进程和监控数据、会话标签状态、关闭确认与退出编排均尚未接入。SQLite 可用的是 schema 0→1 新库与本地备份 PoC，不是旧 JSON/文本存量升级或强制杀进程/掉电验收。右上/左侧占位、无活动会话的确认策略纯函数不等于业务验收。
+
+### 运行验证
+
+```bash
+npm install
+npm run check
+npm test                 # 19 项：设置、SQLite、HTTP API、宿主生命周期与清单
+npm run test:browser     # 真实 Chrome/Chromium，经隔离宿主契约夹具；非真实 DSH GUI 验收
+```
+
+浏览器回归使用临时数据目录和模拟的 slots/layout 公开契约，验证实际 React 渲染、侧栏入口、六工具页、17 个设置控件、SQLite 往返、键盘/双击/最小值几何与响应式换列。它不会加载 profile 或修改当前 DSH GUI。浏览器不在默认位置时设置 `SHELLDOCK_BROWSER_PATH`；缺少浏览器时该可选命令会明确报错，而 `npm test` 不依赖 Chrome。
 
 ## 需求基线
 

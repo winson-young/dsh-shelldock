@@ -1,0 +1,202 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { openShellDockStore, restoreLatestValidBackup, verifyBackupFile, DB_FILE, SCHEMA_VERSION, DEFAULT_LAYOUT } from '../src/host/storage.js'
+
+const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex')
+const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-storage-'))
+const clocks = () => { let n = 0; return () => new Date(Date.UTC(2026, 10, 1, 0, 0, n++)) }
+
+test('fresh SQLite store seeds defaults, persists settings/layout and keeps CAS revisions', () => {
+  const dir = temp()
+  try {
+    let store = openShellDockStore({ dataDir: dir, clock: clocks() })
+    assert.equal(store.settingsSnapshot().revision, 0)
+    assert.equal(store.settingsSnapshot().values['layout.showGrid'], true)
+    assert.deepEqual(store.layoutSnapshot().value, DEFAULT_LAYOUT)
+    const saved = store.saveSettings({ 'layout.showGrid': false, 'monitor.refreshMs': 1000 }, 0)
+    assert.equal(saved.revision, 1)
+    assert.throws(() => store.saveSettings({ 'layout.showGrid': true }, 0), e => e.code === 'REVISION_CONFLICT')
+    const layout = store.saveLayout({ ...DEFAULT_LAYOUT, leftWidth: 340, activeTool: 'network' }, 0)
+    assert.equal(layout.revision, 1)
+    assert.throws(() => store.saveLayout({ ...DEFAULT_LAYOUT, leftWidth: 9999 }, 1), e => e.code === 'INVALID_LAYOUT')
+    assert.equal(store.layoutSnapshot().value.leftWidth, 340)
+    store.close()
+    store = openShellDockStore({ dataDir: dir, clock: clocks() })
+    assert.equal(store.settingsSnapshot().values['layout.showGrid'], false)
+    assert.equal(store.settingsSnapshot().revision, 1)
+    assert.equal(store.layoutSnapshot().value.activeTool, 'network')
+    assert.equal(store.layoutSnapshot().revision, 1)
+    store.close()
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('injected transaction failure rolls back values, blobs and revisions', () => {
+  const dir = temp()
+  try {
+    const store = openShellDockStore({ dataDir: dir, clock: clocks() })
+    store.failNext('settings-save')
+    assert.throws(() => store.saveSettings({ 'layout.showGrid': false }, 0), e => e.code === 'INJECTED_FAILURE')
+    assert.equal(store.settingsSnapshot().values['layout.showGrid'], true)
+    assert.equal(store.settingsSnapshot().revision, 0)
+    store.failNext('archive-save')
+    assert.throws(() => store.storeArchive({ id: 'rollback.bin', kind: 'theme', data: Buffer.alloc(70000, 7) }), e => e.code === 'INJECTED_FAILURE')
+    assert.deepEqual(store.listArchives(), [])
+    store.close()
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('content archives roundtrip across chunks, detect tampering and prune only old synced revisions', () => {
+  const dir = temp()
+  try {
+    const store = openShellDockStore({ dataDir: dir, clock: clocks(), chunkSize: 65536 })
+    const data = crypto.randomBytes(160000)
+    const a = store.storeArchive({ id: 'theme.one', kind: 'theme', title: 'Theme', data, state: 'synced' })
+    assert.equal(a.version, 1)
+    assert.equal(a.sha256, sha(data))
+    const blobCount = store.db.prepare('SELECT count(*) AS n FROM blobs').get().n
+    assert.equal(blobCount, 3)
+    assert.deepEqual(store.readArchive('theme.one').data, data)
+    const v2 = store.storeArchive({ id: 'theme.one', kind: 'theme', data, state: 'synced' })
+    assert.equal(v2.version, 2)
+    assert.equal(store.db.prepare('SELECT count(*) AS n FROM blobs').get().n, blobCount)
+    assert.equal(store.storeArchive({ id: 'theme.one', kind: 'theme', data: Buffer.alloc(0), state: 'conflict' }).version, 3)
+    assert.deepEqual(store.readArchive('theme.one', 3).data, Buffer.alloc(0))
+    assert.throws(() => store.storeArchive({ id: 'theme.one', kind: 'role', data: Buffer.from('x') }), e => e.code === 'ARCHIVE_KIND_CONFLICT')
+    const pruned = store.pruneSyncedArchives('theme.one')
+    assert.equal(pruned.removedRevisions, 1)
+    assert.throws(() => store.readArchive('theme.one', 1), e => e.code === 'ARCHIVE_NOT_FOUND')
+    assert.equal(store.readArchive('theme.one', 2).data.length, data.length)
+    assert.equal(store.readArchive('theme.one', 3).data.length, 0)
+    store.db.prepare('UPDATE blobs SET data=? WHERE hash=?').run(Buffer.from('tampered'), sha(data.subarray(0, 65536)))
+    assert.throws(() => store.readArchive('theme.one', 2), e => e.code === 'ARCHIVE_CORRUPT')
+    const removed = store.deleteArchive('theme.one')
+    assert.equal(removed.deletedArchives, 1)
+    assert.equal(removed.reclaimedBlobs, 4)
+    const before = store.db.prepare('PRAGMA freelist_count').get().freelist_count
+    assert.ok(before > 0)
+    assert.equal(store.compact().after, 0)
+    store.close()
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('backup verifies, corrupt primary is quarantined and restore uses a verified snapshot', () => {
+  const dir = temp()
+  try {
+    let store = openShellDockStore({ dataDir: dir, clock: clocks() })
+    store.saveSettings({ 'layout.showGrid': false, 'terminal.copyOnSelect': true }, 0)
+    const backup = store.backup()
+    assert.equal(backup.sha256, sha(fs.readFileSync(backup.file)))
+    assert.equal(verifyBackupFile(backup.file).ok, true)
+    assert.equal(store.readBackup(backup.id).data.equals(fs.readFileSync(backup.file)), true)
+    assert.equal(store.listBackups()[0].verified, true)
+    store.close()
+    const main = path.join(dir, DB_FILE)
+    const original = fs.readFileSync(main)
+    const corruptBytes = Buffer.from('definitely not a SQLite database')
+    fs.writeFileSync(main, corruptBytes)
+    let quarantineDir
+    assert.throws(() => openShellDockStore({ dataDir: dir }), e => e.code === 'STORE_CORRUPT' && (quarantineDir = e.quarantineDir) && fs.existsSync(e.quarantineDir))
+    assert.ok(fs.existsSync(path.join(dir, 'recovery-required.json')))
+    assert.ok(!fs.existsSync(main))
+    const corruptHash = sha(fs.readFileSync(path.join(quarantineDir, DB_FILE)))
+    assert.equal(corruptHash, sha(corruptBytes))
+    assert.throws(() => openShellDockStore({ dataDir: dir }), e => e.code === 'RECOVERY_REQUIRED')
+    assert.ok(!fs.existsSync(main))
+    assert.equal(sha(fs.readFileSync(path.join(quarantineDir, DB_FILE))), corruptHash)
+    const restored = restoreLatestValidBackup({ dataDir: dir })
+    assert.equal(restored.sha256, backup.sha256)
+    assert.ok(!fs.existsSync(path.join(dir, 'recovery-required.json')))
+    assert.ok(original.length > 0)
+    assert.equal(sha(fs.readFileSync(main)), backup.sha256)
+    store = openShellDockStore({ dataDir: dir, clock: clocks() })
+    assert.equal(store.settingsSnapshot().values['layout.showGrid'], false)
+    assert.equal(store.settingsSnapshot().values['terminal.copyOnSelect'], true)
+    store.close()
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('invalid recovery candidates leave the primary untouched and the newest valid matches', () => {
+  const dir = temp()
+  try {
+    let store = openShellDockStore({ dataDir: dir, clock: clocks(), retryBaseMs: 1 })
+    store.saveSettings({ 'layout.showGrid': false }, 0)
+    const first = store.backup()
+    store.saveSettings({ 'layout.showGrid': true }, 1)
+    const second = store.backup()
+    store.close()
+    fs.writeFileSync(second.file, 'truncated backup')
+    const main = path.join(dir, DB_FILE)
+    const primaryHash = sha(fs.readFileSync(main))
+    const restored = restoreLatestValidBackup({ dataDir: dir })
+    assert.equal(restored.sha256, first.sha256)
+    store = openShellDockStore({ dataDir: dir })
+    assert.equal(store.settingsSnapshot().values['layout.showGrid'], false)
+    store.close()
+    fs.rmSync(first.file)
+    fs.rmSync(main)
+    const old = fs.readFileSync(path.join(dir, 'backups', path.basename(second.file)))
+    fs.rmSync(path.join(dir, 'backups'), { recursive: true, force: true })
+    fs.writeFileSync(main, old)
+    assert.throws(() => restoreLatestValidBackup({ dataDir: dir }), e => e.code === 'BACKUP_NOT_FOUND')
+    assert.equal(sha(fs.readFileSync(main)), sha(old))
+    assert.notEqual(primaryHash, sha(old))
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('newer schema is rejected without editing its bytes', () => {
+  const dir = temp()
+  try {
+    const db = new DatabaseSync(path.join(dir, DB_FILE))
+    db.exec("PRAGMA user_version = 99; CREATE TABLE future_data (x TEXT); INSERT INTO future_data VALUES ('keep');")
+    db.close()
+    const file = path.join(dir, DB_FILE)
+    const before = sha(fs.readFileSync(file))
+    assert.throws(() => openShellDockStore({ dataDir: dir }), e => e.code === 'SCHEMA_TOO_NEW' && e.found === 99)
+    assert.equal(sha(fs.readFileSync(file)), before)
+    assert.ok(!fs.existsSync(path.join(dir, 'quarantine')))
+    assert.ok(!fs.existsSync(path.join(dir, 'recovery-required.json')))
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('failed schema migration restores the pre-migration snapshot without quarantine', () => {
+  const dir = temp()
+  try {
+    const db = new DatabaseSync(path.join(dir, DB_FILE))
+    db.exec("CREATE TABLE settings (wrong_column TEXT); INSERT INTO settings VALUES ('legacy');")
+    db.close()
+    assert.throws(() => openShellDockStore({ dataDir: dir }), e => e.code === 'MIGRATION_FAILED')
+    assert.ok(!fs.existsSync(path.join(dir, 'quarantine')))
+    assert.ok(!fs.existsSync(path.join(dir, 'recovery-required.json')))
+    const backups = fs.readdirSync(path.join(dir, 'backups'))
+    assert.equal(backups.length, 1)
+    const check = new DatabaseSync(path.join(dir, DB_FILE), { readOnly: true })
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 0)
+    assert.equal(check.prepare('SELECT wrong_column FROM settings').get().wrong_column, 'legacy')
+    check.close()
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('two handles see committed revisions and a busy writer yields STORE_BUSY-compatible error', () => {
+  const dir = temp()
+  try {
+    const a = openShellDockStore({ dataDir: dir, busyTimeoutMs: 20, maxRetries: 0, retryBaseMs: 1 })
+    const b = openShellDockStore({ dataDir: dir, busyTimeoutMs: 20, maxRetries: 0, retryBaseMs: 1 })
+    a.saveSettings({ 'terminal.copyOnSelect': true }, 0)
+    assert.equal(b.settingsSnapshot().revision, 1)
+    const blocker = new DatabaseSync(path.join(dir, DB_FILE))
+    blocker.exec('BEGIN IMMEDIATE')
+    assert.throws(() => b.saveSettings({ 'terminal.copyOnSelect': false }, 1), e => [5, 6].includes(e.errcode & 0xff) || /locked|busy/i.test(e.message))
+    blocker.exec('ROLLBACK'); blocker.close()
+    assert.equal(a.settingsSnapshot().values['terminal.copyOnSelect'], true)
+    assert.equal(b.saveSettings({ 'terminal.copyOnSelect': false }, 1).revision, 2)
+    assert.equal(a.settingsSnapshot().revision, 2)
+    a.close(); b.close()
+    assert.equal(SCHEMA_VERSION, 1)
+    assert.ok(fs.existsSync(path.join(dir, DB_FILE)))
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})

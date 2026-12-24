@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ShellDock workbench",
+    "description": "Stage 01 ShellDock: a resizable four-zone SSH workbench shell, settings center, and local SQLite preferences and layout archives. It does not connect to real SSH hosts yet and never stores passwords or private keys."
+  }
+}
