@@ -15,6 +15,7 @@ ShellDock 以固定的外部公开功能文档为体验蓝本，面向 DSH 原�
 | [交互规范](docs/requirements/interactions.md) | 每项功能的操作、反馈、状态转换与失败处理；含 ShellDock 差异化 LINK 设计。 |
 | [验收标准](docs/requirements/acceptance.md) | **421 条可独立验证的检查**，便于实施后逐项勾选并留存证据；目前全部未通过。 |
 | [结构化需求目录](docs/requirements/catalog.json) | `v0.2` 基线机读源：稳定编号、优先级、来源、交互与验收条件。 |
+| [开发旅程 · 动效预演](docs/shelldock-journey.html) | 离线单文件：把 139 项需求串成三幕、15 个开发小阶段，逐幕看完成态与所解决的问题；均为目标预演，非实机截图。 |
 
 v0.2 定稿的存储基线：ShellDock 自己的结构化存档（含命令输入历史、草稿与恢复）、同步基线与私有内容存档/备份统一进应用私有 SQLite 主库 `shelldock.db`；原始凭据留在系统安全存储，SSH `known_hosts` 信任记录仍由 OpenSSH/宿主维护，受管工作副本、远端真实文件、导入源与第三方 `ip2region.xdb` 保持普通文件；远端同步仍是整体 AES-256-GCM 加密的单文件 `shelldock-sync.db.enc`。SQLite 打包、WAL 并发/崩溃恢复和旧存档迁移（含 JSON 与旧草稿/本地历史文本）已列为 M1 放行 PoC，尚未验证。
 
