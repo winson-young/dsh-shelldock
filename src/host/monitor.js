@@ -349,8 +349,7 @@ export function createMonitorService({
   const command = buildMonitorSampleCommand(statIntervalMs)
 
   const cache = new Map() // sessionId -> { cpu: {total, idle}, net: {rxBytes, txBytes, at} }
-  const inflight = new Map() // sessionId -> Promise<metrics>
-  const controllers = new Set() // 进行中采样的 AbortController
+  const inflight = new Map() // sessionId -> { task, controller }
   let disposed = false
 
   const warn = message => { try { logger?.warn?.(`shelldock monitor: ${message}`) } catch {} }
@@ -385,7 +384,10 @@ export function createMonitorService({
   const execCommand = (client, text, signal) => {
     if (typeof execFactory === 'function') {
       // 测试注入：(client, command) => Promise<{stdout, stderr?}>
-      const pending = Promise.resolve().then(() => execFactory(client, text)).then(normalizeExecResult)
+      const pending = Promise.resolve().then(() => {
+        signal.throwIfAborted()
+        return execFactory(client, text)
+      }).then(normalizeExecResult)
       return raceAbort(pending, signal)
     }
     return execOnClient(client, text, { timeoutMs: effectiveTimeout, maxOutputBytes: effectiveMaxBytes, signal })
@@ -393,15 +395,19 @@ export function createMonitorService({
 
   const collect = async (sessionId, signal) => {
     const client = getClient(sessionId)
+    if (typeof connections.isExecEnabled === 'function' && connections.isExecEnabled(sessionId) !== true) {
+      return unavailable('此主机的 exec 通道已关闭，监控已停用。请在连接编辑器中启用后重新连接。', sampledAtNow())
+    }
     let result
     try {
       result = await execCommand(client, command, signal)
     } catch (error) {
-      if (signal.aborted || error?.code === 'MONITOR_DISPOSED') throw disposedError()
+      signal.throwIfAborted()
+      if (error?.code === 'MONITOR_DISPOSED') throw error
       warn(`sample exec failed: ${error?.message || error}`)
       return unavailable(`远端采样失败：${error?.message || error || '未知错误'}`, sampledAtNow())
     }
-    if (signal.aborted) throw disposedError()
+    signal.throwIfAborted()
 
     const readAt = now()
     const sampledAt = new Date(readAt).toISOString()
@@ -471,30 +477,30 @@ export function createMonitorService({
   const sample = sessionId => {
     if (disposed) return Promise.reject(disposedError())
     const running = inflight.get(sessionId)
-    if (running) return running
+    if (running) return running.task
     const controller = new AbortController()
-    controllers.add(controller)
-    const task = (async () => {
-      try {
-        return await collect(sessionId, controller.signal)
-      } finally {
-        controllers.delete(controller)
-        if (inflight.get(sessionId) === task) inflight.delete(sessionId)
-      }
-    })()
-    inflight.set(sessionId, task)
+    const task = collect(sessionId, controller.signal).finally(() => {
+      if (inflight.get(sessionId)?.controller === controller) inflight.delete(sessionId)
+    })
+    inflight.set(sessionId, { task, controller })
     return task
+  }
+
+  const clearSession = sessionId => {
+    cache.delete(sessionId)
+    const running = inflight.get(sessionId)
+    inflight.delete(sessionId)
+    running?.controller.abort(notConnectedError())
   }
 
   /** 释放服务：取消进行中的采样（关闭通道）、清空缓存；之后 sample 会以 MONITOR_DISPOSED 拒绝。 */
   const dispose = () => {
     if (disposed) return
     disposed = true
-    for (const controller of controllers) { try { controller.abort() } catch {} }
-    controllers.clear()
+    for (const { controller } of inflight.values()) controller.abort(disposedError())
     inflight.clear()
     cache.clear()
   }
 
-  return { sample, dispose }
+  return { sample, dispose, clearSession }
 }

@@ -146,7 +146,7 @@ async function sessionUI(page) {
     // The Zone renders header, .sd-session-top and .sd-body.sd-session-connect as siblings inside .sd-zone.
     const zone = root.closest(".sd-zone") || root.parentElement || root
     const countEl = zone.querySelector(".sd-session-top > span[aria-live]")
-    const labelEl = zone.querySelector(".sd-session-top > span:first-child")
+    const labelEl = root.querySelector('[role="tablist"]')
     const tabs = [...root.querySelectorAll('[role="tablist"][aria-label="本窗口会话标签"] [role="tab"]')].map(tab => {
       const outer = tab.closest(".sd-session-tab")
       return {
@@ -159,7 +159,7 @@ async function sessionUI(page) {
     const top = document.querySelector(".sd-top")
     const actions = top ? top.querySelector(".sd-actions") : null
     return {
-      labelText: norm(labelEl ? labelEl.textContent : ""),
+      labelText: norm(labelEl ? labelEl.getAttribute("aria-label") : ""),
       countText: norm(countEl ? countEl.textContent : ""),
       tabs,
       emptyText: norm(root.querySelector(".sd-session-empty") ? root.querySelector(".sd-session-empty").textContent : ""),
@@ -396,9 +396,9 @@ try {
   const aSessionId = live1.sessions[0] && live1.sessions[0].sessionId
   console.log("EVIDENCE step1: A=" + JSON.stringify(uiA1) + " B=" + JSON.stringify({ countText: uiB0.countText, tabs: uiB0.tabs }) + " serverSessions=" + JSON.stringify(live1.sessions.map(s => s.sessionId || s)))
   check(sessionA0.trustShown === true, "A connecting fixture-A goes through the real host-key trust prompt", "trustDialogShown=true")
-  check(uiA1.labelText === "本窗口会话标签", "WS-02.AC3 A left-bottom label reads 本窗口会话标签 before counting", JSON.stringify(uiA1.labelText))
-  check(uiA1.countText === "1 个" && uiA1.tabs.length === 1 && uiA1.tabs[0].text.includes("fixture-A") && uiA1.tabs[0].ariaSelected === "true" && uiA1.tabs[0].text.includes("已连接"), "WS-02.AC3 A left-bottom count and list reflect its own single connected session (1 个)", JSON.stringify({ count: uiA1.countText, tabs: uiA1.tabs }))
-  check(uiB0.countText === "无会话" && uiB0.tabs.length === 0 && uiB0.emptyText.includes("还没有 SSH 会话"), "WS-02.AC3 B still shows 无会话 with zero tabs while only A is connected", JSON.stringify({ count: uiB0.countText, tabs: uiB0.tabs, empty: uiB0.emptyText }))
+  check(uiA1.labelText === "本窗口会话标签", "WS-02.AC3 A left-bottom tab list is named 本窗口会话标签", JSON.stringify(uiA1.labelText))
+  check(uiA1.countText === "会话 (1)" && uiA1.tabs.length === 1 && uiA1.tabs[0].text.includes("fixture-A") && uiA1.tabs[0].ariaSelected === "true" && uiA1.tabs[0].text.includes("已连接"), "WS-02.AC3 A left-bottom count and list reflect its own single connected session (会话 (1))", JSON.stringify({ count: uiA1.countText, tabs: uiA1.tabs }))
+  check(uiB0.countText === "会话 (0)" && uiB0.tabs.length === 1 && uiB0.tabs[0].ariaSelected === "true" && uiB0.tabs[0].text.includes("快速连接（空白）") && !uiB0.tabs[0].text.includes("fixture-A") && uiB0.emptyText === "", "WS-02.AC3 B still shows 会话 (0) with just its selected blank tab while only A is connected", JSON.stringify({ count: uiB0.countText, tabs: uiB0.tabs, empty: uiB0.emptyText }))
   check(live1.sessions.length === 1, "shared backend /sessions has exactly 1 live session after A connects fixture-A", JSON.stringify({ count: live1.sessions.length, sessionId: aSessionId }))
   const aSelectedTabText1 = uiA1.tabs[0].text
 
@@ -410,7 +410,7 @@ try {
   const uiB1 = await sessionUI(pageB)
   const live2 = await getJson("/sessions")
   check(live2.sessions.length === 2, "shared backend /sessions has 2 live sessions after B connects fixture-B", JSON.stringify({ count: live2.sessions.length, sessionIds: live2.sessions.map(s => s.sessionId) }))
-  check(uiB1.countText === "1 个" && uiB1.tabs.length === 1 && uiB1.tabs[0].text.includes("fixture-B") && uiB1.tabs[0].ariaSelected === "true" && !uiB1.tabs[0].text.includes("fixture-A"), "WS-02.AC3 B counts only its own new fixture-B session (1 个), not A's session in the shared store", JSON.stringify({ count: uiB1.countText, tabs: uiB1.tabs }))
+  check(uiB1.countText === "会话 (1)" && uiB1.tabs.length === 1 && uiB1.tabs[0].text.includes("fixture-B") && uiB1.tabs[0].ariaSelected === "true" && !uiB1.tabs[0].text.includes("fixture-A"), "WS-02.AC3 B counts only its own new fixture-B session (会话 (1)), not A's session in the shared store", JSON.stringify({ count: uiB1.countText, tabs: uiB1.tabs }))
   // A must receive the catalog SSE caused by B and complete a /sessions refresh while the shared backend holds 2 sessions.
   const prop1 = await waitAPropagation(tB1, "B connecting fixture-B")
   await sleep(900)
@@ -419,7 +419,7 @@ try {
   console.log("EVIDENCE step2: B connect started t=" + tB1 + "; A catalog SSE t=" + prop1.event.t + " (+" + (prop1.event.t - tB1) + "ms); A /sessions response t=" + prop1.response.t + " (+" + (prop1.response.t - prop1.event.t) + "ms after SSE); serverSessions=" + live3.sessions.length + "; A=" + JSON.stringify({ count: uiA2.countText, tabs: uiA2.tabs }))
   check(prop1.event.t >= tB1 && prop1.response.t >= prop1.event.t, "A actually received the cross-window catalog SSE and re-fetched /sessions while /sessions held 2 sessions", "evidence catalog@" + prop1.event.t + " /sessionsResponse@" + prop1.response.t)
   check(live3.sessions.length === 2 && live3.sessions.some(s => s.sessionId === aSessionId), "shared /sessions still has both sessions (A's session alive) after A's refresh", JSON.stringify({ count: live3.sessions.length, sessionIds: live3.sessions.map(s => s.sessionId) }))
-  check(uiA2.countText === "1 个", "WS-02.AC3 A left-bottom count stays 1 个 after B connects fixture-B and A refreshes from global /sessions", JSON.stringify({ before: uiA1.countText, after: uiA2.countText, serverSessions: live3.sessions.length }))
+  check(uiA2.countText === "会话 (1)", "WS-02.AC3 A left-bottom count stays 会话 (1) after B connects fixture-B and A refreshes from global /sessions", JSON.stringify({ before: uiA1.countText, after: uiA2.countText, serverSessions: live3.sessions.length }))
   check(uiA2.tabs.length === 1 && uiA2.tabs[0].text === aSelectedTabText1 && uiA2.tabs[0].ariaSelected === "true" && !uiA2.tabs.some(t => t.text.includes("fixture-B")), "WS-02.AC3 A tab list keeps only its fixture-A tab (no fixture-B tab added, no tab dropped, selection unchanged)", JSON.stringify({ before: uiA1.tabs, after: uiA2.tabs }))
   check(uiA2.tabs[0] && uiA2.tabs[0].text.includes("已连接"), "WS-02.AC3 A's own session tab stays connected after the other window's catalog/session update", JSON.stringify(uiA2.tabs))
 
@@ -435,7 +435,7 @@ try {
   const uiB2 = await sessionUI(pageB)
   const live4 = await getJson("/sessions")
   check(live4.sessions.length === 3, "shared backend /sessions has 3 live sessions after B also connects the same fixture-A host", JSON.stringify({ count: live4.sessions.length, sessionIds: live4.sessions.map(s => s.sessionId) }))
-  check(uiB2.countText === "2 个" && uiB2.tabs.length === 2 && uiB2.tabs.filter(t => t.ariaSelected === "true").length === 1 && uiB2.tabs.some(t => t.text.includes("fixture-A")) && uiB2.tabs.some(t => t.text.includes("fixture-B")), "WS-02.AC3 B now counts its own two tabs (2 个), including the same fixture-A host as A", JSON.stringify({ count: uiB2.countText, tabs: uiB2.tabs }))
+  check(uiB2.countText === "会话 (2)" && uiB2.tabs.length === 2 && uiB2.tabs.filter(t => t.ariaSelected === "true").length === 1 && uiB2.tabs.some(t => t.text.includes("fixture-A")) && uiB2.tabs.some(t => t.text.includes("fixture-B")), "WS-02.AC3 B now counts its own two tabs (会话 (2)), including the same fixture-A host as A", JSON.stringify({ count: uiB2.countText, tabs: uiB2.tabs }))
   const prop2 = await waitAPropagation(tB2, "B connecting the same fixture-A host")
   await sleep(900)
   const uiA3 = await sessionUI(pageA)
@@ -443,7 +443,7 @@ try {
   console.log("EVIDENCE step3: B second connect started t=" + tB2 + "; A catalog SSE t=" + prop2.event.t + " (+" + (prop2.event.t - tB2) + "ms); A /sessions response t=" + prop2.response.t + "; serverSessions=" + live5.sessions.length + "; A=" + JSON.stringify({ count: uiA3.countText, tabs: uiA3.tabs }) + "; B=" + JSON.stringify({ count: uiB2.countText, tabs: uiB2.tabs }))
   check(prop2.event.t >= tB2 && prop2.response.t >= prop2.event.t, "A received another catalog SSE and re-fetched /sessions after B opened the same fixture-A host", "catalog@" + prop2.event.t + " /sessionsResponse@" + prop2.response.t)
   check(live5.sessions.length === 3 && live5.sessions.some(s => s.sessionId === aSessionId), "shared /sessions has 3 sessions and still includes A's original session", JSON.stringify({ count: live5.sessions.length, sessionIds: live5.sessions.map(s => s.sessionId) }))
-  check(uiA3.countText === "1 个" && uiA3.tabs.length === 1 && uiA3.tabs[0].text === aSelectedTabText1 && uiA3.tabs[0].ariaSelected === "true", "WS-02.AC3 A still counts only its own fixture-A tab (1 个) while B has two tabs and the backend has 3 sessions", JSON.stringify({ before: uiA1.countText, after: uiA3.countText, aTabs: uiA3.tabs, bCount: uiB2.countText, bTabs: uiB2.tabs.map(t => t.text) }))
+  check(uiA3.countText === "会话 (1)" && uiA3.tabs.length === 1 && uiA3.tabs[0].text === aSelectedTabText1 && uiA3.tabs[0].ariaSelected === "true", "WS-02.AC3 A still counts only its own fixture-A tab (会话 (1)) while B has two tabs and the backend has 3 sessions", JSON.stringify({ before: uiA1.countText, after: uiA3.countText, aTabs: uiA3.tabs, bCount: uiB2.countText, bTabs: uiB2.tabs.map(t => t.text) }))
   check(uiA3.tabs[0] && uiA3.tabs[0].text.includes("已连接") && !uiA3.tabs.some(t => t.text.includes("fixture-B")), "WS-02.AC3 A did not lose its own connected tab or absorb B's tabs after the same-host cross-window update", JSON.stringify(uiA3.tabs))
 
   // ======================= WS-02.AC2: selected state vs focus (run on B which has 2 connected tabs) =======================

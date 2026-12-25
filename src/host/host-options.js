@@ -3,34 +3,53 @@ export const TERMINAL_OVERRIDE_CHOICES = Object.freeze({
   encoding: Object.freeze(['inherit', 'utf-8', 'gb18030']),
   term: Object.freeze(['inherit', 'xterm-256color', 'xterm', 'screen-256color', 'vt100']),
   backspace: Object.freeze(['inherit', 'ascii', 'del']),
-  keepaliveSeconds: Object.freeze(['inherit', 0, 30, 60]),
 })
+export const KEEPALIVE_SECONDS_MIN = 0
+export const KEEPALIVE_SECONDS_MAX = 3600
+export function isValidKeepaliveSeconds(value) { return value === 'inherit' || (Number.isInteger(value) && value >= KEEPALIVE_SECONDS_MIN && value <= KEEPALIVE_SECONDS_MAX) }
 const HOST_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
-export const DEFAULT_HOST_OPTIONS = Object.freeze({ terminal: Object.freeze({ encoding:'inherit', term:'inherit', backspace:'inherit', keepaliveSeconds:'inherit' }), jump: Object.freeze({ hostId: null }), proxy: Object.freeze({ mode:'direct' }), exec: Object.freeze({ enabled:false }) })
+export const DEFAULT_HOST_OPTIONS = Object.freeze({ terminal: Object.freeze({ encoding:'inherit', term:'inherit', backspace:'inherit', keepaliveSeconds:'inherit' }), jump: Object.freeze({ hostId: null }), proxy: Object.freeze({ mode:'direct' }), exec: Object.freeze({ enabled:true }) })
 export class HostOptionsError extends Error { constructor(field, message, code = 'INVALID_TERMINAL_OVERRIDE') { super(message); this.name = 'HostOptionsError'; this.code = code; this.field = field } }
 /** Parse persisted JSON without making a corrupted optional field block the connection catalogue. */
-export function readHostOptions(raw) {
-  let value; try { value = typeof raw === 'string' ? JSON.parse(raw || '{}') : raw } catch { value = {} }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) value = {}
+export function readHostOptions(raw = {}) {
+  let value
+  try { value = typeof raw === 'string' ? JSON.parse(raw) : raw } catch { return normalizeHostOptions({}, false) }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return normalizeHostOptions({}, false)
+  // Only valid legacy records inherit the default. Salvage other fields without granting exec on corruption.
+  try {
+    return checkHostOptions(value, { stored:true })
+  } catch (error) {
+    if (!(error instanceof HostOptionsError)) throw error
+    return normalizeHostOptions(value, false)
+  }
+}
+function normalizeHostOptions(value, execEnabled) {
   const terminal = value.terminal && typeof value.terminal === 'object' && !Array.isArray(value.terminal) ? value.terminal : {}
-  const out = { terminal: {}, jump: { hostId: null }, proxy: { mode: 'direct' }, exec: { enabled:false } }
+  const out = { terminal: {}, jump: { hostId: null }, proxy: { mode: 'direct' }, exec: { enabled:execEnabled } }
   for (const [key, choices] of Object.entries(TERMINAL_OVERRIDE_CHOICES)) out.terminal[key] = choices.includes(terminal[key]) ? terminal[key] : 'inherit'
+  out.terminal.keepaliveSeconds = isValidKeepaliveSeconds(terminal.keepaliveSeconds) ? terminal.keepaliveSeconds : 'inherit'
   const jump = value.jump && typeof value.jump === 'object' && !Array.isArray(value.jump) ? value.jump : {}
   if (typeof jump.hostId === 'string' && HOST_ID.test(jump.hostId)) out.jump.hostId = jump.hostId.toLowerCase()
   const proxy = value.proxy && typeof value.proxy === 'object' && !Array.isArray(value.proxy) ? value.proxy : {}
   if (['socks5','http'].includes(proxy.mode) && typeof proxy.host === 'string' && proxy.host.trim() === proxy.host && !/[\s/\\@]/.test(proxy.host) && proxy.host.length > 0 && proxy.host.length <= 255 && Number.isInteger(proxy.port) && proxy.port >= 1 && proxy.port <= 65535) out.proxy = { mode:proxy.mode, host:proxy.host, port:proxy.port }
-  if (value.exec && typeof value.exec === 'object' && !Array.isArray(value.exec)) out.exec.enabled = value.exec.enabled === true
   return out
 }
 /** Strict write validation: reject unknown fields and invalid override values before touching the database. */
 export function validateHostOptions(raw) {
-  if (raw === undefined || raw === null) return readHostOptions('{}')
+  return checkHostOptions(raw)
+}
+function checkHostOptions(raw, { stored = false } = {}) {
+  if (raw === undefined || raw === null) raw = {}
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new HostOptionsError('options', '高级选项必须是对象')
   if (Object.keys(raw).some(key => key !== 'terminal' && key !== 'jump' && key !== 'proxy' && key !== 'exec')) throw new HostOptionsError('options', '高级选项包含未知分区')
   const terminal = raw.terminal === undefined ? {} : raw.terminal
   if (!terminal || typeof terminal !== 'object' || Array.isArray(terminal)) throw new HostOptionsError('terminal', '终端覆盖必须是对象')
   for (const [key, value] of Object.entries(terminal)) {
-    const choices = TERMINAL_OVERRIDE_CHOICES[key]
+    if (key === 'keepaliveSeconds') {
+      if (!isValidKeepaliveSeconds(value)) throw new HostOptionsError(key, '保活间隔必须是继承、关闭（0）或 0–3600 之间的整数秒')
+      continue
+    }
+    const choices = Object.hasOwn(TERMINAL_OVERRIDE_CHOICES, key) && TERMINAL_OVERRIDE_CHOICES[key]
     if (!choices) throw new HostOptionsError(key, `终端覆盖包含未知字段：${key}`)
     if (!choices.includes(value)) throw new HostOptionsError(key, `终端覆盖“${key}”的值无效，请选择继承或允许的选项`)
   }
@@ -43,19 +62,20 @@ export function validateHostOptions(raw) {
   if (!['direct','socks5','http'].includes(mode)) throw new HostOptionsError('proxyMode', '代理类型必须是直连、SOCKS5 或 HTTP', 'INVALID_PROXY_CONFIG')
   let normalizedProxy = { mode:'direct' }
   if (mode !== 'direct') {
-    const host = typeof proxy.host === 'string' ? proxy.host.trim() : ''
+    const host = typeof proxy.host === 'string' ? (stored ? proxy.host : proxy.host.trim()) : ''
     if (!host || host.length > 255 || /[\s/\\@]/.test(host)) throw new HostOptionsError('proxyHost', '代理主机必须是有效主机名或 IP，不含空白、斜线或 @（最多 255 字符）', 'INVALID_PROXY_CONFIG')
     if (!Number.isInteger(proxy.port) || proxy.port < 1 || proxy.port > 65535) throw new HostOptionsError('proxyPort', '代理端口必须是 1–65535 的整数', 'INVALID_PROXY_CONFIG')
     normalizedProxy = { mode, host, port:proxy.port }
   }
-  const exec = raw.exec === undefined ? { enabled:false } : raw.exec
+  const exec = Object.hasOwn(raw, 'exec') ? raw.exec : DEFAULT_HOST_OPTIONS.exec
   if (!exec || typeof exec !== 'object' || Array.isArray(exec) || Object.keys(exec).some(key => key !== 'enabled') || typeof exec.enabled !== 'boolean') throw new HostOptionsError('execEnabled', 'exec 通道偏好格式无效：启用值必须是布尔值', 'INVALID_EXEC_OPTIONS')
-  return readHostOptions({ terminal, jump: { hostId: jump.hostId || null }, proxy: normalizedProxy, exec })
+  return normalizeHostOptions({ terminal, jump, proxy: normalizedProxy }, exec.enabled)
 }
 /** Resolve the next connection only. Existing sessions keep their own frozen snapshot. */
 export function resolveTerminalOptions(hostOptions, globalSettings = {}) {
   const terminal = readHostOptions(hostOptions).terminal
   const encoding = terminal.encoding === 'inherit' ? (['utf-8','gb18030'].includes(globalSettings['terminal.encoding']) ? globalSettings['terminal.encoding'] : 'utf-8') : terminal.encoding
-  const keepaliveSeconds = terminal.keepaliveSeconds === 'inherit' ? ([0,30,60].includes(globalSettings['terminal.keepaliveSeconds']) ? globalSettings['terminal.keepaliveSeconds'] : 30) : terminal.keepaliveSeconds
+  const globalKeepalive = isValidKeepaliveSeconds(globalSettings['terminal.keepaliveSeconds']) && globalSettings['terminal.keepaliveSeconds'] !== 'inherit' ? globalSettings['terminal.keepaliveSeconds'] : 30
+  const keepaliveSeconds = terminal.keepaliveSeconds === 'inherit' ? globalKeepalive : terminal.keepaliveSeconds
   return { encoding, term:terminal.term === 'inherit' ? 'xterm-256color' : terminal.term, backspace:terminal.backspace === 'inherit' ? 'del' : terminal.backspace, keepaliveSeconds }
 }

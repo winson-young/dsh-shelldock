@@ -22,6 +22,7 @@ test('patch validation is atomic and rejects unknown keys and bad types', () => 
   for (const bad of [{ 'terminal.cursorStyle': 'strike' }, { 'monitor.refreshMs': 3000 }, { 'monitor.refreshMs': '2000' }, { 'layout.showGrid': 1 }, { 'no.such': true }, { 'terminal.copyOnSelect': true, 'terminal.cursorStyle': 'xx' }]) {
     assert.throws(() => validateSettingsPatch(bad), SettingsValidationError)
   }
+  const keepalive = SETTINGS.find(item => item.key === 'terminal.keepaliveSeconds'); assert.deepEqual({ type:keepalive.type, min:keepalive.min, max:keepalive.max }, { type:'integer', min:0, max:3600 }); for (const seconds of [0, 1, 15, 30, 60, 3599, 3600]) assert.equal(validateSettingsPatch({ 'terminal.keepaliveSeconds':seconds })['terminal.keepaliveSeconds'], seconds); for (const bad of [-1, 3601, 1.5, NaN, Infinity, '30', null]) assert.throws(() => validateSettingsPatch({ 'terminal.keepaliveSeconds':bad }), e => e.code === 'INVALID_VALUE' && e.key === 'terminal.keepaliveSeconds'); assert.equal(sanitizePersistedSettings({ 'terminal.keepaliveSeconds':3601 }).value['terminal.keepaliveSeconds'], 30); assert.equal(sanitizePersistedSettings({ 'terminal.keepaliveSeconds':0 }).value['terminal.keepaliveSeconds'], 0)
   const all = Object.fromEntries(SETTINGS.map(item => [item.key, item.defaultValue]))
   assert.deepEqual(validateSettingsPatch(all), all)
   assert.throws(() => validateSettingsPatch({}), e => e.code === 'EMPTY_PATCH')

@@ -45,8 +45,33 @@ function decodeArchiveBase64(raw) {
 export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger = null, connections = null, getCredentials = null, terminal = null, transfers = null, monitor = null }) {
   const catalog = connections || createConnectionService({ store, getCredentials })
   const listeners = new Set(); let eventSequence = 0
-  const publishCatalog = () => { const frame = `event: catalog\ndata: ${JSON.stringify({ seq: ++eventSequence, at: new Date().toISOString() })}\n\n`; for (const client of listeners) { try { if (!client.destroyed && !client.writableEnded) client.write(frame) } catch { listeners.delete(client) } } }
-  const closeEvents = () => { for (const client of listeners) { try { client.end() } catch {} } listeners.clear() }
+  const pendingExec = new Set()
+  const publish = (type, payload) => {
+    const frame = `event: ${type}\ndata: ${JSON.stringify({ seq: ++eventSequence, ...payload })}\n\n`
+    for (const client of listeners) {
+      try { if (!client.destroyed && !client.writableEnded) client.write(frame) } catch { listeners.delete(client) }
+    }
+  }
+  const publishCatalog = () => publish('catalog', { at: new Date().toISOString() })
+  const clearSession = (sessionId, reason = 'session-closed') => {
+    if (typeof sessionId !== 'string' || !sessionId) return
+    for (const job of pendingExec) if (job.sessionId === sessionId) job.cancel()
+    try { monitor?.clearSession?.(sessionId) } catch {}
+    try { terminal?.closeSession?.(sessionId, reason) } catch {}
+    try { transfers?.cancelSession?.(sessionId, 'session-closed') } catch {}
+  }
+  const unsubscribeSessions = catalog.onSessionEvent?.(event => {
+    if (event.status === 'disconnected') {
+      clearSession(event.sessionId, event.reason === 'disconnected' ? 'session-closed' : event.reason)
+    }
+    publish('session', event)
+  })
+  const closeEvents = () => {
+    unsubscribeSessions?.()
+    for (const job of pendingExec) job.cancel()
+    for (const client of listeners) { try { client.end() } catch {} }
+    listeners.clear()
+  }
   const openEvents = (req, res) => {
     res.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'Content-Encoding': 'identity' }); res.flushHeaders?.(); res.write('retry: 1500\n: shelldock catalog events\n\n')
     listeners.add(res)
@@ -72,7 +97,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
           const found = store.readArchive(id, rawVersion === null ? undefined : Number(rawVersion)); return send(res, 200, { ok: true, id: found.id, version: found.version, sha256: found.sha256, state: found.state, dataBase64: found.data.toString('base64') })
         }
         if (await handleStorageApi({ req, res, route, url, method: req.method, send, readJson, logger, store })) return
-        if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor })) return
+        if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec })) return
         return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: '未知的 ShellDock 接口' } })
       }
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅支持 GET 与 POST' } })
@@ -92,8 +117,13 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
       if (route === '/known-hosts/trust') return send(res, 200, { ok: true, result: await catalog.trustHostKey(await readJson(req, MAX_JSON)) })
       if (route === '/hosts/connect') { const session = await catalog.connect(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, session }); publishCatalog(); return }
       if (route === '/hosts/cancel') return send(res, 200, { ok: true, ...(await catalog.cancel(await readJson(req, MAX_JSON))) })
-      if (route === '/hosts/disconnect') { const body = await readJson(req, MAX_JSON); const sessionId = body?.sessionId; if (typeof sessionId === 'string' && sessionId) { try { terminal?.closeSession?.(sessionId, 'session-closed') } catch {} ; try { transfers?.cancelSession?.(sessionId, 'session-closed') } catch {} } return send(res, 200, { ok: true, ...(await catalog.disconnect(body)) }) }
-      if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor })) return
+      if (route === '/hosts/disconnect') {
+        const body = await readJson(req, MAX_JSON)
+        const result = await catalog.disconnect(body)
+        if (!catalog.onSessionEvent && result.disconnected) clearSession(body.sessionId)
+        return send(res, 200, { ok: true, ...result })
+      }
+      if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec })) return
       if (await handleStorageApi({ req, res, route, url, method: req.method, send, readJson, logger, store })) return
       return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: '未知的 ShellDock 接口' } })
     } catch (error) { const info = errorInfo(error); if (info.status >= 500) logger?.warn?.(`shelldock api: ${error?.stack || error}`); send(res, info.status, { ok: false, error: { code: info.code, message: info.message, ...(info.details ? { details: info.details } : {}) } }) }

@@ -669,6 +669,13 @@ test('fake：close 幂等、closeSession 隔离、连接断开/出错与其它�
     h.service.closeSession('sb')
     assert.equal(fb1.filter(frame => frame.type === 'closed').length, 1)
 
+    h.attach('timeout', new FakeClient())
+    const timed = h.service.create('timeout')
+    const notices = []
+    h.service.subscribe(timed.terminalId, frame => notices.push(frame))
+    h.service.closeSession('timeout', 'keepalive-timeout')
+    assert.equal(notices.at(-1).reason, 'keepalive-timeout')
+
     // closeSession 关闭该会话所有终端且使用默认 reason
     const clientC = h.attach('sc', new FakeClient())
     const c1 = h.service.create('sc')

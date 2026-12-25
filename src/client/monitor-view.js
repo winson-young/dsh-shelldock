@@ -1,26 +1,49 @@
 /** Live session monitor panel. CPU / memory / network throughput plus host identity; poll cadence follows the saved monitor.refreshMs setting immediately. */
-import { formatBytes } from './tools.js';
+import { execDisabledNotice, formatBytes } from './tools.js';
 export function MonitorPanel({ h, R, api, activeSession, settings, onStatus, compact = false }) {
-  const [sample, setSample] = R.useState(null);
-  const [error, setError] = R.useState('');
-  const sessionId = activeSession && activeSession.sessionId;
-  const connected = activeSession && activeSession.status === 'connected' && sessionId;
+  const [result, setResult] = R.useState(null);
+  const sessionId = activeSession?.sessionId;
+  const connected = activeSession?.status === 'connected' && Boolean(sessionId);
+  const disabled = connected && activeSession.execEnabled !== true;
   const interval = Number(settings['monitor.refreshMs']) || 2000;
   R.useEffect(() => {
-    let alive = true; let timer = null; let inFlight = false; setSample(null); setError('');
-    if (!connected) { onStatus && onStatus({ active: false, label: activeSession ? (activeSession.status === 'connecting' ? '监控：等待会话连接' : '监控未连接，无遥测数据') : '监控未连接，无遥测数据' }); return () => { alive = false; }; }
+    setResult(null);
+    if (!connected || disabled) {
+      const label = disabled ? '此主机的 exec 通道已关闭，监控已停用'
+        : activeSession?.status === 'connecting' ? '监控：等待会话连接' : '监控未连接，无遥测数据';
+      onStatus?.({ active: false, label });
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer;
     const tick = async () => {
-      if (!inFlight && !document.hidden) {
-        inFlight = true;
-        try { const res = await api('/monitor/sample?sessionId=' + encodeURIComponent(sessionId)); if (!alive) return; const next = res.sample || res; setSample(next); setError(next && next.available === false ? (next.reason || '远端暂不提供遥测') : ''); onStatus && onStatus({ active: Boolean(next && next.available !== false), label: next && next.available !== false ? '监控采样中 · ' + (next.hostname || activeSession.title || '') : '监控数据不可用' }); }
-        catch (err) { if (alive) { setError(err && err.message ? err.message : String(err)); onStatus && onStatus({ active: false, label: '监控采样失败' }); } }
-        finally { inFlight = false; }
+      if (signal.aborted) return;
+      if (!document.hidden) {
+        try {
+          const res = await api('/monitor/sample?sessionId=' + encodeURIComponent(sessionId), { signal });
+          if (signal.aborted) return;
+          const sample = res.sample || res;
+          const active = sample.available !== false;
+          setResult({ sessionId, sample, error: active ? '' : sample.reason || '远端暂不提供遥测' });
+          onStatus?.({ active, label: active ? '监控采样中 · ' + (sample.hostname || activeSession.title || '') : '监控数据不可用' });
+        } catch (err) {
+          if (signal.aborted) return;
+          const error = err?.message || String(err);
+          setResult({ sessionId, error, code: err?.code });
+          onStatus?.({ active: false, label: error });
+          if (err?.code === 'EXEC_DISABLED' || err?.code === 'NOT_CONNECTED') return;
+        }
       }
-      if (alive) timer = setTimeout(tick, interval);
+      if (!signal.aborted) timer = setTimeout(tick, interval);
     };
     tick();
-    return () => { alive = false; clearTimeout(timer); };
-  }, [api, connected, sessionId, interval]);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [api, activeSession?.status, connected, disabled, sessionId, interval]);
+  const current = connected && result?.sessionId === sessionId ? result : null;
+  if (disabled || current?.code === 'EXEC_DISABLED') return execDisabledNotice(h, '监控');
+  const sample = current?.sample;
+  const error = current?.error;
   const pct = n => Number.isFinite(Number(n)) ? Number(n).toFixed(1) : '—';
   const available = connected && sample && sample.available !== false;
   const cpu = available ? pct(sample.cpuPercent) : '—';

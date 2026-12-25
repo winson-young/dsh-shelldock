@@ -34,7 +34,7 @@ try {
   await openButton.click();
   const grid = page.locator('[data-testid=workspace-grid]'); await grid.waitFor({ timeout: 2500 });
   const bodyText = await page.locator('body').innerText();
-  for (const title of ['当前会话监控', '会话与连接', '终端 · 主会话', '文件']) assert.ok(bodyText.includes(title), 'visible zone ' + title);
+  for (const title of ['当前会话监控', '会话与连接', '终端 · 快速连接', '文件']) assert.ok(bodyText.includes(title), 'visible zone ' + title);
   const initial = await get('/bootstrap'); assert.equal(initial.layout.revision, 0); assert.equal(initial.layout.value.leftWidth, 280); assert.equal(initial.settings.revision, 0);
   console.log('PASS real module registration, sidebar activation and initial render');
   const toolTabs = page.locator('#sd-tool-pane').locator('..').locator('[role=tab]');

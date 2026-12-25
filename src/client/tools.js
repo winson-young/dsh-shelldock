@@ -157,13 +157,22 @@ function CommandsTool({ h, R, api, sessionId }) {
     result ? h('div', { className: 'xd-result' }, h('div', { className: 'xd-result-head' }, h('strong', null, result.label || ''), h('code', null, result.command || ''), h('span', { className: 'sd-pill' }, '退出码 ' + (result.code === null || result.code === undefined ? '—' : result.code))), h('pre', { className: 'xd-output', tabIndex: 0, 'aria-label': '命令输出' }, (result.stdout || '') + (result.stderr ? (result.stdout ? '\n' : '') + '[stderr]\n' + result.stderr : '') || '（无输出）')) : null);
 }
 
+export function execDisabledNotice(h, label) {
+  return h('div', { className: 'xd-tool xd-placeholder', role: 'status' },
+    h('strong', null, label + '已停用 · 此主机的 exec 通道已关闭'),
+    h('p', null, '如需使用，请在连接编辑器中启用“exec 通道（服务器监控）”并重新连接。终端和 SFTP 仍可使用。'));
+}
+
 export function ToolsPane(props) {
   const { h, tool, activeSession } = props; const sid = activeSession && activeSession.sessionId; const connected = activeSession && activeSession.status === 'connected';
   if (tool.id === 'transfers') return h(TransfersTool, props);
   if (tool.id === 'tunnels') return h(TunnelsTool, props);
   if (!connected || !sid) return h('div', { className: 'xd-tool xd-placeholder', role: 'status' }, h('strong', null, tool.label + ' · 等待已连接的 SSH 会话'), h('p', null, tool.hint + '。建立连接后此页自动载入当前会话的数据；尚未连接时不会展示模拟内容。'));
-  const bound = { ...props, sessionId: sid };
-  if (tool.id === 'files') return h(FilesTool, bound);
+  if (tool.id === 'files') return h(FilesTool, { ...props, sessionId: sid });
+  if (activeSession.execEnabled !== true && ['processes', 'network', 'commands'].includes(tool.id)) {
+    return execDisabledNotice(h, tool.label);
+  }
+  const bound = { ...props, key: sid, sessionId: sid };
   if (tool.id === 'processes') return h(ProcessesTool, bound);
   if (tool.id === 'network') return h(NetworkTool, bound);
   if (tool.id === 'commands') return h(CommandsTool, bound);

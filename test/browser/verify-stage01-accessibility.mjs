@@ -428,7 +428,7 @@ try {
   const base = "http://127.0.0.1:" + server.address().port
   const post = async (route, body) => { const response = await fetch(base + "/shelldock/api" + route, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); const text = await response.text(); expectEqual(response.status, 200, route + " HTTP"); return JSON.parse(text) }
   const getJson = route => getJsonAt(base, route)
-  await post("/hosts/save", { name: A11Y_HOST_NAME, address: "127.0.0.1", port: fixture.port, username: USERNAME, folderId: null, authType: "password", credential: { mode: "set", value: PASSWORD }, options: {} })
+  await post("/hosts/save", { name: A11Y_HOST_NAME, address: "127.0.0.1", port: fixture.port, username: USERNAME, folderId: null, authType: "password", credential: { mode: "set", value: PASSWORD }, options: { exec: { enabled: true } } })
 
   const executablePath = [process.env.SHELLDOCK_BROWSER_PATH, "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome", "/usr/bin/chromium"].filter(Boolean).find(candidate => existsSync(candidate))
   if (!executablePath) throw new Error("Chrome/Chromium not found")
@@ -463,8 +463,8 @@ try {
     expectEqual(await monitorDot.getAttribute("title"), "监控未连接，无遥测数据", "监控状态点 title")
     const terminalDot = page.locator('.sd-zone[aria-label="右上：终端与命令输入"] .sd-dot[role=img]')
     expectEqual(await terminalDot.count(), 1, "终端状态点 role=img")
-    expectEqual(await terminalDot.getAttribute("aria-label"), "尚无活动连接", "终端状态点未连接名称")
-    expectEqual(await terminalDot.getAttribute("title"), "尚无活动连接", "终端状态点 title")
+    expectEqual(await terminalDot.getAttribute("aria-label"), "快速连接（空白）", "终端状态点未连接名称")
+    expectEqual(await terminalDot.getAttribute("title"), "快速连接（空白）", "终端状态点 title")
     expectEqual(await page.getByRole("img", { name: "尚未连接任何会话", exact: true }).count(), 1, "状态点可按 role=img 名称定位")
     let s = await tabTo(page, "布局与尺寸", x => x.tag === "BUTTON" && x.text === "布局与尺寸")
     expectEqual(s.ariaExpanded, "false", "布局触发器初始 aria-expanded=false")

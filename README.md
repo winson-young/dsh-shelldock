@@ -2,7 +2,7 @@
 
 为 DeepSeek Harness（DSH）打造的 SSH 工作台插件。
 
- > **当前状态（2026-12-25）：Stage 01、02 已按约定范围完成，合计 63/63。** Stage 01 为 24/24（23 条自动化/隔离通过，1 条结合用户实测通过），Stage 02 为 39/39（自动化/隔离通过）。原始 64 条中 SET-05/3 按约定不交付。第九轮回归：`npm run check` 通过，Node **171/171**，真实 Chrome **254 PASS / 4 SKIP**，其中 Tideglass 专项 **63 断言通过**。
+ > **当前状态（2026-12-25）：Stage 01–03 已按约定范围完成，合计 81/81。** Stage 01 为 24/24（含用户补验），Stage 02 为 39/39，[Stage 03 · 走进终端](docs/stage03-status.md) 为 18/18（源码与隔离验证）。原始 82 条中 SET-05/3 按约定不交付。本轮 `npm run check` 通过，Node **192/192**，浏览器完成 Stage 03 专项；未重新执行第九轮的整个 Chrome 套件。
  >
  > **Tideglass 界面整改。** [polish.css](src/client/polish.css) 通过 [ext.js](src/client/ext.js) 接入构建，保留原控件、键盘、焦点、拖拽与业务行为：墨海/薄荷/琥珀的统一视觉、玻璃内高光、三色监控、两行主机卡、有层次的终端与工具页、克制的入场/状态动效及减少动效旁路。修复两处真实布局错误：设置弹窗的 `nav`/`main`/`footer` 错误嵌套导致内容列被压窄；连接管理器的文件夹行错误拼接了渲染对象，显示 `[object Object]生产环境`，同时把名称也设为 `aria-hidden`。现显示「▸ 生产环境」，只有折叠符号隐藏于辅助技术，并已加入真实 Chrome 回归。最终截图均为隔离数据演示，不是用户真实桌面截屏。
  >
@@ -18,20 +18,22 @@
 | SSH 与代理 | ssh2 真实握手，密码/私钥、TOFU 首次确认与变化拒绝、逐跳跳板；独立免认证 HTTP CONNECT / SOCKS5 代理。 |
  | 工作台与设置 | [client.js](client.js)（由 [ext.js](src/client/ext.js) 与 [app.js](src/client/app.js) 构建）：DSH 侧栏与独立主区、四区六页、可拖/可键盘调节的三分隔条、**13 项 / 5 组设置**分组保存（每项都有消费方与即时或下一连接/终端的生效时点）、布局/偏好 SQLite 恢复、保存失败保留草稿与旧值、冷启动坏值逐键回退并显示全部恢复警告、后台新标签与关闭确认。每窗口标签/活动会话经同页重挂载保留，切回聊天不丢；跨浏览器窗口计数隔离、选中强调与焦点分离。管理器自动关闭将焦点严格归还原触发按钮。历史增强仍含双终端对比分屏与同列上下换位，不将其冒充任意跨列自由重排或完整工作台分屏。 |
 | 键盘与可访问性 | 页头提供 `布局与尺寸`、`键盘帮助`、`选项中心`、`存储管理` 可聚焦入口；选项/存储管理弹窗拦截焦点、Esc 关闭并归还焦点；状态点具可访问名称；深/浅色焦点环与字段对比度在隔离 Chrome 实测达标。终端内普通 `Tab` 仍发补全给 Shell，`F6` 只离开键盘捕获并聚焦命令输入框，不发送输入。 |
-| 交互终端 | [terminal.js](src/host/terminal.js)、[terminal-view.js](src/client/terminal-view.js)、[terminal-core.js](src/client/terminal-core.js)：真实 SSH PTY、输入/输出流、自适应尺寸、滚动、ANSI 颜色与控制序列、命令栏；编码与块/竖线/下划线光标形状只应用到下一个新终端，当前终端不重建；按会话保活并在连接关闭时回收。 |
+| 会话标签 | 启动默认一个空白页，不计入会话数。支持拖动排序、临时重命名、复制、断开、重连和关闭。断开后末屏只读，重连保留名称但建立新 Shell。[SSH 保活](src/host/keepalive.js) 逐跳独立，默认 30 秒，可设 0–3600 秒（0 关闭），连续三轮超时主动断开。 |
+| 交互终端 | [terminal.js](src/host/terminal.js)、[terminal-view.js](src/client/terminal-view.js)、[terminal-core.js](src/client/terminal-core.js)：真实 SSH PTY、输入/输出流、自适应尺寸、滚动、ANSI 颜色与控制序列、命令栏；编码与块/竖线/下划线光标形状只应用到下一个新终端，当前终端不重建；在连接关闭时回收。 |
 | SFTP 与传输 | [transfers.js](src/host/transfers.js)、[tools.js](src/client/tools.js)：远端目录浏览、上传/下载队列、并发限制、进度、取消、失败保留与重试、保存到本机；单文件上限 32 MiB。关闭确认会统计并停止目标会话的排队/运行传输，不影响其它会话。 |
-| 监控与诊断 | [monitor.js](src/host/monitor.js)、[monitor-view.js](src/client/monitor-view.js)、[api-remote.js](src/host/api-remote.js)：真实 Linux /proc 采集的 CPU、内存、网络；远端进程、连接与快捷命令；非 Linux/不可用有降级提示。 |
+| 监控与诊断 | [monitor.js](src/host/monitor.js)、[monitor-view.js](src/client/monitor-view.js)、[api-remote.js](src/host/api-remote.js)：**exec 默认开启**，保留旧主机明确保存的关闭值。可在「连接编辑器 → exec 通道」按主机关闭，新建连接或重连生效。关闭不影响终端、SFTP 和保活。启用后提供真实 Linux /proc 采集的 CPU、内存、网络；远端进程、连接与快捷命令；非 Linux/不可用有降级提示。 |
 | 存储管理 | [storage.js](src/host/storage.js)、storage-legacy/storage-secrets/sync-crypto、[api-storage.js](src/host/api-storage.js)、[storage-view.js](src/client/storage-view.js)：SQLite WAL/FULL、版本迁移、VACUUM INTO 备份/校验/恢复、旧档导入台账与清理重试、配额查询/设置与淘汰、秘密扫描/审计导出、整体密文信封。页头「存储管理」打开独立对话框，不增加工具页；真实浏览器已验证键盘进入/退出；在重启后的真实 desktop 中由界面实际创建备份、校验所选备份且整体完整性通过（blobs 3 / backups 1）；恢复、旧档清理、真实长时间配额压力与掉电仍不宣称全签收。 |
 
- 按用户最终确认，本轮只补齐和验收 Stage 01/02 原 AC，不为 Stage 03–15 新增承诺；保留的历史增强不扩张原 AC 口径。隧道页仍为能力占位；托管密钥库、代理认证、应用级托盘/退出编排（SET-05/3 明确不交付）、语言翻译、任意跨列自由重排/完整工作台分屏未实现或未交付。存储同步仅单次加密工具，解密应用/网络同步流程未交付。详见状态文档。
+ 本次仅交付 Stage 03 的六项原始需求，不扩展到 Stage 04–15。未实现跨窗口迁移、终端查找或跨重连历史续接。隧道页仍为能力占位；托管密钥库、代理认证、应用级托盘/退出编排（SET-05/3 明确不交付）、语言翻译、任意跨列自由重排/完整工作台分屏未实现或未交付。存储同步仅单次加密工具，解密应用/网络同步流程未交付。详见状态文档。
 
 ## 运行验证
 
 ```bash
 npm ci
-npm run check             # 最终源码、构建产物与回归脚本的语法检查通过
-npm test                  # 171 项全部通过：后端/HTTP/SSE/真实 SSH/终端/SFTP/监控/存储管理与恢复故障注入
-npm run test:browser      # 254 PASS / 4 SKIP（exit 0）：真实 Chrome + 生产 API/services + 回环 ssh2
+npm run build:client      # 重建客户端后再验证
+npm run check             # 源码、构建产物与回归脚本语法检查
+npm test                  # 190 项全部通过：后端/HTTP/SSE/真实 SSH/终端/SFTP/监控/存储管理与恢复故障注入
+npm run test:browser      # 全量浏览器命令；第九轮历史结果 254 PASS / 4 SKIP，不是本轮专项计数
 ```
 
 ### 第九轮 Tideglass 与恢复演练证据

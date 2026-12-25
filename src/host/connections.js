@@ -8,6 +8,7 @@ import { createCredentialVault, credentialKey } from './credentials.js'
 import { readHostOptions, validateHostOptions, resolveTerminalOptions, HostOptionsError } from './host-options.js'
 import { parseImportText, parseFolderPath, readAuthType, ImportError, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS } from './connection-import.js'
 import { openProxyTunnel, ProxyTunnelError } from './proxy.js'
+import { createKeepalive } from './keepalive.js'
 const { Client, utils } = ssh2
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const MODES = new Set(['keep', 'set', 'clear', 'none'])
@@ -50,7 +51,7 @@ const folderSelect = `SELECT rowid AS sequence,id,name,name_key AS nameKey,paren
 const hostPublic = row => ({ id: row.id, name: row.name, address: row.address, port: row.port, username: row.username, note: row.note, folderId: row.folderId, sortOrder: row.sortOrder, authType: row.authType, privateKeyPath: row.privateKeyPath, options: readHostOptions(row.optionsJson), lastConnectAt: row.lastConnectAt, revision: row.revision, createdAt: row.createdAt, updatedAt: row.updatedAt, deletedAt: row.deletedAt, sequence: row.sequence })
 const folderPublic = row => ({ id: row.id, name: row.name, parentId: row.parentId, sortOrder: row.sortOrder, revision: row.revision, createdAt: row.createdAt, updatedAt: row.updatedAt, deletedAt: row.deletedAt, sequence: row.sequence })
 
-export function createConnectionService({ store, getCredentials = null, vault = null, clock = () => new Date(), random = () => crypto.randomUUID(), platform = process.platform, readFile = fs.readFileSync, sshClientFactory = config => new Client(), readyTimeout = 15000, proxyTunnel = openProxyTunnel } = {}) {
+export function createConnectionService({ store, getCredentials = null, vault = null, clock = () => new Date(), random = () => crypto.randomUUID(), platform = process.platform, readFile = fs.readFileSync, sshClientFactory = config => new Client(), readyTimeout = 15000, proxyTunnel = openProxyTunnel, keepaliveFactory = createKeepalive } = {}) {
   if (!store) throw new Error('connection service requires store')
   const creds = vault || createCredentialVault(getCredentials)
   const now = () => clock().toISOString()
@@ -60,6 +61,8 @@ export function createConnectionService({ store, getCredentials = null, vault = 
   // A cancel can arrive before the connect HTTP request is dispatched. Keep a short-lived tombstone so that late connect cannot create an unowned session.
   const cancelledAttempts = new Map()
   const sessions = new Map()
+  const sessionListeners = new Set()
+  const emitSession = event => { for (const listener of [...sessionListeners]) { try { listener(event) } catch {} } }
   let disposed = false
   let chain = Promise.resolve()
   const serial = fn => { const next = chain.then(fn, fn); chain = next.catch(() => {}); return next }
@@ -186,6 +189,8 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('INVALID_HOST', '主机资料必须是对象'); const input = validateHost(raw); const id = raw.id ?? null; const saveAsNew = raw.saveAsNew === true; if (raw.saveAsNew !== undefined && typeof raw.saveAsNew !== 'boolean') fail('INVALID_HOST', 'saveAsNew 必须是布尔值')
       if (saveAsNew && id === null) fail('INVALID_HOST', '另存为新连接需要提供原主机 id')
       let old = null; if (id !== null) { if (typeof id !== 'string' || !UUID.test(id)) fail('INVALID_HOST', '主机 id 无效'); old = db.prepare('SELECT * FROM hosts WHERE id=?').get(id); if (!old) fail('HOST_NOT_FOUND', '主机不存在', 404); if (old.deleted_at && !saveAsNew) fail('HOST_DELETED', '该主机已被删除，不能以旧 ID 复活；可另存为新连接或放弃草稿', 409, { canSaveAsNew: true }) }
+      // Older editors omit exec; a metadata edit or copy must not undo a saved opt-out.
+      if (old && raw.options?.exec === undefined) input.options.exec = readHostOptions(old.options_json).exec
       const targetId = old && !saveAsNew ? id : random(); if (typeof targetId !== 'string' || !UUID.test(targetId)) throw new Error('invalid id generator')
       return await withCredentialLease(targetId, async () => {
       const jumpId = input.options.jump.hostId
@@ -307,10 +312,25 @@ export function createConnectionService({ store, getCredentials = null, vault = 
   function trustHostKey(raw) {
     return store._tx(() => { const pending = pendingHostKeys.get(raw?.challengeId); if (!pending || pending.expiresAt < Date.now()) { if (pending) pendingHostKeys.delete(raw.challengeId); fail('HOST_KEY_CHALLENGE_EXPIRED', '指纹确认已过期，请重新连接以重新获取主机密钥', 409) } const host = activeHost(pending.hostId); if (!host || host.address !== pending.address || host.port !== pending.port) { pendingHostKeys.delete(raw.challengeId); fail('HOST_KEY_CHALLENGE_INVALID', '主机资料已变化，请重新连接并核对新的指纹', 409) } const stored = db.prepare('SELECT algorithm,fingerprint FROM known_hosts WHERE address=? AND port=?').get(pending.address, pending.port); if (stored && stored.fingerprint !== pending.fingerprint) fail('HOST_KEY_CHANGED', '主机密钥已与已信任记录不同，不能覆盖', 409); if (!stored) db.prepare('INSERT INTO known_hosts(address,port,algorithm,fingerprint,first_seen_at) VALUES(?,?,?,?,?)').run(pending.address, pending.port, pending.algorithm, pending.fingerprint, now()); pendingHostKeys.delete(raw.challengeId); return { trusted: true, address: pending.address, port: pending.port, algorithm: pending.algorithm, fingerprint: pending.fingerprint } }, 'host-key-trust')
   }
-  function publicSession(s) { return { sessionId: s.sessionId, hostId: s.hostId, title: s.title, address: s.address, port: s.port, username: s.username, connectedAt: s.connectedAt, terminal: s.snapshot.terminal, proxy: s.snapshot.proxy || { mode:'direct' }, jumps: s.snapshot.jumps || [] } }
+  function publicSession(s) { return { sessionId: s.sessionId, hostId: s.hostId, title: s.title, address: s.address, port: s.port, username: s.username, connectedAt: s.connectedAt, terminal: s.snapshot.terminal, proxy: s.snapshot.proxy || { mode:'direct' }, jumps: s.snapshot.jumps || [], execEnabled: s.snapshot.execEnabled === true } }
   function terminate(client) { try { client?.end?.() } catch {} try { client?.destroy?.() } catch {} }
-  function terminateSession(session) { for (const client of [...(session.chain || [session.client])].reverse()) terminate(client) }
-  function cancelAttempt(attempt) { attempt.cancelled = true; try { attempt.controller?.abort() } catch {} for (const client of [...(attempt.clients || [])].reverse()) terminate(client) }
+  function terminateChain({ keepalives, chain }) {
+    for (const keepalive of keepalives) { try { keepalive?.stop?.() } catch {} }
+    for (const client of [...chain].reverse()) terminate(client)
+  }
+  function closeSession(session, reason = 'disconnected') {
+    if (!session || sessions.get(session.sessionId) !== session) return false
+    sessions.delete(session.sessionId)
+    emitSession({ type:'session', sessionId:session.sessionId, status:'disconnected', reason, at:now() })
+    terminateChain(session)
+    return true
+  }
+  function cancelAttempt(attempt) {
+    if (attempt.cancelled) return
+    attempt.cancelled = true
+    attempt.controller.abort()
+    terminateChain(attempt)
+  }
   // Resolve the configured jump references against the catalogue read at connect time. The returned path is ordered root jump first, target last.
   function jumpChain(target) {
     const path = []; const visited = new Set([target.id]); let cursor = target
@@ -328,7 +348,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     if (!attemptId && (typeof hostId !== 'string' || !UUID.test(hostId))) fail('INVALID_ATTEMPT', '取消连接需要连接尝试 id 或主机 id')
     let cancelled = false, disconnected = false
     for (const attempt of activeAttempts) { if ((attemptId && attempt.id === attemptId) || (!attemptId && attempt.hostId === hostId)) { cancelAttempt(attempt); cancelled = true } }
-    if (attemptId) for (const [sessionId, session] of sessions) { if (session.attemptId === attemptId) { sessions.delete(sessionId); terminateSession(session); disconnected = true } }
+    if (attemptId) for (const session of sessions.values()) { if (session.attemptId === attemptId) disconnected = closeSession(session) }
     if (attemptId && !cancelled && !disconnected) { const expiry = Date.now() + 120000; if (cancelledAttempts.size >= 256) { const oldest = cancelledAttempts.keys().next().value; cancelledAttempts.delete(oldest) } cancelledAttempts.set(attemptId, expiry) }
     return { cancelled, disconnected }
   }
@@ -337,8 +357,20 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     const id = raw?.id; if (typeof id !== 'string' || !UUID.test(id)) fail('INVALID_HOST', '主机 id 无效'); const host = activeHost(id); if (!host) fail('HOST_NOT_FOUND', '主机不存在或已删除', 404)
     const attemptId = raw.attemptId === undefined ? random() : raw.attemptId; if (typeof attemptId !== 'string' || !UUID.test(attemptId)) fail('INVALID_ATTEMPT', '连接尝试 id 必须是 UUID')
     if (cancelledAttempts.has(attemptId)) { const expiry = cancelledAttempts.get(attemptId); cancelledAttempts.delete(attemptId); if (expiry > Date.now()) fail('CONNECT_CANCELLED', '连接已取消；未创建会话', 409) }
-    const controller = new AbortController(); const attempt = { id:attemptId, hostId:host.id, clients:new Set(), cancelled:false, controller, signal:controller.signal }; activeAttempts.add(attempt)
-    const clients = []; const terminateAll = () => { for (const client of [...clients].reverse()) terminate(client) }
+    const controller = new AbortController()
+    const attempt = { id:attemptId, hostId:host.id, chain:[], keepalives:[], cancelled:false, controller, signal:controller.signal }
+    activeAttempts.add(attempt)
+    let session = null
+    let loss = null
+    function lost(reason) {
+      // A hop can fail while the next one is still authenticating or forwarding.
+      if (session) return closeSession(session, reason)
+      if (attempt.cancelled) return
+      loss = reason === 'keepalive-timeout'
+        ? new ConnectionError('SSH_TIMEOUT', 'SSH 保活超时，连接已断开；请重新连接', 504)
+        : new ConnectionError('SSH_CONNECT_FAILED', 'SSH 连接已断开；请重新连接', 502)
+      cancelAttempt(attempt)
+    }
     try {
       const route = jumpChain(host); const path = [...route, host]; let previous = null; let targetTerminal = null; let targetProxy = null
       for (const [index, hop] of path.entries()) {
@@ -349,7 +381,15 @@ export function createConnectionService({ store, getCredentials = null, vault = 
         if (attempt.cancelled || disposed) fail('CONNECT_CANCELLED', '连接已取消；未发送认证信息或创建会话', 409)
         const terminal = resolveTerminalOptions(hop.options_json, store.settingsSnapshot().values); const proxy = readHostOptions(hop.options_json).proxy; if (isTarget) { targetTerminal = terminal; targetProxy = proxy }
         let sock = null
-        const forward = (toHost, toPort) => new Promise((resolve, reject) => { let done = false; const finish = (error, stream) => { if (done) return; done = true; error ? reject(error) : resolve(stream) }; try { previous.forwardOut('127.0.0.1', 0, toHost, toPort, (error, stream) => finish(error, stream)) } catch (error) { finish(error) } })
+        const forward = (toHost, toPort) => new Promise((resolve, reject) => {
+          const abort = () => reject(attempt.signal.reason)
+          attempt.signal.addEventListener('abort', abort, { once:true })
+          previous.forwardOut('127.0.0.1', 0, toHost, toPort, (error, stream) => {
+            attempt.signal.removeEventListener('abort', abort)
+            if (attempt.cancelled) return stream?.destroy?.()
+            error ? reject(error) : resolve(stream)
+          })
+        })
         const proxyFailure = error => {
           if (!(error instanceof ProxyTunnelError)) return new ConnectionError('PROXY_CONNECT_FAILED', `${prefix}通过独立代理建立隧道失败；请检查代理设置、目标地址和网络后重试`, 502, { stage:'proxy', ...(isTarget ? {} : { hopId:hop.id, hopName:hop.name }) })
           const kind = proxy.mode === 'http' ? 'HTTP' : 'SOCKS5'; let code = 'PROXY_CONNECT_FAILED', status = 502, why = '建立隧道失败；请检查代理设置、目标地址和网络后重试'
@@ -372,9 +412,17 @@ export function createConnectionService({ store, getCredentials = null, vault = 
           catch (error) { try { carrier?.destroy?.() } catch {} if (attempt.cancelled || disposed) fail('CONNECT_CANCELLED', '连接已取消；未发送认证信息或创建会话', 409); throw proxyFailure(error) }
         }
         if (sock && (attempt.cancelled || disposed)) { try { sock.destroy?.() } catch {} fail('CONNECT_CANCELLED', '连接已取消；未发送认证信息或创建会话', 409) }
-        const client = sshClientFactory(); attempt.clients.add(client); clients.push(client); let refusal = null; let sshError = null
-        const config = { host:hop.address, port:hop.port, username:hop.username, readyTimeout, ...(sock ? { sock } : {}), hostVerifier:key => { try { const decision = hostKeyDecision(hop, key); if (!decision.ok) refusal = decision.refusal; return decision.ok } catch { refusal = { code:'HOST_KEY_INVALID', message:'服务器返回的主机密钥无法识别，已停止连接', status:502 }; return false } }, ...auth, ...(terminal.keepaliveSeconds > 0 ? { keepaliveInterval: terminal.keepaliveSeconds * 1000, keepaliveCountMax: 3 } : {}) }
-        const result = await new Promise(resolve => { let done = false; const finish = value => { if (done) return; done = true; resolve(value) }; client.on('ready', () => finish(true)); client.on('error', error => { sshError = error; finish(error) }); client.on('close', () => finish(sshError || new Error('closed'))); try { client.connect(config) } catch (error) { finish(error) } })
+        const client = sshClientFactory(); attempt.chain.push(client); let refusal = null; let sshError = null
+        const config = { host:hop.address, port:hop.port, username:hop.username, readyTimeout, ...(sock ? { sock } : {}), hostVerifier:key => { try { const decision = hostKeyDecision(hop, key); if (!decision.ok) refusal = decision.refusal; return decision.ok } catch { refusal = { code:'HOST_KEY_INVALID', message:'服务器返回的主机密钥无法识别，已停止连接', status:502 }; return false } }, ...auth }
+        const result = await new Promise(resolve => {
+          let ready = false
+          const finish = () => { attempt.signal.removeEventListener('abort', finish); resolve(ready) }
+          attempt.signal.addEventListener('abort', finish, { once:true })
+          client.once('ready', () => { ready = true; finish() })
+          client.on('error', error => { sshError = error; finish() })
+          client.once('close', () => { if (ready) lost('connection-lost'); else finish() })
+          try { client.connect(config) } catch (error) { sshError = error; finish() }
+        })
         if (attempt.cancelled || disposed) fail('CONNECT_CANCELLED', '连接已取消；未创建会话', 409)
         if (result !== true) {
           if (refusal) throw new ConnectionError(refusal.code, prefix + refusal.message, refusal.status, { ...refusal, ...(isTarget ? {} : { hopId:hop.id, hopName:hop.name, stage:'verify-host-key' }) })
@@ -387,17 +435,25 @@ export function createConnectionService({ store, getCredentials = null, vault = 
           if (level === 'client-timeout' || /timed? ?out/i.test(sshError?.message || '')) throw new ConnectionError('SSH_TIMEOUT', prefix + '连接 SSH 主机超时；请检查地址、端口和网络后重试', 504, details)
           throw new ConnectionError('SSH_CONNECT_FAILED', prefix + '无法建立 SSH 连接；请检查地址、端口、网络和主机配置', 502, details)
         }
+        // Keepalive is per SSH hop, on the same transport socket (including proxy transports), and independent of exec channels and monitoring.
+        const keepalive = keepaliveFactory({ client, intervalMs: terminal.keepaliveSeconds * 1000, onTimeout: () => lost('keepalive-timeout') })
+        attempt.keepalives.push(keepalive); keepalive?.start?.()
+        if (attempt.cancelled) fail('CONNECT_CANCELLED', '连接已取消；未创建会话', 409)
         previous = client
       }
       const sessionId = random(); let connectedAt = now(); const jumps = Object.freeze(route.map(hop => Object.freeze({ hostId:hop.id, name:hop.name, address:hop.address, port:hop.port })))
-      const session = { attemptId, sessionId, hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, connectedAt, snapshot:Object.freeze({ name:host.name, address:host.address, port:host.port, username:host.username, authType:host.auth_type, privateKeyPath:host.private_key_path, terminal:Object.freeze(targetTerminal), proxy:Object.freeze({ ...targetProxy }), jumps }) }
+      session = { client:previous, chain:attempt.chain, attemptId, sessionId, hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, connectedAt, keepalives:attempt.keepalives, snapshot:Object.freeze({ name:host.name, address:host.address, port:host.port, username:host.username, authType:host.auth_type, privateKeyPath:host.private_key_path, terminal:Object.freeze(targetTerminal), proxy:Object.freeze({ ...targetProxy }), jumps, execEnabled:readHostOptions(host.options_json).exec.enabled }) }
       store._tx(() => { const latest = db.prepare('SELECT MAX(last_connect_at) AS value FROM hosts').get()?.value; if (typeof latest === 'string' && latest >= connectedAt) { const next = Date.parse(latest); if (Number.isFinite(next)) connectedAt = new Date(next + 1).toISOString() } const result = db.prepare('UPDATE hosts SET last_connect_at=? WHERE id=? AND deleted_at IS NULL').run(connectedAt, host.id); if (Number(result.changes) !== 1) fail('HOST_DELETED', '主机在握手期间已被删除；会话未创建', 409) }, 'host-connected'); session.connectedAt = connectedAt
-      const targetClient = previous; sessions.set(sessionId, { ...session, client:targetClient, chain:clients })
-      for (const client of clients) client.on('error', () => {})
-      targetClient.on('close', () => { if (sessions.get(sessionId)?.client === targetClient) { sessions.delete(sessionId); for (const client of clients) if (client !== targetClient) terminate(client) } })
-      for (const jumpClient of clients.slice(0, -1)) jumpClient.on('close', () => { if (sessions.get(sessionId)?.client === targetClient) { sessions.delete(sessionId); terminateAll() } })
+      sessions.set(sessionId, session)
       return publicSession(session)
-    } catch (error) { terminateAll(); throw error } finally { activeAttempts.delete(attempt) }
+    } catch (error) {
+      if (loss) throw loss
+      if (attempt.cancelled) fail('CONNECT_CANCELLED', '连接已取消；未创建会话', 409)
+      cancelAttempt(attempt)
+      throw error
+    } finally {
+      activeAttempts.delete(attempt)
+    }
   }
   function requiredImportFolders(result, rows) {
     const refs = new Set()
@@ -477,8 +533,14 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       return { importedCount:imported.length, createdFolders, imported, counts, credentialsImported:false }
     }, 'import-commit'))
   }
-  async function disconnect(raw) { const s = sessions.get(raw?.sessionId); if (!s) return { disconnected:false }; sessions.delete(s.sessionId); terminateSession(s); return { disconnected:true } }
-  async function dispose() { disposed = true; for (const attempt of activeAttempts) cancelAttempt(attempt); activeAttempts.clear(); pendingHostKeys.clear(); cancelledAttempts.clear(); for (const s of sessions.values()) terminateSession(s); sessions.clear() }
-  return { bootstrap, saveFolder, deleteFolder, saveHost, deleteHost, moveNode, trustHostKey, storePassphrase, clearRecent, previewImport, commitImport, connect, cancel, disconnect, dispose, listKnownHosts, getSessions: () => [...sessions.values()].map(publicSession), getSessionClient: sessionId => sessions.get(sessionId)?.client || null, getCredentialStatus: async () => ({ available: await creds.probe() }), validateHost, loadPrivateKey }
+  async function disconnect(raw) { return { disconnected:closeSession(sessions.get(raw?.sessionId)) } }
+  async function dispose() {
+    disposed = true
+    for (const attempt of activeAttempts) cancelAttempt(attempt)
+    activeAttempts.clear(); pendingHostKeys.clear(); cancelledAttempts.clear()
+    sessionListeners.clear()
+    for (const session of sessions.values()) closeSession(session)
+  }
+  return { bootstrap, saveFolder, deleteFolder, saveHost, deleteHost, moveNode, trustHostKey, storePassphrase, clearRecent, previewImport, commitImport, connect, cancel, disconnect, dispose, listKnownHosts, getSessions: () => [...sessions.values()].map(publicSession), getSessionClient: sessionId => sessions.get(sessionId)?.client || null, isExecEnabled: sessionId => sessions.get(sessionId)?.snapshot.execEnabled === true, onSessionEvent: listener => { sessionListeners.add(listener); return () => sessionListeners.delete(listener) }, getCredentialStatus: async () => ({ available: await creds.probe() }), validateHost, loadPrivateKey }
 }
 export const connectionInternals = { parseKeyBlob, UUID }

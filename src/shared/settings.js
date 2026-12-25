@@ -17,18 +17,19 @@ const rows = [
   ['terminal.encoding', 'terminal', '编码', 'utf-8', ['utf-8', 'gb18030'], 'next-connection'],
   ['terminal.copyOnSelect', 'terminal', '选中即复制', false, 'boolean', 'immediate'],
   ['terminal.rightClickPaste', 'terminal', '右键粘贴', true, 'boolean', 'immediate'],
-  ['terminal.keepaliveSeconds', 'terminal', '保活间隔（秒）', 30, ['enum-number', [0, 30, 60]], 'next-connection'],
+  ['terminal.keepaliveSeconds', 'terminal', '保活间隔（秒）', 30, ['integer', 0, 3600], 'next-connection'],
   ['transfer.confirmOverwrite', 'transfer', '覆盖前确认', true, 'boolean', 'immediate'],
   ['transfer.concurrent', 'transfer', '并发传输数', 2, ['enum-number', [1, 2, 4]], 'immediate'],
   ['monitor.refreshMs', 'monitor', '监控刷新周期', 2000, ['enum-number', [1000, 2000, 5000]], 'immediate'],
 ]
 
-function typeOf(spec) { return Array.isArray(spec) ? spec[0] === 'enum-number' ? 'enum-number' : 'enum' : spec === 'boolean' ? 'boolean' : typeof spec }
+function typeOf(spec) { return Array.isArray(spec) ? spec[0] === 'enum-number' ? 'enum-number' : spec[0] === 'integer' ? 'integer' : 'enum' : spec === 'boolean' ? 'boolean' : typeof spec }
 
 export const SETTINGS = Object.freeze(rows.map(([key, group, label, defaultValue, spec, apply]) => {
   const type = typeOf(spec)
   const choices = type === 'enum' ? [...spec] : type === 'enum-number' ? [...spec[1]] : undefined
-  return Object.freeze({ key, group, label, defaultValue, type, ...(choices ? { choices } : {}), apply })
+  const range = type === 'integer' ? { min: spec[1], max: spec[2] } : {}
+  return Object.freeze({ key, group, label, defaultValue, type, ...(choices ? { choices } : {}), ...range, apply })
 }))
 export const SETTINGS_BY_KEY = new Map(SETTINGS.map(item => [item.key, item]))
 export const DEFAULT_SETTINGS = Object.freeze(Object.fromEntries(SETTINGS.map(item => [item.key, item.defaultValue])))
@@ -49,6 +50,7 @@ export function validateSettingsPatch(input, current = DEFAULT_SETTINGS) {
     const valid = item.type === 'boolean' ? typeof value === 'boolean'
       : item.type === 'enum' ? item.choices.includes(value)
       : item.type === 'enum-number' ? typeof value === 'number' && item.choices.includes(value)
+      : item.type === 'integer' ? Number.isInteger(value) && value >= item.min && value <= item.max
       : typeof value === 'string'
     if (!valid) throw new SettingsValidationError('INVALID_VALUE', `设置值无效：${key}`, key)
     next[key] = value

@@ -72,7 +72,7 @@ try {
   check(normal.elements['.sd-terminal'].animation > 0 && normal.elements['.sd-btn'].transition > 0 && normal.pseudo.tide.animation > 0 && normal.pseudo.orbit.animation > 0, 'normal motion is active on controls and ambient pseudo-elements', JSON.stringify(normal))
   check(allMotion(osReduced).every(v => v.animation <= 0.001 && v.transition <= 0.001), 'OS prefers-reduced-motion removes element and ambient animations/transitions', JSON.stringify(osReduced))
   check(allMotion(attrReduced).every(v => v.animation === 0 && v.transition === 0), 'in-product reduce-motion preference stops ambient pseudo-elements and controls', JSON.stringify(attrReduced))
-  const readSettings = () => page.evaluate(() => { const read = selector => { const e = document.querySelector(selector); if (!e) return null; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return { rect: [r.x, r.y, r.width, r.height], top: r.top, bottom: r.bottom, width: r.width, height: r.height, overflowY: c.overflowY } }; const modal = document.querySelector('.sd-modal'), main = document.querySelector('.sd-modal-main'), footer = document.querySelector('.sd-modal-foot'); return { modal: read('.sd-modal'), main: read('.sd-modal-main'), nav: read('.sd-nav'), pane: read('.sd-settings-pane'), info: read('.sd-setting-info'), desc: read('.sd-setting-desc'), footer: read('.sd-modal-foot'), message: read('.sd-modal-message'), actions: read('.sd-modal-actions'), footerParent: footer?.parentElement?.className, mainChildren: main ? Array.from(main.children).map(e => e.className) : [], activeId: document.activeElement?.id, selectedTab: document.querySelector('.sd-nav [aria-selected=true]')?.id, controls: document.querySelectorAll('.sd-settings-pane .sd-switch,.sd-settings-pane select').length } })
+  const readSettings = () => page.evaluate(() => { const read = selector => { const e = document.querySelector(selector); if (!e) return null; const r = e.getBoundingClientRect(), c = getComputedStyle(e); return { rect: [r.x, r.y, r.width, r.height], top: r.top, bottom: r.bottom, width: r.width, height: r.height, overflowY: c.overflowY } }; const modal = document.querySelector('.sd-modal'), main = document.querySelector('.sd-modal-main'), footer = document.querySelector('.sd-modal-foot'); return { modal: read('.sd-modal'), main: read('.sd-modal-main'), nav: read('.sd-nav'), pane: read('.sd-settings-pane'), info: read('.sd-setting-info'), desc: read('.sd-setting-desc'), footer: read('.sd-modal-foot'), message: read('.sd-modal-message'), actions: read('.sd-modal-actions'), footerParent: footer?.parentElement?.className, mainChildren: main ? Array.from(main.children).map(e => e.className) : [], activeId: document.activeElement?.id, selectedTab: document.querySelector('.sd-nav [aria-selected=true]')?.id, controls: document.querySelectorAll('.sd-settings-pane input,.sd-settings-pane select').length } })
   const options = page.getByRole('button', { name: '选项中心', exact: true })
   await options.click(); await page.locator('.sd-modal').waitFor(); await page.waitForTimeout(350)
   const desktop = await readSettings()
@@ -93,6 +93,22 @@ try {
   const folderLabel = { text: await folderCell.innerText(), hiddenArrow: await folderCell.locator('[aria-hidden=true]').innerText(), outerHidden: await folderCell.locator('span').first().getAttribute('aria-hidden'), outerClass: await folderCell.locator('span').first().getAttribute('class') }
   check(folderLabel.text.includes('生产环境') && !folderLabel.text.includes('[object Object]'), 'Manager folder row renders its persisted name, never an object string', JSON.stringify(folderLabel))
   check(folderLabel.hiddenArrow.trim() === '▸' && folderLabel.outerHidden === null && await folderManager.getByRole('button', { name: '生产环境', exact: true }).count() === 1, 'Manager folder exposes the name to accessibility while hiding only the disclosure glyph', JSON.stringify(folderLabel))
+  const aligned = await folderManager.evaluate(dialog => {
+    const cells = dialog.querySelectorAll('tbody tr:first-child td')
+    return [...dialog.querySelectorAll('th')].every((th,i) => Math.abs(th.getBoundingClientRect().left - cells[i].getBoundingClientRect().left) < 1)
+  })
+  check(aligned, 'Manager table headers align with their body columns')
+  await folderManager.getByRole('button', { name:'新建连接', exact:true }).first().click()
+  const editor = page.getByRole('dialog', { name:'新建连接' })
+  await editor.getByRole('tab', { name:'exec 通道' }).click()
+  const exec = editor.locator('#sd-host-execEnabled')
+  check(await exec.isChecked(), 'New host enables exec by default')
+  check(await exec.evaluate(input => {
+    const box = input.getBoundingClientRect(), label = input.nextElementSibling.getBoundingClientRect()
+    return box.width >= 12 && box.width <= 20 && label.left > box.right && Math.abs(box.top + box.height/2 - label.top - label.height/2) < 1
+  }), 'Exec checkbox is compact and vertically centered alongside the label')
+  await editor.getByRole('button', { name:'关闭连接编辑器' }).click()
+  await editor.waitFor({ state:'detached' })
   await page.keyboard.press('Escape'); await folderManager.waitFor({ state: 'detached' })
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200); await aside.evaluate(e => { e.style.display = 'none' }); await page.waitForTimeout(200)
   await options.click(); await page.locator('.sd-modal').waitFor(); await page.waitForTimeout(350)

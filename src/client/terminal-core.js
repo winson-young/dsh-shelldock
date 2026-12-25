@@ -200,6 +200,7 @@ class TerminalEmulator {
     this._alternate = false;
     this._cursorVisible = true;
     this._applicationCursor = false;
+    this._savedBeforeRedraw = false;
     this._originMode = false;
     this._autoWrap = true;
     this._insertMode = false;
@@ -248,6 +249,14 @@ class TerminalEmulator {
   _adjustScreen(screen, newCols, newRows) {
     const lines = screen.lines;
     for (let y = 0; y < lines.length; y++) lines[y] = this._adjustRowWidth(lines[y], newCols);
+    // When a shorter PTY would clip the prompt, scroll only enough rows to
+    // keep the cursor line. A full-screen application redraws its own grid.
+    if (screen === this._main && screen.cursor.y >= newRows) {
+      const count = screen.cursor.y - newRows + 1;
+      for (const row of lines.splice(0, count)) this._pushScrollbackRow(row);
+      screen.cursor.y -= count;
+      if (screen.saved) screen.saved.cursor.y = Math.max(0, screen.saved.cursor.y - count);
+    }
     if (newRows < lines.length) lines.length = newRows;
     else { while (lines.length < newRows) lines.push(this._blankRow()); }
     screen.cursor.x = Math.max(0, Math.min(newCols - 1, screen.cursor.x));
@@ -429,7 +438,7 @@ class TerminalEmulator {
       case 0x45: this._screen.cursor.x = 0; this._screen.pendingWrap = false; this._index(); this._state = 'ground'; break; // E NEL
       case 0x63: this.reset(); break; // c RIS
       case 0x3d: this._applicationCursor = true; this._state = 'ground'; break; // = DECPAM
-      case 0x3e: this._applicationCursor = false; this._state = 'ground'; break; // > DECPNM
+      case 0x3e: this._applicationCursor = false; this._savedBeforeRedraw = false; this._state = 'ground'; break; // > DECPNM
       case 0x5c: this._state = 'ground'; break; // stray ST
       case 0x1b: break; // ESC ESC: keep waiting for the byte after the latest ESC
       case 0x07: this._state = 'ground'; break;
@@ -614,7 +623,10 @@ class TerminalEmulator {
   _eraseDisplay(mode) {
     const s = this._screen;
     const cols = this._cols;
-    if (mode === 3) { this._scrollback = []; this._scrollOffset = 0; return; }
+    if (mode === 3) {
+      if (!this._alternate) { this._scrollback = []; this._scrollOffset = 0; }
+      return;
+    }
     if (mode === 0) {
       this._clearLineRange(s.cursor.y, s.cursor.x, cols - 1);
       for (let y = s.cursor.y + 1; y < this._rows; y++) s.lines[y] = this._blankRow();
@@ -622,6 +634,16 @@ class TerminalEmulator {
       for (let y = 0; y < s.cursor.y; y++) s.lines[y] = this._blankRow();
       this._clearLineRange(s.cursor.y, 0, s.cursor.x);
     } else if (mode === 2) {
+      // Some TUIs (notably procps top) use application keys, hide the cursor
+      // and clear the main screen instead of entering the alternate buffer.
+      // Keep the old shell once, never every refresh of the process list.
+      if (!this._alternate && this._applicationCursor && !this._cursorVisible &&
+          !this._savedBeforeRedraw && s.cursor.x === 0 && s.cursor.y === 0) {
+        this._savedBeforeRedraw = true;
+        let end = s.lines.length;
+        while (end && !this._rowToText(s.lines[end - 1])) end--;
+        for (let y = 0; y < end; y++) this._pushScrollbackRow(s.lines[y]);
+      }
       for (let y = 0; y < this._rows; y++) s.lines[y] = this._blankRow();
     } else {
       return;
@@ -714,14 +736,10 @@ class TerminalEmulator {
   _pushScrollbackRow(row) {
     const limit = this._scrollbackLimit;
     if (limit <= 0) return;
-    const before = this._scrollback.length;
     this._scrollback.push(row);
     if (this._scrollback.length > limit) this._scrollback.splice(0, this._scrollback.length - limit);
-    const after = this._scrollback.length;
-    if (this._scrollOffset > 0) {
-      const delta = after - before;
-      if (delta > 0) this._scrollOffset = Math.min(after, this._scrollOffset + delta);
-    }
+    // Even at capacity, one new row moves the viewport one row farther from live.
+    if (this._scrollOffset > 0) this._scrollOffset = Math.min(this._scrollback.length, this._scrollOffset + 1);
   }
 
   _scrollUp(top, bottom, n) {
@@ -880,7 +898,10 @@ class TerminalEmulator {
       const raw = params[i];
       if (raw === null || raw === undefined || Number.isNaN(raw)) continue;
       switch (raw) {
-        case 1: this._applicationCursor = set; break; // DECCKM
+        case 1: // DECCKM
+          this._applicationCursor = set;
+          if (!set) this._savedBeforeRedraw = false;
+          break;
         case 6: // DECOM; changing origin mode homes the cursor
           this._originMode = set;
           this._screen.cursor.x = 0;

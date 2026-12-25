@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmulator, encodeKey } from '../src/client/terminal-core.js';
+import { applyTerminalOutput, terminalChannel, terminalWriter } from '../src/client/terminal-view.js';
 
 const ESC = String.fromCharCode(0x1b);
 const CSI = ESC + '[';
@@ -753,6 +754,104 @@ test('备用屏幕 ?1049：保存/恢复主屏与模式，备用屏不写 scroll
   assert.deepEqual(viewLines(em), ['mX', 'm3']);
 });
 
+test('TERM-01：top 在主屏首次全屏重绘前保留 shell，后续刷新不填满历史，3J 仍能清理', () => {
+  const em = createEmulator({ cols: 24, rows: 4, scrollback: 8 });
+  // procps top: application keys, hidden cursor, home and ED 2, without DECSET 1049.
+  const entry = CSI + '?1h' + ESC + '=' + CSI + '?25l';
+  const redraw = CSI + 'H' + CSI + '2J';
+  const exit = CSI + '?1l' + ESC + '>' + CSI + '?25h';
+  em.write('marker-中文' + CR + LF + 'dock$ top' + CR + LF + entry);
+  em.write(redraw + 'top - 01');
+  for (let i = 2; i <= 12; i++) em.write(redraw + 'top - ' + i);
+  assert.equal(em.alternate, false);
+  assert.equal(em.scrollbackLength, 2);
+  assert.equal(line(em.snapshot(), 0), 'top - 12');
+  em.write(exit + CR + LF + 'dock$ ');
+  assert.match(em.historyText(), /^marker-中文\ndock\$ top\ntop - 12/);
+  em.scroll(2);
+  assert.deepEqual(viewLines(em).slice(0, 2), ['marker-中文', 'dock$ top']);
+  em.scrollToBottom();
+  em.write('top' + entry + redraw + 'top - again');
+  assert.equal(em.scrollbackLength, 4);
+  em.write(CSI + '3J' + redraw + 'top - next' + exit);
+  assert.equal(em.scrollbackLength, 0);
+  assert.doesNotMatch(em.historyText(), /marker|again/);
+});
+
+test('TERM-01：备用屏清屏和缩放不丢主屏提示符或滚动历史', () => {
+  const em = createEmulator({ cols: 20, rows: 3 });
+  em.write(['第一行', '第二行', '第三行', 'shell$ vim'].join(CR + LF));
+  em.write(CSI + '?1049h' + CSI + '?1h' + CSI + '?25l' + CSI + 'H' + CSI + '2J' + 'VIM' + CSI + '3J');
+  em.resize(18, 2);
+  assert.equal(em.alternate, true);
+  assert.equal(em.scroll(99), 0);
+  em.write(CSI + '?1049l');
+  assert.equal(em.historyText(), '第一行\n第二行\n第三行\nshell$ vim');
+  assert.deepEqual(viewLines(em), ['第三行', 'shell$ vim']);
+  em.scroll(2);
+  assert.deepEqual(viewLines(em), ['第一行', '第二行']);
+});
+
+test('TERM-01：回滚缓冲已满时仍固定阅读位置，直到所读行被淘汰', () => {
+  const em = createEmulator({ cols: 6, rows: 2, scrollback: 3 });
+  em.write(['1', '2', '3', '4', '5'].join(CR + LF));
+  em.scroll(1);
+  assert.deepEqual(viewLines(em), ['3', '4']);
+  em.write(CR + LF + '6' + CR + LF + '7');
+  assert.deepEqual(viewLines(em), ['3', '4']);
+  em.write(CR + LF + '8');
+  assert.deepEqual(viewLines(em), ['4', '5']);
+});
+
+test('TERM-01：切换复用同一通道与回滚，断连重试不清旧画面，新 shell 不混入旧输出', async () => {
+  const cache = {};
+  let resolveOld;
+  const old = terminalChannel(cache, 'A', () => new Promise(resolve => { resolveOld = resolve; }));
+  assert.equal(terminalChannel(cache, 'A', () => assert.fail('duplicate shell')), old);
+  resolveOld({ terminal: { terminalId: 'term-A' } });
+  old.terminalId = (await old.pending).terminal.terminalId;
+  old.emulator = createEmulator({ cols: 20, rows: 2 });
+  const output = { terminalId: old.terminalId, seq: 1, replay: true, data: '保存的输出' + CR + LF + 'abc' + CR + LF + 'xyz' + CSI + '6n' };
+  assert.equal(applyTerminalOutput(cache, old, output), undefined, 'do not respond to replayed DSR');
+  cache.screen.scroll(1);
+  applyTerminalOutput(cache, old, output);
+  assert.deepEqual(viewLines(cache.screen), ['保存的输出', 'abc']);
+  const next = terminalChannel(cache, 'B', async () => ({ terminal: { terminalId: 'term-B' } }));
+  next.terminalId = (await next.pending).terminal.terminalId;
+  next.emulator = createEmulator({ cols: 20, rows: 2 });
+  applyTerminalOutput(cache, next, { terminalId: 'term-B', replay: true, seq: 0, data: '' });
+  assert.equal(cache.screen, old.emulator);
+  applyTerminalOutput(cache, old, { terminalId: 'term-A', seq: 2, data: 'stale' });
+  assert.doesNotMatch(cache.screen.historyText(), /stale/);
+  const response = applyTerminalOutput(cache, next, { terminalId: 'term-B', seq: 1, data: 'new$ ' + CSI + '6n' });
+  assert.equal(response, CSI + '1;6R');
+  assert.deepEqual(viewLines(cache.screen), ['new$', '']);
+});
+
+test('TERM-01：输入按序提交，断开后排队按键、延迟粘贴不会写到旧通道或串到新通道', async () => {
+  const writes = [];
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const api = async (route, { body }) => {
+    assert.equal(route, '/terminal/input');
+    writes.push(body);
+    if (body.data === '中') await pending;
+  };
+  let current = 'A';
+  const send = terminalWriter(api, 'term-A', () => current === 'A', assert.fail);
+  send('中'); send('文');
+  await Promise.resolve();
+  assert.deepEqual(writes, [{ terminalId: 'term-A', data: '中' }]);
+  current = null;
+  send('断开时的输入'); release();
+  current = 'B';
+  send('old clipboard');
+  const next = terminalWriter(api, 'term-B', () => current === 'B', assert.fail);
+  next('a'); next('b'); next(CR);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(writes, [{ terminalId: 'term-A', data: '中' }, ...['a', 'b', CR].map(data => ({ terminalId: 'term-B', data }))]);
+});
+
 test('scrollback 上限、滚动方向、上滚时新输出与回底', () => {
   const em = createEmulator({ cols: 10, rows: 2, scrollback: 3 });
   em.write('L1' + CR + LF + 'L2' + CR + LF + 'L3' + CR + LF + 'L4' + CR + LF + 'L5' + CR + LF + 'L6');
@@ -823,13 +922,14 @@ test('scrollback 上限、滚动方向、上滚时新输出与回底', () => {
 test('resize：缩小截断、放大补空行、历史宽度、光标夹取与边界宽字符', () => {
   const em = createEmulator({ cols: 6, rows: 3 });
   em.write('abcdef' + CR + LF + 'xy' + CR + LF + '123456');
-  // 光标在 (5,2) 且 pendingWrap；缩到 3x2：底部行丢弃，行列截断/夹取
+  // 光标在 (5,2) 且 pendingWrap；缩到 3x2：保留当前行，顶部行进入回滚。
   em.resize(3, 2);
   let s = em.snapshot();
   assert.equal(s.cols, 3);
   assert.equal(s.rows, 2);
   assert.equal(s.lines.length, 2);
-  assert.deepEqual(viewLines(em), ['abc', 'xy']);
+  assert.deepEqual(viewLines(em), ['xy', '123']);
+  assert.equal(em.historyText(), 'abc\nxy\n123');
   assert.deepEqual(s.cursor, { x: 2, y: 1, visible: true });
   for (let y = 0; y < 2; y++) assert.equal(rawLine(s, y).length, 3);
 
@@ -837,13 +937,13 @@ test('resize：缩小截断、放大补空行、历史宽度、光标夹取与�
   em.resize(8, 4);
   s = em.snapshot();
   assert.equal(s.lines.length, 4);
-  assert.equal(rawLine(s, 0), 'abc' + ' '.repeat(5));
-  assert.equal(rawLine(s, 1), 'xy' + ' '.repeat(6));
+  assert.equal(rawLine(s, 0), 'xy' + ' '.repeat(6));
+  assert.equal(rawLine(s, 1), '123' + ' '.repeat(5));
   assert.equal(rawLine(s, 2), ' '.repeat(8));
   assert.equal(rawLine(s, 3), ' '.repeat(8));
   assert.deepEqual(s.cursor, { x: 2, y: 1, visible: true });
   em.write('Z');
-  assert.equal(line(em.snapshot(), 1), 'xyZ');
+  assert.equal(line(em.snapshot(), 1), '12Z');
 
   // 滚动历史行也跟随新列宽（截断/补齐）
   const h = createEmulator({ cols: 6, rows: 2 });

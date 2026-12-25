@@ -16,7 +16,7 @@ import {
 
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-legacy-'))
 function makeClock(start = Date.UTC(2026, 0, 1)) { let n = 0; return () => new Date(start + (++n) * 1000) }
-const SETTINGS_JSON = JSON.stringify({ settings: { 'layout.showGrid': false, 'terminal.copyOnSelect': true, 'unknown.legacyKey': 'ignored', 'terminal.keepaliveSeconds': 17, 'sync.wifiOnly': 'not-a-boolean' } })
+const SETTINGS_JSON = JSON.stringify({ settings: { 'layout.showGrid': false, 'terminal.copyOnSelect': true, 'unknown.legacyKey': 'ignored', 'terminal.keepaliveSeconds': 3601, 'sync.wifiOnly': 'not-a-boolean' } })
 const LAYOUT_VALUE = { leftWidth: 300, rightWidth: 600, monitorHeight: 200, terminalHeight: 400, activeTool: 'files' }
 const LAYOUT_JSON = JSON.stringify(LAYOUT_VALUE)
 const HOSTS_JSON = JSON.stringify({ hosts: [
@@ -32,6 +32,8 @@ test('legacy parsers validate shapes, drop credentials and redact drafts/history
   const settings = parseLegacySource('settings', SETTINGS_JSON, 'settings.json')
   assert.deepEqual(settings.values, { 'layout.showGrid': false, 'terminal.copyOnSelect': true })
   assert.ok(settings.warnings.some(w => w.code === 'INVALID_SETTING' && w.key === 'terminal.keepaliveSeconds'))
+  const custom = parseLegacySource('settings', JSON.stringify({ 'terminal.keepaliveSeconds': 17 }), 'settings.json')
+  assert.equal(custom.values['terminal.keepaliveSeconds'], 17)
   assert.ok(settings.warnings.some(w => w.code === 'UNKNOWN_SETTING' && w.key === 'sync.wifiOnly'))
   assert.throws(() => parseLegacySource('settings', '{not json', 's'), e => e.code === 'LEGACY_PARSE_ERROR')
   assert.throws(() => parseLegacySource('settings', JSON.stringify({ nope: 1 }), 's'), e => e.code === 'LEGACY_SETTINGS_EMPTY')

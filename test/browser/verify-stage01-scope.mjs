@@ -362,8 +362,9 @@ try {
   const normalized = text => text.replace(/\s+/g, " ").trim()
   const tabInfo = async title => {
     const tab = tabFor(title)
+    const parts = await tab.locator(".sd-tab-label, .sd-state-label, .sd-unread").allInnerTexts()
     return {
-      text: normalized(await tab.innerText()),
+      text: parts.map(normalized).join(" "),
       selected: await tab.getAttribute("aria-selected"),
       unread: (await tab.locator(".sd-unread").count()) ? await tab.locator(".sd-unread").getAttribute("aria-label") : null,
     }
@@ -775,8 +776,8 @@ try {
   const pendingC = fixture.state.pendingAuths[0]
   await until(async () => (await tabRole.count()) === 3, "connecting C appears as a third tab while password auth is still pending", 150, 80)
   const cPending = await tabInfo(HOST_C)
-  assert.deepEqual(cPending, { text: "● " + HOST_C + " · 连接中", selected: "false", unread: "后台新标签，未读，正在连接" })
-  assert.deepEqual(await tabInfo(HOST_A), { text: HOST_A + " · 已连接", selected: "true", unread: null })
+  assert.deepEqual(cPending, { text: HOST_C + " 连接中 ●", selected: "false", unread: "后台新标签，未读，正在连接" })
+  assert.deepEqual(await tabInfo(HOST_A), { text: HOST_A + " 已连接", selected: "true", unread: null })
   assert.equal(await manager.isVisible(), true, "manager stays open while C is still connecting")
   const focusPending = await activeElementInfo()
   assert.equal(focusPending.inManager, true, "creating the connecting C tab does not pull focus out of the manager")
@@ -799,7 +800,7 @@ try {
   await until(async () => (await manager.count()) === 0, "manager auto-closes after C successfully connects", 250, 100)
   const cDone = await waitConnectedTab(HOST_C, false)
   assert.equal(cDone.unread, "后台新标签，未读，已完成连接")
-  assert.equal(cDone.text, "● " + HOST_C + " · 后台已连接")
+  assert.equal(cDone.text, HOST_C + " 后台已连接 ●")
   assert.equal((await tabRole.count()), 3)
   await until(async () => (await sessionIds()).length === 3, "C session exists after auth release", 220, 100)
   const sC = (await getJson("/sessions")).sessions.map(x => x.sessionId).find(id => ![sA, sB2].includes(id))
@@ -856,10 +857,10 @@ try {
   assert.equal(network.hostCancel.length, 0)
   await until(async () => (await tabRole.count()) === 4, "new D tab appears while connecting", 150, 80)
   const dPendingActual = await tabInfo(HOST_D)
-  assert.equal(dPendingActual.text, HOST_D + " · 连接中", "autoSelect on selects D immediately while connecting")
+  assert.equal(dPendingActual.text, HOST_D + " 连接中", "autoSelect on selects D immediately while connecting")
   assert.equal(dPendingActual.selected, "true")
   assert.equal(dPendingActual.unread, null)
-  assert.deepEqual(await tabInfo(HOST_A), { text: HOST_A + " · 已连接", selected: "false", unread: null })
+  assert.deepEqual(await tabInfo(HOST_A), { text: HOST_A + " 已连接", selected: "false", unread: null })
   assert.equal(await manager.isVisible(), true)
   assert.equal(await activeElementInfo().then(x => x.inManager), true, "connecting D did not focus outside the open manager")
   assert.deepEqual(await sessionIds(), [sA, sB2, sC].sort(), "pending D is not yet a session")
@@ -871,7 +872,7 @@ try {
   await until(async () => (await manager.count()) === 0, "manager auto-closes after D connects", 250, 100)
   const dDone = await waitConnectedTab(HOST_D, true)
   assert.equal(dDone.unread, null)
-  assert.equal(dDone.text, HOST_D + " · 已连接")
+  assert.equal(dDone.text, HOST_D + " 已连接")
   await page.locator(".sd-toast").filter({ hasText: "已连接 " + HOST_D }).waitFor({ timeout: 5000 })
   await until(async () => (await sessionIds()).length === 4, "D session exists", 220, 100)
   const sD = (await getJson("/sessions")).sessions.map(x => x.sessionId).find(id => ![sA, sB2, sC].includes(id))
@@ -903,7 +904,7 @@ try {
   const pendingE = fixture.state.pendingAuths[0]
   await until(async () => (await tabRole.count()) === 5, "E connecting tab appears", 150, 80)
   const ePending = await tabInfo(HOST_E)
-  assert.deepEqual(ePending, { text: HOST_E + " · 连接中", selected: "true", unread: null })
+  assert.deepEqual(ePending, { text: HOST_E + " 连接中", selected: "true", unread: null })
   assert.equal(await manager.count(), 0)
   const sessionsBeforeE = await sessionIds()
   const openBeforeE = await openTerminalIds()
@@ -928,7 +929,7 @@ try {
   assert.equal(fixture.state.pendingAuths.length, 1)
   assert.equal(fixture.state.pendingAuths[0], pendingE)
   assert.equal(pendingE.ctx !== null, true)
-  assert.deepEqual(await tabInfo(HOST_E), { text: HOST_E + " · 连接中", selected: "true", unread: null }, "connecting E tab remains selected and unchanged after cancel")
+  assert.deepEqual(await tabInfo(HOST_E), { text: HOST_E + " 连接中", selected: "true", unread: null }, "connecting E tab remains selected and unchanged after cancel")
   assert.equal(await tabRole.count(), 5)
   assert.deepEqual(await sessionIds(), sessionsBeforeE)
   assert.deepEqual(await openTerminalIds(), openBeforeE)
@@ -967,7 +968,7 @@ try {
   await blankButton.click()
   await until(async () => (await tabRole.count()) === 6, "empty quick-connect tab is added", 100, 60)
   const blank = await tabInfo("快速连接（空白）")
-  assert.deepEqual(blank, { text: "快速连接 · 快速连接（空白）", selected: "true", unread: null })
+  assert.deepEqual(blank, { text: "快速连接（空白）", selected: "true", unread: null })
   assert.equal(await page.locator(".xd-term .xd-term-screen").count(), 0, "blank tab has no terminal")
   await closeButton("快速连接").click()
   await page.locator(".sd-toast").filter({ hasText: "已关闭空白标签。" }).waitFor({ timeout: 5000 })
@@ -1046,7 +1047,7 @@ try {
   const beforeDirectB = { sessions: await sessionIds(), opened: await openTerminalIds(), transfers: await runningSnapshot(), connected: fixture.state.connected, accepted: fixture.state.accepted, disconnects: network.disconnect.length, held: fixture.state.pendingWrites.map(e => ({ name: e.name, ctxClosed: e.ctx.closed, aborted: e.aborted })) }
   assert.equal(beforeDirectB.connected, 5)
   assert.equal(await tabInfo(HOST_B).then(x => x.selected), "false")
-  assert.equal((await tabInfo(HOST_B)).text, HOST_B + " · 已连接")
+  assert.equal((await tabInfo(HOST_B)).text, HOST_B + " 已连接")
   await closeButton(HOST_B).click()
   assert.equal(await page.getByRole("alertdialog").count(), 0, "confirmation off: no dialog when closing a non-active connected tab")
   await page.locator(".sd-toast").filter({ hasText: "已断开并关闭 " + HOST_B + "。" }).waitFor({ timeout: 5000 })

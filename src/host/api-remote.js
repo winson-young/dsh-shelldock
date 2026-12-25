@@ -17,6 +17,13 @@ function requireClient(connections, sessionId) {
   return client
 }
 
+/** A host with exec disabled must never reach Client.exec, even if a browser calls the API directly. */
+function requireExecClient(connections, sessionId) {
+  const client = requireClient(connections, sessionId)
+  if (connections.isExecEnabled?.(sessionId) !== true) throw fail(403, 'EXEC_DISABLED', '该主机的 exec 通道已关闭；可在连接编辑器启用“exec 通道（服务器监控）”并重新连接')
+  return client
+}
+
 function decodeBase64(raw) {
   if (typeof raw !== 'string' || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(raw)) {
     throw fail(400, 'INVALID_BASE64', 'dataBase64 必须是规范的 Base64 文本')
@@ -97,19 +104,29 @@ async function listFiles(connections, url) {
   return { ok: true, path: requested, parent: parentRemotePath(requested), entries: raw }
 }
 
-function execRemote(client, command, { timeoutMs = 30000, maxBytes = 2 * 1024 * 1024 } = {}) {
+function execRemote(client, command, { sessionId, pendingExec, timeoutMs = 30000, maxBytes = 2 * 1024 * 1024 }) {
   return new Promise((resolve, reject) => {
     let done = false
     let stream
-    const finish = value => { if (done) return; done = true; clearTimeout(timer); resolve(value) }
+    const finish = (value, error) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      pendingExec?.delete(job)
+      if (error) reject(error)
+      else resolve(value)
+      if (error || value.timedOut) { try { stream?.close?.() } catch {} }
+    }
+    const job = { sessionId, cancel: () => finish(null, fail(409, 'NOT_CONNECTED', '会话已断开，远端执行已取消')) }
+    pendingExec?.add(job)
     const timer = setTimeout(() => {
-      try { stream?.close?.() } catch {}
       finish({ stdout: '', stderr: '远端命令执行超时', code: null, timedOut: true, truncated: false })
     }, timeoutMs)
     timer.unref?.()
     try {
       client.exec(command, (err, channel) => {
-        if (err) { clearTimeout(timer); done = true; reject(err); return }
+        if (done) { try { channel?.close?.() } catch {}; return }
+        if (err) { finish(null, err); return }
         stream = channel
         const stdout = []
         const stderr = []
@@ -125,10 +142,13 @@ function execRemote(client, command, { timeoutMs = 30000, maxBytes = 2 * 1024 * 
           const rest = maxBytes - errBytes
           stderr.push(chunk.length > rest ? chunk.subarray(0, rest) : chunk); errBytes += Math.min(rest, chunk.length)
         })
-        channel.on('close', (code, signal) => finish({ stdout: Buffer.concat(stdout).toString('utf8'), stderr: Buffer.concat(stderr).toString('utf8'), code: code ?? null, signal: signal || null, timedOut: false, truncated }))
-        channel.on('error', error => { if (!done) { clearTimeout(timer); done = true; reject(error) } })
+        channel.on('close', (code, signal) => {
+          if (done) return
+          finish({ stdout: Buffer.concat(stdout).toString('utf8'), stderr: Buffer.concat(stderr).toString('utf8'), code: code ?? null, signal: signal || null, timedOut: false, truncated })
+        })
+        channel.on('error', error => finish(null, error))
       })
-    } catch (error) { clearTimeout(timer); if (!done) { done = true; reject(error) } }
+    } catch (error) { finish(null, error) }
   })
 }
 
@@ -195,7 +215,7 @@ async function readDownload(transfers, id, res) {
   })
 }
 
-export async function handleRemoteApi({ req, res, route, url, method, send, readJson, logger, connections, terminal, transfers, monitor }) {
+export async function handleRemoteApi({ req, res, route, url, method, send, readJson, logger, connections, terminal, transfers, monitor, pendingExec }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
   if (method === 'GET') {
     if (route === '/terminal/stream') {
@@ -241,15 +261,16 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       return true
     }
     if (route === '/monitor/sample') {
-      if (!monitor) throw fail(503, 'MONITOR_UNAVAILABLE', '监控服务不可用')
       const sessionId = url.searchParams.get('sessionId')
-      if (!sessionId) throw fail(400, 'INVALID_SESSION', '缺少有效的 sessionId')
+      requireExecClient(connections, sessionId)
+      if (!monitor) throw fail(503, 'MONITOR_UNAVAILABLE', '监控服务不可用')
       const sample = await monitor.sample(sessionId)
       return send(res, 200, { ok: true, sample }), true
     }
     if (route === '/processes' || route === '/network') {
-      const client = requireClient(connections, url.searchParams.get('sessionId'))
-      const result = await execRemote(client, route === '/processes' ? PROCESS_COMMAND : NETWORK_COMMAND, { timeoutMs: 15000 })
+      const sessionId = url.searchParams.get('sessionId')
+      const client = requireExecClient(connections, sessionId)
+      const result = await execRemote(client, route === '/processes' ? PROCESS_COMMAND : NETWORK_COMMAND, { sessionId, pendingExec, timeoutMs: 15000 })
       if (result.timedOut) throw fail(504, 'REMOTE_EXEC_TIMEOUT', '远端命令执行超时')
       const entries = route === '/processes' ? parseProcessList(result.stdout) : parseNetworkList(result.stdout)
       return send(res, 200, { ok: true, entries, sampledAt: new Date().toISOString() }), true
@@ -322,10 +343,10 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
     }
     if (route === '/commands/run') {
       const body = await readJson(req, MAX_COMMAND + 1024)
-      const client = requireClient(connections, body.sessionId)
       if (typeof body.command !== 'string' || !body.command.trim()) throw fail(400, 'INVALID_COMMAND', '命令不能为空')
+      const client = requireExecClient(connections, body.sessionId)
       if (body.command.length > MAX_COMMAND) throw fail(400, 'INVALID_COMMAND', '命令超过 16 KiB 上限')
-      const result = await execRemote(client, body.command, { timeoutMs: 30000 })
+      const result = await execRemote(client, body.command, { sessionId: body.sessionId, pendingExec })
       return send(res, 200, { ok: true, ...result }), true
     }
     return false

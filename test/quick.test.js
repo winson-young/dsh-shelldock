@@ -22,3 +22,22 @@ test('multi-field search normalizes case, ignores surrounding whitespace and nev
   assert.deepEqual([...searchTokens('  PROD   blue  ')], ['prod', 'blue']); assert.equal(hostMatches(item, 'prod 2222 deploy blue'), true); assert.equal(hostMatches(item, 'production 10.20.30.40 BLUE'), true); assert.equal(hostMatches(item, 'prod missing'), false); assert.equal(hostMatches(item, '   '), true);
   const view = quickEntries([item, { ...item, id: 'gone', deletedAt: stamp(1) }], 'blue'); assert.equal(view.search, true); assert.deepEqual(ids(view.matches), ['prod']);
 })
+test('SES-01/02: insertion preserves the session, its screen and empty tab identity without mutating old order', () => {
+  const { reorderTabs } = loadClient()
+  const tabs = [{ key: 'a', status: 'connected', screenCache: {} }, { key: 'b', status: 'empty' }, { key: 'c', status: 'failed' }]
+  const moved = reorderTabs(tabs, 'a', 'c', 'after')
+  assert.deepEqual(Array.from(moved, t => t.key), ['b', 'c', 'a'])
+  assert.equal(moved[2], tabs[0])
+  assert.equal(moved[0], tabs[1])
+  assert.deepEqual(Array.from(reorderTabs(moved, 'a', 'b', 'before')), tabs)
+  for (const [from, to] of [['a', 'a'], ['gone', 'b'], ['a', 'gone']]) assert.equal(reorderTabs(tabs, from, to, 'after'), tabs)
+})
+test('SES-01/03: temporary label survives reconnection without renaming the original host', () => {
+  const { tabPresentation, tabLabel } = loadClient()
+  const tab = { title: '原主机', customName: '本次名称' }
+  for (const [status, label] of Object.entries({ connecting: '连接中', connected: '已连接', failed: '连接失败', disconnected: '已断开' })) {
+    assert.equal(tabPresentation({ ...tab, status }).label, label)
+    assert.equal(tabLabel({ ...tab, status }), '本次名称')
+  }
+  assert.equal(tabLabel({ title: tab.title }), '原主机')
+})

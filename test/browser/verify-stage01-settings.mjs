@@ -14,6 +14,7 @@ import ssh2 from 'ssh2'
 import { createApiHandler } from '../../src/host/api.js'
 import { openShellDockStore } from '../../src/host/storage.js'
 import { createConnectionService } from '../../src/host/connections.js'
+import { createKeepalive, KEEPALIVE_FAILURE_LIMIT } from '../../src/host/keepalive.js'
 import { createTerminalService } from '../../src/host/terminal.js'
 import { createTransferService } from '../../src/host/transfers.js'
 import { createMonitorService } from '../../src/host/monitor.js'
@@ -273,6 +274,7 @@ let blocker = null
 
 async function startRuntime(store, fixture, baseDir, existingVault = null) {
   const observedClients = []
+  const clientConfig = new WeakMap()
   const vaultRecords = existingVault || new Map()
   const vault = {
     async readRecord(key) { return vaultRecords.has(key) ? structuredClone(vaultRecords.get(key)) : undefined },
@@ -288,10 +290,21 @@ async function startRuntime(store, fixture, baseDir, existingVault = null) {
         const selected = { host: config.host, port: config.port, username: config.username }
         if (config.keepaliveInterval !== undefined) selected.keepaliveInterval = config.keepaliveInterval
         if (config.keepaliveCountMax !== undefined) selected.keepaliveCountMax = config.keepaliveCountMax
+        clientConfig.set(client, selected)
         observedClients.push(selected)
         return originalConnect(config)
       }
       return client
+    },
+    keepaliveFactory: options => {
+      const observed = clientConfig.get(options.client)
+      observed.intervalMs = options.intervalMs
+      observed.failureLimit = options.maxFailures ?? KEEPALIVE_FAILURE_LIMIT
+      observed.firstTimerMs = null
+      return createKeepalive({ ...options, schedule(fn, delay) {
+        observed.firstTimerMs ??= delay
+        return setTimeout(fn, delay)
+      } })
     },
   })
   const terminal = createTerminalService({ connections })
@@ -454,6 +467,7 @@ async function saveOne(group, key, value) {
   const control = dialog.locator('[id="sd-control-' + key + '"]')
   assert.equal(await control.getAttribute('id'), 'sd-control-' + key)
   if (typeof value === 'boolean') await control.setChecked(value)
+  else if (key === 'terminal.keepaliveSeconds') await control.fill(String(value))
   else await control.selectOption(String(value))
   await saveDialog(dialog)
   await closeSettings()
@@ -494,7 +508,7 @@ try {
   const initialRevision = initial.revision
   await postJson('/hosts/save', {
     name: HOST_NAME, address: '127.0.0.1', port: current.fixture.port, username: USERNAME,
-    folderId: null, authType: 'password', credential: { mode: 'set', value: PASSWORD }, options: {},
+    folderId: null, authType: 'password', credential: { mode: 'set', value: PASSWORD }, options: { exec: { enabled: true } },
   })
   const page = await launchPage()
   const monitorRequests = []
@@ -506,7 +520,7 @@ try {
   assert.equal(await page.locator('.xd-term-screen').getAttribute('data-cursor-shape'), 'block')
   const firstSession = (await getJson('/sessions')).sessions.find(session => session.sessionId === t1.sessionId)
   assert.deepEqual({ encoding: firstSession.terminal.encoding, keepaliveSeconds: firstSession.terminal.keepaliveSeconds }, { encoding: 'utf-8', keepaliveSeconds: 30 })
-  assert.deepEqual(current.runtime.observedClients.at(-1), { host: '127.0.0.1', port: current.fixture.port, username: USERNAME, keepaliveInterval: 30000, keepaliveCountMax: 3 })
+  assert.deepEqual(current.runtime.observedClients.at(-1), { host: '127.0.0.1', port: current.fixture.port, username: USERNAME, intervalMs: 30000, firstTimerMs: 30000, failureLimit: 3 })
 
   // Traverse the real options-center tabs: labels, control kinds, choices and apply-boundary tags.
   const dialog = await openSettings('general')
@@ -526,10 +540,14 @@ try {
       const expectedTag = APPLY[key] === 'immediate' ? '立即生效' : APPLY[key] === 'next-terminal' ? '下一个新终端生效' : '重连或新连接生效'
       assert.equal(tag, expectedTag, 'apply-boundary tag for ' + key)
       const kind = await control.evaluate(el => el.tagName === 'SELECT' ? 'select' : el.type)
-      if (kind === 'select') {
+      if (key === 'terminal.keepaliveSeconds') {
+        assert.equal(kind, 'number')
+        assert.deepEqual(await control.evaluate(el => [el.min, el.max, el.step]), ['0', '3600', '1'])
+        assert.equal(await control.inputValue(), String(DEFAULTS[key]))
+      } else if (kind === 'select') {
         const choices = await control.locator('option').evaluateAll(options => options.map(o => o.value))
         const expectedChoices = key === 'terminal.cursorStyle' ? ['block', 'bar', 'underline']
-          : key === 'terminal.encoding' ? ['utf-8', 'gb18030'] : key === 'terminal.keepaliveSeconds' ? ['0', '30', '60']
+          : key === 'terminal.encoding' ? ['utf-8', 'gb18030']
           : key === 'transfer.concurrent' ? ['1', '2', '4'] : ['1000', '2000', '5000']
         assert.deepEqual(choices, expectedChoices, 'choices for ' + key)
         assert.equal(await control.inputValue(), String(DEFAULTS[key]))
@@ -836,7 +854,7 @@ try {
   assert.equal(await page.locator('.xd-term-screen').getAttribute('data-cursor-shape'), 'block')
   let snap = await getJson('/terminal/snapshot?id=' + encodeURIComponent(t1.terminalId))
   assert.equal(snap.state, 'open'); assert.equal(snap.seq, beforeDeferredSnapshot.seq); assert.equal(snap.buffer, beforeDeferredSnapshot.buffer)
-  assert.deepEqual(current.runtime.observedClients.at(-1), { host: '127.0.0.1', port: current.fixture.port, username: USERNAME, keepaliveInterval: 30000, keepaliveCountMax: 3 })
+  assert.deepEqual(current.runtime.observedClients.at(-1), { host: '127.0.0.1', port: current.fixture.port, username: USERNAME, intervalMs: 30000, firstTimerMs: 30000, failureLimit: 3 })
   let sess = (await getJson('/sessions')).sessions.find(session => session.sessionId === t1.sessionId)
   assert.deepEqual({ encoding: sess.terminal.encoding, keepaliveSeconds: sess.terminal.keepaliveSeconds }, { encoding: 'utf-8', keepaliveSeconds: 30 })
   console.log('PASS deferred-save boundary: SQLite/API now bar + gb18030 + keepalive 60, but live T1 stays terminalId=' + t1.terminalId + ', block cursor, encoding utf-8, keepalive 30000, identical buffer/seq; no new SSH client')
@@ -863,11 +881,11 @@ try {
   assert.equal(await page.locator('.xd-term-screen').getAttribute('data-cursor-shape'), 'bar')
   sess = (await getJson('/sessions')).sessions.find(session => session.sessionId === t2.sessionId)
   assert.deepEqual({ encoding: sess.terminal.encoding, keepaliveSeconds: sess.terminal.keepaliveSeconds }, { encoding: 'gb18030', keepaliveSeconds: 60 })
-  assert.deepEqual(current.runtime.observedClients.at(-1), { host: '127.0.0.1', port: current.fixture.port, username: USERNAME, keepaliveInterval: 60000, keepaliveCountMax: 3 })
+  assert.deepEqual(current.runtime.observedClients.at(-1), { host: '127.0.0.1', port: current.fixture.port, username: USERNAME, intervalMs: 60000, firstTimerMs: 60000, failureLimit: 3 })
   await typeInTerminal('emit-gbk', '中文')
   assert.ok((await termLines()).includes('中文'), 'real GB18030 bytes decoded and rendered as 中文 by the new terminal')
   assert.equal((await getJson('/terminal/snapshot?id=' + encodeURIComponent(t1.terminalId))).state, 'closed')
-  console.log('PASS reconnect applies deferred values: T2 terminalId=' + t2.terminalId + ' session=' + t2.sessionId + ' shape=bar encoding=gb18030 keepalive=60 (observed keepaliveInterval=60000/count3); GBK bytes rendered 中文; T1 stayed closed with history')
+  console.log('PASS reconnect applies deferred values: T2 terminalId=' + t2.terminalId + ' session=' + t2.sessionId + ' shape=bar encoding=gb18030 keepalive=60 (observed first timer=60000ms / failure limit=3); GBK bytes rendered 中文; T1 stayed closed with history')
 
   // layout.autoSelectNewTab default true: next new connection takes selection automatically and creates its terminal immediately.
   const tabInfo = () => page.locator('.sd-session-tab').evaluateAll(nodes => nodes.map(node => ({
@@ -884,7 +902,7 @@ try {
   assert.equal(await page.locator('.xd-term-screen').getAttribute('data-cursor-shape'), 'bar')
   sess = (await getJson('/sessions')).sessions.find(session => session.sessionId === t3.sessionId)
   assert.deepEqual({ encoding: sess.terminal.encoding, keepaliveSeconds: sess.terminal.keepaliveSeconds }, { encoding: 'gb18030', keepaliveSeconds: 60 })
-  assert.equal(current.runtime.observedClients.at(-1).keepaliveInterval, 60000)
+  assert.equal(current.runtime.observedClients.at(-1).firstTimerMs, 60000)
   console.log('PASS layout.autoSelectNewTab=true: new connection while T2 active becomes selected tab #2 (● unread cleared), creates T3 terminal immediately, receives encode=gb18030 / keepalive=60 / bar')
 
   // Off: saves are immediate, existing tabs/terminals/sessions keep their frozen settings, a new connection stays in background until clicked.
@@ -900,7 +918,7 @@ try {
     sess = (await getJson('/sessions')).sessions.find(session => session.sessionId === id)
     assert.deepEqual({ encoding: sess.terminal.encoding, keepaliveSeconds: sess.terminal.keepaliveSeconds }, { encoding: 'gb18030', keepaliveSeconds: 60 })
   }
-  assert.equal(current.runtime.observedClients.at(-1).keepaliveInterval, 60000)
+  assert.equal(current.runtime.observedClients.at(-1).firstTimerMs, 60000)
   const observedClientsBeforeBackground = current.runtime.observedClients.length
   const connectedBeforeBackground = (await getJson('/sessions')).sessions.length
   await page.locator('.sd-quick [role=option][data-kind=host]', { hasText: HOST_NAME }).first().dblclick()
@@ -910,11 +928,11 @@ try {
   }, 'background connection T4 completes with unread marker while selection stays on T3')
   tabs = await tabInfo()
   assert.equal(tabs[1].selected, 'true'); assert.equal(tabs[2].selected, 'false'); assert.equal(tabs[2].ariaSelected, 'false')
-  assert.ok(tabs[2].text.includes('● ') && tabs[2].text.includes('后台已连接'))
+  assert.ok(tabs[2].text.endsWith('●') && tabs[2].text.includes('后台已连接'))
   assert.ok(tabs[2].unreadLabel.includes('后台新标签') && tabs[2].unreadLabel.includes('已完成连接'))
   assert.equal((await getJson('/sessions')).sessions.length, connectedBeforeBackground + 1, '/sessions catalog includes only live connected sessions and gained the background one')
   assert.equal(current.runtime.observedClients.length, observedClientsBeforeBackground + 1)
-  assert.equal(current.runtime.observedClients.at(-1).keepaliveInterval, undefined, 'new background SSH connection with keepalive=0 has no keepaliveInterval')
+  assert.equal(current.runtime.observedClients.at(-1).firstTimerMs, null, 'background SSH connection with keepalive=0 schedules no probe')
   await sleep(360)
   opens = await openTerminals(); assert.deepEqual(opens.map(t => t.terminalId), [t2.terminalId, t3.terminalId], 'background session has not created or selected a terminal before user clicks it')
   assert.equal(await page.locator('.xd-term-screen').getAttribute('data-cursor-shape'), 'bar')
@@ -929,13 +947,13 @@ try {
   assert.ok(tabs[2].text.includes('settings-fixture') && tabs[2].text.includes('已连接'))
   sess = (await getJson('/sessions')).sessions.find(session => session.sessionId === t4.sessionId)
   assert.deepEqual({ encoding: sess.terminal.encoding, keepaliveSeconds: sess.terminal.keepaliveSeconds }, { encoding: 'utf-8', keepaliveSeconds: 0 })
-  assert.deepEqual(current.runtime.observedClients.at(-1), { host: '127.0.0.1', port: current.fixture.port, username: USERNAME })
+  assert.deepEqual(current.runtime.observedClients.at(-1), { host: '127.0.0.1', port: current.fixture.port, username: USERNAME, intervalMs: 0, firstTimerMs: null, failureLimit: 3 })
   for (const id of [t2.sessionId, t3.sessionId]) {
     sess = (await getJson('/sessions')).sessions.find(session => session.sessionId === id)
     assert.deepEqual({ encoding: sess.terminal.encoding, keepaliveSeconds: sess.terminal.keepaliveSeconds }, { encoding: 'gb18030', keepaliveSeconds: 60 })
   }
   opens = await openTerminals(); assert.deepEqual(opens.find(t => t.terminalId === t2.terminalId).encoding, 'gb18030'); assert.deepEqual(opens.find(t => t.terminalId === t3.terminalId).encoding, 'gb18030')
-  console.log('PASS layout.autoSelectNewTab=false + new connection boundary: save left T2/T3 untouched (bar, gb18030, keepalive 60); new T4 stayed unselected ● 后台已连接 with no terminal while T3 stayed active; clicking created T4 with underline / utf-8 / keepalive 0 (no keepaliveInterval, no immediate rebuild of older sessions)')
+  console.log('PASS layout.autoSelectNewTab=false + new connection boundary: save left T2/T3 untouched (bar, gb18030, keepalive 60); new T4 stayed unselected ● 后台已连接 with no terminal while T3 stayed active; clicking created T4 with underline / utf-8 / keepalive 0 (no scheduled probe, no immediate rebuild of older sessions)')
 
   // layout.confirmCloseSession=true: cancel keeps active T4/session/terminal; confirm disconnects only T4; old settings stay on others.
   await saveOne('layout', 'layout.confirmCloseSession', true)
@@ -977,7 +995,7 @@ try {
   assert.equal(t5.encoding, 'utf-8'); assert.equal(await page.locator('.xd-term-screen').getAttribute('data-cursor-shape'), 'underline')
   sess = (await getJson('/sessions')).sessions.find(session => session.sessionId === t5.sessionId)
   assert.deepEqual({ encoding: sess.terminal.encoding, keepaliveSeconds: sess.terminal.keepaliveSeconds }, { encoding: 'utf-8', keepaliveSeconds: 0 })
-  assert.equal(current.runtime.observedClients.at(-1).keepaliveInterval, undefined)
+  assert.equal(current.runtime.observedClients.at(-1).firstTimerMs, null)
   console.log('PASS layout.autoSelectNewTab re-enabled immediately: newest T5 selected with cleared unread and terminal already created (underline / utf-8 / keepalive 0); older T2/T3 still open')
 
   // Persist a complete known state baseline before simulating real SQLite write failure.
@@ -1123,8 +1141,8 @@ try {
     await actualDialog.locator('#sd-tab-' + group).click()
     for (const key of keys) {
       const control = actualDialog.locator('[id="sd-control-' + key + '"]')
-      const tag = await control.evaluate(el => el.tagName)
-      uiValues[key] = tag === 'SELECT' ? await control.inputValue() : await control.isChecked()
+      const checkbox = await control.evaluate(el => el.type === 'checkbox')
+      uiValues[key] = checkbox ? await control.isChecked() : await control.inputValue()
     }
   }
   const normalizedUi = Object.fromEntries(Object.entries(uiValues).map(([k, v]) => [k, typeof DEFAULTS[k] === 'number' ? Number(v) : v]))
@@ -1142,7 +1160,7 @@ try {
   assert.equal(await page2.locator('.xd-term-screen').getAttribute('data-cursor-shape'), 'block')
   let recoveredSession = (await getJson('/sessions')).sessions.find(session => session.sessionId === recoveredTerminal.sessionId)
   assert.deepEqual({ encoding: recoveredSession.terminal.encoding, keepaliveSeconds: recoveredSession.terminal.keepaliveSeconds }, { encoding: 'utf-8', keepaliveSeconds: 30 })
-  assert.deepEqual(current.runtime.observedClients.at(-1), { host: '127.0.0.1', port: current.fixture.port, username: USERNAME, keepaliveInterval: 30000, keepaliveCountMax: 3 })
+  assert.deepEqual(current.runtime.observedClients.at(-1), { host: '127.0.0.1', port: current.fixture.port, username: USERNAME, intervalMs: 30000, firstTimerMs: 30000, failureLimit: 3 })
   // monitor.refreshMs fell back to 2000 (not prior valid 1000 or broken 9999): actual production requests arrive on that cadence.
   await until(() => monitorRequestsAfterReopen.length >= 3, 'monitor requests using recovered default period', 180, 100)
   const recoveredGaps = monitorRequestsAfterReopen.slice(1, 3).map((at, i) => at - monitorRequestsAfterReopen[i])

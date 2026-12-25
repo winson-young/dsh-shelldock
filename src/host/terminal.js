@@ -7,7 +7,7 @@ const MIN_SIZE = 2
 const MAX_SIZE = 500
 const MAX_TERM_NAME = 64
 const ENCODINGS = new Set(['utf-8', 'gb18030'])
-const CLOSE_REASONS = new Set(['closed', 'session-closed', 'connection-lost', 'disposed'])
+const CLOSE_REASONS = new Set(['closed', 'session-closed', 'connection-lost', 'keepalive-timeout', 'disposed'])
 
 export class TerminalError extends Error {
   constructor(code, message, status = 400, details = undefined) {

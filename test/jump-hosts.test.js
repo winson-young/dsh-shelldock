@@ -7,6 +7,7 @@ import { EventEmitter } from 'node:events'
 import ssh2 from 'ssh2'
 import { openShellDockStore } from '../src/host/storage.js'
 import { createConnectionService } from '../src/host/connections.js'
+import { createKeepalive } from '../src/host/keepalive.js'
 const { utils } = ssh2
 class MemoryCredentials {
   constructor() { this.records = new Map() }
@@ -31,7 +32,8 @@ class FakeNetwork {
 }
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-jump-')); const store = openShellDockStore({ dataDir:dir }); const credentials = new MemoryCredentials(); const network = new FakeNetwork(); let tick = Date.parse('2026-12-24T08:00:00.000Z'); const clock = () => new Date(tick++)
-  const service = createConnectionService({ store, getCredentials:() => credentials, clock, sshClientFactory:network.factory, readyTimeout:1000 })
+  const keepaliveFactory = args => { args.client.intervalMs = args.intervalMs; return createKeepalive(args) }
+  const service = createConnectionService({ store, getCredentials:() => credentials, clock, sshClientFactory:network.factory, readyTimeout:1000, keepaliveFactory })
   t.after(async () => { await service.dispose(); store.close(); fs.rmSync(dir, { recursive:true, force:true }) }); return { store, credentials, network, service }
 }
 const draft = (name, address, overrides = {}) => ({ name, address, port:22, username:'ops', note:'', folderId:null, authType:'password', credential:{ mode:'none' }, ...overrides })
@@ -65,7 +67,8 @@ test('three-host jump chain authenticates each saved identity, verifies each own
   assert.equal(unknownTarget.code, 'HOST_KEY_UNKNOWN'); assert.equal(unknownTarget.details.hopName, undefined); assert.deepEqual(network.authLog.slice(-2).map(entry => entry.name), ['outer','inner']); assert.deepEqual(network.connectCalls.slice(-3).map(call => call.name), ['outer','inner','target'])
   await service.trustHostKey({ challengeId:unknownTarget.details.challengeId })
   const opened = await service.connect({ id:target.id, password:'target-secret' }); const successful = network.connectCalls.slice(-3)
-  assert.deepEqual(successful, [{ name:'outer', address:network.byAddress.outer, hasSock:false, keepaliveInterval:30000 }, { name:'inner', address:network.byAddress.inner, hasSock:true, keepaliveInterval:undefined }, { name:'target', address:network.byAddress.target, hasSock:true, keepaliveInterval:60000 }])
+  assert.deepEqual(successful, [{ name:'outer', address:network.byAddress.outer, hasSock:false, keepaliveInterval:undefined }, { name:'inner', address:network.byAddress.inner, hasSock:true, keepaliveInterval:undefined }, { name:'target', address:network.byAddress.target, hasSock:true, keepaliveInterval:undefined }])
+  assert.deepEqual(network.created.slice(-3).map(client => client.intervalMs), [30000, 0, 60000])
   assert.deepEqual(network.authLog.slice(-3), [{ name:'outer', password:'outer-secret', hasSock:false }, { name:'inner', password:'inner-secret', hasSock:true }, { name:'target', password:'target-secret', hasSock:true }]); assert.deepEqual(network.forwards.slice(-2).map(link => [link.caller, link.destinationHost, link.destinationPort]), [['outer',network.byAddress.inner,22],['inner',network.byAddress.target,22]])
   assert.equal(opened.title, 'Protected Target'); assert.deepEqual(opened.jumps.map(hop => hop.name), ['Outer Jump','Inner Jump']); assert.equal(opened.terminal.keepaliveSeconds, 60); assert.equal(JSON.stringify(opened).includes('outer-secret'), false)
   assert.equal(service.listKnownHosts().length, 3); assert.deepEqual((await service.getSessions()).map(s => s.sessionId), [opened.sessionId]); assert.equal((await service.bootstrap()).hosts.find(host => host.id === target.id).lastConnectAt, opened.connectedAt)

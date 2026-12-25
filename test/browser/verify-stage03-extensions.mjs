@@ -37,6 +37,69 @@ const until = async (check, label, limit = 250, every = 80) => {
   throw new Error("Timed out: " + label + "; last=" + (last && last.stack ? last.stack : last))
 }
 
+// Runs in the isolated page with one connected, trusted fixture and close confirmation off.
+async function verifySessionTabs() {
+  const one = selector => document.querySelector(selector)
+  const rows = () => [...document.querySelectorAll('.sd-session-tab')]
+  const selected = () => one('.sd-session-tab[data-selected=true]')
+  const sessions = async () => (await (await fetch('/shelldock/api/sessions')).json()).sessions
+  const open = async () => (await (await fetch('/shelldock/api/terminal/list')).json()).terminals.filter(t => t.state === 'open')
+  const check = (ok, message) => { if (!ok) throw new Error('Stage 03: ' + message) }
+  const wait = async (predicate, message) => {
+    const end = performance.now() + 10000
+    while (performance.now() < end) {
+      if (await predicate()) return
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    throw new Error('Stage 03 timeout: ' + message)
+  }
+  const menu = async action => {
+    selected().dispatchEvent(new MouseEvent('contextmenu', { bubbles:true, cancelable:true, clientX:300, clientY:200 }))
+    await wait(() => one('.sd-tab-menu'), 'context menu')
+    const button = one('[data-menu-action=' + action + ']')
+    check(button && !button.disabled, action + ' available')
+    check(one('[data-menu-action=move-new]').disabled && one('[data-menu-action=move-window]').disabled, 'no unsupported window moves')
+    button.click()
+    await wait(() => !one('.sd-tab-menu'), 'close context menu')
+  }
+  const ready = () => one('.xd-term-capture') && one('.xd-term-lines').innerText.includes('tester@tester-box')
+  check(rows().length === 1 && ready(), 'start with one interactive tab')
+  const key = selected().dataset.tabKey, host = selected().querySelector('.sd-tab-label').textContent
+  const first = (await open())[0]
+  await menu('rename')
+  const field = one('[aria-label=重命名会话] input')
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '临时标签')
+  field.dispatchEvent(new Event('input', { bubbles:true }))
+  await new Promise(resolve => requestAnimationFrame(resolve))
+  field.form.requestSubmit()
+  await wait(() => selected().textContent.includes('临时标签'), 'rename')
+  await menu('disconnect')
+  await wait(() => selected().dataset.tabStatus === 'disconnected' && one('.xd-term-status button'), 'disconnect')
+  check(!one('.xd-term-capture') && !one('.sd-command-input') && one('.xd-term-lines').innerText.includes('tester@tester-box'), 'read-only last frame')
+  check(!(await sessions()).length && !(await open()).length, 'release both SSH and shell')
+  one('.xd-term-status button').click()
+  await wait(ready, 'reconnect')
+  const second = (await open())[0]
+  check(second.sessionId !== first.sessionId && second.terminalId !== first.terminalId, 'new SSH connection and PTY')
+  check(selected().dataset.tabKey === key && selected().textContent.includes('临时标签'), 'same renamed tab')
+  await menu('copy')
+  await wait(() => rows().length === 2 && selected().dataset.tabStatus === 'connected' && ready(), 'copy session')
+  check(selected().querySelector('.sd-tab-label').textContent === host && (await sessions()).length === 2, 'independent copy uses host name')
+  const source = selected(), target = rows()[0], dataTransfer = new DataTransfer()
+  const drag = (el, type) => el.dispatchEvent(new DragEvent(type, { bubbles:true, cancelable:true, dataTransfer, clientY:target.getBoundingClientRect().top + 3 }))
+  drag(source, 'dragstart'); drag(target, 'dragover')
+  await wait(() => target.classList.contains('sd-drop-before'), 'insertion marker')
+  drag(target, 'drop'); drag(source, 'dragend')
+  await wait(() => rows()[0] === source, 'reorder')
+  check(one('.sd-session-top [aria-live]').textContent === '会话 (2)', 'count excludes panels')
+  await menu('close')
+  await wait(() => rows().length === 1 && ready(), 'close only copy')
+  check((await sessions()).length === 1 && (await open())[0].terminalId === second.terminalId, 'original shell retained')
+  await menu('close')
+  await wait(() => !rows().length && one('.sd-quick [data-kind=host]'), 'quick connect after last close')
+  check((await sessions()).length === 0 && (await open()).length === 0 && !one('.sd-command-input'), 'no live sessions after close')
+}
+
 // Minimal SFTP + shell + exec server. CPU/memory/net counters advance per monitor sample so parsed rates stay 50% CPU / 75% memory.
 function startSshFixture() {
   const files = new Map([
@@ -251,7 +314,7 @@ try {
   await page.locator("[data-testid=workspace-grid]").waitFor({ timeout: 20000 })
 
   // A session tab is client-side state, so connect through the real quick-connect UI (trust prompt included).
-  await post("/hosts/save", { name: HOST_NAME, address: "127.0.0.1", port: fixture.port, username: USERNAME, folderId: null, authType: "password", credential: { mode: "set", value: PASSWORD }, options: {} })
+  await post("/hosts/save", { name: HOST_NAME, address: "127.0.0.1", port: fixture.port, username: USERNAME, folderId: null, authType: "password", credential: { mode: "set", value: PASSWORD }, options: { exec: { enabled:true } } })
   const quickHost = page.locator(".sd-quick [role=option][data-kind=host]", { hasText: HOST_NAME })
   await until(async () => (await quickHost.count()) === 1, "saved fixture host appears in quick connect")
   await quickHost.first().dblclick()
@@ -502,7 +565,7 @@ try {
   assert.ok((await selectedSessionTab.innerText()).includes(HOST_NAME), 'existing active session keeps selection when a background connection finishes')
   assert.match(await backgroundTab.locator('.sd-unread').getAttribute('aria-label'), /后台新标签，未读，已完成连接/)
   assert.ok((await page.locator('.sd-top').innerText()).includes('2 个会话'), 'header counts both connected sessions')
-  assert.ok((await page.locator('.sd-session-top').innerText()).includes('2 个'), 'this-window counter includes both session tabs')
+  assert.ok((await page.locator('.sd-session-top').innerText()).includes('会话 (2)'), 'this-window counter includes both session tabs')
   const backgroundOpen = (await getJson('/terminal/list')).terminals.filter(t => t.state === 'open')
   assert.deepEqual(backgroundOpen.map(t => t.terminalId), [firstTerminalId], 'background tab does not replace the active terminal; its terminal is opened when reached')
   assert.equal(await screen.getAttribute('data-cursor-shape'), 'bar')
@@ -727,6 +790,8 @@ try {
     ws = await assertWorkspace('ws07 restored wide', { left: 292, monitor: 202, terminal: 368 }); assert.equal(await cols.getAttribute('aria-valuenow'), '292'); assert.equal(await mon.getAttribute('aria-valuenow'), '202'); assert.equal(await term.getAttribute('aria-valuenow'), '368');
     console.log('PASS layout-ws07-reflow: shrink to stacked without horizontal overflow or persisted-value rewrite; widen restores saved width/heights with connected content contained');
   }
+  await page.evaluate(verifySessionTabs)
+  console.log('PASS SES-01/02/03: reorder, rename, disconnect, reconnect, duplicate, close and retain quick connect')
   assert.deepEqual(errors, [], "no uncaught page errors")
   console.log("PASS terminal: keyboard whoami -> tester, command bar pwd -> /home/tester, snapshot seq " + snap1.seq + " -> " + snap2.seq)
   console.log("PASS files: SFTP listing [notes.txt, projects]; upload/download byte-exact " + uploadBytes.length + " bytes; browser download verified")
