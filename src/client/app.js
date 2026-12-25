@@ -26,6 +26,7 @@
       /* Kept in sync with src/shared/settings.js; tests assert equality. */
       const SETTINGS_META = [
         { key: "general.reduceMotion", group: "general", label: "减少动效", defaultValue: false, type: "boolean", apply: "immediate" },
+        { key: "general.addressBarStyle", group: "general", label: "地址栏样式", defaultValue: "path", type: "enum", choices: ["path", "breadcrumb"], apply: "immediate" },
         { key: "layout.autoSelectNewTab", group: "layout", label: "新会话自动选中标签", defaultValue: true, type: "boolean", apply: "immediate" },
         { key: "layout.confirmCloseWindow", group: "layout", label: "关闭主窗口前确认活动会话", defaultValue: true, type: "boolean", apply: "immediate" },
         { key: "layout.confirmCloseSession", group: "layout", label: "关闭 SSH 会话标签前确认", defaultValue: false, type: "boolean", apply: "immediate" },

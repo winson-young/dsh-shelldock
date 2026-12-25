@@ -50,14 +50,36 @@ function normalizeRemotePath(input, fallback = '.') {
 function withSftp(client, fn) {
   return new Promise((resolve, reject) => {
     let settled = false
-    client.sftp((err, sftp) => {
-      if (err) { reject(err); return }
-      Promise.resolve().then(() => fn(sftp)).then(
-        value => { if (!settled) { settled = true; try { sftp.end() } catch {} ; resolve(value) } },
-        error => { if (!settled) { settled = true; try { sftp.end() } catch {} ; reject(error) } },
-      )
-    })
+    const finish = (error, value) => {
+      if (settled) return
+      settled = true
+      if (error) reject(error); else resolve(value)
+    }
+    try {
+      client.sftp((err, sftp) => {
+        if (err) { finish(err); return }
+        Promise.resolve().then(() => fn(sftp)).then(
+          value => { try { sftp.end() } catch {}; finish(null, value) },
+          error => { try { sftp.end() } catch {}; finish(error) },
+        )
+      })
+    } catch (error) { finish(error) }
   })
+}
+
+function fileListError(error, requested) {
+  if (error?.status) return error
+  const code = error?.code
+  const message = String(error?.message || '')
+  if (code === 3 || code === 'EACCES' || /permission denied/i.test(message)) {
+    return fail(403, 'SFTP_PERMISSION_DENIED', `无权限读取远端目录「${requested}」`)
+  }
+  if (code === 2 || code === 'ENOENT') return fail(404, 'SFTP_NOT_FOUND', `远端目录不存在：「${requested}」`)
+  if ([6, 7, 8].includes(code) || /not connected|no connection|connection (?:lost|closed)|sftp session (?:closed|termination)/i.test(message)) {
+    return fail(409, 'NOT_CONNECTED', 'SSH 连接已断开，无法读取远端目录；请重新连接后再试')
+  }
+  if (code === 4 || code === 'ENOTDIR') return fail(400, 'SFTP_NOT_DIRECTORY', `无法打开远端目录「${requested}」：路径不是可读取的目录，或远端 SFTP 操作被拒绝`)
+  return fail(502, 'SFTP_UNAVAILABLE', `远端 SFTP 不可用或目录读取失败${message ? '：' + message : ''}`)
 }
 
 function sftpCall(sftp, method, ...args) {
@@ -79,29 +101,36 @@ async function listFiles(connections, url) {
   const sessionId = url.searchParams.get('sessionId')
   const client = requireClient(connections, sessionId)
   const requested = normalizeRemotePath(url.searchParams.get('path'), '.')
-  const raw = await withSftp(client, async sftp => {
-    const entries = await sftpCall(sftp, 'readdir', requested)
-    const out = []
-    for (const entry of entries) {
-      if (!entry || entry.filename === '.' || entry.filename === '..') continue
-      const attrs = entry.attrs || {}
-      const type = entryType(attrs.mode)
-      const item = {
-        name: entry.filename,
-        type,
-        size: Number.isFinite(attrs.size) ? attrs.size : 0,
-        mtime: Number.isFinite(attrs.mtime) ? new Date(attrs.mtime * 1000).toISOString() : null,
-        permissions: (Number(attrs.mode) & 0o777).toString(8).padStart(3, '0'),
+  try {
+    const raw = await withSftp(client, async sftp => {
+      let canonical = await sftpCall(sftp, 'realpath', requested)
+      if (typeof canonical !== 'string' || !canonical) throw fail(502, 'SFTP_UNAVAILABLE', '远端 SFTP 未能解析当前目录路径')
+      if (!canonical.startsWith('/')) canonical = '/' + canonical.replace(/^\.\//, '')
+      const entries = await sftpCall(sftp, 'readdir', canonical)
+      const out = []
+      for (const entry of entries) {
+        if (!entry || entry.filename === '.' || entry.filename === '..') continue
+        const attrs = entry.attrs || {}
+        const type = entryType(attrs.mode)
+        const item = {
+          name: entry.filename,
+          type,
+          size: Number.isFinite(attrs.size) ? attrs.size : 0,
+          mtime: Number.isFinite(attrs.mtime) ? new Date(attrs.mtime * 1000).toISOString() : null,
+          permissions: (Number(attrs.mode) & 0o777).toString(8).padStart(3, '0'),
+        }
+        if (type === 'symlink') {
+          try { item.linkTarget = await sftpCall(sftp, 'readlink', canonical.replace(/\/+$/, '') + '/' + entry.filename) } catch {}
+        }
+        out.push(item)
       }
-      if (type === 'symlink') {
-        try { item.linkTarget = await sftpCall(sftp, 'readlink', requested === '.' ? entry.filename : requested.replace(/\/+$/, '') + '/' + entry.filename) } catch {}
-      }
-      out.push(item)
-    }
-    return out
-  })
-  raw.sort((a, b) => (a.type === 'directory' ? 0 : 1) - (b.type === 'directory' ? 0 : 1) || a.name.localeCompare(b.name))
-  return { ok: true, path: requested, parent: parentRemotePath(requested), entries: raw }
+      return { path: canonical, entries: out }
+    })
+    raw.entries.sort((a, b) => (a.type === 'directory' ? 0 : 1) - (b.type === 'directory' ? 0 : 1) || a.name.localeCompare(b.name))
+    return { ok: true, path: raw.path, parent: parentRemotePath(raw.path), entries: raw.entries }
+  } catch (error) {
+    throw fileListError(error, requested)
+  }
 }
 
 function execRemote(client, command, { sessionId, pendingExec, timeoutMs = 30000, maxBytes = 2 * 1024 * 1024 }) {

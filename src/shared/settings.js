@@ -9,6 +9,7 @@ export const SETTINGS_GROUPS = Object.freeze([
 
 const rows = [
   ['general.reduceMotion', 'general', '减少动效', false, 'boolean', 'immediate'],
+  ['general.addressBarStyle', 'general', '地址栏样式', 'path', ['path', 'breadcrumb'], 'immediate'],
   ['layout.autoSelectNewTab', 'layout', '新会话自动选中标签', true, 'boolean', 'immediate'],
   ['layout.confirmCloseWindow', 'layout', '关闭主窗口前确认活动会话', true, 'boolean', 'immediate'],
   ['layout.confirmCloseSession', 'layout', '关闭 SSH 会话标签前确认', false, 'boolean', 'immediate'],

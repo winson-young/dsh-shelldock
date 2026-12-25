@@ -1,6 +1,6 @@
 // Stage 01 SET-01 real-browser regression. Only the DSH slot harness is emulated.
 // Uses real Chrome, a temporary SQLite store, production API/services and a real loopback ssh2 server.
-// Scope is strictly the 13 persisted preferences and their UI / observable effects / failure recovery.
+// Scope is the persisted preferences and their UI / observable effects / failure recovery.
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { readFile, writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
@@ -29,6 +29,7 @@ const HOST_NAME = 'settings-fixture'
 const HOME = '/home/' + USERNAME
 const DEFAULTS = {
   'general.reduceMotion': false,
+  'general.addressBarStyle': 'path',
   'layout.autoSelectNewTab': true,
   'layout.confirmCloseWindow': true,
   'layout.confirmCloseSession': false,
@@ -43,20 +44,20 @@ const DEFAULTS = {
   'monitor.refreshMs': 2000,
 }
 const APPLY = {
-  'general.reduceMotion': 'immediate', 'layout.autoSelectNewTab': 'immediate', 'layout.confirmCloseWindow': 'immediate',
+  'general.reduceMotion': 'immediate', 'general.addressBarStyle': 'immediate', 'layout.autoSelectNewTab': 'immediate', 'layout.confirmCloseWindow': 'immediate',
   'layout.confirmCloseSession': 'immediate', 'layout.showGrid': 'immediate', 'terminal.cursorStyle': 'next-terminal',
   'terminal.encoding': 'next-connection', 'terminal.copyOnSelect': 'immediate', 'terminal.rightClickPaste': 'immediate',
   'terminal.keepaliveSeconds': 'next-connection', 'transfer.confirmOverwrite': 'immediate', 'transfer.concurrent': 'immediate',
   'monitor.refreshMs': 'immediate',
 }
 const LABELS = {
-  'general.reduceMotion': '减少动效', 'layout.autoSelectNewTab': '新会话自动选中标签', 'layout.confirmCloseWindow': '关闭主窗口前确认活动会话',
+  'general.reduceMotion': '减少动效', 'general.addressBarStyle': '地址栏样式', 'layout.autoSelectNewTab': '新会话自动选中标签', 'layout.confirmCloseWindow': '关闭主窗口前确认活动会话',
   'layout.confirmCloseSession': '关闭 SSH 会话标签前确认', 'layout.showGrid': '显示区域边界', 'terminal.cursorStyle': '光标形状',
   'terminal.encoding': '编码', 'terminal.copyOnSelect': '选中即复制', 'terminal.rightClickPaste': '右键粘贴', 'terminal.keepaliveSeconds': '保活间隔（秒）',
   'transfer.confirmOverwrite': '覆盖前确认', 'transfer.concurrent': '并发传输数', 'monitor.refreshMs': '监控刷新周期',
 }
 const GROUPS = {
-  general: ['general.reduceMotion'],
+  general: ['general.reduceMotion', 'general.addressBarStyle'],
   layout: ['layout.autoSelectNewTab', 'layout.confirmCloseWindow', 'layout.confirmCloseSession', 'layout.showGrid'],
   terminal: ['terminal.cursorStyle', 'terminal.encoding', 'terminal.copyOnSelect', 'terminal.rightClickPaste', 'terminal.keepaliveSeconds'],
   transfer: ['transfer.confirmOverwrite', 'transfer.concurrent'],
@@ -502,7 +503,7 @@ try {
 
   // The catalog is the 13 live Stage 01/02 settings, not the retired 17-item list.
   const initial = await bootstrap()
-  assert.deepEqual(Object.keys(initial.values).sort(), Object.keys(DEFAULTS).sort(), 'only the 13 implemented settings are returned')
+  assert.deepEqual(Object.keys(initial.values).sort(), Object.keys(DEFAULTS).sort(), 'only the implemented settings are returned')
   assert.deepEqual(initial.warnings, [], 'fresh store has no settings warnings')
   for (const key of Object.keys(DEFAULTS)) assert.equal(initial.values[key], DEFAULTS[key], 'fresh default ' + key)
   const initialRevision = initial.revision
@@ -558,8 +559,8 @@ try {
       seenCatalog.push(LABELS[key])
     }
   }
-  assert.equal(seenCatalog.length, 13)
-  console.log('PASS catalog: real options center renders the 13 settings in 5 groups (no sync), labels/choices/defaults/apply tags match; saved-value controls are SQLite-backed')
+  assert.equal(seenCatalog.length, 14)
+  console.log('PASS catalog: real options center renders the 14 settings in 5 groups (no sync), labels/choices/defaults/apply tags match; saved-value controls are SQLite-backed')
 
   const cssState = () => current.page.evaluate(() => {
     const root = document.querySelector('.sd-root')
@@ -1146,7 +1147,7 @@ try {
     }
   }
   const normalizedUi = Object.fromEntries(Object.entries(uiValues).map(([k, v]) => [k, typeof DEFAULTS[k] === 'number' ? Number(v) : v]))
-  assert.deepEqual(normalizedUi, recovered.values, 'all 13 real dialog controls display sanitized values, not stale draft or false saved values')
+  assert.deepEqual(normalizedUi, recovered.values, 'all 14 real dialog controls display sanitized values, not stale draft or false saved values')
   await closeSettings()
   const cssRecovered = await cssState()
   assert.equal(cssRecovered.grid, 'true'); assert.equal(cssRecovered.reduce, 'true')
@@ -1165,7 +1166,7 @@ try {
   await until(() => monitorRequestsAfterReopen.length >= 3, 'monitor requests using recovered default period', 180, 100)
   const recoveredGaps = monitorRequestsAfterReopen.slice(1, 3).map((at, i) => at - monitorRequestsAfterReopen[i])
   assert.ok(recoveredGaps.every(gap => gap >= 1600 && gap <= 2800), 'recovered monitor default 2000ms actual request gaps=' + JSON.stringify(recoveredGaps))
-  console.log('PASS SET-01/2 damaged native SQLite rows cold reopen: 4 invalid rows -> block/utf-8/keepalive30/refresh2000 independently with 4 INVALID_SETTING + 1 SETTINGS_JSON_CORRUPT warnings; revision still ' + recovered.revision + '; all 9 valid rows retained (incl. reduceMotion=true, concurrent=4, confirmOverwrite=true, confirmSession=true); persistent warning banner shows all 5 warnings; all 13 real controls show sanitized values; recovered terminal=block/utf-8/keepalive30000 and actual monitor gaps=' + JSON.stringify(recoveredGaps))
+  console.log('PASS SET-01/2 damaged native SQLite rows cold reopen: 4 invalid rows -> block/utf-8/keepalive30/refresh2000 independently with 4 INVALID_SETTING + 1 SETTINGS_JSON_CORRUPT warnings; revision still ' + recovered.revision + '; all 9 valid rows retained (incl. reduceMotion=true, concurrent=4, confirmOverwrite=true, confirmSession=true); persistent warning banner shows all 5 warnings; all 14 real controls show sanitized values; recovered terminal=block/utf-8/keepalive30000 and actual monitor gaps=' + JSON.stringify(recoveredGaps))
 
   // Repair one setting via the real UI. Saving rewrites all 13 effective rows (clears corrupt JSON), preserves every valid value, and updates live monitor cadence immediately.
   const beforeRepair = await bootstrap()
@@ -1187,7 +1188,7 @@ try {
   const checkDb = new DatabaseSync(dbPath, { readOnly: true })
   let repairedRows
   try { repairedRows = checkDb.prepare('SELECT key,value_json FROM settings ORDER BY key').all() } finally { checkDb.close() }
-  assert.equal(repairedRows.length, 13)
+  assert.equal(repairedRows.length, 14)
   for (const [key, expected] of Object.entries(afterSave.values)) {
     const row = repairedRows.find(item => item.key === key)
     assert.ok(row); assert.deepEqual(JSON.parse(row.value_json), expected, 'SQLite row '+key+' is valid JSON and equals API value after repair')

@@ -39,6 +39,7 @@ test('SES-08: exec 默认开启，显式关闭后重连无 exec 且 shell 和 SF
       session.on('sftp', yes => {
         channels.push('sftp')
         const sftp = yes()
+        sftp.on('REALPATH', (id, remote) => sftp.name(id, [{ filename: '/', longname: '/', attrs: { mode: 0o040755 } }]))
         sftp.on('OPENDIR', id => sftp.handle(id, Buffer.from('dir')))
         sftp.on('READDIR', id => sftp.status(id, ssh2.utils.sftp.STATUS_CODE.EOF))
         sftp.on('CLOSE', id => sftp.status(id, ssh2.utils.sftp.STATUS_CODE.OK))

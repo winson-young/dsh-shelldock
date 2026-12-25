@@ -6,10 +6,11 @@ import { SETTINGS, SETTINGS_GROUPS, DEFAULT_SETTINGS, validateSettingsPatch, san
 
 test('settings inventory: only Stage 01/02 scoped groups and canonical items are exposed', () => {
   assert.deepEqual(SETTINGS_GROUPS.map(g => g.id), ['general', 'layout', 'terminal', 'transfer', 'monitor'])
-  assert.equal(SETTINGS.length, 13)
+  assert.equal(SETTINGS.length, 14)
   for (const key of ['general.language','terminal.linkOpen','sync.conflictPolicy','sync.wifiOnly']) assert.equal(Object.hasOwn(DEFAULT_SETTINGS,key), false)
   assert.equal(SETTINGS.find(item => item.key === 'terminal.rightClickPaste').apply, 'immediate')
-  assert.equal(Object.keys(DEFAULT_SETTINGS).length, 13)
+  assert.deepEqual({ ...SETTINGS.find(item => item.key === 'general.addressBarStyle'), choices: [...SETTINGS.find(item => item.key === 'general.addressBarStyle').choices] }, { key: 'general.addressBarStyle', group: 'general', label: '地址栏样式', defaultValue: 'path', type: 'enum', choices: ['path', 'breadcrumb'], apply: 'immediate' })
+  assert.equal(Object.keys(DEFAULT_SETTINGS).length, 14)
   assert.ok(Object.isFrozen(DEFAULT_SETTINGS))
   for (const item of SETTINGS) assert.ok(SETTINGS_GROUPS.some(g => g.id === item.group))
 })

@@ -1,5 +1,7 @@
 /** ShellDock remote tool pages: files, transfers, tunnels, processes, network, commands. Plain React.createElement so the harness bundle stays dependency-free. */
 
+import { FilesTool as FileBrowser, invalidateFileBrowser } from './file-browser.js';
+
 export function formatBytes(n) {
   const value = Number(n); if (!Number.isFinite(value) || value < 0) return '—';
   if (value < 1024) return value + ' B';
@@ -28,66 +30,6 @@ export function arrayBufferToBase64(buffer) {
   return btoa(binary);
 }
 function errorText(error) { return (error && error.message) || String(error); }
-
-function FilesTool({ h, R, api, sessionId, settings, notify, confirmed }) {
-  const [path, setPath] = R.useState('');
-  const [inputPath, setInputPath] = R.useState('');
-  const [data, setData] = R.useState(null);
-  const [loading, setLoading] = R.useState(false);
-  const [error, setError] = R.useState('');
-  const [selected, setSelected] = R.useState(null);
-  const [busy, setBusy] = R.useState('');
-  const fileRef = R.useRef(null);
-  const load = R.useCallback(async target => {
-    if (!sessionId) return; setLoading(true); setError('');
-    try { const query = '/files/list?sessionId=' + encodeURIComponent(sessionId) + '&path=' + encodeURIComponent(target || ''); const res = await api(query); setData(res); setInputPath(res.path || ''); setSelected(null); }
-    catch (err) { setError(errorText(err)); }
-    finally { setLoading(false); }
-  }, [api, sessionId]);
-  R.useEffect(() => { setPath(''); setData(null); if (sessionId) load(''); }, [sessionId, load]);
-  R.useEffect(() => { setPath(''); }, [sessionId]);
-  const navigate = target => { setPath(target || ''); load(target || ''); };
-  const uploadFiles = async fileList => {
-    const files = Array.from(fileList || []); if (!files.length || !data) return;
-    setBusy('upload'); let queued = 0;
-    try {
-      for (const file of files) {
-        const existing = (data.entries || []).find(entry => entry.name === file.name && entry.type !== 'directory');
-        if (existing && settings['transfer.confirmOverwrite'] && !(confirmed && confirmed('覆盖远端文件？', '远端目录已存在同名文件「' + file.name + '」。覆盖后旧内容将被替换；取消则跳过此文件。'))) continue;
-        const buffer = await file.arrayBuffer();
-        await api('/transfers/upload', { method: 'POST', body: { sessionId, name: file.name, remoteDir: data.path || '.', dataBase64: arrayBufferToBase64(buffer) } });
-        queued += 1;
-      }
-      if (queued) { notify('已加入传输队列：' + queued + ' 个上传任务。可在传输页查看进度。', ''); setTimeout(() => { if (sessionId) load(path); }, 1500); }
-    } catch (err) { notify('上传未加入队列：' + errorText(err), 'error'); }
-    finally { setBusy(''); if (fileRef.current) fileRef.current.value = ''; }
-  };
-  const downloadSelected = async () => {
-    const entry = selected; if (!entry || entry.type === 'directory' || !data) return;
-    setBusy('download');
-    try { await api('/transfers/download', { method: 'POST', body: { sessionId, remotePath: joinRemote(data.path || '.', entry.name), name: entry.name } }); notify('已加入下载队列：' + entry.name + '。完成后在传输页保存到本机。', ''); }
-    catch (err) { notify('下载未加入队列：' + errorText(err), 'error'); }
-    finally { setBusy(''); }
-  };
-  const entries = (data && data.entries) || [];
-  return h('div', { className: 'xd-tool xd-files' },
-    h('div', { className: 'xd-toolbar' },
-      h('button', { type: 'button', className: 'sd-btn ghost', onClick: () => navigate(parentRemote(data && data.path || '')), disabled: !data || loading || !data.parent, title: '返回上级目录' }, '上一级'),
-      h('button', { type: 'button', className: 'sd-btn ghost', onClick: () => load(data && data.path || ''), disabled: loading }, loading ? '载入中…' : '刷新'),
-      h('form', { className: 'xd-pathform', onSubmit: event => { event.preventDefault(); navigate(inputPath); } }, h('input', { className: 'sd-input xd-path-input', 'aria-label': '远端目录路径', value: inputPath, placeholder: '远端目录，例如 /home/user', onChange: event => setInputPath(event.target.value), spellCheck: false }), h('button', { type: 'submit', className: 'sd-btn ghost', disabled: loading }, '转到')),
-      h('input', { ref: fileRef, type: 'file', multiple: true, className: 'xd-file-input', 'aria-label': '选择要上传的本机文件', style: { display: 'none' }, onChange: event => uploadFiles(event.target.files) }),
-      h('button', { type: 'button', className: 'sd-btn', onClick: () => fileRef.current && fileRef.current.click(), disabled: busy === 'upload' || loading }, busy === 'upload' ? '读取文件…' : '上传文件…'),
-      h('button', { type: 'button', className: 'sd-btn primary', onClick: downloadSelected, disabled: !selected || selected.type === 'directory' || busy === 'download' }, '下载所选')),
-    error ? h('div', { className: 'sd-banner error', role: 'status' }, '远端文件读取失败：' + error) : null,
-    h('div', { className: 'xd-tablewrap' }, h('table', { className: 'xd-table xd-files-table', 'aria-label': '远端目录内容' },
-      h('thead', null, h('tr', null, h('th', { scope: 'col' }, '名称'), h('th', { scope: 'col' }, '大小'), h('th', { scope: 'col' }, '修改时间'))),
-      h('tbody', null,
-        entries.length === 0 ? h('tr', null, h('td', { colSpan: 3, className: 'xd-dim' }, loading ? '正在读取远端目录…' : '空目录或尚未连接。')) : entries.map(entry => h('tr', { key: entry.name, className: selected && selected.name === entry.name ? 'xd-selected' : '', 'aria-selected': Boolean(selected && selected.name === entry.name), onClick: () => setSelected(entry), onDoubleClick: () => { if (entry.type === 'directory') navigate(joinRemote(data.path || '.', entry.name)); else { setSelected(entry); } } },
-          h('td', null, h('button', { type: 'button', className: 'xd-filename', onClick: event => { event.stopPropagation(); if (entry.type === 'directory') navigate(joinRemote(data.path || '.', entry.name)); else setSelected(entry); }, title: entry.name }, entry.type === 'directory' ? '📁 ' : '📄 ', entry.name, entry.linkTarget ? ' → ' + entry.linkTarget : '')),
-          h('td', null, entry.type === 'directory' ? '—' : formatBytes(entry.size)),
-          h('td', null, entry.mtime ? new Date(entry.mtime).toLocaleString() : '—')))))),
-    h('div', { className: 'xd-hint' }, '当前目录：' + ((data && data.path) || '—') + ' · 共 ' + entries.length + ' 项。上传/下载通过下方传输队列执行，不阻塞终端。'));
-}
 
 function stateLabel(state) { return state === 'queued' ? '排队中' : state === 'running' ? '传输中' : state === 'done' ? '已完成' : state === 'failed' ? '失败' : state === 'cancelled' ? '已取消' : String(state || '等待'); }
 export function normalizeTransfer(raw) {
@@ -163,12 +105,27 @@ export function execDisabledNotice(h, label) {
     h('p', null, '如需使用，请在连接编辑器中启用“exec 通道（服务器监控）”并重新连接。终端和 SFTP 仍可使用。'));
 }
 
+function SessionUnavailable(props) {
+  const { h, R, tool, activeSession } = props; const sid = activeSession.sessionId;
+  R.useEffect(() => { invalidateFileBrowser(sid, activeSession.status === 'disconnected' ? 'SSH 连接已断开，旧目录结果已清除。' : 'SSH 连接未就绪'); }, [sid, activeSession.status]);
+  if (tool.id === 'files' && ['disconnected', 'failed', 'connecting'].includes(activeSession.status)) {
+    const disconnected = activeSession.status === 'disconnected', failed = activeSession.status === 'failed';
+    const title = disconnected ? '文件 · SSH 连接已断开' : failed ? '文件 · 连接失败，无法读取远端目录' : '文件 · 正在建立 SSH 连接';
+    const text = disconnected ? '旧目录已隐藏，不会把缓存或上次结果当作实时读取成功；请重新连接此会话，再从新的 SFTP 通道浏览。' : failed ? '文件浏览需要已连接的 SSH 会话；请修正连接问题后重试。' : '连接完成后才会读取此会话的 SFTP 目录；当前不显示任何旧目录内容。';
+    return h('div', { className: 'xd-tool xd-files xd-files-unavailable', role: 'status', 'data-session-status': activeSession.status }, h('strong', null, title), h('p', null, text));
+  }
+  return h('div', { className: 'xd-tool xd-placeholder', role: 'status' }, h('strong', null, tool.label + ' · 等待已连接的 SSH 会话'), h('p', null, tool.hint + '。建立连接后此页自动载入当前会话的数据；尚未连接时不会展示模拟内容。'));
+}
+
 export function ToolsPane(props) {
   const { h, tool, activeSession } = props; const sid = activeSession && activeSession.sessionId; const connected = activeSession && activeSession.status === 'connected';
   if (tool.id === 'transfers') return h(TransfersTool, props);
   if (tool.id === 'tunnels') return h(TunnelsTool, props);
-  if (!connected || !sid) return h('div', { className: 'xd-tool xd-placeholder', role: 'status' }, h('strong', null, tool.label + ' · 等待已连接的 SSH 会话'), h('p', null, tool.hint + '。建立连接后此页自动载入当前会话的数据；尚未连接时不会展示模拟内容。'));
-  if (tool.id === 'files') return h(FilesTool, { ...props, sessionId: sid });
+  if (!connected || !sid) {
+    if (sid) return h(SessionUnavailable, props);
+    return h('div', { className: 'xd-tool xd-placeholder', role: 'status' }, h('strong', null, tool.label + ' · 等待已连接的 SSH 会话'), h('p', null, tool.hint + '。建立连接后此页自动载入当前会话的数据；尚未连接时不会展示模拟内容。'));
+  }
+  if (tool.id === 'files') return h(FileBrowser, { ...props, sessionId: sid });
   if (activeSession.execEnabled !== true && ['processes', 'network', 'commands'].includes(tool.id)) {
     return execDisabledNotice(h, tool.label);
   }

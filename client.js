@@ -1392,6 +1392,625 @@
     return alt ? ESC + seq : seq;
   }
 
+  // src/client/file-browser.js
+  function remoteParent(path) {
+    const value = String(path || "/");
+    if (!value.startsWith("/") || value === "/") return "/";
+    const trimmed = value.replace(/\/+$/, "");
+    const index = trimmed.lastIndexOf("/");
+    return index <= 0 ? "/" : trimmed.slice(0, index);
+  }
+  function joinRemotePath(dir, name) {
+    const base = String(dir || "/").replace(/\/+$/, "");
+    return (base || "") + "/" + String(name || "");
+  }
+  function resolveRemotePath(input, base = "/") {
+    const raw = String(input ?? "");
+    if (raw.includes("\0")) throw Object.assign(new Error("\u8FDC\u7AEF\u8DEF\u5F84\u5305\u542B\u65E0\u6548\u5B57\u7B26"), { code: "INVALID_PATH" });
+    if (raw === "") return base && String(base).startsWith("/") ? normalizeAbsolute(base) : "/";
+    const prefix = raw.startsWith("/") ? "" : String(base || "/").startsWith("/") ? String(base) : "/";
+    return normalizeAbsolute(prefix + "/" + raw);
+  }
+  function normalizeAbsolute(path) {
+    const parts = [];
+    for (const part of String(path).split("/")) {
+      if (!part || part === ".") continue;
+      if (part === "..") {
+        parts.pop();
+        continue;
+      }
+      parts.push(part);
+    }
+    return "/" + parts.join("/");
+  }
+  function breadcrumbSegments(path) {
+    const canonical = normalizeAbsolute(path || "/");
+    if (canonical === "/") return [{ label: "/", path: "/" }];
+    const segments = [{ label: "/", path: "/" }];
+    let current = "";
+    for (const part of canonical.slice(1).split("/")) {
+      current += "/" + part;
+      segments.push({ label: part, path: current });
+    }
+    return segments;
+  }
+  function estimateTextWidth(text) {
+    let width = 0;
+    for (const ch of String(text || "")) width += ch.codePointAt(0) > 255 ? 13 : 7.5;
+    return width;
+  }
+  function crumbWidth(segment) {
+    return estimateTextWidth(segment.label) + 24;
+  }
+  function compactBreadcrumbs(segments, availableWidth) {
+    const all = Array.isArray(segments) ? segments : [];
+    const limit = Math.max(0, Number(availableWidth) || 0);
+    const width = (list) => list.reduce((sum, item) => sum + crumbWidth(item) + 8, 0);
+    if (all.length <= 2 || width(all) <= limit) return { visible: all.slice(), overflow: [] };
+    const root = all[0], current = all[all.length - 1];
+    const middle = all.slice(1, -1);
+    const overflowButton = 42;
+    const parent = middle[middle.length - 1];
+    const fixedWithParent = [root, parent, current];
+    if (middle.length <= 1 && width(fixedWithParent) + overflowButton <= limit) return { visible: fixedWithParent, overflow: [] };
+    if (width(fixedWithParent) + overflowButton <= limit) {
+      const visible = [root, parent, current];
+      const overflow = [];
+      let used = width(visible) + overflowButton;
+      for (let i = middle.length - 2; i >= 0; i -= 1) {
+        const seg = middle[i];
+        if (used + crumbWidth(seg) + 8 <= limit) {
+          visible.splice(visible.length - 2, 0, seg);
+          used += crumbWidth(seg) + 8;
+        } else overflow.unshift(seg);
+      }
+      return { visible, overflow };
+    }
+    if (middle.length === 1 && width([root, current]) + overflowButton <= limit) return { visible: [root, current], overflow: [parent] };
+    if (width([root, current]) + overflowButton <= limit) return { visible: [root, current], overflow: middle.slice() };
+    return { visible: all.length ? [current] : [], overflow: all.slice(0, -1) };
+  }
+  function fileBrowserErrorMessage(error) {
+    const code = error && error.code, message = error && error.message || String(error || "\u672A\u77E5\u9519\u8BEF");
+    if (code === "NOT_CONNECTED") return { title: "SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00", detail: "\u65E0\u6CD5\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55\uFF1B\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u8BD5\u3002", message };
+    if (code === "SFTP_PERMISSION_DENIED") return { title: "\u65E0\u6743\u9650\u8BFB\u53D6\u6B64\u8FDC\u7AEF\u76EE\u5F55", detail: "\u8BF7\u4F7F\u7528\u5730\u5740\u680F\u6216\u201C\u4E0A\u4E00\u7EA7\u201D\u524D\u5F80\u5176\u4ED6\u76EE\u5F55\u3002", message };
+    if (code === "SFTP_NOT_FOUND") return { title: "\u8FDC\u7AEF\u76EE\u5F55\u4E0D\u5B58\u5728", detail: "\u8BF7\u68C0\u67E5\u8DEF\u5F84\u540E\u91CD\u8BD5\u3002", message };
+    if (code === "SFTP_NOT_DIRECTORY") return { title: "\u6B64\u8DEF\u5F84\u4E0D\u662F\u53EF\u8BFB\u53D6\u7684\u76EE\u5F55", detail: "\u8BF7\u68C0\u67E5\u8DEF\u5F84\u540E\u91CD\u8BD5\u3002", message };
+    if (code === "INVALID_PATH") return { title: "\u8FDC\u7AEF\u8DEF\u5F84\u65E0\u6548", detail: "\u8BF7\u8F93\u5165\u6709\u6548\u7684\u7EDD\u5BF9\u8DEF\u5F84\u6216\u4EE5\u5F53\u524D\u76EE\u5F55\u4E3A\u57FA\u51C6\u7684\u76F8\u5BF9\u8DEF\u5F84\u3002", message };
+    if (code === "SFTP_UNAVAILABLE") return { title: "\u8FDC\u7AEF SFTP \u4E0D\u53EF\u7528", detail: "\u8BE5 SSH \u4F1A\u8BDD\u65E0\u6CD5\u63D0\u4F9B SFTP \u6587\u4EF6\u670D\u52A1\uFF1B\u7EC8\u7AEF\u4ECD\u53EF\u4F7F\u7528\u3002", message };
+    return { title: "\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25", detail: "", message };
+  }
+  var CONTROLLERS = /* @__PURE__ */ new Map();
+  function getFileBrowserController(api, sessionId) {
+    if (!sessionId || typeof api !== "function") return null;
+    let entry = CONTROLLERS.get(sessionId);
+    if (!entry || entry.api !== api) {
+      try {
+        entry?.controller.dispose();
+      } catch {
+      }
+      entry = { api, controller: createFileBrowserController({ api, sessionId }) };
+      CONTROLLERS.set(sessionId, entry);
+    }
+    return entry.controller;
+  }
+  function invalidateFileBrowser(sessionId, reason = "SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00") {
+    const entry = sessionId ? CONTROLLERS.get(sessionId) : null;
+    if (entry) {
+      entry.controller.invalidate(reason);
+      CONTROLLERS.delete(sessionId);
+    }
+  }
+  function createFileBrowserController({ api, sessionId }) {
+    let state = { status: "idle", path: "", inputPath: "", data: null, error: null, selectedNames: [], activeName: null, treeItems: [], treeLoading: [], disconnected: false };
+    const listeners = /* @__PURE__ */ new Set();
+    let generation = 0;
+    let treeGeneration = 0;
+    let active = true;
+    let disposed = false;
+    const expanded = /* @__PURE__ */ new Set(["/"]);
+    const loaded = /* @__PURE__ */ new Set();
+    const loading = /* @__PURE__ */ new Set();
+    const ancestorLinks = /* @__PURE__ */ new Map();
+    const listedLinks = /* @__PURE__ */ new Map();
+    const childrenOf = (parent) => {
+      const set = /* @__PURE__ */ new Set([...ancestorLinks.get(parent) || [], ...listedLinks.get(parent) || []]);
+      return Array.from(set).sort((a, b) => a.localeCompare(b));
+    };
+    function addLink(map, parent, child) {
+      if (!map.has(parent)) map.set(parent, /* @__PURE__ */ new Set());
+      map.get(parent).add(child);
+    }
+    function addAncestorChain(path) {
+      if (!path || path === "/") return;
+      const parent = remoteParent(path);
+      addLink(ancestorLinks, parent, path);
+      expanded.add(parent);
+      addAncestorChain(parent);
+    }
+    function expandAncestors(path) {
+      let cursor = path;
+      while (cursor && cursor !== "/") {
+        expanded.add(remoteParent(cursor));
+        cursor = remoteParent(cursor);
+      }
+      expanded.add("/");
+    }
+    function buildTreeItems() {
+      const items = [];
+      const visit = (path, depth) => {
+        const childs = childrenOf(path);
+        const isExpanded = expanded.has(path);
+        const isLoading = loading.has(path);
+        const canExpand = childs.length > 0 || !loaded.has(path);
+        items.push({ path, label: path === "/" ? "/" : path.slice(path.lastIndexOf("/") + 1), depth, expanded: isExpanded, loading: isLoading, canExpand, current: path === state.path });
+        if (isExpanded) for (const child of childs) visit(child, depth + 1);
+      };
+      visit("/", 0);
+      return items;
+    }
+    const publish = (patch) => {
+      if (disposed) return;
+      state = { ...state, ...patch };
+      state.treeItems = buildTreeItems();
+      state.treeLoading = Array.from(loading);
+      for (const listener of listeners) {
+        try {
+          listener(state);
+        } catch {
+        }
+      }
+    };
+    const applyListing = (canonical, entries) => {
+      addAncestorChain(canonical);
+      expandAncestors(canonical);
+      loaded.add(canonical);
+      const childLinks = /* @__PURE__ */ new Set();
+      for (const entry of entries || []) if (entry && entry.type === "directory") {
+        const child = joinRemotePath(canonical, entry.name);
+        childLinks.add(child);
+        addAncestorChain(child);
+        expanded.add(canonical);
+      }
+      listedLinks.set(canonical, childLinks);
+    };
+    async function navigate(target) {
+      if (!active || disposed) return;
+      const raw = target === void 0 || target === null ? "" : String(target);
+      let requestPath = raw;
+      let resolved = state.path || "";
+      try {
+        if (raw === "" && !state.path) {
+          requestPath = "";
+          resolved = "";
+        } else if (raw === "" && state.path) requestPath = state.path;
+        else if (raw === "" || state.path) {
+          resolved = resolveRemotePath(raw, state.path || "/");
+          requestPath = resolved;
+        }
+        if (requestPath.startsWith("/")) {
+          requestPath = resolveRemotePath(requestPath, "/");
+          resolved = requestPath;
+        }
+      } catch (error) {
+        generation += 1;
+        publish({ status: "error", data: null, selectedNames: [], activeName: null, error: { code: error.code || "INVALID_PATH", message: error.message }, inputPath: raw });
+        return;
+      }
+      const token = ++generation;
+      publish({ status: "loading", path: resolved, inputPath: requestPath || raw, data: null, error: null, selectedNames: [], activeName: null });
+      try {
+        const res = await api("/files/list?sessionId=" + encodeURIComponent(sessionId) + "&path=" + encodeURIComponent(requestPath));
+        if (token !== generation || !active || disposed) return;
+        const canonical = res && res.path || resolved || "/";
+        applyListing(canonical, res && res.entries || []);
+        publish({ status: "ready", path: canonical, inputPath: canonical, data: { ...res, path: canonical, entries: res && res.entries || [] }, error: null, selectedNames: [], activeName: null });
+      } catch (error) {
+        if (token !== generation || !active || disposed) return;
+        publish({ status: "error", path: resolved, inputPath: requestPath || raw, data: null, error: { code: error && error.code || "REQUEST_FAILED", message: error && error.message || String(error) }, selectedNames: [], activeName: null });
+      }
+    }
+    async function loadTreeDirectory(path) {
+      if (!active || disposed || loaded.has(path) || loading.has(path)) return;
+      const token = treeGeneration;
+      loading.add(path);
+      publish({});
+      try {
+        const res = await api("/files/list?sessionId=" + encodeURIComponent(sessionId) + "&path=" + encodeURIComponent(path));
+        if (token !== treeGeneration || !active || disposed) return;
+        const canonical = res && res.path || path;
+        applyListing(path, res && res.entries || []);
+        if (canonical !== path) {
+          loaded.add(path);
+          listedLinks.set(path, new Set((res && res.entries || []).filter((entry) => entry.type === "directory").map((entry) => joinRemotePath(path, entry.name))));
+        }
+      } catch {
+      } finally {
+        loading.delete(path);
+        if (active && !disposed) publish({});
+      }
+    }
+    function toggleTree(path) {
+      if (!active) return;
+      if (expanded.has(path)) {
+        expanded.delete(path);
+        publish({});
+      } else {
+        expanded.add(path);
+        publish({});
+        if (!loaded.has(path)) loadTreeDirectory(path);
+      }
+    }
+    function refresh() {
+      return navigate(state.path || "");
+    }
+    function up() {
+      return navigate(remoteParent(state.path || "/"));
+    }
+    function selectNames(names, activeName) {
+      if (!state.data) return;
+      const valid = new Set(state.data.entries.map((entry) => entry.name));
+      publish({ selectedNames: Array.from(new Set(names)).filter((name) => valid.has(name)), activeName: activeName && valid.has(activeName) ? activeName : null });
+    }
+    function clickEntry(entry, { toggle = false, range = false } = {}) {
+      if (!state.data || !entry) return;
+      const entries = state.data.entries;
+      const names = state.selectedNames.slice();
+      const currentActive = state.activeName;
+      if (range && currentActive) {
+        const a = entries.findIndex((item) => item.name === currentActive), b = entries.findIndex((item) => item.name === entry.name);
+        if (a >= 0 && b >= 0) {
+          const slice = entries.slice(Math.min(a, b), Math.max(a, b) + 1).map((item) => item.name);
+          return selectNames(toggle ? names.concat(slice) : slice, entry.name);
+        }
+      }
+      if (toggle) {
+        const exists = names.includes(entry.name);
+        return selectNames(exists ? names.filter((name) => name !== entry.name) : names.concat(entry.name), entry.name);
+      }
+      selectNames([entry.name], entry.name);
+    }
+    function keyboardMove(index, key, count) {
+      if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End") return null;
+      if (!count) return null;
+      if (key === "Home") return 0;
+      if (key === "End") return count - 1;
+      return Math.max(0, Math.min(count - 1, index + (key === "ArrowDown" ? 1 : -1)));
+    }
+    function invalidate(reason) {
+      if (!active && state.disconnected) return;
+      active = false;
+      generation += 1;
+      treeGeneration += 1;
+      loading.clear();
+      publish({ status: "error", data: null, selectedNames: [], activeName: null, inputPath: "", error: { code: "NOT_CONNECTED", message: reason || "SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00" }, disconnected: true });
+    }
+    function ensureLoaded() {
+      if (active && state.status === "idle") {
+        const p = navigate("");
+        return p;
+      }
+      return Promise.resolve();
+    }
+    function dispose() {
+      disposed = true;
+      active = false;
+      generation += 1;
+      treeGeneration += 1;
+      listeners.clear();
+      CONTROLLERS.delete(sessionId);
+    }
+    const controller = {
+      getSnapshot: () => state,
+      subscribe(listener) {
+        listeners.add(listener);
+        listener(state);
+        return () => listeners.delete(listener);
+      },
+      ensureLoaded,
+      navigate,
+      refresh,
+      up,
+      toggleTree,
+      clickEntry,
+      keyboardMove,
+      selectNames,
+      setInput(value) {
+        if (active) publish({ inputPath: String(value ?? "") });
+      },
+      invalidate,
+      dispose,
+      selectedEntries() {
+        const selected = new Set(state.selectedNames);
+        return (state.data && state.data.entries || []).filter((entry) => selected.has(entry.name));
+      }
+    };
+    return controller;
+  }
+  function errorText(error) {
+    return error && error.message || String(error);
+  }
+  function fmtBytes(n) {
+    const value = Number(n);
+    if (!Number.isFinite(value) || value < 0) return "\u2014";
+    if (value < 1024) return value + " B";
+    const units = ["KB", "MB", "GB", "TB"];
+    let v = value / 1024, i = 0;
+    while (v >= 1024 && i < units.length - 1) {
+      v /= 1024;
+      i += 1;
+    }
+    return v.toFixed(v >= 100 ? 0 : 1) + " " + units[i];
+  }
+  function AddressBar({ h, R, controller, snapshot, settings }) {
+    const style = settings && settings["general.addressBarStyle"] === "breadcrumb" ? "breadcrumb" : "path";
+    const [editing, setEditing] = R.useState(false);
+    const [editValue, setEditValue] = R.useState(snapshot.path || "/");
+    const [menuOpen, setMenuOpen] = R.useState(false);
+    const [width, setWidth] = R.useState(800);
+    const barRef = R.useRef(null);
+    const inputRef = R.useRef(null);
+    const editRef = R.useRef(null);
+    R.useEffect(() => {
+      if (!editing) setEditValue(snapshot.path || "/");
+    }, [snapshot.path, editing]);
+    R.useEffect(() => {
+      if (style !== "breadcrumb") {
+        setMenuOpen(false);
+        setEditing(false);
+        return void 0;
+      }
+      const element = barRef.current;
+      if (!element) return void 0;
+      const measure = () => setWidth(Math.max(0, element.getBoundingClientRect().width));
+      measure();
+      let observer = null;
+      if (typeof ResizeObserver === "function") {
+        observer = new ResizeObserver(measure);
+        observer.observe(element);
+      }
+      window.addEventListener("resize", measure);
+      return () => {
+        observer?.disconnect();
+        window.removeEventListener("resize", measure);
+      };
+    }, [style]);
+    R.useEffect(() => {
+      if (!menuOpen) return void 0;
+      const close = (event) => {
+        if (barRef.current && !barRef.current.contains(event.target)) setMenuOpen(false);
+      };
+      const key = (event) => {
+        if (event.key === "Escape") {
+          setMenuOpen(false);
+          const button = barRef.current?.querySelector(".sd-crumb-overflow");
+          button?.focus();
+        }
+      };
+      document.addEventListener("pointerdown", close);
+      document.addEventListener("keydown", key);
+      return () => {
+        document.removeEventListener("pointerdown", close);
+        document.removeEventListener("keydown", key);
+      };
+    }, [menuOpen]);
+    function beginEdit() {
+      setMenuOpen(false);
+      setEditValue(snapshot.path || snapshot.inputPath || "/");
+      setEditing(true);
+      setTimeout(() => {
+        editRef.current?.focus();
+        editRef.current?.select?.();
+      }, 0);
+    }
+    function submit(value) {
+      controller.navigate(value);
+    }
+    if (editing) return h(
+      "form",
+      { className: "xd-pathform sd-path-edit", onSubmit: (event) => {
+        event.preventDefault();
+        setEditing(false);
+        submit(editValue);
+      } },
+      h("input", { ref: editRef, className: "sd-input xd-path-input", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u8DEF\u5F84", value: editValue, spellCheck: false, onChange: (event) => setEditValue(event.target.value), onKeyDown: (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setEditing(false);
+          setEditValue(snapshot.path || "/");
+        }
+      }, onBlur: (event) => {
+        if (!event.currentTarget.parentElement.contains(event.relatedTarget)) {
+          setEditing(false);
+          setEditValue(snapshot.path || "/");
+        }
+      } }),
+      h("button", { type: "submit", className: "sd-btn ghost" }, "\u8F6C\u5230")
+    );
+    if (style !== "breadcrumb") return h(
+      "form",
+      { className: "xd-pathform", onSubmit: (event) => {
+        event.preventDefault();
+        submit(snapshot.inputPath);
+      } },
+      h("input", { className: "sd-input xd-path-input", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u8DEF\u5F84", value: snapshot.inputPath, placeholder: "\u8FDC\u7AEF\u76EE\u5F55\uFF0C\u4F8B\u5982 /home/user\uFF1B\u53EF\u8F93\u5165\u76F8\u5BF9\u8DEF\u5F84 ../x", spellCheck: false, onChange: (event) => controller.setInput(event.target.value) }),
+      h("button", { type: "submit", className: "sd-btn ghost", disabled: snapshot.status === "loading" }, "\u8F6C\u5230")
+    );
+    const segments = breadcrumbSegments(snapshot.path || snapshot.inputPath || "/");
+    const compact = compactBreadcrumbs(segments, Math.max(0, width - 42));
+    const go = (path) => {
+      setMenuOpen(false);
+      controller.navigate(path);
+    };
+    return h(
+      "div",
+      { ref: barRef, className: "sd-address sd-address-breadcrumb", onDoubleClick: (event) => {
+        if (!event.target.closest("button")) beginEdit();
+      } },
+      h(
+        "nav",
+        { className: "sd-breadcrumb-list", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u8DEF\u5F84\uFF08\u9762\u5305\u5C51\uFF09" },
+        compact.visible.map((segment, index) => h(
+          R.Fragment,
+          { key: segment.path },
+          index > 0 ? h("span", { className: "sd-crumb-sep", "aria-hidden": true }, "/") : null,
+          h("button", { type: "button", className: "sd-crumb" + (segment.path === snapshot.path ? " current" : ""), title: segment.path, "aria-current": segment.path === snapshot.path ? "page" : void 0, onClick: () => go(segment.path) }, segment.label)
+        )),
+        compact.overflow.length ? h(R.Fragment, null, h("span", { className: "sd-crumb-sep", "aria-hidden": true }, "/"), h("button", { type: "button", className: "sd-crumb-overflow", "aria-label": "\u663E\u793A\u5DF2\u6298\u53E0\u7684\u4E0A\u7EA7\u76EE\u5F55", "aria-haspopup": "menu", "aria-expanded": menuOpen, onClick: () => setMenuOpen((open) => !open) }, "\u2026"), menuOpen ? h("div", { className: "sd-crumb-menu", role: "menu", "aria-label": "\u5DF2\u6298\u53E0\u7684\u4E0A\u7EA7\u76EE\u5F55" }, compact.overflow.map((segment) => h("button", { key: segment.path, type: "button", role: "menuitem", title: segment.path, onClick: () => go(segment.path) }, segment.label))) : null) : null
+      ),
+      h("button", { type: "button", className: "sd-address-edit", "aria-label": "\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84", title: "\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84", onClick: beginEdit }, "\u270E")
+    );
+  }
+  function DirectoryTree({ h, controller, snapshot }) {
+    return h(
+      "aside",
+      { className: "xd-dir-pane", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u6811" },
+      h("div", { className: "xd-dir-head" }, h("strong", null, "\u76EE\u5F55"), h("span", { className: "xd-dim" }, " / ")),
+      h("ul", { className: "xd-tree", role: "tree", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u6811" }, snapshot.treeItems.map((item) => h(
+        "li",
+        { key: item.path, role: "treeitem", "aria-level": item.depth + 1, "aria-expanded": item.expanded, "aria-selected": item.current, className: "xd-tree-row" + (item.current ? " current" : ""), "data-tree-path": item.path, style: { paddingLeft: 5 + item.depth * 13 + "px" } },
+        h("button", { type: "button", className: "xd-tree-toggle", "aria-label": (item.expanded ? "\u6298\u53E0\u76EE\u5F55 " : "\u5C55\u5F00\u76EE\u5F55 ") + item.path, disabled: !item.canExpand && !item.loading, title: item.loading ? "\u6B63\u5728\u8BFB\u53D6\u2026" : item.expanded ? "\u6298\u53E0" : "\u5C55\u5F00", onClick: () => controller.toggleTree(item.path) }, item.loading ? "\u2026" : item.canExpand ? item.expanded ? "\u25BE" : "\u25B8" : "\xB7"),
+        h("button", { type: "button", className: "xd-tree-name", title: item.path, "aria-current": item.current ? "location" : void 0, onClick: () => controller.navigate(item.path) }, item.label)
+      ))),
+      snapshot.status === "ready" ? null : h("div", { className: "xd-tree-status xd-dim", role: "status" }, snapshot.status === "loading" ? "\u6B63\u5728\u540C\u6B65\u76EE\u5F55\u6811\u2026" : "\u76EE\u5F55\u6811\u4EC5\u663E\u793A\u5DF2\u9A8C\u8BC1\u7684\u76EE\u5F55\u3002")
+    );
+  }
+  function FilesTool({ h, R, api, sessionId, settings, notify, confirmed }) {
+    const controller = getFileBrowserController(api, sessionId);
+    const [snapshot, setSnapshot] = R.useState(() => controller ? controller.getSnapshot() : { status: "error", error: { code: "NOT_CONNECTED", message: "\u7F3A\u5C11 SSH \u4F1A\u8BDD" }, data: null, selectedNames: [], activeName: null, treeItems: [], inputPath: "", path: "" });
+    const fileRef = R.useRef(null);
+    const [busy, setBusy] = R.useState("");
+    R.useEffect(() => {
+      if (!controller) return void 0;
+      const unsubscribe = controller.subscribe(setSnapshot);
+      controller.ensureLoaded();
+      return unsubscribe;
+    }, [controller]);
+    if (!controller) return h("div", { className: "xd-tool xd-files" }, h("div", { className: "sd-banner error", role: "status" }, "\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1A\u7F3A\u5C11 SSH \u4F1A\u8BDD"));
+    const loading = snapshot.status === "loading" || snapshot.status === "idle";
+    const errorInfo = snapshot.error ? fileBrowserErrorMessage(snapshot.error) : null;
+    const entries = snapshot.data && snapshot.data.entries || [];
+    const selectedEntries = controller.selectedEntries();
+    const selectedEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
+    const canDownload = Boolean(selectedEntry && selectedEntry.type !== "directory");
+    const uploadFiles = async (fileList) => {
+      const files = Array.from(fileList || []);
+      if (!files.length || !snapshot.data) return;
+      setBusy("upload");
+      let queued = 0;
+      try {
+        for (const file of files) {
+          const existing = entries.find((entry) => entry.name === file.name && entry.type !== "directory");
+          if (existing && settings && settings["transfer.confirmOverwrite"] && !(confirmed && confirmed("\u8986\u76D6\u8FDC\u7AEF\u6587\u4EF6\uFF1F", "\u8FDC\u7AEF\u76EE\u5F55\u5DF2\u5B58\u5728\u540C\u540D\u6587\u4EF6\u300C" + file.name + "\u300D\u3002\u8986\u76D6\u540E\u65E7\u5185\u5BB9\u5C06\u88AB\u66FF\u6362\uFF1B\u53D6\u6D88\u5219\u8DF3\u8FC7\u6B64\u6587\u4EF6\u3002"))) continue;
+          const buffer = await file.arrayBuffer();
+          const bytes = new Uint8Array(buffer);
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+          await api("/transfers/upload", { method: "POST", body: { sessionId, name: file.name, remoteDir: snapshot.data.path || ".", dataBase64: btoa(binary) } });
+          queued += 1;
+        }
+        if (queued) {
+          notify("\u5DF2\u52A0\u5165\u4F20\u8F93\u961F\u5217\uFF1A" + queued + " \u4E2A\u4E0A\u4F20\u4EFB\u52A1\u3002\u53EF\u5728\u4F20\u8F93\u9875\u67E5\u770B\u8FDB\u5EA6\u3002", "");
+          setTimeout(() => {
+            if (queued) controller.refresh();
+          }, 1500);
+        }
+      } catch (err) {
+        notify("\u4E0A\u4F20\u672A\u52A0\u5165\u961F\u5217\uFF1A" + errorText(err), "error");
+      } finally {
+        setBusy("");
+        if (fileRef.current) fileRef.current.value = "";
+      }
+    };
+    const downloadSelected = async () => {
+      if (!canDownload) return;
+      setBusy("download");
+      try {
+        await api("/transfers/download", { method: "POST", body: { sessionId, remotePath: joinRemotePath(snapshot.data.path || ".", selectedEntry.name), name: selectedEntry.name } });
+        notify("\u5DF2\u52A0\u5165\u4E0B\u8F7D\u961F\u5217\uFF1A" + selectedEntry.name + "\u3002\u5B8C\u6210\u540E\u5728\u4F20\u8F93\u9875\u4FDD\u5B58\u5230\u672C\u673A\u3002", "");
+      } catch (err) {
+        notify("\u4E0B\u8F7D\u672A\u52A0\u5165\u961F\u5217\uFF1A" + errorText(err), "error");
+      } finally {
+        setBusy("");
+      }
+    };
+    const onRowKeyDown = (event, entry, index) => {
+      const next = controller.keyboardMove(index, event.key, entries.length);
+      if (next !== null) {
+        event.preventDefault();
+        const nextEntry = entries[next];
+        controller.selectNames([nextEntry.name], nextEntry.name);
+        const row = event.currentTarget.parentElement?.querySelector('tr[data-file-index="' + next + '"]');
+        row?.focus();
+        return;
+      }
+      if (event.key === " " || event.key === "Spacebar") {
+        event.preventDefault();
+        controller.clickEntry(entry, { toggle: true });
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        if (entry.type === "directory") controller.navigate(joinRemotePath(snapshot.data.path, entry.name));
+        else controller.clickEntry(entry);
+      }
+    };
+    const focusIndex = Math.max(0, entries.findIndex((entry) => entry.name === (snapshot.activeName || entries[0]?.name)));
+    return h(
+      "div",
+      { className: "xd-tool xd-files" },
+      h(
+        "div",
+        { className: "xd-toolbar xd-files-toolbar" },
+        h("button", { type: "button", className: "sd-btn ghost xd-files-up", onClick: () => controller.up(), disabled: !snapshot.path || loading, title: "\u8FD4\u56DE\u4E0A\u7EA7\u76EE\u5F55" }, "\u4E0A\u4E00\u7EA7"),
+        h("button", { type: "button", className: "sd-btn ghost xd-files-refresh", onClick: () => controller.refresh(), disabled: loading }, loading ? "\u8F7D\u5165\u4E2D\u2026" : "\u5237\u65B0"),
+        h(AddressBar, { h, R, controller, snapshot, settings }),
+        h("input", { ref: fileRef, type: "file", multiple: true, className: "xd-file-input", "aria-label": "\u9009\u62E9\u8981\u4E0A\u4F20\u7684\u672C\u673A\u6587\u4EF6", style: { display: "none" }, onChange: (event) => uploadFiles(event.target.files) }),
+        h("button", { type: "button", className: "sd-btn xd-files-upload", onClick: () => fileRef.current && fileRef.current.click(), disabled: busy === "upload" || loading || !snapshot.data }, busy === "upload" ? "\u8BFB\u53D6\u6587\u4EF6\u2026" : "\u4E0A\u4F20\u6587\u4EF6\u2026"),
+        h("button", { type: "button", className: "sd-btn primary xd-files-download", onClick: downloadSelected, disabled: !canDownload || busy === "download" }, "\u4E0B\u8F7D\u6240\u9009")
+      ),
+      h(
+        "div",
+        { className: "xd-files-main" },
+        h(DirectoryTree, { h, controller, snapshot }),
+        h(
+          "section",
+          { className: "xd-files-pane", "aria-label": "\u5F53\u524D\u4F1A\u8BDD\u6587\u4EF6" },
+          h("div", { className: "xd-files-current" }, h("strong", null, "\u5F53\u524D\u76EE\u5F55"), h("code", { "aria-label": "\u5F53\u524D\u8FDC\u7AEF\u76EE\u5F55" }, snapshot.path || "\u7B49\u5F85\u8FDC\u7AEF\u89E3\u6790\u2026"), h("span", { className: "xd-dim" }, snapshot.status === "ready" ? "\u5171 " + entries.length + " \u9879" : "")),
+          errorInfo ? h("div", { className: "sd-banner error xd-files-error", role: "status", "data-error-code": snapshot.error.code }, h("strong", null, "\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1A" + errorInfo.title), h("div", null, errorInfo.message), errorInfo.detail ? h("div", { className: "xd-dim" }, errorInfo.detail) : null) : null,
+          loading ? h("div", { className: "xd-files-state xd-files-loading", role: "status" }, "\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55\u2026\u65E7\u76EE\u5F55\u5185\u5BB9\u5DF2\u6E05\u9664\uFF0C\u7B49\u5F85 SFTP \u54CD\u5E94\u3002") : null,
+          !loading && !errorInfo && snapshot.data && entries.length === 0 ? h("div", { className: "xd-files-state xd-files-empty", role: "status" }, "\u7A7A\u76EE\u5F55\uFF1A\u6B64\u76EE\u5F55\u4E0B\u6CA1\u6709\u6587\u4EF6\u6216\u5B50\u76EE\u5F55\u3002") : null,
+          !loading && !errorInfo && snapshot.data && entries.length > 0 ? h("div", { className: "xd-tablewrap xd-files-tablewrap" }, h(
+            "table",
+            { className: "xd-table xd-files-table", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u5185\u5BB9", "aria-multiselectable": "true" },
+            h("thead", null, h("tr", null, h("th", { scope: "col" }, "\u540D\u79F0"), h("th", { scope: "col" }, "\u5927\u5C0F"), h("th", { scope: "col" }, "\u6743\u9650"), h("th", { scope: "col" }, "\u4FEE\u6539\u65F6\u95F4"))),
+            h("tbody", null, entries.map((entry, index) => {
+              const selected = snapshot.selectedNames.includes(entry.name);
+              return h(
+                "tr",
+                { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, "data-file-name": entry.name, "data-file-index": index, "aria-selected": selected, className: selected ? "xd-selected" : "", onClick: (event) => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onDoubleClick: () => {
+                  if (entry.type === "directory") controller.navigate(joinRemotePath(snapshot.data.path, entry.name));
+                }, onKeyDown: (event) => onRowKeyDown(event, entry, index) },
+                h("td", null, h("button", { type: "button", className: "xd-filename", tabIndex: -1, title: entry.name, onClick: (event) => {
+                  event.stopPropagation();
+                  controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
+                }, onDoubleClick: (event) => {
+                  event.stopPropagation();
+                  if (entry.type === "directory") controller.navigate(joinRemotePath(snapshot.data.path, entry.name));
+                } }, entry.type === "directory" ? "\u{1F4C1} " : entry.type === "symlink" ? "\u{1F517} " : "\u{1F4C4} ", entry.name, entry.linkTarget ? " \u2192 " + entry.linkTarget : "")),
+                h("td", null, entry.type === "directory" ? "\u2014" : fmtBytes(entry.size)),
+                h("td", null, entry.permissions || "\u2014"),
+                h("td", null, entry.mtime ? new Date(entry.mtime).toLocaleString() : "\u2014")
+              );
+            }))
+          )) : null,
+          h("div", { className: "xd-hint" }, "\u4EC5\u6D4F\u89C8\u6B64 SSH \u4F1A\u8BDD\u7684 SFTP \u76EE\u5F55\uFF1B\u5207\u6362\u4F1A\u8BDD\u540E\u5404\u9875\u4FDD\u7559\u76EE\u5F55\u3002\u53CC\u51FB\u76EE\u5F55\u6216\u6309 Enter \u8FDB\u5165\uFF0CCtrl/\u2318 \u591A\u9009\uFF0CShift \u8FDE\u9009\u3002")
+        )
+      ),
+      h("div", { className: "xd-hint xd-files-foot" }, "\u5F53\u524D\u76EE\u5F55\uFF1A" + (snapshot.data && snapshot.data.path || snapshot.path || "\u2014") + " \xB7 \u4E0A\u4F20/\u4E0B\u8F7D\u901A\u8FC7\u4F20\u8F93\u961F\u5217\u6267\u884C\uFF0C\u4E0D\u963B\u585E\u7EC8\u7AEF\u3002")
+    );
+  }
+
   // src/client/tools.js
   function formatBytes(n) {
     const value = Number(n);
@@ -1430,130 +2049,8 @@
     for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
     return btoa(binary);
   }
-  function errorText(error) {
+  function errorText2(error) {
     return error && error.message || String(error);
-  }
-  function FilesTool({ h, R, api, sessionId, settings, notify, confirmed }) {
-    const [path, setPath] = R.useState("");
-    const [inputPath, setInputPath] = R.useState("");
-    const [data, setData] = R.useState(null);
-    const [loading, setLoading] = R.useState(false);
-    const [error, setError] = R.useState("");
-    const [selected, setSelected] = R.useState(null);
-    const [busy, setBusy] = R.useState("");
-    const fileRef = R.useRef(null);
-    const load = R.useCallback(async (target) => {
-      if (!sessionId) return;
-      setLoading(true);
-      setError("");
-      try {
-        const query = "/files/list?sessionId=" + encodeURIComponent(sessionId) + "&path=" + encodeURIComponent(target || "");
-        const res = await api(query);
-        setData(res);
-        setInputPath(res.path || "");
-        setSelected(null);
-      } catch (err) {
-        setError(errorText(err));
-      } finally {
-        setLoading(false);
-      }
-    }, [api, sessionId]);
-    R.useEffect(() => {
-      setPath("");
-      setData(null);
-      if (sessionId) load("");
-    }, [sessionId, load]);
-    R.useEffect(() => {
-      setPath("");
-    }, [sessionId]);
-    const navigate = (target) => {
-      setPath(target || "");
-      load(target || "");
-    };
-    const uploadFiles = async (fileList) => {
-      const files = Array.from(fileList || []);
-      if (!files.length || !data) return;
-      setBusy("upload");
-      let queued = 0;
-      try {
-        for (const file of files) {
-          const existing = (data.entries || []).find((entry) => entry.name === file.name && entry.type !== "directory");
-          if (existing && settings["transfer.confirmOverwrite"] && !(confirmed && confirmed("\u8986\u76D6\u8FDC\u7AEF\u6587\u4EF6\uFF1F", "\u8FDC\u7AEF\u76EE\u5F55\u5DF2\u5B58\u5728\u540C\u540D\u6587\u4EF6\u300C" + file.name + "\u300D\u3002\u8986\u76D6\u540E\u65E7\u5185\u5BB9\u5C06\u88AB\u66FF\u6362\uFF1B\u53D6\u6D88\u5219\u8DF3\u8FC7\u6B64\u6587\u4EF6\u3002"))) continue;
-          const buffer = await file.arrayBuffer();
-          await api("/transfers/upload", { method: "POST", body: { sessionId, name: file.name, remoteDir: data.path || ".", dataBase64: arrayBufferToBase64(buffer) } });
-          queued += 1;
-        }
-        if (queued) {
-          notify("\u5DF2\u52A0\u5165\u4F20\u8F93\u961F\u5217\uFF1A" + queued + " \u4E2A\u4E0A\u4F20\u4EFB\u52A1\u3002\u53EF\u5728\u4F20\u8F93\u9875\u67E5\u770B\u8FDB\u5EA6\u3002", "");
-          setTimeout(() => {
-            if (sessionId) load(path);
-          }, 1500);
-        }
-      } catch (err) {
-        notify("\u4E0A\u4F20\u672A\u52A0\u5165\u961F\u5217\uFF1A" + errorText(err), "error");
-      } finally {
-        setBusy("");
-        if (fileRef.current) fileRef.current.value = "";
-      }
-    };
-    const downloadSelected = async () => {
-      const entry = selected;
-      if (!entry || entry.type === "directory" || !data) return;
-      setBusy("download");
-      try {
-        await api("/transfers/download", { method: "POST", body: { sessionId, remotePath: joinRemote(data.path || ".", entry.name), name: entry.name } });
-        notify("\u5DF2\u52A0\u5165\u4E0B\u8F7D\u961F\u5217\uFF1A" + entry.name + "\u3002\u5B8C\u6210\u540E\u5728\u4F20\u8F93\u9875\u4FDD\u5B58\u5230\u672C\u673A\u3002", "");
-      } catch (err) {
-        notify("\u4E0B\u8F7D\u672A\u52A0\u5165\u961F\u5217\uFF1A" + errorText(err), "error");
-      } finally {
-        setBusy("");
-      }
-    };
-    const entries = data && data.entries || [];
-    return h(
-      "div",
-      { className: "xd-tool xd-files" },
-      h(
-        "div",
-        { className: "xd-toolbar" },
-        h("button", { type: "button", className: "sd-btn ghost", onClick: () => navigate(parentRemote(data && data.path || "")), disabled: !data || loading || !data.parent, title: "\u8FD4\u56DE\u4E0A\u7EA7\u76EE\u5F55" }, "\u4E0A\u4E00\u7EA7"),
-        h("button", { type: "button", className: "sd-btn ghost", onClick: () => load(data && data.path || ""), disabled: loading }, loading ? "\u8F7D\u5165\u4E2D\u2026" : "\u5237\u65B0"),
-        h("form", { className: "xd-pathform", onSubmit: (event) => {
-          event.preventDefault();
-          navigate(inputPath);
-        } }, h("input", { className: "sd-input xd-path-input", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u8DEF\u5F84", value: inputPath, placeholder: "\u8FDC\u7AEF\u76EE\u5F55\uFF0C\u4F8B\u5982 /home/user", onChange: (event) => setInputPath(event.target.value), spellCheck: false }), h("button", { type: "submit", className: "sd-btn ghost", disabled: loading }, "\u8F6C\u5230")),
-        h("input", { ref: fileRef, type: "file", multiple: true, className: "xd-file-input", "aria-label": "\u9009\u62E9\u8981\u4E0A\u4F20\u7684\u672C\u673A\u6587\u4EF6", style: { display: "none" }, onChange: (event) => uploadFiles(event.target.files) }),
-        h("button", { type: "button", className: "sd-btn", onClick: () => fileRef.current && fileRef.current.click(), disabled: busy === "upload" || loading }, busy === "upload" ? "\u8BFB\u53D6\u6587\u4EF6\u2026" : "\u4E0A\u4F20\u6587\u4EF6\u2026"),
-        h("button", { type: "button", className: "sd-btn primary", onClick: downloadSelected, disabled: !selected || selected.type === "directory" || busy === "download" }, "\u4E0B\u8F7D\u6240\u9009")
-      ),
-      error ? h("div", { className: "sd-banner error", role: "status" }, "\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1A" + error) : null,
-      h("div", { className: "xd-tablewrap" }, h(
-        "table",
-        { className: "xd-table xd-files-table", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u5185\u5BB9" },
-        h("thead", null, h("tr", null, h("th", { scope: "col" }, "\u540D\u79F0"), h("th", { scope: "col" }, "\u5927\u5C0F"), h("th", { scope: "col" }, "\u4FEE\u6539\u65F6\u95F4"))),
-        h(
-          "tbody",
-          null,
-          entries.length === 0 ? h("tr", null, h("td", { colSpan: 3, className: "xd-dim" }, loading ? "\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55\u2026" : "\u7A7A\u76EE\u5F55\u6216\u5C1A\u672A\u8FDE\u63A5\u3002")) : entries.map((entry) => h(
-            "tr",
-            { key: entry.name, className: selected && selected.name === entry.name ? "xd-selected" : "", "aria-selected": Boolean(selected && selected.name === entry.name), onClick: () => setSelected(entry), onDoubleClick: () => {
-              if (entry.type === "directory") navigate(joinRemote(data.path || ".", entry.name));
-              else {
-                setSelected(entry);
-              }
-            } },
-            h("td", null, h("button", { type: "button", className: "xd-filename", onClick: (event) => {
-              event.stopPropagation();
-              if (entry.type === "directory") navigate(joinRemote(data.path || ".", entry.name));
-              else setSelected(entry);
-            }, title: entry.name }, entry.type === "directory" ? "\u{1F4C1} " : "\u{1F4C4} ", entry.name, entry.linkTarget ? " \u2192 " + entry.linkTarget : "")),
-            h("td", null, entry.type === "directory" ? "\u2014" : formatBytes(entry.size)),
-            h("td", null, entry.mtime ? new Date(entry.mtime).toLocaleString() : "\u2014")
-          ))
-        )
-      )),
-      h("div", { className: "xd-hint" }, "\u5F53\u524D\u76EE\u5F55\uFF1A" + (data && data.path || "\u2014") + " \xB7 \u5171 " + entries.length + " \u9879\u3002\u4E0A\u4F20/\u4E0B\u8F7D\u901A\u8FC7\u4E0B\u65B9\u4F20\u8F93\u961F\u5217\u6267\u884C\uFF0C\u4E0D\u963B\u585E\u7EC8\u7AEF\u3002")
-    );
   }
   function stateLabel(state) {
     return state === "queued" ? "\u6392\u961F\u4E2D" : state === "running" ? "\u4F20\u8F93\u4E2D" : state === "done" ? "\u5DF2\u5B8C\u6210" : state === "failed" ? "\u5931\u8D25" : state === "cancelled" ? "\u5DF2\u53D6\u6D88" : String(state || "\u7B49\u5F85");
@@ -1576,7 +2073,7 @@
         setItems((res.transfers || []).map(normalizeTransfer));
         setError("");
       } catch (err) {
-        setError(errorText(err));
+        setError(errorText2(err));
       }
     }, [api]);
     R.useEffect(() => {
@@ -1597,7 +2094,7 @@
         await api("/transfers/cancel", { method: "POST", body: { id } });
         await load();
       } catch (err) {
-        setError(errorText(err));
+        setError(errorText2(err));
       }
     };
     const retry = async (id) => {
@@ -1605,7 +2102,7 @@
         await api("/transfers/retry", { method: "POST", body: { id } });
         await load();
       } catch (err) {
-        setError(errorText(err));
+        setError(errorText2(err));
       }
     };
     return h(
@@ -1646,7 +2143,7 @@
         setAt(res.sampledAt || Date.now());
         setError("");
       } catch (err) {
-        setError(errorText(err));
+        setError(errorText2(err));
       } finally {
         setLoading(false);
       }
@@ -1677,7 +2174,7 @@
         setAt(res.sampledAt || Date.now());
         setError("");
       } catch (err) {
-        setError(errorText(err));
+        setError(errorText2(err));
       } finally {
         setLoading(false);
       }
@@ -1739,7 +2236,7 @@
         const res = await api("/commands/run", { method: "POST", body: { sessionId, command: cmd.command } });
         setResult({ ...res, label: cmd.name, command: cmd.command });
       } catch (err) {
-        setError(errorText(err));
+        setError(errorText2(err));
       } finally {
         setBusy("");
       }
@@ -1762,13 +2259,30 @@
       h("p", null, "\u5982\u9700\u4F7F\u7528\uFF0C\u8BF7\u5728\u8FDE\u63A5\u7F16\u8F91\u5668\u4E2D\u542F\u7528\u201Cexec \u901A\u9053\uFF08\u670D\u52A1\u5668\u76D1\u63A7\uFF09\u201D\u5E76\u91CD\u65B0\u8FDE\u63A5\u3002\u7EC8\u7AEF\u548C SFTP \u4ECD\u53EF\u4F7F\u7528\u3002")
     );
   }
+  function SessionUnavailable(props) {
+    const { h, R, tool, activeSession } = props;
+    const sid = activeSession.sessionId;
+    R.useEffect(() => {
+      invalidateFileBrowser(sid, activeSession.status === "disconnected" ? "SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u65E7\u76EE\u5F55\u7ED3\u679C\u5DF2\u6E05\u9664\u3002" : "SSH \u8FDE\u63A5\u672A\u5C31\u7EEA");
+    }, [sid, activeSession.status]);
+    if (tool.id === "files" && ["disconnected", "failed", "connecting"].includes(activeSession.status)) {
+      const disconnected = activeSession.status === "disconnected", failed = activeSession.status === "failed";
+      const title = disconnected ? "\u6587\u4EF6 \xB7 SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00" : failed ? "\u6587\u4EF6 \xB7 \u8FDE\u63A5\u5931\u8D25\uFF0C\u65E0\u6CD5\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55" : "\u6587\u4EF6 \xB7 \u6B63\u5728\u5EFA\u7ACB SSH \u8FDE\u63A5";
+      const text = disconnected ? "\u65E7\u76EE\u5F55\u5DF2\u9690\u85CF\uFF0C\u4E0D\u4F1A\u628A\u7F13\u5B58\u6216\u4E0A\u6B21\u7ED3\u679C\u5F53\u4F5C\u5B9E\u65F6\u8BFB\u53D6\u6210\u529F\uFF1B\u8BF7\u91CD\u65B0\u8FDE\u63A5\u6B64\u4F1A\u8BDD\uFF0C\u518D\u4ECE\u65B0\u7684 SFTP \u901A\u9053\u6D4F\u89C8\u3002" : failed ? "\u6587\u4EF6\u6D4F\u89C8\u9700\u8981\u5DF2\u8FDE\u63A5\u7684 SSH \u4F1A\u8BDD\uFF1B\u8BF7\u4FEE\u6B63\u8FDE\u63A5\u95EE\u9898\u540E\u91CD\u8BD5\u3002" : "\u8FDE\u63A5\u5B8C\u6210\u540E\u624D\u4F1A\u8BFB\u53D6\u6B64\u4F1A\u8BDD\u7684 SFTP \u76EE\u5F55\uFF1B\u5F53\u524D\u4E0D\u663E\u793A\u4EFB\u4F55\u65E7\u76EE\u5F55\u5185\u5BB9\u3002";
+      return h("div", { className: "xd-tool xd-files xd-files-unavailable", role: "status", "data-session-status": activeSession.status }, h("strong", null, title), h("p", null, text));
+    }
+    return h("div", { className: "xd-tool xd-placeholder", role: "status" }, h("strong", null, tool.label + " \xB7 \u7B49\u5F85\u5DF2\u8FDE\u63A5\u7684 SSH \u4F1A\u8BDD"), h("p", null, tool.hint + "\u3002\u5EFA\u7ACB\u8FDE\u63A5\u540E\u6B64\u9875\u81EA\u52A8\u8F7D\u5165\u5F53\u524D\u4F1A\u8BDD\u7684\u6570\u636E\uFF1B\u5C1A\u672A\u8FDE\u63A5\u65F6\u4E0D\u4F1A\u5C55\u793A\u6A21\u62DF\u5185\u5BB9\u3002"));
+  }
   function ToolsPane(props) {
     const { h, tool, activeSession } = props;
     const sid = activeSession && activeSession.sessionId;
     const connected = activeSession && activeSession.status === "connected";
     if (tool.id === "transfers") return h(TransfersTool, props);
     if (tool.id === "tunnels") return h(TunnelsTool, props);
-    if (!connected || !sid) return h("div", { className: "xd-tool xd-placeholder", role: "status" }, h("strong", null, tool.label + " \xB7 \u7B49\u5F85\u5DF2\u8FDE\u63A5\u7684 SSH \u4F1A\u8BDD"), h("p", null, tool.hint + "\u3002\u5EFA\u7ACB\u8FDE\u63A5\u540E\u6B64\u9875\u81EA\u52A8\u8F7D\u5165\u5F53\u524D\u4F1A\u8BDD\u7684\u6570\u636E\uFF1B\u5C1A\u672A\u8FDE\u63A5\u65F6\u4E0D\u4F1A\u5C55\u793A\u6A21\u62DF\u5185\u5BB9\u3002"));
+    if (!connected || !sid) {
+      if (sid) return h(SessionUnavailable, props);
+      return h("div", { className: "xd-tool xd-placeholder", role: "status" }, h("strong", null, tool.label + " \xB7 \u7B49\u5F85\u5DF2\u8FDE\u63A5\u7684 SSH \u4F1A\u8BDD"), h("p", null, tool.hint + "\u3002\u5EFA\u7ACB\u8FDE\u63A5\u540E\u6B64\u9875\u81EA\u52A8\u8F7D\u5165\u5F53\u524D\u4F1A\u8BDD\u7684\u6570\u636E\uFF1B\u5C1A\u672A\u8FDE\u63A5\u65F6\u4E0D\u4F1A\u5C55\u793A\u6A21\u62DF\u5185\u5BB9\u3002"));
+    }
     if (tool.id === "files") return h(FilesTool, { ...props, sessionId: sid });
     if (activeSession.execEnabled !== true && ["processes", "network", "commands"].includes(tool.id)) {
       return execDisabledNotice(h, tool.label);
@@ -2236,7 +2750,7 @@
   }
 
   // src/client/storage-view.js
-  function errorText2(error) {
+  function errorText3(error) {
     return error && error.message || String(error);
   }
   function formatBytes2(n) {
@@ -2336,7 +2850,7 @@
         const backups2 = next && Array.isArray(next.backups) ? next.backups : [];
         setSelectedBackupId((prev) => prev && backups2.some((b) => b.id === prev) ? prev : backups2[0] ? backups2[0].id : "");
       } catch (err) {
-        setError(errorText2(err));
+        setError(errorText3(err));
       } finally {
         setLoading(false);
       }
@@ -2351,7 +2865,7 @@
         await fn();
         if (okMessage) notifyUser(notify, okMessage, "");
       } catch (err) {
-        const message = errorText2(err);
+        const message = errorText3(err);
         setError(message);
         notifyUser(notify, message, "error");
       } finally {
@@ -2481,8 +2995,8 @@
         setAudit(res.audit || null);
         notifyUser(notify, "\u5BA1\u8BA1\u5DF2\u5BFC\u51FA\uFF08" + (res.audit && res.audit.count || 0) + " \u6761\uFF09", "");
       } catch (err) {
-        setError(errorText2(err));
-        notifyUser(notify, errorText2(err), "error");
+        setError(errorText3(err));
+        notifyUser(notify, errorText3(err), "error");
       } finally {
         setBusy("");
       }
@@ -2494,7 +3008,7 @@
           notifyUser(notify, label + "\u5DF2\u590D\u5236", "");
         } else notifyUser(notify, "\u5F53\u524D\u73AF\u5883\u4E0D\u652F\u6301\u526A\u8D34\u677F\uFF0C\u8BF7\u624B\u52A8\u590D\u5236", "error");
       } catch (err) {
-        notifyUser(notify, "\u590D\u5236\u5931\u8D25\uFF1A" + errorText2(err), "error");
+        notifyUser(notify, "\u590D\u5236\u5931\u8D25\uFF1A" + errorText3(err), "error");
       }
     }
     function downloadAudit() {
@@ -2517,7 +3031,7 @@
         }, 1500);
         notifyUser(notify, "\u5BA1\u8BA1\u5BFC\u51FA\u5DF2\u5F00\u59CB\u4E0B\u8F7D", "");
       } catch (err) {
-        notifyUser(notify, "\u4E0B\u8F7D\u5931\u8D25\uFF1A" + errorText2(err), "error");
+        notifyUser(notify, "\u4E0B\u8F7D\u5931\u8D25\uFF1A" + errorText3(err), "error");
       }
     }
     function encryptSync() {
@@ -2716,6 +3230,9 @@
   // src/client/polish.css
   var polish_default = '/* ShellDock \xB7 Tideglass interface finish.\r\n   Loaded after the Stage 01/02 sheets. All hooks are existing product DOM:\r\n   no remote assets, no markup ownership changes, no motion when the user opts out. */\r\n\r\n/* \u2500\u2500 01 \xB7 Atmosphere and type \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root {\r\n  --sd-bg: #061118;\r\n  --sd-panel: #0b1c26;\r\n  --sd-panel2: #102a35;\r\n  --sd-border: rgba(164, 224, 221, .145);\r\n  --sd-text: #e8f4f2;\r\n  --sd-muted: #8daab0;\r\n  --sd-accent: #64f0cf;\r\n  --sd-accent2: #7ad9ff;\r\n  --sd-danger: #ff8e9e;\r\n  --sd-warn: #ffc16b;\r\n  --sd-field: rgba(4, 17, 25, .74);\r\n  --sd-focus: #86f9e5;\r\n  background:\r\n    radial-gradient(ellipse 58% 48% at 8% -12%, rgba(29, 142, 134, .28), transparent 68%),\r\n    radial-gradient(ellipse 44% 50% at 97% 1%, rgba(71, 91, 168, .23), transparent 72%),\r\n    radial-gradient(ellipse 55% 48% at 55% 116%, rgba(21, 91, 114, .18), transparent 72%),\r\n    linear-gradient(154deg, #071820 0%, #061118 45%, #07151c 100%);\r\n  background-attachment: local;\r\n  color: var(--sd-text);\r\n  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", var(--dsh-font-family-text, sans-serif);\r\n  font-size: 14px;\r\n  line-height: 1.5;\r\n  text-rendering: optimizeLegibility;\r\n  -webkit-font-smoothing: antialiased;\r\n  scrollbar-width: thin;\r\n  scrollbar-color: rgba(111, 190, 184, .35) transparent;\r\n}\r\n.sd-root::before {\r\n  content: "";\r\n  position: absolute;\r\n  inset: 0;\r\n  z-index: 0;\r\n  pointer-events: none;\r\n  background-image:\r\n    linear-gradient(rgba(159, 224, 227, .068) 1px, transparent 1px),\r\n    linear-gradient(90deg, rgba(159, 224, 227, .068) 1px, transparent 1px);\r\n  background-size: 58px 58px;\r\n  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95), rgba(0, 0, 0, .38) 48%, transparent 89%);\r\n  mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95), rgba(0, 0, 0, .38) 48%, transparent 89%);\r\n}\r\n.sd-root::after {\r\n  content: "";\r\n  position: absolute;\r\n  z-index: 0;\r\n  pointer-events: none;\r\n  width: 76%;\r\n  height: 74%;\r\n  left: 12%;\r\n  top: -39%;\r\n  border-radius: 50%;\r\n  background: radial-gradient(closest-side, rgba(76, 230, 204, .145), rgba(92, 137, 226, .055) 48%, transparent 75%);\r\n  filter: blur(20px);\r\n  animation: sd-tide 19s ease-in-out infinite alternate;\r\n  will-change: transform, opacity;\r\n}\r\n.sd-shell { position: relative; z-index: 1; padding: 8px 10px 7px; gap: 7px; }\r\n.sd-root ::selection { color: #f5fffc; background: rgba(100, 240, 207, .27); }\r\n.sd-root :focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }\r\n.sd-root * { scrollbar-width: thin; scrollbar-color: rgba(111, 184, 182, .3) transparent; }\r\n.sd-root ::-webkit-scrollbar { width: 9px; height: 9px; }\r\n.sd-root ::-webkit-scrollbar-track { background: transparent; }\r\n.sd-root ::-webkit-scrollbar-thumb {\r\n  border: 2px solid transparent;\r\n  border-radius: 99px;\r\n  background: rgba(125, 187, 186, .3);\r\n  background-clip: padding-box;\r\n}\r\n.sd-root ::-webkit-scrollbar-thumb:hover { background: rgba(100, 240, 207, .5); background-clip: padding-box; }\r\n\r\n/* \u2500\u2500 02 \xB7 Masthead, jewel mark and status lamps \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-top { padding: 0 2px; gap: 12px 16px; align-items: center; }\r\n.sd-root .sd-brand { gap: 12px; }\r\n.sd-root .sd-mark {\r\n  position: relative;\r\n  width: 42px;\r\n  height: 42px;\r\n  border-radius: 13px;\r\n  color: #042c2a;\r\n  background:\r\n    radial-gradient(circle at 30% 18%, rgba(255, 255, 255, .7), transparent 36%),\r\n    linear-gradient(140deg, #9efcea 0%, #52e6ce 34%, #2fc9bd 61%, #288fb9 100%);\r\n  box-shadow: 0 11px 28px -9px rgba(100, 240, 207, .68), 0 2px 8px rgba(0, 20, 24, .5), inset 0 1px 0 rgba(255, 255, 255, .64), inset 0 -2px 5px rgba(5, 72, 68, .26);\r\n  transition: transform .32s cubic-bezier(.2, .8, .2, 1), box-shadow .32s ease;\r\n}\r\n.sd-root .sd-mark svg { position: relative; z-index: 1; width: 24px; height: 24px; filter: drop-shadow(0 1px 1px rgba(255, 255, 255, .42)); }\r\n.sd-root .sd-brand:hover .sd-mark { transform: translateY(-2px) rotate(-3deg); box-shadow: 0 15px 34px -8px rgba(100, 240, 207, .8), 0 3px 10px rgba(0, 20, 24, .5), inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 -2px 5px rgba(5, 72, 68, .22); }\r\n.sd-root .sd-title {\r\n  margin: 0;\r\n  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  font-size: 22px;\r\n  font-weight: 700;\r\n  line-height: 1.1;\r\n  letter-spacing: .06em;\r\n  color: #f0faf8;\r\n  white-space: nowrap;\r\n  text-shadow: 0 0 26px rgba(100, 240, 207, .18), 0 1px 0 rgba(0, 0, 0, .35);\r\n}\r\n.sd-root .sd-sub {\r\n  display: flex;\r\n  align-items: center;\r\n  gap: 7px;\r\n  margin-top: 4px;\r\n  color: #80bdbd;\r\n  font: 600 9.5px/1.35 "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;\r\n  letter-spacing: .165em;\r\n  white-space: nowrap;\r\n}\r\n.sd-root .sd-sub::before { content: ""; width: 17px; height: 1px; border-radius: 1px; background: linear-gradient(90deg, var(--sd-accent), rgba(100, 240, 207, 0)); box-shadow: 0 0 8px rgba(100, 240, 207, .5); }\r\n.sd-root .sd-actions { gap: 5px; justify-content: flex-end; align-items: center; }\r\n.sd-root .sd-badge, .sd-root .sd-pill {\r\n  display: inline-flex;\r\n  align-items: center;\r\n  gap: 6px;\r\n  padding: 4px 9px;\r\n  border: 1px solid rgba(163, 227, 222, .12);\r\n  border-radius: 999px;\r\n  color: #9ab6b9;\r\n  background: linear-gradient(180deg, rgba(173, 235, 227, .055), rgba(173, 235, 227, .015));\r\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);\r\n  font: 500 10.5px/1.25 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  letter-spacing: .045em;\r\n  white-space: nowrap;\r\n}\r\n.sd-root .sd-badge { height: 30px; padding: 0 11px; margin-right: 4px; color: #a9c8c7; background: rgba(7, 24, 34, .58); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 8px 20px -16px rgba(0, 0, 0, .8); backdrop-filter: blur(12px); }\r\n.sd-root .sd-zone-actions .sd-pill { color: #7fa9ad; background: rgba(4, 17, 25, .44); border-color: rgba(158, 220, 216, .09); box-shadow: none; }\r\n.sd-root .sd-dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: #6d8a8f; flex: none; transition: background .25s ease, box-shadow .25s ease; }\r\n.sd-root .sd-dot.ok { background: var(--sd-accent); box-shadow: 0 0 9px rgba(100, 240, 207, .7); animation: sd-breathe-mint 2.6s ease-in-out infinite; }\r\n.sd-root .sd-dot.warn { background: var(--sd-warn); box-shadow: 0 0 9px rgba(255, 193, 107, .38); animation: sd-breathe-amber 3.2s ease-in-out infinite; }\r\n.sd-root .sd-foot {\r\n  padding: 4px 4px 0;\r\n  gap: 6px 16px;\r\n  border-top: 1px solid rgba(160, 224, 221, .08);\r\n  color: #76969d;\r\n  font: 500 10px/1.45 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  letter-spacing: .035em;\r\n}\r\n.sd-root .sd-statusline { gap: 8px; }\r\n.sd-root .sd-foot .sd-pill { padding: 2px 8px; border-color: rgba(100, 240, 207, .14); background: rgba(100, 240, 207, .06); color: #8dd9cf; font-size: 9.5px; box-shadow: none; }\r\n\r\n/* \u2500\u2500 03 \xB7 Tactile controls and fields \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-btn {\r\n  min-height: 30px;\r\n  padding: 6px 12px;\r\n  gap: 6px;\r\n  border: 1px solid rgba(170, 228, 224, .16);\r\n  border-radius: 10px;\r\n  background: linear-gradient(180deg, rgba(26, 55, 67, .94), rgba(13, 36, 48, .94));\r\n  color: #d5e9e8;\r\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .055), 0 6px 16px -13px rgba(0, 0, 0, .9);\r\n  font: 500 12px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif);\r\n  letter-spacing: .015em;\r\n  transition: transform .17s cubic-bezier(.2, .8, .2, 1), background .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease;\r\n}\r\n.sd-root .sd-btn:hover:not(:disabled) { transform: translateY(-1px); border-color: rgba(121, 238, 222, .36); background: linear-gradient(180deg, rgba(29, 68, 78, .98), rgba(15, 43, 55, .98)); color: #f0fbf9; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 22px -13px rgba(0, 0, 0, .9), 0 0 18px -12px rgba(100, 240, 207, .65); }\r\n.sd-root .sd-btn:active:not(:disabled) { transform: translateY(0) scale(.985); }\r\n.sd-root .sd-btn.ghost { background: rgba(140, 214, 211, .025); border-color: rgba(164, 224, 221, .09); color: #a9c6c8; box-shadow: none; }\r\n.sd-root .sd-btn.ghost:hover:not(:disabled) { background: rgba(100, 240, 207, .085); border-color: rgba(100, 240, 207, .22); color: #e7fcf7; }\r\n.sd-root .sd-btn.primary {\r\n  border-color: rgba(184, 255, 241, .54);\r\n  background: linear-gradient(135deg, #73f3d8 0%, #4ee2ca 38%, #3dc5d6 100%);\r\n  color: #032b28;\r\n  font-weight: 650;\r\n  box-shadow: 0 9px 24px -11px rgba(73, 228, 204, .85), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(8, 92, 94, .18);\r\n  text-shadow: 0 1px 0 rgba(255, 255, 255, .18);\r\n}\r\n.sd-root .sd-btn.primary:hover:not(:disabled) { border-color: rgba(213, 255, 246, .8); background: linear-gradient(135deg, #8efae2 0%, #62edda 38%, #55d5e5 100%); color: #02201e; box-shadow: 0 12px 28px -10px rgba(73, 228, 204, .95), inset 0 1px 0 rgba(255, 255, 255, .58); }\r\n.sd-root .sd-btn.danger { border-color: rgba(255, 142, 158, .3); background: linear-gradient(180deg, rgba(74, 31, 43, .54), rgba(42, 20, 31, .58)); color: #ffb9c2; }\r\n.sd-root .sd-btn.danger:hover:not(:disabled) { border-color: rgba(255, 142, 158, .58); background: linear-gradient(180deg, rgba(104, 40, 55, .68), rgba(62, 24, 37, .68)); color: #ffe3e7; box-shadow: 0 10px 22px -14px rgba(255, 142, 158, .65); }\r\n.sd-root .sd-top .sd-actions > .sd-btn { min-height: 30px; padding: 5px 10px; border-color: transparent; background: transparent; color: #a4c2c5; font-size: 11.5px; box-shadow: none; }\r\n.sd-root .sd-top .sd-actions > .sd-btn:hover:not(:disabled), .sd-root .sd-top .sd-actions > .sd-btn[aria-expanded="true"] { border-color: rgba(100, 240, 207, .2); background: rgba(100, 240, 207, .08); color: #e9fdf8; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045); }\r\n.sd-root .sd-iconbtn { width: 28px; height: 28px; border-radius: 9px; color: #89aeb2; transition: color .18s ease, background .18s ease, border-color .18s ease, transform .18s ease; }\r\n.sd-root .sd-iconbtn:hover:not(:disabled) { transform: translateY(-1px); color: #e8fcf7; background: rgba(100, 240, 207, .09); border-color: rgba(100, 240, 207, .17); }\r\n\r\n.sd-root .sd-input, .sd-root .sd-select, .sd-root .sd-textarea, .sd-root .sd-command-input {\r\n  height: 34px;\r\n  padding: 7px 11px;\r\n  border: 1px solid rgba(155, 221, 218, .16);\r\n  border-radius: 10px;\r\n  background: linear-gradient(180deg, rgba(4, 17, 25, .82), rgba(7, 24, 33, .68));\r\n  color: #e2f3f0;\r\n  font-family: "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif);\r\n  font-size: 12.5px;\r\n  line-height: 1.45;\r\n  box-shadow: inset 0 2px 7px rgba(0, 0, 0, .2), 0 1px 0 rgba(255, 255, 255, .025);\r\n  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;\r\n}\r\n.sd-root .sd-textarea { height: auto; min-height: 68px; resize: vertical; }\r\n.sd-root .sd-select, .sd-root .sd-setting select { color-scheme: dark; }\r\n.sd-root .sd-select option, .sd-root .sd-setting select option { background: #0b202b; color: #e4f4f2; }\r\n.sd-root .sd-input::placeholder, .sd-root .sd-textarea::placeholder, .sd-root .sd-command-input::placeholder { color: #66868e; opacity: 1; }\r\n.sd-root .sd-input:hover:not(:disabled), .sd-root .sd-select:hover:not(:disabled), .sd-root .sd-textarea:hover:not(:disabled), .sd-root .sd-command-input:hover:not(:disabled) { border-color: rgba(141, 229, 221, .31); }\r\n.sd-root .sd-input:focus, .sd-root .sd-select:focus, .sd-root .sd-textarea:focus, .sd-root .sd-command-input:focus {\r\n  outline: 2px solid var(--sd-focus);\r\n  outline-offset: 2px;\r\n  border-color: rgba(100, 240, 207, .56);\r\n  background: rgba(4, 21, 29, .94);\r\n  box-shadow: 0 0 0 4px rgba(100, 240, 207, .09), inset 0 2px 7px rgba(0, 0, 0, .18);\r\n}\r\n.sd-root input[type="checkbox"], .sd-root input[type="radio"] { accent-color: #4de2cb; }\r\n.sd-root input[type="range"] { accent-color: var(--sd-accent); }\r\n.sd-root .sd-banner {\r\n  padding: 10px 14px;\r\n  gap: 9px;\r\n  border: 1px solid rgba(255, 193, 107, .25);\r\n  border-radius: 12px;\r\n  background: linear-gradient(90deg, rgba(255, 193, 107, .115), rgba(255, 193, 107, .035));\r\n  color: #ffe1a8;\r\n  box-shadow: inset 3px 0 0 rgba(255, 193, 107, .68), 0 10px 26px -24px rgba(255, 193, 107, .6);\r\n  font-size: 12px;\r\n  line-height: 1.6;\r\n}\r\n.sd-root .sd-banner.error { border-color: rgba(255, 142, 158, .3); background: linear-gradient(90deg, rgba(255, 142, 158, .113), rgba(255, 142, 158, .03)); color: #ffd0d6; box-shadow: inset 3px 0 0 rgba(255, 142, 158, .72); }\r\n.sd-root .sd-banner strong { color: #fff1cc; }\r\n\r\n/* \u2500\u2500 04 \xB7 Tideglass panels and headers \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n/* Stacked columns have no separator in flow. Keep both panes sized, even in reverse order. */\r\n.sd-root .sd-grid.stacked { display: flex; flex-direction: column; flex: none; gap: 8px; }\r\n.sd-root .sd-grid.stacked .sd-column { display: flex; flex-direction: column; gap: 8px; }\r\n.sd-root .stacked .sd-left > .sd-zone { min-height: 100px; }\r\n.sd-root .stacked .sd-left > .sd-zone:has(.sd-sessions-body) { height: clamp(260px, 32vh, 340px); }\r\n.sd-root .stacked .sd-right > .sd-zone { min-height: 300px; height: 45vh; }\r\n.sd-root .stacked .sd-right > .sd-terminal { height: var(--sd-terminal-height); }\r\n.sd-root .sd-zone > .sd-body { padding: 7px 9px; }\r\n.sd-root .sd-terminal > .sd-body, .sd-root .sd-zone > .sd-tools-body, .sd-root .sd-zone > .sd-sessions-body {\r\n  display: flex; flex-direction: column; padding: 0;\r\n}\r\n.sd-root .sd-zone-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\r\n.sd-root .sd-zone {\r\n  position: relative;\r\n  border: 1px solid rgba(160, 225, 220, .135);\r\n  border-radius: 18px;\r\n  background: linear-gradient(156deg, rgba(18, 43, 53, .82) 0%, rgba(9, 27, 37, .89) 50%, rgba(6, 21, 31, .92) 100%);\r\n  box-shadow: 0 24px 48px -32px rgba(0, 0, 0, .96), inset 0 1px 0 rgba(233, 255, 250, .06), inset 0 -1px 0 rgba(0, 0, 0, .22);\r\n  backdrop-filter: blur(18px) saturate(116%);\r\n  transition: border-color .24s ease, box-shadow .24s ease, background .24s ease;\r\n  animation: sd-panel-in .48s cubic-bezier(.2, .8, .2, 1) both;\r\n}\r\n.sd-root .sd-right .sd-zone { animation-delay: .055s; }\r\n.sd-root .sd-zone::before {\r\n  content: "";\r\n  position: absolute;\r\n  z-index: 2;\r\n  top: 0;\r\n  left: 23px;\r\n  right: 23px;\r\n  height: 1px;\r\n  pointer-events: none;\r\n  background: linear-gradient(90deg, transparent, rgba(187, 252, 240, .47) 28%, rgba(122, 217, 255, .27) 72%, transparent);\r\n}\r\n.sd-root .sd-zone:hover { border-color: rgba(156, 234, 223, .225); box-shadow: 0 27px 52px -31px rgba(0, 0, 0, .98), 0 0 38px -27px rgba(100, 240, 207, .32), inset 0 1px 0 rgba(233, 255, 250, .08); }\r\n/* showGrid=false keeps the original \u201Cplain canvas\u201D contract: no panel skin on rest or hover. */\r\n.sd-root[data-grid="false"] .sd-zone,\r\n.sd-root[data-grid="false"] .sd-zone:hover { border-color: transparent; background: transparent; box-shadow: none; backdrop-filter: none; }\r\n.sd-root[data-grid="false"] .sd-zone::before { display: none; }\r\n.sd-root .sd-zone-head {\r\n  min-height: 34px;\r\n  padding: 4px 9px;\r\n  gap: 6px;\r\n  border-bottom: 1px solid rgba(162, 224, 222, .085);\r\n  background: linear-gradient(180deg, rgba(255, 255, 255, .042), rgba(255, 255, 255, .006));\r\n}\r\n.sd-root .sd-zone-title { gap: 6px; color: #d8efec; font: 600 12.5px/1.3 "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif); letter-spacing: .045em; }\r\n.sd-root .sd-zone-title > svg {\r\n  width: 21px;\r\n  height: 21px;\r\n  padding: 3px;\r\n  flex: none;\r\n  opacity: 1;\r\n  border-radius: 7px;\r\n  color: #86f3df;\r\n  background: rgba(100, 240, 207, .075);\r\n  box-shadow: inset 0 0 0 1px rgba(100, 240, 207, .105);\r\n  filter: drop-shadow(0 0 7px rgba(100, 240, 207, .22));\r\n}\r\n.sd-root .sd-zone-actions { gap: 7px; flex-wrap: nowrap; }\r\n\r\n/* separators keep the same keyboard/drag hit areas; only the visual rail changes. */\r\n.sd-root .sd-split:before { background: rgba(118, 174, 179, .36); transition: background .18s ease, opacity .18s ease, transform .18s ease, box-shadow .18s ease; }\r\n.sd-root .sd-split.horizontal:before { width: 48px; height: 3px; border-radius: 99px; background: linear-gradient(90deg, rgba(100, 240, 207, .1), rgba(121, 221, 217, .57), rgba(122, 217, 255, .16)); box-shadow: 0 0 11px rgba(100, 240, 207, .12); }\r\n.sd-root .sd-split:hover:before, .sd-root .sd-split:focus-visible:before, .sd-root .sd-split[data-dragging="true"]:before { background: linear-gradient(90deg, rgba(100, 240, 207, .25), var(--sd-accent), rgba(122, 217, 255, .35)); box-shadow: 0 0 14px rgba(100, 240, 207, .45); }\r\n.sd-root .sd-split[data-dragging="true"] { background: rgba(100, 240, 207, .055); }\r\n.sd-root .sd-vsplit:before { left: 4px; width: 2px; border-radius: 99px; opacity: .6; background: linear-gradient(180deg, transparent, rgba(100, 240, 207, .36) 28%, rgba(122, 217, 255, .25) 72%, transparent); }\r\n.sd-root .sd-vsplit:hover:before, .sd-root .sd-vsplit:focus-visible:before, .sd-root .sd-vsplit[data-dragging="true"]:before { background: linear-gradient(180deg, rgba(100, 240, 207, .1), var(--sd-accent), rgba(122, 217, 255, .38)); opacity: 1; box-shadow: 0 0 12px rgba(100, 240, 207, .32); }\r\n.sd-root .sd-vsplit[data-dragging="true"] { background: rgba(100, 240, 207, .045); }\r\n\r\n/* \u2500\u2500 05 \xB7 Monitor \xB7 three warm instrument cells \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .xd-monitor { gap: 8px; }\r\n.sd-root .xd-monitor .xd-metrics { gap: 7px; }\r\n.sd-root .xd-monitor:not(.xd-compact) .xd-metrics { flex: none; }\r\n.sd-root .xd-monitor .sd-metric {\r\n  position: relative;\r\n  overflow: hidden;\r\n  padding: 9px 9px 8px;\r\n  border: 1px solid rgba(169, 230, 223, .095);\r\n  border-radius: 11px;\r\n  background: linear-gradient(155deg, rgba(173, 234, 225, .072), rgba(166, 221, 219, .014));\r\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);\r\n}\r\n.sd-root .xd-monitor .sd-metric::before { content: ""; position: absolute; left: 9px; right: 24%; top: 0; height: 1px; background: linear-gradient(90deg, rgba(100, 240, 207, .62), transparent); opacity: .8; }\r\n.sd-root .xd-monitor .xd-cpu-metric::before { background: linear-gradient(90deg, #64f0cf, transparent); }\r\n.sd-root .xd-monitor .xd-mem-metric::before { background: linear-gradient(90deg, #c4a8ff, transparent); }\r\n.sd-root .xd-monitor .xd-net-metric::before { background: linear-gradient(90deg, #ffc16b, transparent); }\r\n.sd-root .xd-monitor .sd-metric-label { margin-bottom: 4px; color: #84a8ad; font: 500 9.5px/1.2 "Bahnschrift", "Microsoft YaHei UI", sans-serif; letter-spacing: .075em; }\r\n.sd-root .xd-monitor .sd-metric-value { color: #a6faeb; font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif; font-size: 19px; font-weight: 700; line-height: 1.22; letter-spacing: .012em; text-shadow: 0 0 17px rgba(100, 240, 207, .19); }\r\n.sd-root .xd-monitor .xd-mem-metric .sd-metric-value { color: #d9c8ff; text-shadow: 0 0 17px rgba(196, 168, 255, .18); }\r\n.sd-root .xd-monitor .sd-metric-value small { margin-left: 2px; color: #86b1b0; font-size: 9.5px; font-weight: 500; opacity: .8; }\r\n.sd-root .xd-monitor .sd-metric-value.xd-netvalue { color: #ffe2ae; font-size: 11.5px; line-height: 1.45; font-weight: 600; letter-spacing: 0; text-shadow: none; }\r\n.sd-root .xd-monitor-id { color: #718f96; font-size: 10.5px; line-height: 1.45; letter-spacing: .015em; }\r\n/* WS-07 compact monitor: keep the three warm readouts, but return to a two-row instrument strip. */\r\n.sd-root .xd-monitor.xd-compact { gap: 2px; }\r\n.sd-root .xd-monitor.xd-compact .xd-metrics { gap: 0 10px; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric::before { display: none; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric-label { margin: 0; font-size: 9px; line-height: 13px; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric-value,\r\n.sd-root .xd-monitor.xd-compact .sd-metric-value.xd-netvalue { font-size: 10.5px; line-height: 13px; font-weight: 600; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric-value small { font-size: 8.5px; }\r\n.sd-root .xd-monitor.xd-compact .xd-monitor-id { font-size: 10.5px; line-height: 13px; }\r\n\r\n/* \u2500\u2500 06 \xB7 Session composer and hand-off rows \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-session-connect { gap: 6px; padding: 0 8px 7px; overflow: auto; }\r\n.sd-root .sd-session-top {\r\n  margin: 6px 8px;\r\n  padding: 3px 5px 3px 7px;\r\n  gap: 7px;\r\n  border: 1px solid rgba(160, 224, 220, .1);\r\n  border-radius: 10px;\r\n  background: linear-gradient(100deg, rgba(4, 17, 26, .53), rgba(18, 47, 57, .28));\r\n  color: #8cabb0;\r\n  font-size: 10.5px;\r\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025);\r\n}\r\n.sd-root .sd-session-top > span:first-child { color: #b0cdcc; font-weight: 500; letter-spacing: .055em; }\r\n.sd-root .sd-session-top > span[aria-live] { padding: 2px 7px; border: 1px solid rgba(122, 217, 255, .11); border-radius: 999px; background: rgba(122, 217, 255, .06); color: #86c6cf; font-size: 9.5px; line-height: 1.45; }\r\n.sd-root .sd-session-top .sd-btn { min-height: 24px; border: 1px solid rgba(100, 240, 207, .18); border-radius: 8px; background: rgba(100, 240, 207, .075); color: #8df3df; box-shadow: none; }\r\n.sd-root .sd-session-top .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .37); background: rgba(100, 240, 207, .14); color: #e2fff8; }\r\n.sd-root .sd-session-connect .sd-empty { position: relative; min-height: 58px; padding: 5px 3px; flex: none; align-items: flex-start; justify-content: center; gap: 3px; text-align: left; border-radius: 10px; }\r\n.sd-root .sd-session-connect .sd-empty > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 21px; height: 21px; color: #73e8d2; opacity: .75; filter: drop-shadow(0 0 7px rgba(100, 240, 207, .24)); }\r\n.sd-root .sd-session-connect .sd-empty strong { color: #c9e8e4; font-size: 11.5px; font-weight: 600; letter-spacing: .025em; }\r\n.sd-root .sd-session-connect .sd-empty > span { color: #789aa1; font-size: 10.5px; line-height: 1.55; }\r\n.sd-root .sd-quick { gap: 5px; min-height: 110px; }\r\n.sd-root .sd-session-connect .sd-quick-head { gap: 6px; align-items: center; }\r\n.sd-root .sd-quick-head input { flex: 1 1 100%; width: 100%; min-width: 0; height: 29px; padding: 0 8px; border-radius: 7px; }\r\n.sd-root .sd-session-connect .sd-quick-head .sd-btn { min-height: 27px; padding: 4px 8px; gap: 4px; border: 1px solid rgba(151, 222, 217, .13); border-radius: 8px; background: rgba(141, 219, 214, .045); color: #9ac5c6; font-size: 10.5px; font-weight: 500; letter-spacing: .015em; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035); }\r\n.sd-root .sd-session-connect .sd-quick-head .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .29); background: rgba(100, 240, 207, .1); color: #e7fff9; }\r\n.sd-root .sd-quick-list { gap: 2px; padding-right: 2px; }\r\n.sd-root .sd-quick-label {\r\n  display: flex;\r\n  align-items: center;\r\n  gap: 9px;\r\n  padding: 7px 4px 4px;\r\n  color: #759ca5;\r\n  font: 600 9px/1.5 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  letter-spacing: .115em;\r\n  text-transform: uppercase;\r\n}\r\n.sd-root .sd-quick-label::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(128, 214, 208, .17), transparent); }\r\n.sd-root .sd-row {\r\n  position: relative;\r\n  min-height: 32px;\r\n  gap: 8px;\r\n  padding: 5px 8px;\r\n  border: 1px solid transparent;\r\n  border-radius: 10px;\r\n  color: inherit;\r\n  background: rgba(151, 224, 215, .012);\r\n  transition: background .17s ease, border-color .17s ease, box-shadow .17s ease, color .17s ease;\r\n}\r\n.sd-root .sd-row:hover { background: rgba(132, 230, 216, .068); border-color: rgba(147, 230, 220, .125); }\r\n.sd-root .sd-row[data-selected="true"] { background-color: rgba(100, 240, 207, .06); background-image: linear-gradient(90deg, rgba(100, 240, 207, .13), rgba(122, 217, 255, .045)); border-color: rgba(100, 240, 207, .21); box-shadow: inset 2px 0 0 var(--sd-accent), inset 0 1px 0 rgba(255, 255, 255, .035); color: #f0fffb; }\r\n.sd-root .sd-row[data-selected="true"]:hover { background-color: rgba(100, 240, 207, .06); background-image: linear-gradient(90deg, rgba(100, 240, 207, .175), rgba(122, 217, 255, .065)); }\r\n.sd-root .sd-row:disabled { opacity: .46; }\r\n.sd-root .sd-row > [aria-hidden] { flex: none; width: 10px; color: #6bafb0; font-size: 10px; line-height: 1.4; text-align: center; }\r\n.sd-root .sd-row[data-kind="folder"] { color: #a5c5c6; }\r\n.sd-root .sd-row[data-kind="folder"] > [aria-hidden] { color: #ffca82; font-size: 11px; text-shadow: 0 0 10px rgba(255, 193, 107, .27); }\r\n.sd-root .sd-row[data-kind="folder"] .sd-row-meta { padding: 2px 6px; border: 1px solid rgba(255, 193, 107, .15); border-radius: 999px; background: rgba(255, 193, 107, .055); color: #d3ae7c; font-size: 9px; letter-spacing: .08em; line-height: 1.45; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"] { flex-wrap: wrap; align-items: center; row-gap: 0; min-height: 43px; padding-top: 5px; padding-bottom: 5px; column-gap: 7px; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"] > [aria-hidden] { align-self: flex-start; width: 9px; margin-top: 3px; color: var(--sd-accent); font-size: 11px; filter: drop-shadow(0 0 5px rgba(100, 240, 207, .36)); }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"] > .sd-row-main { flex: 1 1 0%; min-width: 0; color: #d1e8e6; font-size: 12.5px; font-weight: 600; line-height: 1.45; letter-spacing: .018em; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"] > .sd-row-meta { flex: 1 1 100%; padding-left: 16px; color: #789aa2; font: 400 10px/1.5 "Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-main { color: #f1fffb; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-meta { color: #95c5bf; }\r\n\r\n/* \u2500\u2500 07 \xB7 Terminal \xB7 calm glass, warm lamp, living caret \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-zone.sd-terminal {\r\n  container-type: inline-size;\r\n  border-color: rgba(123, 224, 214, .17);\r\n  background: linear-gradient(155deg, rgba(8, 30, 39, .975) 0%, rgba(5, 20, 29, .985) 56%, rgba(4, 17, 26, .99) 100%);\r\n  box-shadow: 0 26px 52px -31px rgba(0, 0, 0, .98), inset 0 1px 0 rgba(211, 255, 247, .07), 0 0 44px -32px rgba(100, 240, 207, .44);\r\n}\r\n.sd-root .sd-split-pane + .sd-split-pane { border-left: 1px solid var(--sd-border); }\r\n@container (max-width: 480px) {\r\n  .sd-root .sd-terminal-split { flex-direction: column; }\r\n  .sd-root .sd-split-pane + .sd-split-pane { border-left: 0; border-top: 1px solid var(--sd-border); }\r\n}\r\n.sd-root .sd-terminal .sd-zone-head { background: linear-gradient(180deg, rgba(138, 244, 224, .075), rgba(22, 62, 74, .16)); border-bottom-color: rgba(125, 220, 211, .12); }\r\n.sd-root .sd-terminal .sd-zone-title > svg { color: #82edf9; background: rgba(122, 217, 255, .08); box-shadow: inset 0 0 0 1px rgba(122, 217, 255, .13); filter: drop-shadow(0 0 8px rgba(122, 217, 255, .28)); }\r\n.sd-root .sd-screen:not(.xd-term-screen) {\r\n  position: relative;\r\n  isolation: isolate;\r\n  justify-content: center;\r\n  overflow: hidden;\r\n  padding: 14px 16px;\r\n  color: #aac8c9;\r\n  background:\r\n    radial-gradient(ellipse 68% 95% at 10% 2%, rgba(43, 176, 155, .11), transparent 64%),\r\n    radial-gradient(ellipse 55% 85% at 95% 100%, rgba(72, 122, 191, .095), transparent 67%),\r\n    linear-gradient(180deg, #071922 0%, #05131d 100%);\r\n}\r\n.sd-root .sd-screen:not(.xd-term-screen)::before {\r\n  content: "";\r\n  position: absolute;\r\n  inset: 0;\r\n  z-index: -1;\r\n  pointer-events: none;\r\n  background-image: linear-gradient(rgba(133, 225, 216, .065) 1px, transparent 1px), linear-gradient(90deg, rgba(133, 225, 216, .065) 1px, transparent 1px);\r\n  background-size: 34px 34px;\r\n  -webkit-mask-image: radial-gradient(ellipse 75% 100% at 12% 60%, #000, transparent 77%);\r\n  mask-image: radial-gradient(ellipse 75% 100% at 12% 60%, #000, transparent 77%);\r\n}\r\n.sd-root .sd-screen:not(.xd-term-screen)::after {\r\n  content: "";\r\n  position: absolute;\r\n  right: 9%;\r\n  top: 50%;\r\n  z-index: -1;\r\n  width: 240px;\r\n  height: 240px;\r\n  margin-top: -120px;\r\n  pointer-events: none;\r\n  border-radius: 50%;\r\n  border: 1px solid rgba(127, 231, 218, .15);\r\n  box-shadow: 0 0 0 28px rgba(100, 240, 207, .028), 0 0 0 58px rgba(102, 164, 231, .02), inset 0 0 44px rgba(100, 240, 207, .055);\r\n  animation: sd-orbit 26s linear infinite;\r\n}\r\n.sd-root .sd-screen-hint { position: relative; max-width: 680px; margin: auto 0; padding-left: 20px; color: #afcfce; font: 500 12.5px/1.9 "Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; letter-spacing: .015em; }\r\n.sd-root .sd-screen-hint::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 2px; border-radius: 2px; background: linear-gradient(180deg, var(--sd-accent), #69cbee 58%, transparent); box-shadow: 0 0 12px rgba(100, 240, 207, .45); }\r\n.sd-root .sd-screen-prompt { display: inline-block; margin-right: 6px; padding: 2px 9px 3px; border: 1px solid rgba(100, 240, 207, .16); border-radius: 7px; background: rgba(100, 240, 207, .08); color: #8ff8e3; font-weight: 600; letter-spacing: .025em; text-shadow: 0 0 12px rgba(100, 240, 207, .25); }\r\n\r\n.sd-root .xd-term-screen.sd-screen {\r\n  position: relative;\r\n  padding: 6px 9px;\r\n  color: #d4eae8;\r\n  background:\r\n    radial-gradient(ellipse 72% 64% at 10% -8%, rgba(45, 169, 153, .11), transparent 68%),\r\n    linear-gradient(180deg, #061620 0%, #04111a 100%);\r\n  scrollbar-color: rgba(111, 184, 182, .34) transparent;\r\n}\r\n.sd-root .xd-term-lines {\r\n  --xd-line-height: 18px;\r\n  position: relative; height: 100%; overflow: clip; white-space: pre;\r\n  font: 400 12.5px/var(--xd-line-height) "Cascadia Mono", Consolas, "Liberation Mono", monospace;\r\n  font-variant-ligatures: none; font-kerning: none; letter-spacing: 0; word-spacing: 0;\r\n}\r\n.sd-root .xd-term-probe { position: absolute; right: 100%; visibility: hidden; width: 100ch; height: var(--xd-line-height); }\r\n.sd-root .xd-term-line { height: var(--xd-line-height); }\r\n.sd-root .xd-term-cell { display: inline-block; vertical-align: top; text-align: center; }\r\n.sd-root .xd-term-anchor { position: absolute; width: 1ch; height: var(--xd-line-height); top: 0; left: 0; pointer-events: none; }\r\n.sd-root .xd-term-cursor { position: absolute; inset: 0; background: #7ef4dc; border-radius: 1px; opacity: .58; }\r\n.sd-root .xd-term-screen:focus-within .xd-term-cursor { animation: sd-caret 1.12s steps(1, end) infinite; }\r\n.sd-root [data-cursor-shape="bar"] .xd-term-cursor { width: 2px; opacity: 1; }\r\n.sd-root [data-cursor-shape="underline"] .xd-term-cursor { top: auto; height: 2px; opacity: 1; }\r\n.sd-root [data-cursor-shape="block"] .xd-term-cursor { background: rgba(126, 244, 220, .68); }\r\n.sd-root .xd-term-title { color: #e4f8f3; font: 600 17px/1.4 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .03em; }\r\n.sd-root .xd-term-placeholder { padding: 6px 8px; color: #9fbebf; font: 500 12px/1.9 "Cascadia Code", Consolas, "Microsoft YaHei UI", monospace; }\r\n.sd-root .xd-term-status { margin: 4px 8px 0; padding: 4px 8px; border: 1px solid rgba(255, 142, 158, .32); border-radius: 10px; background: linear-gradient(90deg, rgba(100, 33, 48, .58), rgba(57, 25, 37, .56)); color: #ffc3cb; font-size: 11.5px; line-height: 1.6; box-shadow: inset 2px 0 0 rgba(255, 142, 158, .72); }\r\n.sd-root .sd-command-bar {\r\n  gap: 5px;\r\n  padding: 4px 7px;\r\n  border-top: 1px solid rgba(139, 221, 214, .115);\r\n  background: linear-gradient(180deg, rgba(7, 23, 32, .86), rgba(4, 16, 24, .95));\r\n}\r\n.sd-root .sd-command-prompt { flex: none; color: #94f9e6; font: 700 13px/1 Consolas, monospace; cursor: text; }\r\n.sd-root .sd-command-input { height: 28px; padding: 0 8px; border-radius: 6px; font: 400 12.5px/1.4 "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; }\r\n.sd-root .sd-split-pane .sd-command-prompt { display: none; }\r\n.sd-root .xd-term-command .sd-btn { min-height: 28px; padding: 0 9px; border-radius: 6px; white-space: nowrap; border-color: rgba(174, 255, 239, .44); background: linear-gradient(135deg, #6af1d6, #45d0d1); color: #032925; font-weight: 650; box-shadow: 0 8px 20px -11px rgba(73, 228, 204, .84), inset 0 1px 0 rgba(255, 255, 255, .4); }\r\n.sd-root .xd-term-command .sd-btn:hover:not(:disabled) { border-color: rgba(210, 255, 246, .75); background: linear-gradient(135deg, #8afbe5, #60dfe1); color: #021e1c; }\r\n.sd-root .xd-term-command .sd-btn:disabled { opacity: .38; border-color: rgba(170, 228, 224, .16); background: linear-gradient(180deg, rgba(26, 55, 67, .86), rgba(13, 36, 48, .86)); color: #a4bfc1; box-shadow: none; }\r\n\r\n/* \u2500\u2500 08 \xB7 Tool bay and tab rail \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-tabs { gap: 2px; padding: 4px 7px; border-bottom: 1px solid rgba(160, 224, 221, .09); background: linear-gradient(180deg, rgba(255, 255, 255, .018), rgba(2, 14, 23, .27)); }\r\n.sd-root .sd-tab { top: 0; padding: 4px 9px; white-space: nowrap; border: 1px solid transparent; border-radius: 9px; color: #86a8ad; background: transparent; font: 500 11.5px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .02em; transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease; }\r\n.sd-root .sd-tab:hover { color: #dff5f2; background: rgba(144, 226, 218, .075); border-color: transparent; }\r\n.sd-root .sd-tab[aria-selected="true"] { color: #eafffa; background-color: rgba(100, 240, 207, .08); background-image: linear-gradient(135deg, rgba(100, 240, 207, .18), rgba(122, 217, 255, .095)); border-color: rgba(100, 240, 207, .25); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .075), 0 5px 16px -11px rgba(100, 240, 207, .75); font-weight: 600; }\r\n.sd-root .sd-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 26%; right: 26%; bottom: -1px; height: 2px; border-radius: 99px; background: linear-gradient(90deg, transparent, #7bf5df, transparent); box-shadow: 0 0 8px rgba(100, 240, 207, .52); }\r\n.sd-root #sd-tool-pane { padding: 0; background: radial-gradient(ellipse at 95% 0%, rgba(93, 163, 223, .045), transparent 48%); }\r\n.sd-root .xd-tool { gap: 6px; padding: 7px 9px; color: #c1dad9; font-size: 12px; line-height: 1.6; }\r\n.sd-root .xd-tool.xd-placeholder { justify-content: center; align-items: flex-start; gap: 5px; padding: 10px 14px; background: radial-gradient(ellipse 58% 85% at 8% 20%, rgba(100, 240, 207, .065), transparent 66%); }\r\n.sd-root .xd-tool.xd-placeholder::before { content: "\u276F_"; display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 6px; flex: none; border: 1px solid rgba(100, 240, 207, .22); border-radius: 14px; background: linear-gradient(145deg, rgba(100, 240, 207, .145), rgba(122, 217, 255, .045)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 14px 28px -19px rgba(100, 240, 207, .62); color: #8df4e0; font: 700 15px/1 "Cascadia Code", Consolas, monospace; letter-spacing: -.09em; text-indent: -.09em; text-shadow: 0 0 13px rgba(100, 240, 207, .3); }\r\n.sd-root .xd-tool.xd-placeholder strong { color: #def3f0; font: 600 13.5px/1.55 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }\r\n.sd-root .xd-tool.xd-placeholder p { max-width: 450px; color: #84a5ab; font-size: 11.5px; line-height: 1.85; }\r\n.sd-root .xd-toolbar { gap: 5px; }\r\n.sd-root .xd-dim, .sd-root .xd-hint { color: #7e9ca3; font-size: 10.5px; line-height: 1.65; }\r\n.sd-root .xd-quickcmd { padding: 3px 8px; border: 1px solid rgba(147, 214, 217, .075); border-radius: 6px; background: rgba(132, 203, 218, .055); color: #a8c9d2; font-family: "Cascadia Code", Consolas, monospace; }\r\n.sd-root .xd-result { max-height: 230px; padding: 9px 11px; border: 1px solid rgba(147, 220, 217, .12); border-radius: 11px; background: linear-gradient(155deg, rgba(3, 14, 22, .81), rgba(8, 24, 33, .62)); box-shadow: inset 0 1px 16px rgba(0, 0, 0, .17); }\r\n.sd-root .xd-result-head { margin-bottom: 7px; color: #91b9be; font-size: 10.5px; }\r\n.sd-root .xd-output { color: #c4dedd; font-size: 11px; line-height: 1.7; }\r\n.sd-root .xd-table { font-size: 11.5px; }\r\n.sd-root .xd-table th { padding: 5px 8px; border-bottom: 1px solid rgba(147, 219, 216, .12); background: rgba(8, 26, 36, .98); color: #86aeb3; font-size: 10.5px; font-weight: 600; letter-spacing: .045em; }\r\n.sd-root .xd-table td { padding: 5px 8px; border-bottom: 1px solid rgba(173, 231, 223, .065); }\r\n.sd-root .xd-table tbody tr:hover td { background: rgba(100, 240, 207, .055); }\r\n.sd-root .xd-table tr.xd-selected td { background: rgba(100, 240, 207, .105); }\r\n.sd-root .xd-filename { color: #a7eeed; transition: color .16s ease; }\r\n.sd-root .xd-filename:hover { color: var(--sd-accent); }\r\n.sd-root .xd-error-inline { color: #ffb0ba; }\r\n.sd-root .xd-error-inline::before, .sd-root .sd-error-text::before { content: "! "; font-weight: 700; }\r\n\r\n/* \u2500\u2500 09 \xB7 Dialogs: quiet glass, crisp hierarchy \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-overlay, .sd-root .sd-overlay2 {\r\n  background: radial-gradient(ellipse 48% 55% at 22% 3%, rgba(27, 109, 104, .27), transparent 68%), radial-gradient(ellipse 44% 55% at 96% 95%, rgba(69, 75, 153, .18), transparent 70%), rgba(2, 9, 15, .76);\r\n  backdrop-filter: blur(17px) saturate(110%);\r\n  animation: sd-fade .22s ease-out both;\r\n}\r\n.sd-root .sd-modal, .sd-root .sd-dialog {\r\n  border: 1px solid rgba(168, 233, 224, .21);\r\n  border-radius: 20px;\r\n  background: linear-gradient(155deg, rgba(16, 39, 49, .985) 0%, rgba(7, 24, 34, .992) 58%, rgba(6, 20, 31, .995) 100%);\r\n  color: #def2ef;\r\n  box-shadow: 0 34px 90px -13px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 255, 255, .035) inset, 0 0 58px -30px rgba(100, 240, 207, .47);\r\n  animation: sd-dialog-in .29s cubic-bezier(.2, .8, .2, 1) both;\r\n}\r\n.sd-root .sd-modal-head, .sd-root .sd-dialog-head {\r\n  padding: 16px 22px;\r\n  gap: 12px;\r\n  border-bottom: 1px solid rgba(160, 224, 221, .11);\r\n  background: linear-gradient(95deg, rgba(100, 240, 207, .065), rgba(100, 240, 207, .012) 45%, transparent);\r\n  color: #effbf8;\r\n  font: 600 16px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  letter-spacing: .035em;\r\n}\r\n.sd-root .sd-dialog-head > div:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 3px; background: linear-gradient(145deg, #a5ffed, #4dd9c7); box-shadow: 0 0 12px rgba(100, 240, 207, .62); vertical-align: 2px; }\r\n.sd-root .sd-modal-title { gap: 8px; color: #effbf8; font: 600 16px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }\r\n.sd-root .sd-dialog-head .sd-iconbtn { margin: -3px -5px -3px 0; }\r\n.sd-root .sd-modal-body:hover {} /* marker for the live region; no extra box */\r\n.sd-root .sd-dialog-body { padding: 18px 22px; }\r\n.sd-root .sd-modal-foot, .sd-root .sd-dialog-foot { padding: 13px 22px; gap: 10px; border-top: 1px solid rgba(160, 224, 221, .1); background: rgba(3, 14, 22, .52); }\r\n.sd-root .sd-modal-message { color: #85a5ab; font-size: 10.5px; line-height: 1.65; }\r\n.sd-root .sd-modal-message.error { color: #ffacb7; }\r\n.sd-root .sd-modal-message.ok { color: #88e6d5; }\r\n.sd-root .sd-dialog-foot { align-items: center; }\r\n.sd-root .sd-confirm-body { padding: 20px 22px; color: #b9d3d3; font-size: 12.5px; line-height: 1.8; }\r\n.sd-root .sd-confirm-count { color: #8df8e1; font-family: "Bahnschrift", "DIN Alternate", "Microsoft YaHei UI", sans-serif; font-size: 27px; font-weight: 700; margin-right: 5px; text-shadow: 0 0 18px rgba(100, 240, 207, .34); }\r\n\r\n/* Settings */\r\n.sd-root .sd-nav { gap: 4px; padding: 14px 10px; border-right: 1px solid rgba(160, 224, 221, .095); background: linear-gradient(180deg, rgba(3, 15, 24, .58), rgba(9, 30, 39, .22)); }\r\n.sd-root .sd-nav button { position: relative; padding: 9px 11px; border: 1px solid transparent; border-radius: 10px; color: #87a7ad; background: transparent; font-size: 12px; font-weight: 500; letter-spacing: .012em; transition: color .17s ease, background .17s ease, border-color .17s ease; }\r\n.sd-root .sd-nav button:hover { color: #d8f0ed; background: rgba(100, 240, 207, .065); }\r\n.sd-root .sd-nav button[aria-selected="true"] { border-color: rgba(100, 240, 207, .21); background-color: rgba(100, 240, 207, .07); background-image: linear-gradient(90deg, rgba(100, 240, 207, .155), rgba(100, 240, 207, .04)); color: #e9fff9; box-shadow: inset 2px 0 0 var(--sd-accent), inset 0 1px 0 rgba(255, 255, 255, .045); font-weight: 600; }\r\n.sd-root .sd-settings-pane { padding: 19px 24px 22px; background: radial-gradient(ellipse 52% 48% at 100% 0%, rgba(100, 240, 207, .045), transparent 70%); }\r\n.sd-root .sd-pane-title { margin: 0 0 5px; color: #e9faf6; font: 600 17px/1.45 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }\r\n.sd-root .sd-pane-sub { margin-bottom: 12px; color: #83a3a9; font-size: 11px; line-height: 1.75; }\r\n.sd-root .sd-setting { align-items: flex-start; gap: 24px; padding: 14px 0; border-bottom: 1px solid rgba(165, 226, 220, .075); }\r\n.sd-root .sd-setting-label { margin-bottom: 4px; color: #d3ece9; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }\r\n.sd-root .sd-setting-desc { max-width: 540px; color: #819fa6; font-size: 10.5px; line-height: 1.72; }\r\n.sd-root .sd-setting-control { padding-top: 2px; gap: 7px; }\r\n.sd-root .sd-setting select { min-width: 110px; height: 32px; padding: 5px 10px; border: 1px solid rgba(155, 221, 218, .18); border-radius: 9px; background: rgba(5, 19, 28, .78); color: #dcefef; font-size: 11.5px; transition: border-color .18s ease, box-shadow .18s ease; }\r\n.sd-root .sd-setting select:hover { border-color: rgba(141, 229, 221, .35); }\r\n.sd-root .sd-setting select:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; border-color: rgba(100, 240, 207, .52); }\r\n.sd-root .sd-switch { width: 40px; height: 22px; border: 1px solid rgba(155, 216, 217, .23); border-radius: 999px; background: rgba(5, 19, 28, .9); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .3); transition: background .22s ease, border-color .22s ease, box-shadow .22s ease; }\r\n.sd-root .sd-switch::before { top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #86a9ae; box-shadow: 0 1px 3px rgba(0, 0, 0, .47), inset 0 1px 0 rgba(255, 255, 255, .32); transition: transform .23s cubic-bezier(.3, 1.3, .5, 1), background .2s ease; }\r\n.sd-root .sd-switch:checked { border-color: rgba(157, 255, 236, .5); background: linear-gradient(135deg, #34cbb3, #5ce1cf); box-shadow: 0 0 17px -4px rgba(100, 240, 207, .57), inset 0 2px 4px rgba(6, 82, 76, .24); }\r\n.sd-root .sd-switch:checked::before { transform: translateX(18px); background: #f0fffb; box-shadow: 0 1px 4px rgba(1, 60, 55, .5); }\r\n.sd-root .sd-switch:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 3px; }\r\n.sd-root .sd-apply-tag { padding: 3px 6px; border: 1px solid rgba(145, 215, 213, .19); border-radius: 999px; background: rgba(145, 215, 213, .05); color: #96b8bc; font-size: 9px; letter-spacing: .025em; }\r\n.sd-root .sd-apply-tag.deferred { border-color: rgba(255, 193, 107, .22); background: rgba(255, 193, 107, .07); color: #efca8f; }\r\n\r\n/* Connection manager, editors, import and storage contents */\r\n.sd-root .sd-manager-toolbar { gap: 7px; padding: 11px 15px; border-bottom: 1px solid rgba(160, 224, 221, .1); background: rgba(3, 15, 24, .32); }\r\n.sd-root .sd-manager-toolbar .sd-btn { padding: 6px 10px; }\r\n.sd-root .sd-manager-toolbar label { color: #93b0b4; font-size: 10.5px !important; gap: 5px !important; letter-spacing: .015em; }\r\n.sd-root .sd-manager-toolbar .sd-input { max-width: 238px; height: 32px; }\r\n.sd-root .sd-tree-pane { gap: 3px; padding: 11px 9px; border-right: 1px solid rgba(160, 224, 221, .095); background: linear-gradient(180deg, rgba(3, 15, 24, .43), rgba(7, 25, 35, .22)); }\r\n.sd-root .sd-tree-pane .sd-row { min-height: 34px; }\r\n.sd-root .sd-table th { background: rgba(8, 25, 36, .98); }\r\n.sd-root .sd-table td { padding: 8px 10px; border-bottom: 1px solid rgba(164, 224, 221, .065); }\r\n.sd-root .sd-table th .sd-th-btn { padding: 9px 11px; color: #8aacb1; font-size: 10.5px; font-weight: 600; letter-spacing: .055em; }\r\n.sd-root .sd-table tbody tr[data-kind="folder"] td { color: #d7b988; }\r\n.sd-root .sd-table tr:hover td { background: rgba(100, 240, 207, .045); }\r\n.sd-root .sd-table tr[data-selected="true"] td { background: linear-gradient(90deg, rgba(100, 240, 207, .15), rgba(122, 217, 255, .055)); }\r\n.sd-root .sd-col-resizer { width: 9px; }\r\n.sd-root .sd-col-resizer::after { content: ""; position: absolute; right: 0; top: 22%; bottom: 22%; width: 1px; background: rgba(155, 225, 221, .13); transition: background .16s ease, box-shadow .16s ease; }\r\n.sd-root .sd-col-resizer:hover::after { background: var(--sd-accent); box-shadow: 0 0 8px rgba(100, 240, 207, .48); }\r\n.sd-root .sd-name-cell button { color: #cfeeed; }\r\n.sd-root .sd-menu { min-width: 178px; padding: 6px; border: 1px solid rgba(167, 229, 224, .21); border-radius: 13px; background: linear-gradient(155deg, rgba(18, 44, 54, .995), rgba(6, 23, 33, .997)); box-shadow: 0 22px 60px -12px rgba(0, 0, 0, .9), 0 0 25px -18px rgba(100, 240, 207, .45); animation: sd-menu-in .16s ease-out both; }\r\n.sd-root .sd-menu button { padding: 8px 11px; border-radius: 8px; color: #bad5d5; font-size: 11.5px; transition: background .14s ease, color .14s ease; }\r\n.sd-root .sd-menu button:hover:not(:disabled), .sd-root .sd-menu button:focus-visible { background: rgba(100, 240, 207, .105); color: #ecfff9; }\r\n.sd-root .sd-menu hr { border-top-color: rgba(165, 224, 221, .12); margin: 5px 3px; }\r\n.sd-root .sd-editor-tabs { gap: 6px; margin-bottom: 14px; }\r\n.sd-root .sd-editor-tabs button { padding: 6px 11px; border: 1px solid rgba(152, 221, 217, .12); border-radius: 9px; background: rgba(151, 219, 215, .035); color: #92b2b6; font-size: 11.5px; transition: color .18s ease, background .18s ease, border-color .18s ease; }\r\n.sd-root .sd-editor-tabs button:hover { color: #e1f9f5; background: rgba(100, 240, 207, .075); }\r\n.sd-root .sd-editor-tabs button[aria-selected="true"] { border-color: rgba(100, 240, 207, .26); background: linear-gradient(135deg, rgba(100, 240, 207, .17), rgba(122, 217, 255, .08)); color: #e9fff9; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }\r\n.sd-root .sd-form-grid { gap: 12px 16px; }\r\n.sd-root .sd-field { gap: 5px; color: #a5c4c5; font-size: 11.5px; font-weight: 500; letter-spacing: .018em; }\r\n.sd-root .sd-field small { color: #7d9ca3; font-size: 10px; font-weight: 400; line-height: 1.65; }\r\n.sd-root .sd-field [aria-invalid="true"] { border-color: rgba(255, 142, 158, .65); box-shadow: 0 0 0 3px rgba(255, 142, 158, .07); }\r\n.sd-root .sd-fp { margin: 6px 0; padding: 9px 11px; border: 1px solid rgba(149, 218, 216, .095); border-radius: 9px; background: rgba(2, 13, 21, .55); color: #a8d2d0; font-size: 11px; line-height: 1.65; }\r\n.sd-root .sd-warn { margin: 10px 0; padding: 10px 12px; border-left: 3px solid rgba(255, 193, 107, .87); border-radius: 10px; background: linear-gradient(90deg, rgba(255, 193, 107, .1), rgba(255, 193, 107, .02)); color: #f4d8a3; line-height: 1.7; }\r\n.sd-root .sd-error-text { color: #ffb0ba; font-size: 11.5px; line-height: 1.65; }\r\n.sd-root .sd-ok-text { color: #8ee9d5; font-size: 11.5px; line-height: 1.65; }\r\n.sd-root .sd-saved-pill { border: 1px solid rgba(100, 240, 207, .15); background: rgba(100, 240, 207, .085); color: #91e6d5; }\r\n.sd-root .sd-storage-body > .xd-tool.xd-storage { background: linear-gradient(155deg, rgba(11, 31, 42, .84), rgba(6, 22, 32, .94)); color: #c6dfdd; }\r\n.sd-root .sd-key-help, .sd-root .sd-layout-pop { border: 1px solid rgba(162, 230, 224, .19); border-radius: 15px; background: linear-gradient(155deg, rgba(17, 43, 53, .992), rgba(6, 23, 33, .996)); color: #b8d2d3; box-shadow: 0 24px 58px -12px rgba(0, 0, 0, .86), 0 0 30px -18px rgba(100, 240, 207, .42); backdrop-filter: blur(18px); animation: sd-menu-in .19s ease-out both; }\r\n.sd-root .sd-layout-field { color: #94b4b7; font-size: 11px; line-height: 1.5; }\r\n.sd-root .sd-layout-field output { color: #93eedf; font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-variant-numeric: tabular-nums; }\r\n.sd-root .sd-layout-field input[type="range"] { accent-color: #5ce6cf; }\r\n.sd-root .sd-layout-actions { color: #88a8ad !important; }\r\n.sd-root .sd-toast { right: 18px; bottom: 17px; max-width: min(460px, calc(100% - 32px)); padding: 11px 16px; border: 1px solid rgba(100, 240, 207, .34); border-radius: 12px; background: linear-gradient(145deg, rgba(17, 50, 55, .98), rgba(6, 26, 36, .985)); color: #dcfff7; box-shadow: 0 20px 46px -12px rgba(0, 0, 0, .86), 0 0 29px -15px rgba(100, 240, 207, .62), inset 0 1px 0 rgba(255, 255, 255, .065); backdrop-filter: blur(16px); font-size: 12px; font-weight: 500; line-height: 1.55; animation: sd-toast-in .27s cubic-bezier(.2, .9, .25, 1.1) both; }\r\n.sd-root .sd-toast.error { border-color: rgba(255, 142, 158, .53); background: linear-gradient(145deg, rgba(70, 31, 44, .98), rgba(34, 18, 29, .985)); color: #ffd6dc; box-shadow: 0 20px 46px -12px rgba(0, 0, 0, .86), 0 16px 31px -17px rgba(255, 142, 158, .55); }\r\n\r\n/* \u2500\u2500 10 \xB7 Motion: ambient, purposeful, all opt-out safe \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n@keyframes sd-tide {\r\n  0% { transform: translate3d(-2%, -1%, 0) scale(.96); opacity: .58; }\r\n  55% { transform: translate3d(2%, 2%, 0) scale(1.03); opacity: .88; }\r\n  100% { transform: translate3d(5%, 5%, 0) scale(1.09); opacity: 1; }\r\n}\r\n@keyframes sd-breathe-mint {\r\n  0%, 100% { box-shadow: 0 0 8px rgba(100, 240, 207, .68), 0 0 0 0 rgba(100, 240, 207, .35); }\r\n  50% { box-shadow: 0 0 13px rgba(100, 240, 207, .92), 0 0 0 4px rgba(100, 240, 207, 0); }\r\n}\r\n@keyframes sd-breathe-amber {\r\n  0%, 100% { box-shadow: 0 0 7px rgba(255, 193, 107, .3); opacity: .82; }\r\n  50% { box-shadow: 0 0 11px rgba(255, 193, 107, .55); opacity: 1; }\r\n}\r\n@keyframes sd-panel-in {\r\n  from { opacity: 0; transform: translateY(7px) scale(.996); }\r\n  to { opacity: 1; transform: translateY(0) scale(1); }\r\n}\r\n@keyframes sd-fade {\r\n  from { opacity: 0; backdrop-filter: blur(3px); }\r\n  to { opacity: 1; backdrop-filter: blur(17px) saturate(110%); }\r\n}\r\n@keyframes sd-dialog-in {\r\n  from { opacity: 0; transform: translateY(12px) scale(.985); }\r\n  to { opacity: 1; transform: translateY(0) scale(1); }\r\n}\r\n@keyframes sd-menu-in {\r\n  from { opacity: 0; transform: translateY(-4px) scale(.987); }\r\n  to { opacity: 1; transform: translateY(0) scale(1); }\r\n}\r\n@keyframes sd-toast-in {\r\n  from { opacity: 0; transform: translateY(9px) scale(.97); }\r\n  to { opacity: 1; transform: translateY(0) scale(1); }\r\n}\r\n@keyframes sd-orbit {\r\n  from { transform: rotate(0deg) scale(1); }\r\n  50% { transform: rotate(180deg) scale(1.045); }\r\n  to { transform: rotate(360deg) scale(1); }\r\n}\r\n@keyframes sd-caret {\r\n  0%, 48% { opacity: .94; }\r\n  49%, 100% { opacity: .24; }\r\n}\r\n\r\n/* \u2500\u2500 11 \xB7 Fit the smaller windows without sacrificing type \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n@media (max-width: 900px) {\r\n  .sd-root .sd-shell { padding: 7px 8px; gap: 6px; }\r\n  .sd-root .sd-top { padding: 1px 2px 2px; gap: 9px 10px; }\r\n  .sd-root .sd-mark { width: 38px; height: 38px; border-radius: 12px; }\r\n  .sd-root .sd-title { font-size: 20px; }\r\n  .sd-root .sd-sub { font-size: 8.5px; letter-spacing: .125em; }\r\n  .sd-root .sd-badge { height: 28px; padding: 0 9px; font-size: 10px; }\r\n  .sd-root .sd-top .sd-actions > .sd-btn { min-height: 28px; padding: 4px 8px; font-size: 10.5px; }\r\n  .sd-root .sd-modal-head, .sd-root .sd-dialog-head { padding: 14px 17px; }\r\n  .sd-root .sd-dialog-body { padding: 15px 17px; }\r\n  .sd-root .sd-modal-foot, .sd-root .sd-dialog-foot { padding: 11px 17px; }\r\n  .sd-root .sd-settings-pane { padding: 16px 18px; }\r\n  .sd-root .sd-manager-toolbar { padding: 9px 11px; }\r\n}\r\n@media (max-width: 640px) {\r\n  .sd-root .sd-shell { padding: 6px; }\r\n  .sd-root .sd-brand { align-items: flex-start; gap: 8px; min-width: 0; }\r\n  .sd-root .sd-brand > div:last-child { min-width: 0; }\r\n  .sd-root .sd-mark { width: 32px; height: 32px; border-radius: 10px; }\r\n  .sd-root .sd-mark svg { width: 20px; height: 20px; }\r\n  .sd-root .sd-title { font-size: 17px; line-height: 1.18; letter-spacing: .025em; white-space: normal; overflow-wrap: anywhere; }\r\n  .sd-root .sd-sub { margin-top: 3px; font-size: 8.5px; line-height: 1.5; letter-spacing: .06em; white-space: normal; }\r\n  .sd-root .sd-sub::before { display: none; }\r\n  .sd-root .sd-top { align-items: flex-start; }\r\n  .sd-root .sd-actions { flex: 1 1 100%; justify-content: flex-start; gap: 4px; }\r\n  .sd-root .sd-badge { margin-right: 1px; }\r\n  .sd-root .sd-top .sd-actions > .sd-btn { padding: 4px 7px; }\r\n  .sd-root .sd-zone { border-radius: 15px; }\r\n  .sd-root .sd-zone-title { font-size: 12px; letter-spacing: .025em; }\r\n  .sd-root .sd-zone-actions .sd-pill { display: none; }\r\n  .sd-root .sd-screen:not(.xd-term-screen) { padding: 10px 12px; }\r\n  .sd-root .sd-screen:not(.xd-term-screen)::after { width: 170px; height: 170px; margin-top: -85px; right: -20px; opacity: .8; }\r\n  .sd-root .sd-screen-hint { padding-left: 15px; font-size: 11.5px; line-height: 1.8; }\r\n  .sd-root .sd-foot { padding: 6px 3px 0; font-size: 9.5px; gap: 5px 10px; }\r\n  .sd-root .sd-modal, .sd-root .sd-dialog { border-radius: 17px; }\r\n  .sd-root .sd-modal-main { grid-template-rows: auto minmax(0, 1fr); align-content: normal; }\r\n  .sd-root .sd-dialog-head { font-size: 15px; }\r\n  .sd-root .sd-setting { gap: 14px; padding: 12px 0; }\r\n  .sd-root .sd-x-tool, .sd-root .xd-tool { padding: 6px 7px; }\r\n}\r\n/* The in-product preference covers decorative pseudo-elements too (not only real elements). */\r\n.sd-root[data-reduce-motion="true"]::before, .sd-root[data-reduce-motion="true"]::after, .sd-root[data-reduce-motion="true"] *::before, .sd-root[data-reduce-motion="true"] *::after { animation: none !important; transition: none !important; }\r\n@media (prefers-reduced-motion: reduce) {\r\n  .sd-root::before, .sd-root::after, .sd-root .sd-screen:not(.xd-term-screen)::before, .sd-root .sd-screen:not(.xd-term-screen)::after, .sd-root .sd-zone::before, .sd-root .xd-monitor .sd-metric::before, .sd-root .sd-zone, .sd-root .sd-dot, .sd-root .sd-dialog, .sd-root .sd-modal, .sd-root .sd-overlay, .sd-root .sd-overlay2, .sd-root .sd-menu, .sd-root .sd-toast, .sd-root .xd-term-cursor, .sd-root .sd-screen:not(.xd-term-screen)::after { animation: none !important; }\r\n  .sd-root *, .sd-root *::before, .sd-root *::after { transition-duration: .001ms !important; }\r\n}\r\n\r\n\r\n/* Shared editor geometry. Checkboxes must never inherit full-width text-field sizing. */\r\n.sd-root .sd-dialog input:is([type=checkbox],[type=radio]) { flex:none; width:15px; height:15px; padding:0; margin:0; accent-color:var(--sd-accent); }\r\n.sd-root .sd-form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }\r\n.sd-root .sd-dialog :is(.sd-field, .sd-field label, .sd-form-grid > *) { min-width:0; overflow-wrap:anywhere; }\r\n.sd-root .sd-form-grid > .wide { grid-column:1/-1; }\r\n.sd-root .sd-exec-options { border:1px solid var(--sd-border); border-radius:12px; padding:14px 16px; }\r\n.sd-root .sd-exec-toggle { display:flex; align-items:center; gap:9px; width:fit-content; color:var(--sd-text); font-size:14px; font-weight:600; cursor:pointer; }\r\n.sd-root #sd-exec-help { margin:8px 0 0 24px; color:var(--sd-muted); font-size:12px; line-height:1.7; }\r\n.sd-root #sd-exec-help p { margin:4px 0 0; }\r\n.sd-root .sd-dialog-foot { flex-wrap:wrap; }\r\n.sd-root .sd-dialog.sd-manager { position:relative; width:min(1180px,100%); min-width:0; max-height:100%; }\r\n.sd-root .sd-manager .sd-menu { position:absolute; max-height:calc(100% - 8px); overflow:auto; }\r\n.sd-root .sd-manager-toolbar { flex:none; max-height:36vh; overflow:auto; gap:9px 16px; }\r\n.sd-root .sd-manager-toolbar > div { display:flex; align-items:center; gap:7px; flex-wrap:wrap; min-width:0; }\r\n.sd-root .sd-manager-toolbar .sd-manager-filters { gap:12px; }\r\n.sd-root .sd-manager-toolbar label { white-space:nowrap; cursor:pointer; min-height:30px; }\r\n.sd-root .sd-manager-toolbar .sd-btn { white-space:nowrap; min-height:32px; }\r\n.sd-root .sd-manager-toolbar .sd-manager-search { flex:1 0 min(245px,100%); flex-wrap:nowrap; justify-content:flex-end; }\r\n.sd-root .sd-manager-search .sd-input { min-width:0; max-width:none; flex:1; }\r\n.sd-root .sd-manager-main { grid-template-columns:clamp(135px,16vw,190px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }\r\n.sd-root .sd-manager .sd-table { width:100%; min-width:600px; }\r\n.sd-root .sd-manager col:nth-child(1) { width:23%; }\r\n.sd-root .sd-manager col:nth-child(2) { width:25%; }\r\n.sd-root .sd-manager col:nth-child(3) { width:10%; }\r\n.sd-root .sd-manager col:nth-child(4) { width:17%; }\r\n.sd-root .sd-table th .sd-th-btn { display:block; padding-inline:10px; font-size:12px; }\r\n.sd-root .sd-table .sd-name-cell button { min-width:0; font:inherit; }\r\n.sd-root .sd-search-path { max-width:50%; overflow:hidden; text-overflow:ellipsis; }\r\n.sd-root .sd-table tr[aria-selected] { scroll-margin-top:40px; }\r\n.sd-root .sd-tree-pane .sd-row { flex:none; }\r\n@media (max-width:800px) {\r\n  .sd-root .sd-overlay2 { padding:10px; }\r\n  .sd-root .sd-manager-main { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }\r\n  .sd-root .sd-tree-pane { flex-direction:row; border:0; border-bottom:1px solid var(--sd-border); }\r\n  .sd-root .sd-tree-pane .sd-row { width:auto; max-width:60vw; white-space:nowrap; }\r\n}\r\n@media (max-width:560px) {\r\n  .sd-root .sd-form-grid { grid-template-columns:minmax(0,1fr); }\r\n  .sd-root .sd-dialog-foot .sd-btn { white-space:normal; }\r\n  .sd-root .sd-manager-toolbar { max-height:32vh; }\r\n  .sd-root #sd-exec-help { margin-left:0; }\r\n}\r\n\r\n/* Session tabs and reconnect actions */\r\n.sd-integer-control { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }\r\n.sd-integer-control input { width:110px; background:#07111a; color:var(--sd-text,#d8e8ef); border:1px solid var(--sd-border,#1c3040); border-radius:8px; padding:7px 9px; font:inherit; }\r\n.sd-integer-control input[aria-invalid=true] { border-color:#e78274; outline-color:#e78274; }\r\n.sd-range-hint { font-size:11px; color:var(--sd-muted,#8ca6b5); }\r\n.sd-session-connect .sd-tabs-list { position:relative; display:flex; flex-direction:column; gap:4px; flex:0 0 auto; min-height:44px; max-height:clamp(80px,42%,340px); overflow-y:auto; overscroll-behavior:contain; padding:2px 4px 4px 2px; scrollbar-gutter:stable }\r\n.sd-tabs-list .sd-session-tab { position:relative; display:flex; flex:none; align-items:center; gap:4px; width:100%; min-height:36px; padding:2px 3px 2px 1px; border:1px solid var(--sd-border,#2a4051); border-radius:7px; background:#ffffff05; color:var(--sd-text); white-space:normal; font-size:11px; cursor:default; user-select:none }\r\n.sd-tabs-list .sd-session-tab:hover { border-color:#48657d; background:#ffffff0b }\r\n.sd-tabs-list .sd-session-tab.sd-tab-selected { background:rgba(108,199,255,.14); border-color:var(--sd-accent,#6cc7ff); box-shadow:inset 3px 0 var(--sd-accent,#6cc7ff) }\r\n.sd-tabs-list .sd-session-tab-main { display:flex; align-items:center; gap:6px; flex:1 1 auto; min-width:0; background:transparent; border:0; color:inherit; text-align:left; padding:6px 2px; font:inherit; cursor:pointer; border-radius:4px }\r\n.sd-tabs-list .sd-session-tab-main:focus-visible { outline:2px solid var(--sd-accent,#6cc7ff); outline-offset:1px }\r\n.sd-tabs-list .sd-drag-handle { flex:none; color:var(--sd-muted); font-size:11px; letter-spacing:-3px; padding:0 1px; cursor:grab }\r\n.sd-tabs-list .sd-tab-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; font-weight:600 }\r\n.sd-tabs-list .sd-state-label { flex:none; font-size:10px; line-height:1.3; white-space:nowrap }\r\n.sd-tabs-list .sd-state-dot { display:inline-block; flex:none; width:8px; height:8px; border-radius:50%; background:#8395a4; box-shadow:0 0 0 1px #ffffff20 }\r\n.sd-tabs-list .sd-state-connected { background:#3ddc97; box-shadow:0 0 5px #3ddc9790 }\r\n.sd-tabs-list .sd-state-connecting { background:#ffd166; box-shadow:0 0 5px #ffd16680 }\r\n.sd-tabs-list .sd-state-failed { background:#ff6b6b; box-shadow:0 0 5px #ff6b6b90 }\r\n.sd-tabs-list .sd-state-disconnected { background:#9fb3c8 }\r\n.sd-tabs-list .sd-state-empty { background:transparent; border:1px solid #8395a4; box-sizing:border-box }\r\n.sd-tabs-list .sd-tab-status-failed .sd-state-label { color:#ff9b9b }\r\n.sd-tabs-list .sd-tab-status-disconnected .sd-state-label { color:#b9c9d7 }\r\n.sd-tabs-list .sd-tab-status-connected .sd-state-label { color:#7ee7b6 }\r\n.sd-tabs-list .sd-tab-status-connecting .sd-state-label { color:#ffd78a }\r\n.sd-tabs-list .sd-tab-dragging { opacity:.42 }\r\n.sd-tabs-list .sd-drop-before::before,.sd-tabs-list .sd-drop-after::after { content:""; position:absolute; left:2px; right:2px; height:3px; border-radius:3px; background:var(--sd-accent,#6cc7ff); box-shadow:0 0 8px #6cc7ff90; z-index:2; pointer-events:none }\r\n.sd-tabs-list .sd-drop-before::before { top:-3px }\r\n.sd-tabs-list .sd-drop-after::after { bottom:-3px }\r\n.sd-tabs-list.sd-tab-auto-scrolling { scrollbar-color:var(--sd-accent) transparent }\r\n.sd-tabs-list .sd-unread { flex:none; color:var(--sd-accent); font-size:9px }\r\n.sd-tab-menu { display:flex; flex-direction:column; width:min(210px,96vw); max-height:calc(100vh - 12px); overflow:auto; padding:5px; border:1px solid #49667f; border-radius:9px; background:#102131; color:#e2edf5; box-shadow:0 12px 32px #000b; font-size:12px }\r\n.sd-tab-menu button { appearance:none; border:0; border-radius:5px; background:transparent; color:inherit; text-align:left; padding:7px 10px; font:inherit; cursor:pointer }\r\n.sd-tab-menu button:hover:not(:disabled),.sd-tab-menu button:focus-visible { background:#24445e; outline:1px solid #6cc7ff }\r\n.sd-tab-menu button:disabled { opacity:.42; cursor:default }\r\n.xd-term-status { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }\r\n';
 
+  // src/client/file-browser.css
+  var file_browser_default = '/* Stage 04.1 FILE-01: session-scoped SFTP dual-pane browsing and address bar. */\n.xd-files.xd-tool { height:100%; min-height:0; overflow:hidden; }\n.xd-files .xd-files-toolbar { align-items:center; gap:5px; }\n.xd-files .xd-files-toolbar .sd-btn { min-height:28px; padding:2px 8px; white-space:nowrap; }\n.xd-files .xd-pathform { flex:1 1 230px; min-width:150px; }\n.xd-files .xd-path-input { min-width:80px; }\n.xd-files .sd-address { position:relative; display:flex; align-items:center; gap:4px; flex:1 1 230px; min-width:130px; max-width:100%; height:30px; padding:1px 2px 1px 7px; border:1px solid var(--sd-border,#29394d); border-radius:7px; background:var(--sd-field,#101b24); }\n.xd-files .sd-breadcrumb-list { display:flex; align-items:center; flex:1 1 auto; min-width:0; gap:1px; overflow:visible; white-space:nowrap; }\n.xd-files .sd-crumb-sep { flex:none; color:var(--sd-muted,#8ca6b5); font-size:10px; opacity:.62; }\n.xd-files .sd-crumb, .xd-files .sd-crumb-overflow { flex:none; min-width:24px; max-width:150px; min-height:24px; padding:1px 6px; border:1px solid transparent; border-radius:5px; color:#a7d9df; background:transparent; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.xd-files .sd-crumb:hover, .xd-files .sd-crumb-overflow:hover { color:#e9fffb; border-color:var(--sd-border,#29394d); background:#ffffff0b; }\n.xd-files .sd-crumb.current { color:#9bf5e2; background:#24bfa818; border-color:#24bfa83a; }\n.xd-files .sd-address-edit { flex:none; width:26px; height:24px; padding:0; border:1px solid transparent; border-radius:5px; color:var(--sd-muted,#8ca6b5); background:transparent; line-height:1; }\n.xd-files .sd-address-edit:hover { color:var(--sd-accent,#24bfa8); border-color:var(--sd-border,#29394d); background:#ffffff0b; }\n.xd-files .sd-address-breadcrumb { cursor:text; }\n.xd-files .sd-path-edit { flex:1 1 230px; min-width:170px; }\n.xd-files .sd-crumb-menu { position:absolute; z-index:25; top:calc(100% + 4px); left:0; display:flex; flex-direction:column; min-width:170px; max-width:min(380px,80vw); max-height:240px; padding:4px; overflow:auto; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 12px 28px #0008; }\n.xd-files .sd-crumb-menu [role=menuitem] { display:block; width:100%; padding:5px 8px; border:0; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }\n.xd-files .sd-crumb-menu [role=menuitem]:hover, .xd-files .sd-crumb-menu [role=menuitem]:focus-visible { background:#24bfa821; outline:1px solid #24bfa866; }\n.xd-files .xd-files-main { display:flex; flex:1 1 auto; min-height:0; min-width:0; gap:7px; overflow:hidden; }\n.xd-files .xd-dir-pane { display:flex; flex-direction:column; flex:0 1 184px; min-width:112px; min-height:0; padding:5px 0; border:1px solid var(--sd-border,#29394d); border-radius:9px; background:#07111a55; overflow:hidden; }\n.xd-files .xd-dir-head { display:flex; justify-content:space-between; flex:none; padding:1px 8px 5px; border-bottom:1px solid #ffffff0d; color:#bed8df; font-size:11px; }\n.xd-files .xd-tree { flex:1 1 auto; min-height:0; margin:0; padding:4px 0; overflow:auto; list-style:none; }\n.xd-files .xd-tree-row { display:flex; align-items:center; gap:1px; min-width:max-content; padding-right:6px; border-left:2px solid transparent; }\n.xd-files .xd-tree-row.current { border-left-color:var(--sd-accent,#24bfa8); background:#24bfa815; }\n.xd-files .xd-tree-toggle { display:grid; place-items:center; flex:none; width:19px; height:23px; padding:0; border:0; border-radius:4px; color:var(--sd-muted,#8ca6b5); background:transparent; font:600 12px/1 monospace; }\n.xd-files .xd-tree-toggle:hover:not(:disabled) { color:var(--sd-accent,#24bfa8); background:#ffffff0c; }\n.xd-files .xd-tree-name { min-width:0; max-width:170px; padding:2px 3px; border:0; border-radius:4px; color:#b9d9df; background:transparent; text-align:left; font:500 11.5px/1.55 "Microsoft YaHei UI",sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.xd-files .xd-tree-row.current .xd-tree-name { color:#e4fffa; font-weight:650; }\n.xd-files .xd-tree-name:hover { color:#f1fffd; }\n.xd-files .xd-tree-status { flex:none; padding:4px 7px; border-top:1px solid #ffffff0b; }\n.xd-files .xd-files-pane { display:flex; flex-direction:column; flex:1 1 auto; min-width:0; min-height:0; gap:5px; overflow:hidden; }\n.xd-files .xd-files-current { display:flex; align-items:baseline; flex:none; flex-wrap:wrap; gap:6px; min-height:25px; }\n.xd-files .xd-files-current code { min-width:0; max-width:100%; color:#9cebdc; font:500 11.5px/1.6 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }\n.xd-files .xd-files-error { display:block; flex:none; margin:0; }\n.xd-files .xd-files-error > * + * { margin-top:3px; }\n.xd-files .xd-files-state { display:grid; place-items:center; flex:1 1 auto; min-height:100px; padding:16px; border:1px dashed var(--sd-border,#29394d); border-radius:9px; color:var(--sd-muted,#8ca6b5); text-align:center; background:#07111a33; }\n.xd-files .xd-files-tablewrap { flex:1 1 auto; min-height:80px; }\n.xd-files .xd-files-table td, .xd-files .xd-files-table th { white-space:nowrap; }\n.xd-files .xd-files-table td:first-child { white-space:normal; overflow-wrap:anywhere; }\n.xd-files .xd-files-table tr:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }\n.xd-files .xd-files-table tr[aria-selected=true] .xd-filename { color:#e2fffa; }\n.xd-files .xd-files-foot { flex:none; }\n@media (max-width:620px) {\n  .xd-files .xd-files-main { gap:4px; }\n  .xd-files .xd-dir-pane { flex-basis:118px; min-width:92px; }\n  .xd-files .xd-tree-name { max-width:98px; }\n  .xd-files .xd-crumb { max-width:100px; }\n  .xd-files .xd-files-current { gap:3px; }\n}\n';
+
   // src/client/ext.js
   var ToolsPane2 = ToolsPane;
   window.__ShellDockExt = Object.freeze({
@@ -2723,7 +3240,11 @@
     TerminalPanel,
     ToolsPane: ToolsPane2,
     StoragePanel,
-    STYLE: ext_style_default + "\n" + polish_default,
+    STYLE: ext_style_default + "\n" + polish_default + "\n" + file_browser_default,
+    invalidateFileBrowser,
+    resolveRemotePath,
+    breadcrumbSegments,
+    compactBreadcrumbs,
     createEmulator,
     encodeKey,
     formatBytes,
@@ -2763,6 +3284,7 @@
       /* Kept in sync with src/shared/settings.js; tests assert equality. */
       const SETTINGS_META = [
         { key: "general.reduceMotion", group: "general", label: "减少动效", defaultValue: false, type: "boolean", apply: "immediate" },
+        { key: "general.addressBarStyle", group: "general", label: "地址栏样式", defaultValue: "path", type: "enum", choices: ["path", "breadcrumb"], apply: "immediate" },
         { key: "layout.autoSelectNewTab", group: "layout", label: "新会话自动选中标签", defaultValue: true, type: "boolean", apply: "immediate" },
         { key: "layout.confirmCloseWindow", group: "layout", label: "关闭主窗口前确认活动会话", defaultValue: true, type: "boolean", apply: "immediate" },
         { key: "layout.confirmCloseSession", group: "layout", label: "关闭 SSH 会话标签前确认", defaultValue: false, type: "boolean", apply: "immediate" },

@@ -1,0 +1,50 @@
+/* Stage 04.1 FILE-01: session-scoped SFTP dual-pane browsing and address bar. */
+.xd-files.xd-tool { height:100%; min-height:0; overflow:hidden; }
+.xd-files .xd-files-toolbar { align-items:center; gap:5px; }
+.xd-files .xd-files-toolbar .sd-btn { min-height:28px; padding:2px 8px; white-space:nowrap; }
+.xd-files .xd-pathform { flex:1 1 230px; min-width:150px; }
+.xd-files .xd-path-input { min-width:80px; }
+.xd-files .sd-address { position:relative; display:flex; align-items:center; gap:4px; flex:1 1 230px; min-width:130px; max-width:100%; height:30px; padding:1px 2px 1px 7px; border:1px solid var(--sd-border,#29394d); border-radius:7px; background:var(--sd-field,#101b24); }
+.xd-files .sd-breadcrumb-list { display:flex; align-items:center; flex:1 1 auto; min-width:0; gap:1px; overflow:visible; white-space:nowrap; }
+.xd-files .sd-crumb-sep { flex:none; color:var(--sd-muted,#8ca6b5); font-size:10px; opacity:.62; }
+.xd-files .sd-crumb, .xd-files .sd-crumb-overflow { flex:none; min-width:24px; max-width:150px; min-height:24px; padding:1px 6px; border:1px solid transparent; border-radius:5px; color:#a7d9df; background:transparent; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.xd-files .sd-crumb:hover, .xd-files .sd-crumb-overflow:hover { color:#e9fffb; border-color:var(--sd-border,#29394d); background:#ffffff0b; }
+.xd-files .sd-crumb.current { color:#9bf5e2; background:#24bfa818; border-color:#24bfa83a; }
+.xd-files .sd-address-edit { flex:none; width:26px; height:24px; padding:0; border:1px solid transparent; border-radius:5px; color:var(--sd-muted,#8ca6b5); background:transparent; line-height:1; }
+.xd-files .sd-address-edit:hover { color:var(--sd-accent,#24bfa8); border-color:var(--sd-border,#29394d); background:#ffffff0b; }
+.xd-files .sd-address-breadcrumb { cursor:text; }
+.xd-files .sd-path-edit { flex:1 1 230px; min-width:170px; }
+.xd-files .sd-crumb-menu { position:absolute; z-index:25; top:calc(100% + 4px); left:0; display:flex; flex-direction:column; min-width:170px; max-width:min(380px,80vw); max-height:240px; padding:4px; overflow:auto; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 12px 28px #0008; }
+.xd-files .sd-crumb-menu [role=menuitem] { display:block; width:100%; padding:5px 8px; border:0; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }
+.xd-files .sd-crumb-menu [role=menuitem]:hover, .xd-files .sd-crumb-menu [role=menuitem]:focus-visible { background:#24bfa821; outline:1px solid #24bfa866; }
+.xd-files .xd-files-main { display:flex; flex:1 1 auto; min-height:0; min-width:0; gap:7px; overflow:hidden; }
+.xd-files .xd-dir-pane { display:flex; flex-direction:column; flex:0 1 184px; min-width:112px; min-height:0; padding:5px 0; border:1px solid var(--sd-border,#29394d); border-radius:9px; background:#07111a55; overflow:hidden; }
+.xd-files .xd-dir-head { display:flex; justify-content:space-between; flex:none; padding:1px 8px 5px; border-bottom:1px solid #ffffff0d; color:#bed8df; font-size:11px; }
+.xd-files .xd-tree { flex:1 1 auto; min-height:0; margin:0; padding:4px 0; overflow:auto; list-style:none; }
+.xd-files .xd-tree-row { display:flex; align-items:center; gap:1px; min-width:max-content; padding-right:6px; border-left:2px solid transparent; }
+.xd-files .xd-tree-row.current { border-left-color:var(--sd-accent,#24bfa8); background:#24bfa815; }
+.xd-files .xd-tree-toggle { display:grid; place-items:center; flex:none; width:19px; height:23px; padding:0; border:0; border-radius:4px; color:var(--sd-muted,#8ca6b5); background:transparent; font:600 12px/1 monospace; }
+.xd-files .xd-tree-toggle:hover:not(:disabled) { color:var(--sd-accent,#24bfa8); background:#ffffff0c; }
+.xd-files .xd-tree-name { min-width:0; max-width:170px; padding:2px 3px; border:0; border-radius:4px; color:#b9d9df; background:transparent; text-align:left; font:500 11.5px/1.55 "Microsoft YaHei UI",sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.xd-files .xd-tree-row.current .xd-tree-name { color:#e4fffa; font-weight:650; }
+.xd-files .xd-tree-name:hover { color:#f1fffd; }
+.xd-files .xd-tree-status { flex:none; padding:4px 7px; border-top:1px solid #ffffff0b; }
+.xd-files .xd-files-pane { display:flex; flex-direction:column; flex:1 1 auto; min-width:0; min-height:0; gap:5px; overflow:hidden; }
+.xd-files .xd-files-current { display:flex; align-items:baseline; flex:none; flex-wrap:wrap; gap:6px; min-height:25px; }
+.xd-files .xd-files-current code { min-width:0; max-width:100%; color:#9cebdc; font:500 11.5px/1.6 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }
+.xd-files .xd-files-error { display:block; flex:none; margin:0; }
+.xd-files .xd-files-error > * + * { margin-top:3px; }
+.xd-files .xd-files-state { display:grid; place-items:center; flex:1 1 auto; min-height:100px; padding:16px; border:1px dashed var(--sd-border,#29394d); border-radius:9px; color:var(--sd-muted,#8ca6b5); text-align:center; background:#07111a33; }
+.xd-files .xd-files-tablewrap { flex:1 1 auto; min-height:80px; }
+.xd-files .xd-files-table td, .xd-files .xd-files-table th { white-space:nowrap; }
+.xd-files .xd-files-table td:first-child { white-space:normal; overflow-wrap:anywhere; }
+.xd-files .xd-files-table tr:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }
+.xd-files .xd-files-table tr[aria-selected=true] .xd-filename { color:#e2fffa; }
+.xd-files .xd-files-foot { flex:none; }
+@media (max-width:620px) {
+  .xd-files .xd-files-main { gap:4px; }
+  .xd-files .xd-dir-pane { flex-basis:118px; min-width:92px; }
+  .xd-files .xd-tree-name { max-width:98px; }
+  .xd-files .xd-crumb { max-width:100px; }
+  .xd-files .xd-files-current { gap:3px; }
+}
