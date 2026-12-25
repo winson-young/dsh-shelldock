@@ -1,6 +1,6 @@
 # Stage 02 · 点亮主机：实现与验收状态
 
-> **快照：2026-12-25（第九轮 Tideglass 视觉/无障碍整改与恢复演练；按用户确认只维护 Stage 01/02 原 AC）。** 本阶段需求清单共 **13 项 / 39 条 AC**（每项 3 条；早期“40”是计数误差）。原基线和集成轮能力保持 **自动化/隔离通过**；第九轮为设计/可访问性修复和隔离恢复验证，没有新增 Stage 03+ 功能。自动化/隔离或真实 desktop 核心实测都不等于 421 条 AC 全量成品签收。
+> **2026-12-25 · Stage 02 已完成（39/39）。** 原 13 项需求各 3 条 AC，均已自动化/隔离通过。结合 [Stage 01](stage01-status.md) 的 24/24，两阶段约定范围共 **63/63**。用户补验的退出断连和托盘保活归入 SET-05/1，不增加 Stage 02 的计数，也不代表 421 条 AC 全量签收。
 
 ## 当前验证结果
 
@@ -9,7 +9,7 @@
 - **最终 `npm run test:browser`：254 PASS / 4 SKIP（exit 0）。** 真实系统 Chrome + 临时 SQLite/生产 API/services + 回环真实 ssh2；入口已登记 `verify-stage01-scope.mjs`、`verify-stage01-settings.mjs`、[verify-tideglass-visual.mjs](../test/browser/verify-tideglass-visual.mjs)。最终构建跑全量，旧 Stage 02 回归未放宽，详见 [Stage 01 最终回归](stage01-status.md#最终回归)；日志 `.tmp-tools/r17-browser-final.log`。
 - **视觉/无障碍专项：63 断言 exit 0。** 第九轮保持 Stage 02 入口/行为，新增 Tideglass 视觉 token、正常/减少动效、显示器宽度档与设置/管理器语义检查；[最终工作台截图](evidence/tideglass/after-02-workbench.png)为隔离真实 API/SQLite、虚构主机，不是用户真实桌面。审计表明旧设置窗口的导航/正文/footer 结构错位，已修为真实桌面/390 宽正确布局；管理器名称与按钮可访问名均实过。其他既有小字密度、Manager 窄表/Storage 大量按钮仍属后续经验，不称视觉全面完工或所有原 AC 已重签。
 - **真实 DSH 隔离成品：安装版 0.3.0-rc.5 二进制 + 隔离 DSH_HOME/profile。** 真实 Chrome 经侧栏打开，密码连接回环 ssh2/TOFU、whoami/pwd、监控、SFTP 上传下载 cmp、进程/网络/快捷命令。截图 [连接后工作台](evidence/real-dsh-connected.png)、[终端输入](evidence/real-dsh-terminal-input.png)、[进程](evidence/real-dsh-processes.png)。
-- **真实 desktop：用户保存并完全重启后，当时加载的第四轮核心构建在真实窗口通过。** 侧栏/新建主机/DSH凭据/TOFU/连接/监控/终端键盘/F6 命令栏/进程网络/快捷命令与存储备份双校验，截图 [终端](evidence/desktop-acceptance-02-terminal.webp)、[命令](evidence/desktop-acceptance-03-command.webp)、[校验](evidence/desktop-acceptance-09-verified.webp)。第五至九轮写在此后，只有自动化回归证据；最终构建已核对 profile 安装链接与 SHA，本轮未重启或人工复验最终 desktop 窗口。
+- **真实 desktop：用户保存并完全重启后，当时加载的第四轮核心构建在真实窗口通过。** 侧栏/新建主机/DSH凭据/TOFU/连接/监控/终端键盘/F6 命令栏/进程网络/快捷命令与存储备份双校验，截图 [终端](evidence/desktop-acceptance-02-terminal.webp)、[命令](evidence/desktop-acceptance-03-command.webp)、[校验](evidence/desktop-acceptance-09-verified.webp)。第五至九轮的 Stage 02 回归采用自动化，已核对最终构建安装链接与 SHA，未做完整桌面复验。
 - **恢复验证边界。** 第九轮独立隔离演练 68/68 断言见[持久报告](evidence/restore-drill/report.md)；确认快照新 ID/旧 ID 的整库语义与失败拒绝/回滚，也暴露静默降级旧档、旧恢复后备份改 latest、孤儿未整体校验风险。无真实用户库恢复、无满盘/物理掉电；未将风险隐瞒为“恢复全完成”，也未改变 Stage 02 的 39 AC 映射。
 ## 原需求逐项映射
 

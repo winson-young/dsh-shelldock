@@ -2,13 +2,13 @@
 
 为 DeepSeek Harness（DSH）打造的 SSH 工作台插件。
 
- > **当前状态（2026-12-25，第九轮 Tideglass 视觉与恢复验证；用户确认的范围仍是只维护与验收 Stage 01/02 原 AC）：Stage 02 原 13 项 / 39 条 AC 自动化/隔离通过；Stage 01 为 23 / 25 条自动化/隔离通过、1 条部分、1 条范围外不交付。** 本轮没有用新界面替代功能或放宽原验收：`npm run check`、`npm test` **171 / 171**，真实 Chrome + 生产 API/services + 回环 ssh2 全量回归 **254 PASS / 4 SKIP（exit 0）**；独立 Tideglass 视觉/无障碍套件 **63 断言通过**。
+ > **当前状态（2026-12-25）：Stage 01、02 已按约定范围完成，合计 63/63。** Stage 01 为 24/24（23 条自动化/隔离通过，1 条结合用户实测通过），Stage 02 为 39/39（自动化/隔离通过）。原始 64 条中 SET-05/3 按约定不交付。第九轮回归：`npm run check` 通过，Node **171/171**，真实 Chrome **254 PASS / 4 SKIP**，其中 Tideglass 专项 **63 断言通过**。
  >
  > **Tideglass 界面整改。** [polish.css](src/client/polish.css) 通过 [ext.js](src/client/ext.js) 接入构建，保留原控件、键盘、焦点、拖拽与业务行为：墨海/薄荷/琥珀的统一视觉、玻璃内高光、三色监控、两行主机卡、有层次的终端与工具页、克制的入场/状态动效及减少动效旁路。修复两处真实布局错误：设置弹窗的 `nav`/`main`/`footer` 错误嵌套导致内容列被压窄；连接管理器的文件夹行错误拼接了渲染对象，显示 `[object Object]生产环境`，同时把名称也设为 `aria-hidden`。现显示「▸ 生产环境」，只有折叠符号隐藏于辅助技术，并已加入真实 Chrome 回归。最终截图均为隔离数据演示，不是用户真实桌面截屏。
  >
  > **恢复演练与边界。** 本轮用生产 SQLite 存储/API 代码在隔离副本上实际执行 **8 组恢复演练、68/68 断言通过**；真实数据库/WAL/SHM 与两份既有备份的 SHA/大小/mtime 前后未变，未在用户数据上执行恢复、未触碰其真实凭据或登录真实 SSH。演练证明正常恢复与错误拒绝，也暴露了重要风险：latest 损坏时可能静默回退旧备份且 `warnings: []`；旧恢复后若先创建新备份会遮蔽原最新备份；重复备份及未登记孤儿不纳入整体校验。详见[验收记录第九轮](docs/product-acceptance-2026-12-24.md#第九轮--tideglass-视觉恢复演练与风险边界2026-12-25)和 [恢复原报告](docs/evidence/restore-drill/report.md)（后者为本地临时证据；关键结论已记入验收记录）。**未修复这些恢复策略风险、未在真实 UI 点击恢复、未做真实物理断电/满盘，不能宣称恢复功能全签收。**
  >
- > **唯一部分项 SET-05/1** 的宿主原生主窗/菜单退出矩阵不在插件可控范围；**SET-05/3** 按用户约定范围外不交付。真实 desktop 最后的人工复验仍是第四轮核心构建；第五至九轮是此后写入的真实 Chrome 自动化增量，最终构建已核对桌面 profile 的安装链接与共享文件 SHA，并在原 GUI 发出后台重载，但未声称已通过人工视觉复验最终桌面。**421 条 AC 全量成品签收仍为 0 / 421。** 证据见 [Tideglass 截图目录](docs/evidence/tideglass/after-02-workbench.png)、[验收记录](docs/product-acceptance-2026-12-24.md)、[Stage 01 状态](docs/stage01-status.md)、[Stage 02 状态](docs/stage02-status.md)及[开发旅程](docs/shelldock-journey.html)。
+ > **SET-05/1 按约定通过。** 用户在真实 DSH Desktop 中确认：完全退出 DSH 后 SSH 连接断开；点击右上角 X 最小化到托盘后 SSH 连接保持。未逐项验证原生退出提示矩阵，也不代表最终构建已完整复验。**421 条 AC 全量成品签收仍为 0/421。** 详见[人工补验](docs/product-acceptance-2026-12-24.md#desktop-check)、[Stage 01 状态](docs/stage01-status.md)、[Stage 02 状态](docs/stage02-status.md)及[开发旅程](docs/shelldock-journey.html)。
 
 ## 已实现并验证的能力
 
@@ -39,7 +39,7 @@ npm run test:browser      # 254 PASS / 4 SKIP（exit 0）：真实 Chrome + 生�
 - **视觉与可访问性。** [verify-tideglass-visual.mjs](test/browser/verify-tideglass-visual.mjs) 最终 **63 断言通过**：视觉 token 与动效、10 档宽度（含 390/320）、正常/产品减少动效/OS reduced-motion、设置弹窗桌面/移动语义与键盘、管理器文件夹名称与辅助技术名称。全量仍有 4 条不计通过：旧关闭套件 3 条宿主生命周期/旧夹具限制及 scope 的 1 条宿主生命周期或原生提示。
 - **最终截图（隔离真实 API/SQLite + 虚构主机，非真实桌面）。** [未连接工作台](docs/evidence/tideglass/after-01-empty.png) · [工作台](docs/evidence/tideglass/after-02-workbench.png) · [存储管理](docs/evidence/tideglass/after-03-storage.png) · [设置](docs/evidence/tideglass/after-04-settings.png) · [连接管理器](docs/evidence/tideglass/after-05-manager.png) · [紧凑窗口](docs/evidence/tideglass/after-06-compact.png) · [宿主侧栏挤压示例](docs/evidence/tideglass/after-07-mobile.png)。最后一张仅记录受限宽度；响应式结论以隐藏模拟侧栏的 solo 390/480 测试为准。全部为真实系统 Chrome 渲染，不是概念预演。
 - **恢复演练证据。** [独立恢复报告](docs/evidence/restore-drill/report.md)、[演练摘要](docs/evidence/restore-drill/drill-summary.json)、[68 条断言原始结果](docs/evidence/restore-drill/assertions.json)。真实 SQLite/WAL/SHM 与备份只读复制，生产存储/API 在隔离目录和临时端口执行；报告包含正常按新/旧 ID 恢复语义、七种非法请求拒绝、损坏候选/锁/after-swap 回滚，以及三项重要风险。此证据不是对真实用户的数据库做恢复，也不是恢复功能全签收。
-- **历史真实宿主证据保留。** 安装版 DSH 0.3.0-rc.5 二进制 + 隔离 profile 的真实上传/下载等实测见[连接后截图](docs/evidence/real-dsh-connected.png)、[终端](docs/evidence/real-dsh-terminal-input.png)、[进程](docs/evidence/real-dsh-processes.png)；用户保存并重启后真实 desktop 当时加载的第四轮核心见 [desktop 验收记录](docs/product-acceptance-2026-12-24.md)。第五至九轮写于该次重启之后，只有真实 Chrome 自动化；最终构建文件已链接到 desktop profile，但未宣称在真实窗口人工复验。
+- **历史真实宿主证据保留。** 安装版 DSH 0.3.0-rc.5 二进制 + 隔离 profile 的真实上传/下载等实测见[连接后截图](docs/evidence/real-dsh-connected.png)、[终端](docs/evidence/real-dsh-terminal-input.png)、[进程](docs/evidence/real-dsh-processes.png)；用户保存并重启后真实 desktop 当时加载的第四轮核心见 [desktop 验收记录](docs/product-acceptance-2026-12-24.md)。第五至九轮的 Chrome 自动化与后续两项关闭行为补验分别记录，未对最终桌面进行完整人工复验。
 - **既有 Stage 01/02 回归继续保留。** 第八轮设置套件 21 PASS、关闭/取消/自动选中/焦点套件 16 PASS / 1 SKIP、可访问性 9/9 组及多窗口/关闭/扩展等均在全量回归中；[全量设计说明、逐条 AC 与历史边界](docs/product-acceptance-2026-12-24.md)未用视觉改版替换或放宽。
 ## 需求基线
 
