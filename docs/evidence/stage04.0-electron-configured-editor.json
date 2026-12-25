@@ -1,0 +1,91 @@
+{
+  "probe": "stage04.0-probe-1",
+  "ok": true,
+  "startedAt": "2026-12-25T14:59:01.867Z",
+  "finishedAt": "2026-12-25T14:59:02.509Z",
+  "host": {
+    "platform": "win32",
+    "arch": "x64",
+    "release": "10.0.26300",
+    "node": "24.22.3",
+    "electron": "44.11.5",
+    "chrome": "152.0.7977.169",
+    "runtime": "installed-dsh-electron-as-node",
+    "executable": "DeepSeek Harness.exe"
+  },
+  "scope": {
+    "loopbackSftpOnly": true,
+    "wiredIntoLiveDshOrUi": false,
+    "originalEditAcClaimed": false,
+    "tempCopyRetained": false
+  },
+  "editor": {
+    "kind": "configured-program",
+    "command": "C:/Program Files/nodejs/node.exe",
+    "argumentCount": 2,
+    "placeholderExpanded": true,
+    "pid": 3748,
+    "launchedAt": "2026-12-25T14:59:01.955Z"
+  },
+  "remote": {
+    "mode": "ssh2-loopback-sftp-fixture",
+    "path": "/home/tester/notes/发布说明 04.0.txt",
+    "baseline": {
+      "size": 68,
+      "sha256": "36e5419d2e765d1a7e9ec5283c7365dc40a74035a7ed9dbf75abed88bbe283fc"
+    }
+  },
+  "steps": {
+    "streamDownload": {
+      "state": "done",
+      "transferred": 68,
+      "chunks": 1,
+      "chunkBytes": 65536,
+      "elapsedMs": 22
+    },
+    "editableCopy": {
+      "filename": "发布说明 04.0.txt",
+      "size": 68,
+      "sha256": "36e5419d2e765d1a7e9ec5283c7365dc40a74035a7ed9dbf75abed88bbe283fc",
+      "underProbeTempRoot": true,
+      "sourceContentsPreserved": true
+    },
+    "saveDetection": {
+      "status": "saved",
+      "observations": 5,
+      "changedObservations": 4,
+      "waitedMs": 516,
+      "settleWaitMs": 384,
+      "firstChangedAt": "2026-12-25T14:59:02.088Z",
+      "savedSize": 121,
+      "savedSha256": "63fbe2c8642b92fd9f2477ad7f4049e553fe978a6108416da92fa28e84481cd5"
+    },
+    "writeback": {
+      "status": "done-verified",
+      "policy": "overwrite-after-unchanged-check",
+      "baselineUnchangedBeforeStage": true,
+      "atomicCompareAndSwap": false,
+      "taskState": "done",
+      "transferred": 121,
+      "chunks": 1,
+      "chunkBytes": 65536,
+      "serverReportedWrites": 1,
+      "serverReportedMaxWriteLength": 121,
+      "remoteSize": 121,
+      "remoteSha256": "63fbe2c8642b92fd9f2477ad7f4049e553fe978a6108416da92fa28e84481cd5",
+      "matchesSavedCopy": true
+    },
+    "remoteReadback": {
+      "changedFromBaseline": true,
+      "matchesSavedCopy": true
+    }
+  },
+  "cleanup": {
+    "serviceDisposed": true,
+    "editableDirectoryRemoved": true,
+    "probeRootRemoved": true,
+    "editorProcessStillOpenMayLockCopy": false
+  },
+  "error": null,
+  "elapsedMs": 642
+}
