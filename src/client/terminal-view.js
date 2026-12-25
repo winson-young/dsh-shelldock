@@ -21,56 +21,32 @@ function spanStyle(span) {
 const terminalsBySession = new Map();
 const cursorShapeByTerminal = new Map();
 function normalizeCursorShape(value) { return value === 'bar' || value === 'underline' ? value : 'block'; }
-function snapshotLines(snap) {
-  if (!snap) return [];
-  let rows = snap.lines || snap.rows || snap.viewport || snap.screen || [];
-  if (!Array.isArray(rows)) return [];
-  return rows.map(row => {
-    if (typeof row === 'string') return [{ text: row }];
-    if (!row) return [{ text: '' }];
-    if (Array.isArray(row.spans)) return row.spans.map(span => ({ text: String(span && span.text !== undefined ? span.text : ''), ...span }));
-    if (typeof row.text === 'string') return [{ text: row.text }];
-    if (Array.isArray(row.cells)) return [{ text: row.cells.map(cell => typeof cell === 'string' ? cell : (cell && (cell.ch ?? cell.char ?? cell.text ?? ' ')) || ' ').join('') }];
-    if (Array.isArray(row)) return [{ text: row.map(cell => typeof cell === 'string' ? cell : (cell && (cell.ch ?? cell.char ?? cell.text ?? ' ')) || ' ').join('') }];
-    return [{ text: '' }];
+// Keep the caret out of the text: a cursor is a cell coordinate, never a spacer.
+function renderSpans(h, spans) {
+  return spans.map((span, key) => {
+    const style = spanStyle(span);
+    if (span.cellWidth) style.width = span.cellWidth + 'ch';
+    return h('span', { key, style, className: span.cellWidth ? 'xd-term-cell' : undefined }, span.text);
   });
 }
 
-function cursorOf(snap) {
-  const c = snap && (snap.cursor || snap.cursorPosition);
-  if (Array.isArray(c)) return { row: c[0] || 0, col: c[1] || 0 };
-  if (c && typeof c === 'object') return { row: c.row ?? c.y ?? 0, col: c.col ?? c.x ?? 0 };
-  return null;
+function terminalSize(grid, probe) {
+  if (!grid || !probe) return null;
+  // Read layout pixels, not transformed screen pixels, including after a font change.
+  const box = getComputedStyle(grid); const cell = getComputedStyle(probe);
+  const cols = Math.floor(parseFloat(box.width) / (parseFloat(cell.width) / 100));
+  const rows = Math.floor(parseFloat(box.height) / parseFloat(cell.height));
+  if (!Number.isFinite(cols) || !Number.isFinite(rows) || cols < 2 || rows < 2) return null;
+  return { cols: Math.min(500, cols), rows: Math.min(500, rows) };
 }
 
-function isWideCodePoint(cp) { return cp >= 0x1100 && (cp <= 0x115f || cp === 0x2329 || cp === 0x232a || (cp >= 0x2e80 && cp <= 0xa4cf) || (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0xf900 && cp <= 0xfaff) || (cp >= 0xfe30 && cp <= 0xfe6f) || (cp >= 0xff00 && cp <= 0xff60) || (cp >= 0xffe0 && cp <= 0xffe6) || (cp >= 0x1f300 && cp <= 0x1f64f) || (cp >= 0x1f900 && cp <= 0x1f9ff) || (cp >= 0x20000 && cp <= 0x3fffd)); }
-function renderSpans(h, row, cursor, cursorRow) {
-  const nodes = []; let col = 0; let placed = false; let key = 0;
-  const insertCursor = () => { if (placed) return; placed = true; nodes.push(h('span', { key: 'cursor-' + (key++), className: 'xd-term-cursor', 'aria-hidden': true }, '\u00a0')); col += 1; };
-  for (const span of row) {
-    let chunk = ''; let chunkStyle = null;
-    const flush = () => { if (!chunk) return; nodes.push(h('span', { key: 'span-' + (key++), style: chunkStyle }, chunk)); chunk = ''; chunkStyle = null; };
-    for (const ch of Array.from(span.text || '')) {
-      if (cursor && cursor.visible !== false && cursor.row === cursorRow && !placed && col >= cursor.col) insertCursor();
-      const style = spanStyle(span);
-      if (chunkStyle && (chunkStyle.color !== style.color || chunkStyle.backgroundColor !== style.backgroundColor || chunkStyle.fontWeight !== style.fontWeight || chunkStyle.fontStyle !== style.fontStyle || chunkStyle.textDecoration !== style.textDecoration || chunkStyle.opacity !== style.opacity)) flush();
-      chunkStyle = style; chunk += ch; col += isWideCodePoint(ch.codePointAt(0)) ? 2 : 1;
-    }
-    flush();
-  }
-  if (cursor && cursor.visible !== false && cursor.row === cursorRow && !placed) insertCursor();
-  if (!nodes.length) return ['\u00a0'];
-  return nodes;
-}
-
-export function TerminalPanel({ h, R, api, activeSession, settings, notify }) {
+export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify }) {
   const sessionId = activeSession && activeSession.sessionId;
   const connected = Boolean(sessionId && activeSession.status === 'connected');
   const settingsRef = R.useRef(settings);
   settingsRef.current = settings;
   const [state, setState] = R.useState({ status: 'idle', title: '', cols: 80, rows: 24 });
-  const [lines, setLines] = R.useState([]);
-  const [cursor, setCursor] = R.useState(null);
+  const [frame, setFrame] = R.useState(null);
   const [error, setError] = R.useState('');
   const [draft, setDraft] = R.useState('');
   const [connectedFlag, setConnectedFlag] = R.useState(false);
@@ -80,6 +56,9 @@ export function TerminalPanel({ h, R, api, activeSession, settings, notify }) {
   const statusRef = R.useRef('idle');
   const screenRef = R.useRef(null);
   const inputRef = R.useRef(null);
+  const gridRef = R.useRef(null);
+  const probeRef = R.useRef(null);
+  const commandRef = R.useRef(null);
   const sendInput = R.useCallback(async data => {
     const id = terminalIdRef.current;
     if (!id || !data) return;
@@ -89,7 +68,7 @@ export function TerminalPanel({ h, R, api, activeSession, settings, notify }) {
   const paint = R.useCallback(() => {
     const em = emulatorRef.current;
     if (!em) return;
-    try { const snap = em.snapshot(); setLines(snapshotLines(snap)); setCursor(cursorOf(snap)); } catch {}
+    setFrame(em.snapshot({ fixedCells: true }));
   }, []);
 
   R.useEffect(() => {
@@ -99,7 +78,7 @@ export function TerminalPanel({ h, R, api, activeSession, settings, notify }) {
     let resizeTimer = null;
     let lastSize = '';
     let em = null;
-    setLines([]); setCursor(null); setError(''); setDraft('');
+    setFrame(null); setError(''); setDraft('');
     if (!connected || !sessionId) { statusRef.current = 'idle'; setState({ status: 'idle', title: activeSession?.title || '', cols: 80, rows: 24 }); setConnectedFlag(false); return () => {}; }
     statusRef.current = 'connecting'; setState({ status: 'connecting', title: activeSession.title || '', cols: 80, rows: 24 });
     const init = async () => {
@@ -115,7 +94,8 @@ export function TerminalPanel({ h, R, api, activeSession, settings, notify }) {
         }
         if (!term) {
           const values = settingsRef.current || {};
-          const created = await api('/terminal/create', { method: 'POST', body: { sessionId, cols: 80, rows: 24, encoding: values['terminal.encoding'] || 'utf-8', term: 'xterm-256color', backspace: values['terminal.backspaceSend'] === 'ascii' ? 'ascii' : 'del' } });
+          const size = terminalSize(gridRef.current, probeRef.current) || { cols: 80, rows: 24 };
+          const created = await api('/terminal/create', { method: 'POST', body: { sessionId, ...size, encoding: values['terminal.encoding'] || 'utf-8', term: 'xterm-256color', backspace: values['terminal.backspaceSend'] === 'ascii' ? 'ascii' : 'del' } });
           term = created.terminal;
           terminalsBySession.set(sessionId, term.terminalId);
         }
@@ -159,11 +139,13 @@ export function TerminalPanel({ h, R, api, activeSession, settings, notify }) {
           else if (statusRef.current === 'open') { setState(prev => ({ ...prev, status: 'reconnecting' })); setError('终端输出流重连中…'); statusRef.current = 'connecting'; }
         });
         source.addEventListener('open', () => { if (!disposed && statusRef.current === 'connecting') { statusRef.current = 'open'; setConnectedFlag(true); setState(prev => ({ ...prev, status: 'open' })); setError(''); } });
-        if (screenRef.current && typeof ResizeObserver !== 'undefined') {
+        if (gridRef.current && probeRef.current && typeof ResizeObserver !== 'undefined') {
+          lastSize = term.cols + 'x' + term.rows;
           resizeObserver = new ResizeObserver(() => {
-            const el = screenRef.current; if (!el || disposed || statusRef.current !== 'open') return;
-            const cols = Math.max(20, Math.min(500, Math.floor((el.clientWidth - 38) / 7.23)));
-            const rows = Math.max(4, Math.min(500, Math.floor((el.clientHeight - 20) / 18)));
+            if (disposed || statusRef.current !== 'open') return;
+            const size = terminalSize(gridRef.current, probeRef.current);
+            if (!size) return;
+            const { cols, rows } = size;
             const key = cols + 'x' + rows; if (key === lastSize) return; lastSize = key;
             clearTimeout(resizeTimer); resizeTimer = setTimeout(async () => {
               if (disposed || statusRef.current !== 'open') return;
@@ -174,7 +156,8 @@ export function TerminalPanel({ h, R, api, activeSession, settings, notify }) {
               } catch (err) { if (!disposed) setError('调整终端窗口尺寸失败：' + (err?.message || err)); }
             }, 160);
           });
-          resizeObserver.observe(screenRef.current);
+          resizeObserver.observe(gridRef.current);
+          resizeObserver.observe(probeRef.current);
         }
       } catch (err) {
         if (disposed) return;
@@ -204,7 +187,7 @@ export function TerminalPanel({ h, R, api, activeSession, settings, notify }) {
   const onKeyDown = R.useCallback(event => {
     if (statusRef.current !== 'open') return;
     // F6 is the documented keyboard exit from terminal capture. Tab stays with the shell for completion.
-    if (event.key === 'F6' && !event.ctrlKey && !event.altKey && !event.shiftKey) { event.preventDefault(); try { document.getElementById('sd-command-input')?.focus(); } catch {} return; }
+    if (event.key === 'F6' && !event.ctrlKey && !event.altKey && !event.shiftKey) { event.preventDefault(); try { commandRef.current?.focus(); } catch {} return; }
     const values = settingsRef.current || {};
     const key = event.key;
     const lower = typeof key === 'string' ? key.toLowerCase() : '';
@@ -260,10 +243,19 @@ export function TerminalPanel({ h, R, api, activeSession, settings, notify }) {
       activeSession && activeSession.sessionId ? h('div', { className: 'xd-term-placeholder' }, h('div', { className: 'xd-term-title' }, activeSession.status === 'connected' ? 'SSH 会话已连接' : activeSession.status === 'connecting' ? '正在验证主机并建立 SSH 会话…' : 'SSH 会话未连接'), h('div', null, activeSession.username + '@' + activeSession.address + ':' + activeSession.port), h('div', { style: { marginTop: '12px', color: 'var(--sd-muted)' } }, activeSession.status === 'connected' ? '正在准备交互式终端。' : '连接建立后自动打开交互式终端。')) : h('div', { className: 'sd-screen-hint' }, h('span', { className: 'sd-screen-prompt' }, 'shelldock:~$ '), '等待第一个连接。请在左下快速连接选择主机。'));
   }
   const active = status === 'open';
+  const commandId = 'sd-command-input' + (secondary ? '-secondary' : '');
+  const cursor = frame?.cursor;
+  const inView = cursor && cursor.y < frame.rows;
+  const position = inView ? { left: cursor.x + 'ch', top: 'calc(' + cursor.y + ' * var(--xd-line-height))' } : undefined;
   return h('div', { className: 'xd-term' },
     h('div', { className: 'xd-term-screen sd-screen', ref: screenRef, role: 'log', 'aria-label': '交互式终端输出', 'data-cursor-shape': cursorShape, tabIndex: -1, onMouseUp, onContextMenu, onWheel, onClick: focusInput, style: { cursor: cursorShape === 'bar' ? 'text' : 'default', outline: 'none' } },
-      h('div', { className: 'xd-term-lines', style: { fontFamily: 'var(--dsh-font-family-code,"Cascadia Code",Consolas,monospace)', fontSize: '12.5px', lineHeight: '18px', whiteSpace: 'pre', minHeight: '100%' } }, lines.length ? lines.map((line, i) => h('div', { key: i, className: 'xd-term-line' }, renderSpans(h, Array.isArray(line) ? line : [{ text: String(line || '') }], cursor, i))) : (active ? h('div', { className: 'xd-term-wait' }, '正在等待远端 Shell 输出…') : h('div', { className: 'xd-term-wait' }, status === 'error' ? '终端未打开。' : '正在打开交互式终端…'))),
-      h('textarea', { ref: inputRef, className: 'xd-term-capture', 'aria-label': '终端键盘输入，焦点在此处输入命令；按 F6 离开终端，下一项为命令输入框', title: '终端键盘捕获 · F6 移至命令输入框', autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, onKeyDown, onPaste, onCompositionEnd, onChange: () => {}, rows: 1, tabIndex: active ? 0 : -1 })),
+      h('div', { className: 'xd-term-lines', ref: gridRef },
+        h('span', { className: 'xd-term-probe', ref: probeRef, 'aria-hidden': true }),
+        frame ? frame.lines.map((line, i) => h('div', { key: i, className: 'xd-term-line' }, renderSpans(h, line.spans)))
+          : h('div', { className: 'xd-term-wait' }, active ? '正在等待远端 Shell 输出…' : status === 'error' ? '终端未打开。' : '正在打开交互式终端…'),
+        h('div', { className: 'xd-term-anchor', style: position },
+          active && inView && cursor.visible ? h('span', { className: 'xd-term-cursor', 'aria-hidden': true }) : null,
+          h('textarea', { ref: inputRef, className: 'xd-term-capture', 'aria-label': '终端键盘输入，焦点在此处输入命令；按 F6 离开终端，下一项为命令输入框', title: '终端键盘捕获 · F6 移至命令输入框', autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, onKeyDown, onPaste, onCompositionEnd, onChange: () => {}, rows: 1, tabIndex: active ? 0 : -1 })))),
     error ? h('div', { className: 'xd-term-status', role: 'status' }, error) : null,
-    h('form', { className: 'sd-command-bar xd-term-command', onSubmit: submitCommand }, h('label', { htmlFor: 'sd-command-input', className: 'sd-command-prompt', 'aria-label': '命令输入提示符' }, '❯'), h('input', { id: 'sd-command-input', className: 'sd-command-input', type: 'text', placeholder: active ? '输入命令并按 Enter 发送；完整交互请点击终端区域' : '终端未开启', 'aria-label': '命令输入', value: draft, onChange: event => setDraft(event.target.value), autoComplete: 'off', spellCheck: false, disabled: !active }), h('button', { type: 'submit', className: 'sd-btn', disabled: !active || !draft }, '发送')));
+    h('form', { className: 'sd-command-bar xd-term-command', onSubmit: submitCommand }, h('label', { htmlFor: commandId, className: 'sd-command-prompt', 'aria-label': '命令输入提示符' }, '❯'), h('input', { ref: commandRef, id: commandId, className: 'sd-command-input', type: 'text', placeholder: active ? '输入命令，Enter 发送' : '终端未开启', 'aria-label': '命令输入', title: 'Enter 发送命令；点击终端直接交互', value: draft, onChange: event => setDraft(event.target.value), autoComplete: 'off', spellCheck: false, disabled: !active }), h('button', { type: 'submit', className: 'sd-btn', disabled: !active || !draft }, '发送')));
 }

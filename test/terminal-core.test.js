@@ -42,6 +42,23 @@ const key = (k, mods = {}, opts) => encodeKey({ key: k, ...mods }, opts);
 // Emulator
 // ---------------------------------------------------------------------------
 
+test('fixed-cell viewport preserves VT widths without adding cursor text or splitting combining marks', () => {
+  const em = createEmulator({ cols: 16, rows: 3 });
+  em.write('abc' + CSI + '31m中é' + CSI + '0m# ');
+  const plain = em.snapshot();
+  const grid = em.snapshot({ fixedCells: true });
+  assert.deepEqual(grid.cursor, { x: 8, y: 0, visible: true });
+  assert.equal(rawLine(grid, 0), rawLine(plain, 0));
+  assert.deepEqual(grid.lines[0].spans.map(s => [s.text, s.cellWidth]), [
+    ['abc', undefined], ['中', 2], ['é', 1], ['# ' + ' '.repeat(8), undefined],
+  ]);
+  assert.equal(grid.lines[0].spans[1].fg, grid.lines[0].spans[2].fg);
+  em.write(CSI + '2D' + CSI + '?25l');
+  const hidden = em.snapshot({ fixedCells: true });
+  assert.deepEqual(hidden.cursor, { x: 6, y: 0, visible: false });
+  assert.deepEqual(hidden.lines, grid.lines);
+});
+
 test('createEmulator 默认尺寸、空快照结构与可序列化性', () => {
   const em = createEmulator();
   const snap = em.snapshot();

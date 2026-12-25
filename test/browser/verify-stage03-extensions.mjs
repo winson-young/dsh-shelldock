@@ -265,6 +265,19 @@ try {
 
   // (1) Real keyboard input goes through textarea.xd-term-capture to the pty mock.
   const screen = page.locator(".xd-term .xd-term-screen")
+  const geometry = await screen.evaluate(el => {
+    const line = el.querySelector('.xd-term-line')
+    const caret = el.querySelector('.xd-term-cursor')
+    const range = document.createRange()
+    range.setStart(line.firstChild.firstChild, 0)
+    range.setEnd(line.firstChild.firstChild, line.textContent.trimEnd().length + 1)
+    return { text: line.textContent, offset: caret.getBoundingClientRect().left - range.getBoundingClientRect().right,
+      height: el.parentElement.querySelector('.sd-command-bar').offsetHeight,
+      overflow: el.scrollHeight - el.clientHeight }
+  })
+  assert.ok(geometry.text.startsWith(USERNAME + '@tester-box:~$ '), 'cursor does not insert text before prompt')
+  assert.ok(Math.abs(geometry.offset) < 1, 'cursor follows the prompt including its trailing space')
+  assert.ok(geometry.height <= 40 && geometry.overflow === 0, 'compact command bar and no clipped viewport row')
   await screen.click()
   assert.equal(await page.evaluate(() => document.activeElement ? document.activeElement.className : ""), "xd-term-capture", "clicking the terminal screen focuses textarea.xd-term-capture")
   await page.keyboard.type("whoami", { delay: 25 })
@@ -538,6 +551,9 @@ try {
   assert.equal(await splitRoot.locator('.xd-term-screen').count(), 2, 'terminal zone renders one live screen per session')
   await until(async () => (await getJson('/terminal/list')).terminals.filter(t => t.state === 'open').length === 2, 'split reuses both existing terminals without creating or closing one')
   await until(async () => (await primaryPane.innerText()).includes('tester@tester-box') && (await comparePane.innerText()).includes('tester@tester-box'), 'both panes receive their own shell prompt')
+  await comparePane.locator('.xd-term-capture').focus()
+  await page.keyboard.press('F6')
+  assert.equal(await comparePane.locator('.sd-command-input').evaluate(el => el === document.activeElement), true, 'F6 targets the command bar in its own pane')
   await primaryPane.locator('.xd-term-screen').click()
   await page.keyboard.type('pwd')
   await page.keyboard.press('Enter')
@@ -669,8 +685,8 @@ try {
     let ws = await assertWorkspace('ws07 default', { left: 280, monitor: 190, terminal: 380 });
     console.log('PASS layout-ws07-default: connected default fits viewport; compact monitor, file rows and terminal all contained');
     // Vertical separator: drag to both physical ends, proving each column's minimum preserves all content.
-    await dragSeparator('sep-columns', 2, ws.grid.top + ws.grid.h / 2); let lv = await waitLayout(v => v.leftWidth === 240, 'pointer vertical left minimum'); ws = await assertWorkspace('ws07 vertical-left', { left: 240 }); assert.ok(Math.abs(ws.right.w - (ws.grid.w - 240 - 30)) < 1.5, 'right column takes remaining width at left minimum');
-    await dragSeparator('sep-columns', 1498, ws.grid.top + ws.grid.h / 2); lv = await waitLayout(v => v.leftWidth === 420, 'pointer vertical right maximum'); ws = await assertWorkspace('ws07 vertical-right', { left: 420 }); assert.ok(Math.abs(ws.right.w - (ws.grid.w - 420 - 30)) < 1.5 && ws.right.w >= 420, 'right column remains at least files minimum width');
+    await dragSeparator('sep-columns', 2, ws.grid.top + ws.grid.h / 2); let lv = await waitLayout(v => v.leftWidth === 240, 'pointer vertical left minimum'); ws = await assertWorkspace('ws07 vertical-left', { left: 240 }); assert.ok(Math.abs(ws.right.w - (ws.grid.w - 240 - 16)) < 1.5, 'right column takes remaining width at left minimum');
+    await dragSeparator('sep-columns', 1498, ws.grid.top + ws.grid.h / 2); lv = await waitLayout(v => v.leftWidth === 420, 'pointer vertical right maximum'); ws = await assertWorkspace('ws07 vertical-right', { left: 420 }); assert.ok(Math.abs(ws.right.w - (ws.grid.w - 420 - 16)) < 1.5 && ws.right.w >= 420, 'right column remains at least files minimum width');
     console.log('PASS layout-ws07-pointer-columns: real pointer drag both ends retains readable terminal/files and sessions');
     const reset = async (id, key, expected, label) => { await page.locator('[data-testid=' + id + ']').dblclick(); await waitLayout(v => v[key] === expected, label); };
     await reset('sep-columns', 'leftWidth', 280, 'double-click restores column width');
@@ -678,7 +694,7 @@ try {
     ws = await assertWorkspace('ws07 before monitor drag', { left: 280 });
 
     await dragSeparator('sep-monitor', ws.grid.left + 60, 100); lv = await waitLayout(v => v.monitorHeight === 110, 'pointer monitor minimum'); ws = await assertWorkspace('ws07 monitor-min', { monitor: 110 });
-    const workspaceH = Math.floor(ws.grid.h), monMax = Math.max(110, Math.min(640, workspaceH - 30 - 140));
+    const workspaceH = Math.floor(ws.grid.h), monMax = Math.max(110, Math.min(640, workspaceH - 16 - 140));
     await dragSeparator('sep-monitor', ws.grid.left + 60, 940);
     lv = await waitLayout(v => v.monitorHeight === monMax, 'pointer monitor responsive maximum'); ws = await assertWorkspace('ws07 monitor-max', { monitor: monMax });
     console.log('PASS layout-ws07-pointer-monitor: upward minimum keeps CPU/memory/network and host/IP in compact three-line layout; downward maximum fits sessions minimum');
@@ -686,7 +702,7 @@ try {
     // Terminal: drag upward to minimum (more tool space), then downward to maximum (minimum tool body).
     ws = await assertWorkspace('ws07 before terminal drag', { monitor: 190 });
     await dragSeparator('sep-terminal', ws.grid.left + ws.grid.w / 2, 100); lv = await waitLayout(v => v.terminalHeight === 300, 'pointer terminal minimum'); ws = await assertWorkspace('ws07 terminal-min', { terminal: 300 });
-    const termMax = Math.max(300, Math.min(1600, workspaceH - 30 - 300));
+    const termMax = Math.max(300, Math.min(1600, workspaceH - 16 - 300));
     await dragSeparator('sep-terminal', ws.grid.left + ws.grid.w / 2, 940); lv = await waitLayout(v => v.terminalHeight === termMax, 'pointer terminal responsive maximum');;
     ws = await assertWorkspace('ws07 terminal-max', { terminal: termMax }); console.log('INFO layout-ws07-responsive-max: workspaceH=' + workspaceH + ', monitorMax=' + monMax + ', terminalMax=' + termMax);
     console.log('PASS layout-ws07-pointer-terminal: terminal minimum keeps prompt and files enlarge; responsive maximum leaves compact file header/row visible');

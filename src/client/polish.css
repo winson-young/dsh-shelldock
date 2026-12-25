@@ -59,7 +59,7 @@
   animation: sd-tide 19s ease-in-out infinite alternate;
   will-change: transform, opacity;
 }
-.sd-shell { position: relative; z-index: 1; padding: 14px 16px 13px; gap: 11px; }
+.sd-shell { position: relative; z-index: 1; padding: 8px 10px 7px; gap: 7px; }
 .sd-root ::selection { color: #f5fffc; background: rgba(100, 240, 207, .27); }
 .sd-root :focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }
 .sd-root * { scrollbar-width: thin; scrollbar-color: rgba(111, 184, 182, .3) transparent; }
@@ -74,7 +74,7 @@
 .sd-root ::-webkit-scrollbar-thumb:hover { background: rgba(100, 240, 207, .5); background-clip: padding-box; }
 
 /* ── 02 · Masthead, jewel mark and status lamps ─────────────────────── */
-.sd-root .sd-top { padding: 2px 4px 3px; gap: 12px 16px; align-items: center; }
+.sd-root .sd-top { padding: 0 2px; gap: 12px 16px; align-items: center; }
 .sd-root .sd-brand { gap: 12px; }
 .sd-root .sd-mark {
   position: relative;
@@ -133,7 +133,7 @@
 .sd-root .sd-dot.ok { background: var(--sd-accent); box-shadow: 0 0 9px rgba(100, 240, 207, .7); animation: sd-breathe-mint 2.6s ease-in-out infinite; }
 .sd-root .sd-dot.warn { background: var(--sd-warn); box-shadow: 0 0 9px rgba(255, 193, 107, .38); animation: sd-breathe-amber 3.2s ease-in-out infinite; }
 .sd-root .sd-foot {
-  padding: 7px 8px 0;
+  padding: 4px 4px 0;
   gap: 6px 16px;
   border-top: 1px solid rgba(160, 224, 221, .08);
   color: #76969d;
@@ -219,8 +219,18 @@
 .sd-root .sd-banner strong { color: #fff1cc; }
 
 /* ── 04 · Tideglass panels and headers ──────────────────────────────── */
-.sd-root .sd-grid { gap: 10px; }
-.sd-root .sd-column { gap: 10px; }
+/* Stacked columns have no separator in flow. Keep both panes sized, even in reverse order. */
+.sd-root .sd-grid.stacked { display: flex; flex-direction: column; flex: none; gap: 8px; }
+.sd-root .sd-grid.stacked .sd-column { display: flex; flex-direction: column; gap: 8px; }
+.sd-root .stacked .sd-left > .sd-zone { min-height: 100px; }
+.sd-root .stacked .sd-left > .sd-zone:has(.sd-sessions-body) { height: clamp(260px, 32vh, 340px); }
+.sd-root .stacked .sd-right > .sd-zone { min-height: 300px; height: 45vh; }
+.sd-root .stacked .sd-right > .sd-terminal { height: var(--sd-terminal-height); }
+.sd-root .sd-zone > .sd-body { padding: 7px 9px; }
+.sd-root .sd-terminal > .sd-body, .sd-root .sd-zone > .sd-tools-body, .sd-root .sd-zone > .sd-sessions-body {
+  display: flex; flex-direction: column; padding: 0;
+}
+.sd-root .sd-zone-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sd-root .sd-zone {
   position: relative;
   border: 1px solid rgba(160, 225, 220, .135);
@@ -249,17 +259,17 @@
 .sd-root[data-grid="false"] .sd-zone:hover { border-color: transparent; background: transparent; box-shadow: none; backdrop-filter: none; }
 .sd-root[data-grid="false"] .sd-zone::before { display: none; }
 .sd-root .sd-zone-head {
-  min-height: 43px;
-  padding: 9px 13px;
-  gap: 10px;
+  min-height: 34px;
+  padding: 4px 9px;
+  gap: 6px;
   border-bottom: 1px solid rgba(162, 224, 222, .085);
   background: linear-gradient(180deg, rgba(255, 255, 255, .042), rgba(255, 255, 255, .006));
 }
-.sd-root .sd-zone-title { gap: 8px; color: #d8efec; font: 600 12.5px/1.3 "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif); letter-spacing: .045em; }
+.sd-root .sd-zone-title { gap: 6px; color: #d8efec; font: 600 12.5px/1.3 "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif); letter-spacing: .045em; }
 .sd-root .sd-zone-title > svg {
-  width: 24px;
-  height: 24px;
-  padding: 4.5px;
+  width: 21px;
+  height: 21px;
+  padding: 3px;
   flex: none;
   opacity: 1;
   border-radius: 7px;
@@ -282,6 +292,7 @@
 /* ── 05 · Monitor · three warm instrument cells ────────────────────── */
 .sd-root .xd-monitor { gap: 8px; }
 .sd-root .xd-monitor .xd-metrics { gap: 7px; }
+.sd-root .xd-monitor:not(.xd-compact) .xd-metrics { flex: none; }
 .sd-root .xd-monitor .sd-metric {
   position: relative;
   overflow: hidden;
@@ -313,10 +324,10 @@
 .sd-root .xd-monitor.xd-compact .xd-monitor-id { font-size: 10.5px; line-height: 13px; }
 
 /* ── 06 · Session composer and hand-off rows ────────────────────────── */
-.sd-root .sd-session-connect { gap: 9px; padding: 10px 12px 12px; }
+.sd-root .sd-session-connect { gap: 6px; padding: 0 8px 7px; overflow: auto; }
 .sd-root .sd-session-top {
-  margin: 0 0 8px;
-  padding: 6px 8px 6px 10px;
+  margin: 6px 8px;
+  padding: 3px 5px 3px 7px;
   gap: 7px;
   border: 1px solid rgba(160, 224, 220, .1);
   border-radius: 10px;
@@ -327,15 +338,15 @@
 }
 .sd-root .sd-session-top > span:first-child { color: #b0cdcc; font-weight: 500; letter-spacing: .055em; }
 .sd-root .sd-session-top > span[aria-live] { padding: 2px 7px; border: 1px solid rgba(122, 217, 255, .11); border-radius: 999px; background: rgba(122, 217, 255, .06); color: #86c6cf; font-size: 9.5px; line-height: 1.45; }
-.sd-root .sd-session-top .sd-btn { border: 1px solid rgba(100, 240, 207, .18); border-radius: 8px; background: rgba(100, 240, 207, .075); color: #8df3df; box-shadow: none; }
+.sd-root .sd-session-top .sd-btn { min-height: 24px; border: 1px solid rgba(100, 240, 207, .18); border-radius: 8px; background: rgba(100, 240, 207, .075); color: #8df3df; box-shadow: none; }
 .sd-root .sd-session-top .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .37); background: rgba(100, 240, 207, .14); color: #e2fff8; }
-.sd-root .sd-session-connect .sd-empty { position: relative; min-height: 58px; padding: 5px 8px 7px 40px; align-items: flex-start; justify-content: center; gap: 3px; text-align: left; border-radius: 10px; }
+.sd-root .sd-session-connect .sd-empty { position: relative; min-height: 58px; padding: 5px 3px; flex: none; align-items: flex-start; justify-content: center; gap: 3px; text-align: left; border-radius: 10px; }
 .sd-root .sd-session-connect .sd-empty > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 21px; height: 21px; color: #73e8d2; opacity: .75; filter: drop-shadow(0 0 7px rgba(100, 240, 207, .24)); }
 .sd-root .sd-session-connect .sd-empty strong { color: #c9e8e4; font-size: 11.5px; font-weight: 600; letter-spacing: .025em; }
 .sd-root .sd-session-connect .sd-empty > span { color: #789aa1; font-size: 10.5px; line-height: 1.55; }
-.sd-root .sd-quick { gap: 7px; }
+.sd-root .sd-quick { gap: 5px; min-height: 110px; }
 .sd-root .sd-session-connect .sd-quick-head { gap: 6px; align-items: center; }
-.sd-root .sd-quick-head input { flex: 1 1 100%; width: 100%; min-width: 0; height: 36px; padding: 0 12px; border-radius: 11px; }
+.sd-root .sd-quick-head input { flex: 1 1 100%; width: 100%; min-width: 0; height: 29px; padding: 0 8px; border-radius: 7px; }
 .sd-root .sd-session-connect .sd-quick-head .sd-btn { min-height: 27px; padding: 4px 8px; gap: 4px; border: 1px solid rgba(151, 222, 217, .13); border-radius: 8px; background: rgba(141, 219, 214, .045); color: #9ac5c6; font-size: 10.5px; font-weight: 500; letter-spacing: .015em; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035); }
 .sd-root .sd-session-connect .sd-quick-head .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .29); background: rgba(100, 240, 207, .1); color: #e7fff9; }
 .sd-root .sd-quick-list { gap: 2px; padding-right: 2px; }
@@ -378,9 +389,15 @@
 
 /* ── 07 · Terminal · calm glass, warm lamp, living caret ────────────── */
 .sd-root .sd-zone.sd-terminal {
+  container-type: inline-size;
   border-color: rgba(123, 224, 214, .17);
   background: linear-gradient(155deg, rgba(8, 30, 39, .975) 0%, rgba(5, 20, 29, .985) 56%, rgba(4, 17, 26, .99) 100%);
   box-shadow: 0 26px 52px -31px rgba(0, 0, 0, .98), inset 0 1px 0 rgba(211, 255, 247, .07), 0 0 44px -32px rgba(100, 240, 207, .44);
+}
+.sd-root .sd-split-pane + .sd-split-pane { border-left: 1px solid var(--sd-border); }
+@container (max-width: 480px) {
+  .sd-root .sd-terminal-split { flex-direction: column; }
+  .sd-root .sd-split-pane + .sd-split-pane { border-left: 0; border-top: 1px solid var(--sd-border); }
 }
 .sd-root .sd-terminal .sd-zone-head { background: linear-gradient(180deg, rgba(138, 244, 224, .075), rgba(22, 62, 74, .16)); border-bottom-color: rgba(125, 220, 211, .12); }
 .sd-root .sd-terminal .sd-zone-title > svg { color: #82edf9; background: rgba(122, 217, 255, .08); box-shadow: inset 0 0 0 1px rgba(122, 217, 255, .13); filter: drop-shadow(0 0 8px rgba(122, 217, 255, .28)); }
@@ -389,7 +406,7 @@
   isolation: isolate;
   justify-content: center;
   overflow: hidden;
-  padding: 26px 30px;
+  padding: 14px 16px;
   color: #aac8c9;
   background:
     radial-gradient(ellipse 68% 95% at 10% 2%, rgba(43, 176, 155, .11), transparent 64%),
@@ -428,52 +445,65 @@
 
 .sd-root .xd-term-screen.sd-screen {
   position: relative;
-  padding: 17px 19px;
+  padding: 6px 9px;
   color: #d4eae8;
   background:
     radial-gradient(ellipse 72% 64% at 10% -8%, rgba(45, 169, 153, .11), transparent 68%),
-    repeating-linear-gradient(0deg, rgba(206, 255, 244, .016) 0, rgba(206, 255, 244, .016) 1px, transparent 1px, transparent 3px),
     linear-gradient(180deg, #061620 0%, #04111a 100%);
   scrollbar-color: rgba(111, 184, 182, .34) transparent;
 }
-.sd-root .xd-term-lines { text-shadow: 0 0 8px rgba(148, 240, 225, .065); }
-.sd-root .xd-term-cursor { border-radius: 2px; opacity: .9; background: linear-gradient(180deg, #a7fced, #49d7c1); box-shadow: 0 0 11px rgba(100, 240, 207, .5); animation: sd-caret 1.12s steps(1, end) infinite; }
+.sd-root .xd-term-lines {
+  --xd-line-height: 18px;
+  position: relative; height: 100%; overflow: clip; white-space: pre;
+  font: 400 12.5px/var(--xd-line-height) "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  font-variant-ligatures: none; font-kerning: none; letter-spacing: 0; word-spacing: 0;
+}
+.sd-root .xd-term-probe { position: absolute; right: 100%; visibility: hidden; width: 100ch; height: var(--xd-line-height); }
+.sd-root .xd-term-line { height: var(--xd-line-height); }
+.sd-root .xd-term-cell { display: inline-block; vertical-align: top; text-align: center; }
+.sd-root .xd-term-anchor { position: absolute; width: 1ch; height: var(--xd-line-height); top: 0; left: 0; pointer-events: none; }
+.sd-root .xd-term-cursor { position: absolute; inset: 0; background: #7ef4dc; border-radius: 1px; opacity: .58; }
+.sd-root .xd-term-screen:focus-within .xd-term-cursor { animation: sd-caret 1.12s steps(1, end) infinite; }
+.sd-root [data-cursor-shape="bar"] .xd-term-cursor { width: 2px; opacity: 1; }
+.sd-root [data-cursor-shape="underline"] .xd-term-cursor { top: auto; height: 2px; opacity: 1; }
+.sd-root [data-cursor-shape="block"] .xd-term-cursor { background: rgba(126, 244, 220, .68); }
 .sd-root .xd-term-title { color: #e4f8f3; font: 600 17px/1.4 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .03em; }
-.sd-root .xd-term-placeholder { padding: 20px 24px; color: #9fbebf; font: 500 12px/1.9 "Cascadia Code", Consolas, "Microsoft YaHei UI", monospace; }
-.sd-root .xd-term-status { margin: 9px 13px 0; padding: 9px 12px; border: 1px solid rgba(255, 142, 158, .32); border-radius: 10px; background: linear-gradient(90deg, rgba(100, 33, 48, .58), rgba(57, 25, 37, .56)); color: #ffc3cb; font-size: 11.5px; line-height: 1.6; box-shadow: inset 2px 0 0 rgba(255, 142, 158, .72); }
+.sd-root .xd-term-placeholder { padding: 6px 8px; color: #9fbebf; font: 500 12px/1.9 "Cascadia Code", Consolas, "Microsoft YaHei UI", monospace; }
+.sd-root .xd-term-status { margin: 4px 8px 0; padding: 4px 8px; border: 1px solid rgba(255, 142, 158, .32); border-radius: 10px; background: linear-gradient(90deg, rgba(100, 33, 48, .58), rgba(57, 25, 37, .56)); color: #ffc3cb; font-size: 11.5px; line-height: 1.6; box-shadow: inset 2px 0 0 rgba(255, 142, 158, .72); }
 .sd-root .sd-command-bar {
-  gap: 9px;
-  padding: 10px 12px;
+  gap: 5px;
+  padding: 4px 7px;
   border-top: 1px solid rgba(139, 221, 214, .115);
   background: linear-gradient(180deg, rgba(7, 23, 32, .86), rgba(4, 16, 24, .95));
 }
-.sd-root .sd-command-prompt { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border: 1px solid rgba(100, 240, 207, .26); border-radius: 8px; background: linear-gradient(145deg, rgba(100, 240, 207, .18), rgba(122, 217, 255, .055)); color: #94f9e6; font: 700 13px/1 "Cascadia Code", Consolas, monospace; text-shadow: 0 0 10px rgba(100, 240, 207, .3); box-shadow: 0 0 17px -9px rgba(100, 240, 207, .6); }
-.sd-root .sd-command-input { height: 34px; padding: 0 12px; border-radius: 10px; font: 500 12px/1.4 "Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; }
-.sd-root .xd-term-command .sd-btn { min-height: 34px; padding: 0 15px; border-radius: 10px; border-color: rgba(174, 255, 239, .44); background: linear-gradient(135deg, #6af1d6, #45d0d1); color: #032925; font-weight: 650; box-shadow: 0 8px 20px -11px rgba(73, 228, 204, .84), inset 0 1px 0 rgba(255, 255, 255, .4); }
+.sd-root .sd-command-prompt { flex: none; color: #94f9e6; font: 700 13px/1 Consolas, monospace; cursor: text; }
+.sd-root .sd-command-input { height: 28px; padding: 0 8px; border-radius: 6px; font: 400 12.5px/1.4 "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; }
+.sd-root .sd-split-pane .sd-command-prompt { display: none; }
+.sd-root .xd-term-command .sd-btn { min-height: 28px; padding: 0 9px; border-radius: 6px; white-space: nowrap; border-color: rgba(174, 255, 239, .44); background: linear-gradient(135deg, #6af1d6, #45d0d1); color: #032925; font-weight: 650; box-shadow: 0 8px 20px -11px rgba(73, 228, 204, .84), inset 0 1px 0 rgba(255, 255, 255, .4); }
 .sd-root .xd-term-command .sd-btn:hover:not(:disabled) { border-color: rgba(210, 255, 246, .75); background: linear-gradient(135deg, #8afbe5, #60dfe1); color: #021e1c; }
 .sd-root .xd-term-command .sd-btn:disabled { opacity: .38; border-color: rgba(170, 228, 224, .16); background: linear-gradient(180deg, rgba(26, 55, 67, .86), rgba(13, 36, 48, .86)); color: #a4bfc1; box-shadow: none; }
 
 /* ── 08 · Tool bay and tab rail ─────────────────────────────────────── */
-.sd-root .sd-tabs { gap: 4px; padding: 8px 11px; border-bottom: 1px solid rgba(160, 224, 221, .09); background: linear-gradient(180deg, rgba(255, 255, 255, .018), rgba(2, 14, 23, .27)); }
-.sd-root .sd-tab { top: 0; padding: 6px 11px; border: 1px solid transparent; border-radius: 9px; color: #86a8ad; background: transparent; font: 500 11.5px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .02em; transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.sd-root .sd-tabs { gap: 2px; padding: 4px 7px; border-bottom: 1px solid rgba(160, 224, 221, .09); background: linear-gradient(180deg, rgba(255, 255, 255, .018), rgba(2, 14, 23, .27)); }
+.sd-root .sd-tab { top: 0; padding: 4px 9px; white-space: nowrap; border: 1px solid transparent; border-radius: 9px; color: #86a8ad; background: transparent; font: 500 11.5px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .02em; transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .sd-root .sd-tab:hover { color: #dff5f2; background: rgba(144, 226, 218, .075); border-color: transparent; }
 .sd-root .sd-tab[aria-selected="true"] { color: #eafffa; background-color: rgba(100, 240, 207, .08); background-image: linear-gradient(135deg, rgba(100, 240, 207, .18), rgba(122, 217, 255, .095)); border-color: rgba(100, 240, 207, .25); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .075), 0 5px 16px -11px rgba(100, 240, 207, .75); font-weight: 600; }
 .sd-root .sd-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 26%; right: 26%; bottom: -1px; height: 2px; border-radius: 99px; background: linear-gradient(90deg, transparent, #7bf5df, transparent); box-shadow: 0 0 8px rgba(100, 240, 207, .52); }
 .sd-root #sd-tool-pane { padding: 0; background: radial-gradient(ellipse at 95% 0%, rgba(93, 163, 223, .045), transparent 48%); }
-.sd-root .xd-tool { gap: 10px; padding: 13px 15px; color: #c1dad9; font-size: 12px; line-height: 1.6; }
-.sd-root .xd-tool.xd-placeholder { justify-content: center; align-items: flex-start; gap: 8px; padding: 22px 26px; background: radial-gradient(ellipse 58% 85% at 8% 20%, rgba(100, 240, 207, .065), transparent 66%); }
+.sd-root .xd-tool { gap: 6px; padding: 7px 9px; color: #c1dad9; font-size: 12px; line-height: 1.6; }
+.sd-root .xd-tool.xd-placeholder { justify-content: center; align-items: flex-start; gap: 5px; padding: 10px 14px; background: radial-gradient(ellipse 58% 85% at 8% 20%, rgba(100, 240, 207, .065), transparent 66%); }
 .sd-root .xd-tool.xd-placeholder::before { content: "❯_"; display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 6px; flex: none; border: 1px solid rgba(100, 240, 207, .22); border-radius: 14px; background: linear-gradient(145deg, rgba(100, 240, 207, .145), rgba(122, 217, 255, .045)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 14px 28px -19px rgba(100, 240, 207, .62); color: #8df4e0; font: 700 15px/1 "Cascadia Code", Consolas, monospace; letter-spacing: -.09em; text-indent: -.09em; text-shadow: 0 0 13px rgba(100, 240, 207, .3); }
 .sd-root .xd-tool.xd-placeholder strong { color: #def3f0; font: 600 13.5px/1.55 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }
 .sd-root .xd-tool.xd-placeholder p { max-width: 450px; color: #84a5ab; font-size: 11.5px; line-height: 1.85; }
-.sd-root .xd-toolbar { gap: 7px; }
+.sd-root .xd-toolbar { gap: 5px; }
 .sd-root .xd-dim, .sd-root .xd-hint { color: #7e9ca3; font-size: 10.5px; line-height: 1.65; }
 .sd-root .xd-quickcmd { padding: 3px 8px; border: 1px solid rgba(147, 214, 217, .075); border-radius: 6px; background: rgba(132, 203, 218, .055); color: #a8c9d2; font-family: "Cascadia Code", Consolas, monospace; }
 .sd-root .xd-result { max-height: 230px; padding: 9px 11px; border: 1px solid rgba(147, 220, 217, .12); border-radius: 11px; background: linear-gradient(155deg, rgba(3, 14, 22, .81), rgba(8, 24, 33, .62)); box-shadow: inset 0 1px 16px rgba(0, 0, 0, .17); }
 .sd-root .xd-result-head { margin-bottom: 7px; color: #91b9be; font-size: 10.5px; }
 .sd-root .xd-output { color: #c4dedd; font-size: 11px; line-height: 1.7; }
 .sd-root .xd-table { font-size: 11.5px; }
-.sd-root .xd-table th { padding: 8px 10px; border-bottom: 1px solid rgba(147, 219, 216, .12); background: rgba(8, 26, 36, .98); color: #86aeb3; font-size: 10.5px; font-weight: 600; letter-spacing: .045em; }
-.sd-root .xd-table td { padding: 7px 10px; border-bottom: 1px solid rgba(173, 231, 223, .065); }
+.sd-root .xd-table th { padding: 5px 8px; border-bottom: 1px solid rgba(147, 219, 216, .12); background: rgba(8, 26, 36, .98); color: #86aeb3; font-size: 10.5px; font-weight: 600; letter-spacing: .045em; }
+.sd-root .xd-table td { padding: 5px 8px; border-bottom: 1px solid rgba(173, 231, 223, .065); }
 .sd-root .xd-table tbody tr:hover td { background: rgba(100, 240, 207, .055); }
 .sd-root .xd-table tr.xd-selected td { background: rgba(100, 240, 207, .105); }
 .sd-root .xd-filename { color: #a7eeed; transition: color .16s ease; }
@@ -629,7 +659,7 @@
 
 /* ── 11 · Fit the smaller windows without sacrificing type ─────────── */
 @media (max-width: 900px) {
-  .sd-root .sd-shell { padding: 11px 12px 11px; gap: 9px; }
+  .sd-root .sd-shell { padding: 7px 8px; gap: 6px; }
   .sd-root .sd-top { padding: 1px 2px 2px; gap: 9px 10px; }
   .sd-root .sd-mark { width: 38px; height: 38px; border-radius: 12px; }
   .sd-root .sd-title { font-size: 20px; }
@@ -643,7 +673,7 @@
   .sd-root .sd-manager-toolbar { padding: 9px 11px; }
 }
 @media (max-width: 640px) {
-  .sd-root .sd-shell { padding: 10px; }
+  .sd-root .sd-shell { padding: 6px; }
   .sd-root .sd-brand { align-items: flex-start; gap: 8px; min-width: 0; }
   .sd-root .sd-brand > div:last-child { min-width: 0; }
   .sd-root .sd-mark { width: 32px; height: 32px; border-radius: 10px; }
@@ -656,10 +686,9 @@
   .sd-root .sd-badge { margin-right: 1px; }
   .sd-root .sd-top .sd-actions > .sd-btn { padding: 4px 7px; }
   .sd-root .sd-zone { border-radius: 15px; }
-  .sd-root .sd-zone-head { padding: 8px 11px; min-height: 41px; }
   .sd-root .sd-zone-title { font-size: 12px; letter-spacing: .025em; }
   .sd-root .sd-zone-actions .sd-pill { display: none; }
-  .sd-root .sd-screen:not(.xd-term-screen) { padding: 21px 20px; }
+  .sd-root .sd-screen:not(.xd-term-screen) { padding: 10px 12px; }
   .sd-root .sd-screen:not(.xd-term-screen)::after { width: 170px; height: 170px; margin-top: -85px; right: -20px; opacity: .8; }
   .sd-root .sd-screen-hint { padding-left: 15px; font-size: 11.5px; line-height: 1.8; }
   .sd-root .sd-foot { padding: 6px 3px 0; font-size: 9.5px; gap: 5px 10px; }
@@ -667,7 +696,7 @@
   .sd-root .sd-modal-main { grid-template-rows: auto minmax(0, 1fr); align-content: normal; }
   .sd-root .sd-dialog-head { font-size: 15px; }
   .sd-root .sd-setting { gap: 14px; padding: 12px 0; }
-  .sd-root .sd-x-tool, .sd-root .xd-tool { padding: 11px 12px; }
+  .sd-root .sd-x-tool, .sd-root .xd-tool { padding: 6px 7px; }
 }
 /* The in-product preference covers decorative pseudo-elements too (not only real elements). */
 .sd-root[data-reduce-motion="true"]::before, .sd-root[data-reduce-motion="true"]::after, .sd-root[data-reduce-motion="true"] *::before, .sd-root[data-reduce-motion="true"] *::after { animation: none !important; transition: none !important; }

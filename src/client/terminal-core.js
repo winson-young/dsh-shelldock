@@ -1018,7 +1018,7 @@ class TerminalEmulator {
 
   // ---- snapshots -------------------------------------------------------
 
-  _rowToSpans(row) {
+  _rowToSpans(row, fixedCells) {
     const spans = [];
     let current = null;
     let currentStyle = null;
@@ -1027,7 +1027,9 @@ class TerminalEmulator {
       const cell = row ? row[x] : BLANK_CELL;
       if (!cell || cell.width === 0) continue; // wide-character continuation cells emit no text
       const style = cell.style || DEFAULT_STYLE;
-      if (current && sameStyle(currentStyle, style)) {
+      // Preserve actual VT cell widths for fallback glyphs without splitting ordinary ASCII runs.
+      const fixed = fixedCells && (cell.width !== 1 || cell.text.length !== 1 || cell.text.charCodeAt(0) > 127);
+      if (current && !fixed && !current.cellWidth && sameStyle(currentStyle, style)) {
         current.text += cell.text;
       } else {
         currentStyle = style;
@@ -1035,6 +1037,7 @@ class TerminalEmulator {
           text: cell.text, fg: style.fg, bg: style.bg, bold: style.bold, dim: style.dim,
           italic: style.italic, underline: style.underline, inverse: style.inverse, strike: style.strike,
         };
+        if (fixed) current.cellWidth = cell.width;
         spans.push(current);
       }
     }
@@ -1066,7 +1069,7 @@ class TerminalEmulator {
   // Viewport snapshot used by React. When scrolled up, lines are the visible history window and
   // cursor.y is reported in viewport coordinates (screen y + scroll offset; may be >= rows).
   // cursor.visible is the DECTCEM (?25) flag; callers should draw only when visible && cursor.y < rows.
-  snapshot() {
+  snapshot({ fixedCells = false } = {}) {
     const offset = Math.min(this._scrollOffset, this._scrollback.length);
     const sbLen = this._scrollback.length;
     const start = sbLen - offset;
@@ -1074,7 +1077,7 @@ class TerminalEmulator {
     for (let y = 0; y < this._rows; y++) {
       const index = start + y;
       const row = index < sbLen ? this._scrollback[index] : (this._screen.lines[index - sbLen] || null);
-      lines[y] = { spans: this._rowToSpans(row) };
+      lines[y] = { spans: this._rowToSpans(row, fixedCells) };
     }
     const s = this._screen;
     return {
