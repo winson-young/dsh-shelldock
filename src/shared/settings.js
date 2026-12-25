@@ -20,7 +20,7 @@ const rows = [
   ['terminal.rightClickPaste', 'terminal', '右键粘贴', true, 'boolean', 'immediate'],
   ['terminal.keepaliveSeconds', 'terminal', '保活间隔（秒）', 30, ['integer', 0, 3600], 'next-connection'],
   ['transfer.confirmOverwrite', 'transfer', '覆盖前确认', true, 'boolean', 'immediate'],
-  ['transfer.concurrent', 'transfer', '并发传输数', 2, ['enum-number', [1, 2, 4]], 'immediate'],
+  ['transfer.concurrent', 'transfer', '并发传输数', 2, ['enum-number', [1, 2, 3, 4]], 'immediate'],
   ['monitor.refreshMs', 'monitor', '监控刷新周期', 2000, ['enum-number', [1000, 2000, 5000]], 'immediate'],
 ]
 

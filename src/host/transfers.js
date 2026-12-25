@@ -1,621 +1,569 @@
-/** SSH file-transfer queue backend. Wraps ssh2 SFTP fastPut/fastGet with bounded concurrency, cancellation and retry. */
-import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
+import os from 'node:os'
+import crypto from 'node:crypto'
+import {
+  TRANSFER_CHUNK_BYTES, TRANSFER_POLICIES, sftpCall, normalizeRelativePath, normalizeManifest,
+  manifestRoots, manifestSubtree, manifestBytes, remoteJoin, localJoin, collectRemoteConflicts,
+  collectLocalConflicts, buildConflicts, validatePolicy, uploadManifest, downloadManifest, walkRemoteManifest,
+} from './transfer-kernel.js'
 
-const DEFAULT_CONCURRENCY = 2
-const MIN_CONCURRENCY = 1
-const MAX_CONCURRENCY = 4
-const PROGRESS_NOTIFY_INTERVAL_MS = 100
-const PROGRESS_NOTIFY_BYTES = 256 * 1024
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
-const SFTP_STATUS_NAMES = {
-  1: 'SFTP_EOF',
-  2: 'SFTP_NO_SUCH_FILE',
-  3: 'SFTP_PERMISSION_DENIED',
-  4: 'SFTP_FAILURE',
-  5: 'SFTP_BAD_MESSAGE',
-  6: 'SFTP_NO_CONNECTION',
-  7: 'SFTP_CONNECTION_LOST',
-  8: 'SFTP_OP_UNSUPPORTED',
+export const TRANSFER_CONCURRENCY_MAX = 4
+export const TRANSFER_CONCURRENCY_DEFAULT = 2
+
+export function transferError(status, code, message, details) {
+  const error = new Error(message)
+  error.status = status
+  error.code = code
+  if (details !== undefined) error.details = details
+  return error
 }
 
-/** Error carrying an HTTP-ish status plus a stable machine code. */
-export function transferError(status, code, message) {
-  const err = new Error(message)
-  err.name = 'TransferError'
-  err.status = status
-  err.code = code
-  return err
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
+const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value))
+const now = clock => { try { return new Date(clock()).toISOString() } catch { return new Date().toISOString() } }
+
+function validateSession(args) {
+  if (!isObject(args)) throw transferError(400, 'INVALID_TRANSFER', 'Invalid transfer request')
+  if (typeof args.sessionId !== 'string' || !args.sessionId.trim()) throw transferError(400, 'INVALID_SESSION', 'Invalid sessionId')
+  return args.sessionId
 }
 
-function normalizeFailure(err, fallbackCode = 'TRANSFER_FAILED') {
-  if (err && typeof err === 'object') {
-    let code
-    if (typeof err.code === 'string' && err.code) code = err.code
-    else if (typeof err.code === 'number') code = SFTP_STATUS_NAMES[err.code] || `SFTP_ERROR_${err.code}`
-    if (!code) code = fallbackCode
-    const message = typeof err.message === 'string' && err.message ? err.message : String(err)
-    return { code, message }
+function validateName(value, field = 'name') {
+  if (typeof value !== 'string' || !value.trim() || value === '.' || value === '..' || /[\\/\0\x00-\x1f]/.test(value) || Buffer.byteLength(value) > 255) {
+    throw transferError(400, 'INVALID_NAME', 'Invalid ' + field)
   }
-  return { code: fallbackCode, message: String(err ?? 'Transfer failed') }
+  return value
 }
 
-function isArgsObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
+function cleanseRemoteDir(value) {
+  if (value === undefined || value === null) return '.'
+  if (typeof value !== 'string' || !value.trim() || value.includes('\\') || value.includes('\0') || /[\x00-\x1f]/.test(value)) {
+    throw transferError(400, 'INVALID_REMOTE_DIR', 'Invalid remoteDir')
+  }
+  const slash = value.replace(/\/+$/, '')
+  const out = slash || (value.startsWith('/') ? '/' : '.')
+  if (out.split('/').includes('..')) throw transferError(400, 'INVALID_REMOTE_DIR', 'remoteDir must not contain ..')
+  return out
 }
 
-function validateSessionId(sessionId) {
-  if (typeof sessionId !== 'string' || sessionId.trim().length === 0) {
-    throw transferError(400, 'INVALID_SESSION', 'sessionId must be a non-empty string')
+function cleanseRemotePath(value) {
+  if (typeof value !== 'string' || !value.trim() || value.includes('\\') || /[\x00-\x1f]/.test(value)) {
+    throw transferError(400, 'INVALID_REMOTE_PATH', 'Invalid remotePath')
   }
-  return sessionId
+  const out = value.replace(/\/+$/, '')
+  if (!out) return '/'
+  if (out.split('/').includes('..')) throw transferError(400, 'INVALID_REMOTE_PATH', 'remotePath must not contain ..')
+  return out
 }
 
-function validateName(name) {
-  if (typeof name !== 'string') throw transferError(400, 'INVALID_NAME', 'name must be a string')
-  if (name.length === 0 || name.trim().length === 0) throw transferError(400, 'INVALID_NAME', 'name must not be empty')
-  if (name === '.' || name.includes('..') || name.includes('/') || name.includes('\\')) {
-    throw transferError(400, 'INVALID_NAME', 'name must not contain path separators or ".."')
+function cleanseLocalDestination(value) {
+  if (typeof value !== 'string' || !value.trim() || value.includes('\0') || !path.isAbsolute(value)) {
+    throw transferError(400, 'INVALID_DESTINATION', 'destinationDir must be an absolute local directory')
   }
-  if (CONTROL_CHARS.test(name)) throw transferError(400, 'INVALID_NAME', 'name must not contain control characters')
-  return name
+  let real
+  try { real = fs.realpathSync(value) } catch { throw transferError(400, 'INVALID_DESTINATION', 'The local destination directory does not exist') }
+  if (!fs.statSync(real).isDirectory()) throw transferError(400, 'INVALID_DESTINATION', 'The local destination is not a directory')
+  return real
 }
 
-function validateRemoteDir(remoteDir) {
-  if (typeof remoteDir !== 'string' || remoteDir.length === 0) {
-    throw transferError(400, 'INVALID_REMOTE_DIR', 'remoteDir must be a non-empty string')
+function normalizeKernelError(error, fallbackMessage = 'Transfer failed') {
+  if (error && Number.isInteger(error.status)) return error
+  if (typeof error?.code === 'number') {
+    const mapped = { 2: 'SFTP_NOT_FOUND', 3: 'SFTP_PERMISSION_DENIED', 4: 'SFTP_FILE_OPERATION_FAILED', 6: 'SFTP_CONNECTION_LOST', 7: 'SFTP_CONNECTION_LOST' }[error.code] || 'SFTP_FAILED'
+    return transferError(mapped === 'SFTP_NOT_FOUND' ? 404 : ['SFTP_PERMISSION_DENIED', 'SFTP_CONNECTION_LOST'].includes(mapped) ? 403 : 502, mapped, error.message || fallbackMessage)
   }
-  if (CONTROL_CHARS.test(remoteDir)) throw transferError(400, 'INVALID_REMOTE_DIR', 'remoteDir must not contain control characters')
-  if (remoteDir !== '.' && !remoteDir.startsWith('/')) {
-    throw transferError(400, 'INVALID_REMOTE_DIR', 'remoteDir must be "." or an absolute POSIX path starting with "/"')
+  const code = error && typeof error.code === 'string' ? error.code : 'TRANSFER_FAILED'
+  const message = error && error.message ? error.message : fallbackMessage
+  if (/^INVALID_|^CONFLICT_|^TRANSFER_(UNSUPPORTED_TYPE|SIZE_MISMATCH|CANCELLED|TYPE_MISMATCH|PATH|MANIFEST)/.test(code) || code === 'STAGE_ALREADY_COMMITTED') {
+    return transferError(/CONFLICT/.test(code) ? 409 : code === 'TRANSFER_UNSUPPORTED_TYPE' ? 422 : 400, code, message, error.details)
   }
-  if (remoteDir.split('/').includes('..')) {
-    throw transferError(400, 'INVALID_REMOTE_DIR', 'remoteDir must not contain ".." segments')
+  if (error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) {
+    if (error.level === 'server' || /SFTP/i.test(code) || /No such file/i.test(message)) return transferError(404, 'REMOTE_NOT_FOUND', message, error.details)
   }
-  return remoteDir
+  if (/^SFTP_PERMISSION_DENIED$/i.test(code)) return transferError(403, 'SFTP_PERMISSION_DENIED', message)
+  if (/SFTP_NO_SUCH_FILE|SFTP_NOT_FOUND/.test(code)) return transferError(404, 'REMOTE_NOT_FOUND', message)
+  if (code === 'NOT_CONNECTED') return transferError(409, 'NOT_CONNECTED', message)
+  if (code === 'TRANSFER_BUSY') return transferError(409, code, message)
+  return error instanceof Error ? error : transferError(502, 'TRANSFER_FAILED', message)
 }
 
-function validateRemotePath(remotePath) {
-  if (typeof remotePath !== 'string' || remotePath.trim().length === 0) {
-    throw transferError(400, 'INVALID_REMOTE_PATH', 'remotePath must be a non-empty string')
-  }
-  if (CONTROL_CHARS.test(remotePath)) {
-    throw transferError(400, 'INVALID_REMOTE_PATH', 'remotePath must not contain NUL or control characters')
-  }
-  return remotePath
+function appendReason(reason, detail) {
+  const current = reason && typeof reason === 'object' ? reason : {}
+  return { ...current, details: [detail, current.details].filter(Boolean).join('; ') }
 }
 
-/** Last path segment of a POSIX remote path (trailing slashes ignored). */
-function basenameOf(remotePath) {
-  const trimmed = remotePath.replace(/\/+$/, '')
-  const idx = trimmed.lastIndexOf('/')
-  return idx >= 0 ? trimmed.slice(idx + 1) : trimmed
-}
+function unlinkQuiet(file) { try { fs.unlinkSync(file) } catch { /* best effort */ } }
+function removeTreeQuiet(dir) { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 30 }) } catch { /* best effort */ } }
 
-/** Name derived from remotePath; allows ".." inside a real file name but rejects unsafe whole names. */
-function deriveDownloadName(remotePath) {
-  const base = basenameOf(remotePath)
-  if (!base || base === '.' || base === '..' || base.includes('/') || base.includes('\\') || CONTROL_CHARS.test(base)) {
-    throw transferError(400, 'INVALID_NAME', 'Cannot derive a file name from remotePath; pass name explicitly')
-  }
-  return base
-}
-
-function isClientAlive(client) {
-  if (!client || typeof client.sftp !== 'function') return false
-  if (client.destroyed === true) return false
-  if (client._sock && client._sock.destroyed === true) return false
-  return true
-}
-
-export function createTransferService({ connections, logger = null, tempDir = null, clock = () => new Date() } = {}) {
-  if (!connections || typeof connections.getSessionClient !== 'function') {
-    throw new TypeError('createTransferService requires connections.getSessionClient(sessionId)')
-  }
-
-  // Each service instance owns one private sub-directory under the configured base (or os.tmpdir()).
-  const baseDir = tempDir ? path.resolve(String(tempDir)) : os.tmpdir()
-  fs.mkdirSync(baseDir, { recursive: true })
-  const rootDir = fs.mkdtempSync(path.join(baseDir, 'shelldock-transfers-'))
-  try { fs.chmodSync(rootDir, 0o700) } catch { /* best effort (no-op on Windows) */ }
-
+export function createTransferService({ connections, logger = null, tempDir, clock = Date.now } = {}) {
+  if (!connections || typeof connections.getSessionClient !== 'function') throw new TypeError('connections is required')
+  const base = tempDir || os.tmpdir()
+  fs.mkdirSync(base, { recursive: true })
+  const rootDir = fs.mkdtempSync(path.join(base, 'shelldock-transfers-'))
   const records = []
+  const stages = new Map()
   const listeners = new Set()
-  let concurrency = DEFAULT_CONCURRENCY
+  let concurrency = TRANSFER_CONCURRENCY_DEFAULT
+  let seq = 0
+  let active = 0
   let disposed = false
-  let disposePromise = null
-  let pumping = false
-  let repump = false
-  let seqCounter = 0
-  let orderCounter = 0
-
-  function nowIso() {
-    let value
-    try { value = clock() } catch { value = null }
-    const date = value instanceof Date ? value : new Date(value ?? Date.now())
-    return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString()
-  }
-
-  function log(level, message, data) {
-    if (!logger) return
-    try {
-      const fn = logger[level] || logger.log || logger.info
-      if (typeof fn === 'function') fn.call(logger, message, data)
-    } catch { /* a broken logger must never break scheduling */ }
-  }
 
   function snapshot(rec) {
     const out = {
-      id: rec.id,
-      sessionId: rec.sessionId,
-      direction: rec.direction,
-      name: rec.name,
-      remotePath: rec.remotePath,
-      size: rec.size,
-      transferred: rec.transferred,
-      state: rec.state,
-      createdAt: rec.createdAt,
+      id: rec.id, sessionId: rec.sessionId, direction: rec.direction, name: rec.name,
+      remotePath: rec.remotePath, size: rec.size, transferred: rec.transferred,
+      state: rec.state, createdAt: rec.createdAt, startedAt: rec.startedAt, finishedAt: rec.finishedAt,
+      conflictPolicy: rec.conflictPolicy || null,
+      chunks: rec.chunks || 0, chunkBytes: TRANSFER_CHUNK_BYTES,
+      skippedPaths: [...(rec.skippedPaths || [])],
+      skippedCount: (rec.skippedPaths || []).length,
+      failedItems: clone(rec.failedItems || []), failedCount: (rec.failedItems || []).length,
+      items: clone(rec.items || []),
     }
-    if (rec.startedAt !== undefined) out.startedAt = rec.startedAt
-    if (rec.finishedAt !== undefined) out.finishedAt = rec.finishedAt
-    if (rec.error !== undefined) out.error = { code: rec.error.code, message: rec.error.message }
+    if (rec.error) out.error = { code: rec.error.code, message: rec.error.message, ...(rec.error.details !== undefined ? { details: clone(rec.error.details) } : {}) }
+    if (rec.direction === 'download' && rec.destinationDir) out.destinationDir = rec.destinationDir
+    if (rec.itemKind) out.itemKind = rec.itemKind
+    if (rec.plan) out.plan = clone(rec.plan)
     return out
   }
-
-  function notify(rec) {
-    if (listeners.size === 0) return
+  function emit(rec) {
+    const copy = snapshot(rec)
     for (const listener of [...listeners]) {
-      try {
-        const result = listener(snapshot(rec))
-        if (result && typeof result.then === 'function') result.then(undefined, () => {})
-      } catch { /* one bad listener must never break scheduling or other listeners */ }
+      try { listener(copy) } catch (error) { try { logger?.warn?.({ err: error }, 'transfer listener failed') } catch { /* ignore */ } }
     }
   }
-
   function findRecord(id) {
-    return records.find(rec => rec.id === id) || null
+    if (typeof id !== 'string') return null
+    return records.find(item => item.id === id) || null
   }
-
-  function countRunning() {
-    let count = 0
-    for (const rec of records) if (rec.state === 'running') count += 1
-    return count
-  }
-
-  function pickNextQueued() {
-    let best = null
-    for (const rec of records) {
-      if (rec.state === 'queued' && (best === null || rec._seq < best._seq)) best = rec
+  function attachSftp(rec, sftp) {
+    rec.sftp = sftp
+    const abort = () => {
+      if (rec.settled || rec.sftp !== sftp) return
+      const code = 'SFTP_CONNECTION_LOST'
+      finishFailure(rec, Object.assign(new Error('Remote SFTP channel closed during transfer'), { code }))
+      pump()
     }
-    return best
+    rec.onSftpError = abort
+    rec.onSftpClose = abort
+    if (typeof sftp.on === 'function') { sftp.on('error', abort); sftp.on('close', abort) }
   }
-
-  function closeSftp(sftp, abort) {
+  function detachSftp(rec, abort) {
+    const sftp = rec.sftp
+    rec.sftp = null
     if (!sftp) return
-    try {
-      if (abort) {
-        if (typeof sftp.destroy === 'function') sftp.destroy()
-        else if (typeof sftp.end === 'function') sftp.end()
-      } else if (typeof sftp.end === 'function') sftp.end()
-      else if (typeof sftp.destroy === 'function') sftp.destroy()
-    } catch { /* closing a dead channel is not an error for the queue */ }
-  }
-
-  function removeFileQuietly(filePath) {
-    if (!filePath) return
-    try { fs.rmSync(filePath, { force: true }) } catch { /* dispose retries the whole directory */ }
-  }
-
-  function pump() {
-    if (disposed) return
-    if (pumping) { repump = true; return }
-    pumping = true
-    try {
-      do {
-        repump = false
-        while (!disposed && countRunning() < concurrency) {
-          const next = pickNextQueued()
-          if (!next) break
-          try {
-            startTask(next)
-          } catch (err) {
-            if (!next.settled) {
-              const failure = normalizeFailure(err)
-              failRecord(next, failure.code, failure.message)
-            }
-          }
-        }
-      } while (repump && !disposed)
-    } finally {
-      pumping = false
+    if (typeof sftp.removeListener === 'function') {
+      try { sftp.removeListener('error', rec.onSftpError); sftp.removeListener('close', rec.onSftpClose) } catch { /* ignore */ }
     }
+    try { if (abort && typeof sftp.destroy === 'function') sftp.destroy() ; else if (typeof sftp.end === 'function') sftp.end() } catch { /* ignore */ }
   }
-
-  function failRecord(rec, code, message) {
+  function cleanupDownload(rec) {
+    if (rec.direction !== 'download' || !rec.workRoot) return
+    removeTreeQuiet(rec.workRoot)
+    if (rec.destinationDir) rec.localPath = null
+    rec.workRoot = null
+  }
+  function finishSuccess(rec, outcome) {
+    if (rec.settled) return
+    rec.settled = true
+    rec.state = 'done'
+    rec.finishedAt = now(clock)
+    rec.items = outcome.items || []
+    rec.failedItems = outcome.failedItems || []
+    rec.skippedPaths = outcome.skippedPaths || []
+    if (!rec.size) rec.size = outcome.totalBytes || rec.transferred
+    rec.transferred = rec.size
+    rec.plan = { plannedFiles: outcome.plannedFiles || 0, totalBytes: rec.size, skippedCount: rec.skippedPaths.length, conflictCount: (outcome.conflicts || []).length }
+    detachSftp(rec, false)
+    if (rec.direction === 'download' && rec.destinationDir && rec.workRoot) { removeTreeQuiet(rec.workRoot); rec.workRoot = null }
+    emit(rec)
+  }
+  function finishFailure(rec, raw) {
     if (rec.settled) return
     rec.settled = true
     rec.state = 'failed'
-    rec.error = { code: code || 'TRANSFER_FAILED', message: message || 'Transfer failed' }
-    rec.finishedAt = nowIso()
-    const sftp = rec.sftp
-    rec.sftp = null
-    closeSftp(sftp, true)
-    if (rec.direction === 'download') removeFileQuietly(rec.localPath)
-    log('warn', 'transfer failed', { id: rec.id, sessionId: rec.sessionId, direction: rec.direction, code: rec.error.code, message: rec.error.message })
-    notify(rec)
-    pump()
+    rec.finishedAt = now(clock)
+    const normalized = normalizeKernelError(raw)
+    rec.error = { code: typeof normalized.code === 'string' ? normalized.code : 'TRANSFER_FAILED', message: normalized.message || 'Transfer failed', ...(normalized.details !== undefined ? { details: normalized.details } : {}) }
+    detachSftp(rec, true)
+    cleanupDownload(rec)
+    emit(rec)
   }
 
-  function succeedRecord(rec) {
-    if (rec.settled) return
-    rec.settled = true
-    if (rec.direction === 'download') {
-      rec.size = Math.max(rec.size || 0, rec.transferred || 0)
-      rec.transferred = rec.size
-    } else {
-      rec.transferred = rec.size
+  function createRecord(fields) {
+    const rec = { id: crypto.randomUUID(), createdAt: now(clock), state: 'queued', size: 0, transferred: 0, chunks: 0, _seq: ++seq, settled: false, ...fields }
+    records.push(rec)
+    return rec
+  }
+  function pump() {
+    if (disposed) return
+    while (active < concurrency) {
+      const next = records.filter(rec => rec.state === 'queued').sort((a, b) => a._seq - b._seq)[0]
+      if (!next) break
+      next.state = 'running'
+      next.startedAt = now(clock)
+      next.settled = false
+      active += 1
+      emit(next)
+      void runRecord(next).catch(error => {
+        try { logger?.error?.({ err: error, taskId: next.id }, 'transfer runner rejected') } catch { /* ignore */ }
+        finishFailure(next, error)
+      }).finally(() => { active -= 1; pump() })
     }
-    rec.state = 'done'
-    rec.finishedAt = nowIso()
-    rec.error = undefined
-    const sftp = rec.sftp
-    rec.sftp = null
-    closeSftp(sftp, false)
-    if (rec.direction === 'upload') removeFileQuietly(rec.localPath)
-    notify(rec)
-    pump()
   }
 
-  function cancelRecord(rec) {
-    if (!rec || rec.settled) return false
-    if (rec.state !== 'queued' && rec.state !== 'running') return false
-    rec.settled = true
-    rec.state = 'cancelled'
-    rec.error = undefined
-    rec.finishedAt = nowIso()
-    const sftp = rec.sftp
-    rec.sftp = null
-    closeSftp(sftp, true)
-    // Downloads are partial garbage after cancellation. Staged uploads are kept for retry() until dispose().
-    if (rec.direction === 'download') removeFileQuietly(rec.localPath)
-    notify(rec)
-    return true
+  async function acquireSftp(rec) {
+    const client = connections.getSessionClient(rec.sessionId)
+    if (!client || client.destroyed) throw transferError(409, 'NOT_CONNECTED', 'Session is not connected')
+    const sftp = await new Promise((resolve, reject) => {
+      try { client.sftp((error, channel) => error ? reject(error) : resolve(channel)) } catch (error) { reject(error) }
+    })
+    if (rec.settled) { try { sftp.end?.() } catch { /* ignore */ } throw transferError(409, 'TRANSFER_CANCELLED', 'Transfer was cancelled') }
+    attachSftp(rec, sftp)
+    return sftp
   }
 
-  function onProgress(rec, total) {
-    if (rec.settled || rec.state !== 'running') return
-    if (typeof total !== 'number' || !Number.isFinite(total) || total < 0) return
-    let next = Math.floor(total)
-    if (next <= rec.transferred) return
-    if (rec.size > 0) next = Math.min(next, rec.size)
-    rec.transferred = next
-    const nowMs = Date.now()
-    const due = nowMs - rec.lastNotifyAt >= PROGRESS_NOTIFY_INTERVAL_MS
-      || rec.transferred - rec.lastNotifiedTransferred >= PROGRESS_NOTIFY_BYTES
-      || (rec.size > 0 && rec.transferred >= rec.size)
-    if (!due) return
-    rec.lastNotifyAt = nowMs
-    rec.lastNotifiedTransferred = rec.transferred
-    notify(rec)
-  }
-
-  function startXfer(rec, sftp) {
-    if (rec.settled) return
-    const step = (total) => {
-      try { onProgress(rec, total) } catch { /* progress can never break the transfer */ }
-    }
-    const onDone = (err) => {
-      try {
-        if (rec.settled) return
-        if (err) {
-          const failure = normalizeFailure(err)
-          failRecord(rec, failure.code, failure.message)
-        } else {
-          succeedRecord(rec)
-        }
-      } catch (thrown) {
-        if (!rec.settled) {
-          const failure = normalizeFailure(thrown)
-          failRecord(rec, failure.code, failure.message)
-        }
-      }
-    }
+  async function runRecord(rec) {
+    let sftp
     try {
-      if (rec.direction === 'upload') sftp.fastPut(rec.localPath, rec.remotePath, { step }, onDone)
-      else sftp.fastGet(rec.remotePath, rec.localPath, { step }, onDone)
-    } catch (err) {
-      if (!rec.settled) {
-        const failure = normalizeFailure(err)
-        failRecord(rec, failure.code, failure.message)
-      }
-    }
-  }
-
-  function handleSftp(rec, err, sftp) {
-    if (rec.settled) { if (sftp) closeSftp(sftp, true); return }
-    if (err || !sftp) {
-      // Do not call getSessionClient again: a task acquires its client exactly once when it starts.
-      if (err) {
-        const failure = normalizeFailure(err, 'SFTP_ERROR')
-        failRecord(rec, failure.code, failure.message)
-      } else {
-        failRecord(rec, 'SFTP_ERROR', 'Unable to open SFTP channel')
-      }
-      return
-    }
-    rec.sftp = sftp
-    if (typeof sftp.on === 'function') {
-      // A per-task SFTP channel: closing or erroring while we still own it means the transfer failed.
-      sftp.on('error', (cause) => {
-        try {
-          if (rec.settled || rec.sftp !== sftp) return
-          const failure = normalizeFailure(cause, 'SFTP_ERROR')
-          failRecord(rec, failure.code, failure.message)
-        } catch { /* never throw from an event handler */ }
-      })
-      sftp.on('close', () => {
-        try {
-          if (rec.settled || rec.sftp !== sftp) return
-          failRecord(rec, 'SFTP_CLOSED', 'SFTP channel closed before the transfer completed')
-        } catch { /* never throw from an event handler */ }
-      })
-    }
-    if (rec.direction === 'download' && typeof sftp.stat === 'function') {
-      // stat is only a size hint: any failure still proceeds to fastGet.
-      let replied = false
-      const onStat = (statErr, attrs) => {
-        try {
-          if (replied) return
-          replied = true
+      if (rec.cancelled) return
+      if (rec.direction === 'upload' && !fs.existsSync(rec.stageRoot)) throw transferError(409, 'TRANSFER_STAGE_MISSING', 'Staged upload bytes are no longer available')
+      sftp = await acquireSftp(rec)
+      if (rec.settled) return
+      const hooks = {
+        checkpoint() {
+          if (rec.settled || rec.cancelled || disposed) throw Object.assign(new Error('Transfer was cancelled before the next chunk'), { code: 'TRANSFER_CANCELLED' })
+        },
+        onPlan(plan) {
           if (rec.settled) return
-          if (!statErr && attrs && Number.isFinite(attrs.size) && attrs.size >= 0) {
-            rec.size = attrs.size
-            notify(rec)
-            if (rec.settled) return
-          }
-          startXfer(rec, sftp)
-        } catch (thrown) {
-          if (!rec.settled) {
-            const failure = normalizeFailure(thrown)
-            failRecord(rec, failure.code, failure.message)
-          }
+          rec.size = plan.totalBytes
+          rec.skippedPaths = [...plan.skippedPaths]
+          rec.plan = { plannedFiles: plan.plannedFiles, totalBytes: plan.totalBytes, skippedCount: plan.skippedPaths.length, conflictCount: plan.conflictCount }
+          emit(rec)
+        },
+        onLateSkip(skippedPath, size) {
+          if (rec.settled) return
+          rec.size = Math.max(0, rec.size - Math.max(0, size || 0))
+          if (!rec.skippedPaths.includes(skippedPath)) rec.skippedPaths.push(skippedPath)
+        },
+        onBytes(count) {
+          if (rec.settled || !Number.isFinite(count) || count <= 0) return
+          rec.transferred += count
+          rec.chunks = (rec.chunks || 0) + 1
+          emit(rec)
+        },
+      }
+      let outcome
+      if (rec.direction === 'upload') {
+        outcome = await uploadManifest({ sftp, manifest: rec.manifest, stageRoot: rec.stageRoot, remoteDir: rec.remoteDir, policy: rec.conflictPolicy, hooks })
+      } else {
+        let manifest = rec.manifest
+        if (!manifest) {
+          manifest = await walkRemoteManifest(sftp, rec.remotePath)
+          if (!rec.destinationDir && (manifest.length !== 1 || manifest[0].kind !== 'file')) throw transferError(422, 'TRANSFER_UNSUPPORTED_TYPE', 'Select a local destination directory to download a folder or special item')
+          rec.manifest = manifest
+          hooks.checkpoint()
         }
+        const workRoot = path.join(rootDir, 'download-' + rec.id + (rec.destinationDir ? '-stage' : ''))
+        rec.workRoot = workRoot
+        fs.mkdirSync(workRoot, { recursive: true, mode: 0o700 })
+        outcome = await downloadManifest({
+          sftp, manifest, remotePath: rec.remotePath, workRoot,
+          destinationDir: rec.destinationDir, policy: rec.conflictPolicy, hooks,
+        })
+        if (!rec.destinationDir) rec.localPath = path.join(workRoot, 'part-1')
       }
-      try { sftp.stat(rec.remotePath, onStat) } catch { onStat(new Error('stat failed')) }
-    } else {
-      startXfer(rec, sftp)
+      if (rec.settled) return
+      rec.items = outcome.items || []
+      rec.failedItems = outcome.failedItems || []
+      if (rec.failedItems.length) {
+        const first = rec.failedItems[0]
+        finishFailure(rec, Object.assign(new Error(first.message || 'Transfer failed'), { code: first.code || 'TRANSFER_FAILED', details: { failedItems: rec.failedItems } }))
+      } else finishSuccess(rec, outcome)
+    } catch (error) {
+      if (!rec.settled) finishFailure(rec, error)
     }
   }
 
-  function startTask(rec) {
-    rec.state = 'running'
-    rec.startedAt = nowIso()
-    rec.finishedAt = undefined
-    rec.error = undefined
-    rec.transferred = 0
-    rec.lastNotifyAt = 0
-    rec.lastNotifiedTransferred = 0
-    rec.settled = false
-    rec.sftp = null
-    notify(rec)
-    if (rec.settled || rec.state !== 'running') return
-
-    let client = null
-    try { client = connections.getSessionClient(rec.sessionId) } catch (cause) {
-      client = null
-      log('warn', 'getSessionClient threw', { sessionId: rec.sessionId, error: cause?.message || String(cause) })
-    }
-    if (!isClientAlive(client)) {
-      failRecord(rec, 'NOT_CONNECTED', 'Session is not connected')
-      return
-    }
-    const onSftp = (err, sftp) => {
-      try { handleSftp(rec, err, sftp) } catch (thrown) {
-        if (!rec.settled) {
-          const failure = normalizeFailure(thrown)
-          failRecord(rec, failure.code, failure.message)
-        }
-      }
-    }
-    try {
-      client.sftp(onSftp)
-    } catch (err) {
-      if (!rec.settled) {
-        const failure = normalizeFailure(err, 'SFTP_ERROR')
-        failRecord(rec, failure.code, failure.message)
-      }
-    }
-  }
-
-  function makeRecord(fields) {
-    return {
-      id: fields.id,
-      sessionId: fields.sessionId,
-      direction: fields.direction,
-      name: fields.name,
-      remotePath: fields.remotePath,
-      size: fields.size,
-      transferred: 0,
-      state: 'queued',
-      createdAt: nowIso(),
-      startedAt: undefined,
-      finishedAt: undefined,
-      error: undefined,
-      localPath: fields.localPath,
-      _seq: ++seqCounter,
-      _order: ++orderCounter,
-      settled: false,
-      sftp: null,
-      lastNotifyAt: 0,
-      lastNotifiedTransferred: 0,
-    }
-  }
-
-  function enqueueUpload(args) {
-    if (disposed) throw transferError(503, 'SERVICE_DISPOSED', 'Transfer service has been disposed')
-    if (!isArgsObject(args)) throw transferError(400, 'INVALID_TRANSFER', 'enqueueUpload expects an object argument')
-    const { sessionId, name, data, remoteDir = '.' } = args
-    validateSessionId(sessionId)
-    validateName(name)
-    validateRemoteDir(remoteDir)
-    if (!(data instanceof Uint8Array)) throw transferError(400, 'INVALID_DATA', 'data must be a Buffer or Uint8Array')
-    const remotePath = remoteDir === '.' ? name : `${remoteDir.replace(/\/+$/, '')}/${name}`
-    const id = randomUUID()
-    const localPath = path.join(rootDir, `upload-${id}.part`)
-    const bytes = Buffer.isBuffer(data) ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength)
-    try {
-      fs.writeFileSync(localPath, bytes, { mode: 0o600, flag: 'wx' })
-      try { fs.chmodSync(localPath, 0o600) } catch { /* best effort */ }
-    } catch (err) {
-      removeFileQuietly(localPath)
-      throw transferError(500, 'TEMP_FILE_WRITE_FAILED', `Unable to stage upload data: ${err?.message || err}`)
-    }
-    const rec = makeRecord({ id, sessionId, direction: 'upload', name, remotePath, size: bytes.byteLength, localPath })
-    records.push(rec)
-    notify(rec)
-    pump()
+  // ---- Transfer history / queue controls ---------------------------------
+  function list() { return records.map(snapshot) }
+  function get(id) {
+    const rec = findRecord(id)
+    if (!rec) throw transferError(404, 'TRANSFER_NOT_FOUND', 'Transfer not found')
     return snapshot(rec)
   }
-
-  function enqueueDownload(args) {
-    if (disposed) throw transferError(503, 'SERVICE_DISPOSED', 'Transfer service has been disposed')
-    if (!isArgsObject(args)) throw transferError(400, 'INVALID_TRANSFER', 'enqueueDownload expects an object argument')
-    const { sessionId, remotePath, name } = args
-    validateSessionId(sessionId)
-    validateRemotePath(remotePath)
-    let finalName
-    if (name === undefined || name === null) {
-      finalName = deriveDownloadName(remotePath)
-    } else {
-      validateName(name)
-      finalName = name
-    }
-    const id = randomUUID()
-    const localPath = path.join(rootDir, `download-${id}.part`)
-    const rec = makeRecord({ id, sessionId, direction: 'download', name: finalName, remotePath, size: 0, localPath })
-    records.push(rec)
-    notify(rec)
-    pump()
-    return snapshot(rec)
-  }
-
-  function downloadPath(transferId) {
-    const rec = findRecord(transferId)
-    if (!rec || rec.direction !== 'download') throw transferError(404, 'TRANSFER_NOT_FOUND', 'Download transfer not found')
-    if (rec.state !== 'done') throw transferError(409, 'TRANSFER_NOT_READY', `Transfer is not ready (state: ${rec.state})`)
+  function downloadPath(id) {
+    const rec = findRecord(id)
+    if (!rec || rec.direction !== 'download' || (rec.state === 'done' && rec.destinationDir)) throw transferError(404, 'TRANSFER_NOT_FOUND', 'Transfer download not found')
+    if (rec.state === 'done' && !rec.destinationDir && (!rec.localPath || !fs.existsSync(rec.localPath))) throw transferError(404, 'TRANSFER_NOT_FOUND', 'Transfer download not found')
+    if (rec.state === 'failed' || rec.state === 'cancelled') throw transferError(409, 'TRANSFER_NOT_READY', 'Transfer is not ready for download')
+    if (rec.state !== 'done' || !rec.localPath || !fs.existsSync(rec.localPath)) throw transferError(409, 'TRANSFER_NOT_READY', 'Transfer is not ready for download')
     return { path: rec.localPath, name: rec.name, size: rec.size }
   }
-
-  function list() {
-    return records.slice().sort((a, b) => {
-      if (a.createdAt < b.createdAt) return -1
-      if (a.createdAt > b.createdAt) return 1
-      return a._order - b._order
-    }).map(snapshot)
-  }
-
-  function get(transferId) {
-    const rec = findRecord(transferId)
-    return rec ? snapshot(rec) : null
-  }
-
-  function setConcurrency(n) {
-    if (!Number.isInteger(n) || n < MIN_CONCURRENCY || n > MAX_CONCURRENCY) {
-      throw transferError(400, 'INVALID_CONCURRENCY', `concurrency must be an integer between ${MIN_CONCURRENCY} and ${MAX_CONCURRENCY}`)
-    }
-    concurrency = n
+  function setConcurrency(value) {
+    if (!Number.isInteger(value) || value < 1 || value > TRANSFER_CONCURRENCY_MAX) throw transferError(400, 'INVALID_CONCURRENCY', 'Concurrency must be an integer from 1 to 4')
+    concurrency = value
     pump()
     return concurrency
   }
-
-  function cancel(transferId) {
-    const rec = findRecord(transferId)
-    if (!rec) return { cancelled: false }
-    const cancelled = cancelRecord(rec)
-    if (cancelled) pump()
-    return { cancelled }
+  function getConcurrency() { return concurrency }
+  function cancel(id) {
+    const rec = findRecord(id)
+    if (!rec || rec.state !== 'queued' && rec.state !== 'running') return { cancelled: false }
+    rec.cancelled = true
+    rec.settled = true
+    rec.state = 'cancelled'
+    rec.finishedAt = now(clock)
+    if (rec.sftp) detachSftp(rec, true)
+    cleanupDownload(rec)
+    emit(rec)
+    pump()
+    return { cancelled: true }
   }
-
-  function cancelSession(sessionId, reason = 'session-cancelled') {
-    if (typeof sessionId !== 'string' || sessionId.length === 0) return { cancelled: 0 }
-    const targets = records.filter(rec => rec.sessionId === sessionId && (rec.state === 'queued' || rec.state === 'running') && !rec.settled)
+  function cancelSession(sessionId, reason) {
     let cancelled = 0
-    for (const rec of targets) {
-      if (cancelRecord(rec)) cancelled += 1
+    for (const rec of records) {
+      if (rec.sessionId !== sessionId || rec.state !== 'queued' && rec.state !== 'running') continue
+      rec.cancelled = true
+      rec.settled = true
+      rec.state = 'cancelled'
+      rec.reason = reason || 'cancelled'
+      rec.finishedAt = now(clock)
+      if (rec.sftp) detachSftp(rec, true)
+      cleanupDownload(rec)
+      emit(rec)
+      cancelled += 1
     }
-    if (cancelled > 0) {
-      log('info', 'session transfers cancelled', { sessionId, reason, cancelled })
-      pump()
-    }
+    pump()
     return { cancelled }
   }
+  function subscribe(listener) { if (typeof listener !== 'function') return () => {}; listeners.add(listener); return () => listeners.delete(listener) }
 
-  /** Re-queue a failed/cancelled transfer. Staged upload bytes are kept until dispose(); downloads restart from scratch. */
-  function retry(transferId) {
-    if (disposed) throw transferError(503, 'SERVICE_DISPOSED', 'Transfer service has been disposed')
-    const rec = findRecord(transferId)
-    if (!rec) throw transferError(404, 'TRANSFER_NOT_FOUND', 'Transfer not found')
-    if (rec.state !== 'failed' && rec.state !== 'cancelled') {
-      throw transferError(409, 'TRANSFER_NOT_RETRYABLE', `Transfer in state "${rec.state}" cannot be retried`)
+  // ---- Staged streaming upload API ---------------------------------------
+  function stageSnapshot(stage) {
+    return {
+      id: stage.id, sessionId: stage.sessionId, remoteDir: stage.remoteDir,
+      manifest: clone(stage.manifest), uploaded: [...stage.uploaded], complete: stage.committed,
+      fileCount: stage.manifest.filter(entry => entry.kind === 'file').length,
+      bytes: manifestBytes(stage.manifest), createdAt: stage.createdAt,
     }
-    if (rec.direction === 'upload' && !fs.existsSync(rec.localPath)) {
-      throw transferError(409, 'TRANSFER_SOURCE_MISSING', 'The staged upload data is no longer available')
+  }
+  function requireStageOpen(stageId) {
+    const stage = stages.get(stageId)
+    if (!stage) throw transferError(404, 'UPLOAD_STAGE_NOT_FOUND', 'Upload stage not found or expired')
+    if (stage.committed) throw transferError(409, 'STAGE_ALREADY_COMMITTED', 'Upload stage was already committed')
+    return stage
+  }
+  function createUploadStage(args) {
+    validateSession(args)
+    if (!isObject(args)) throw transferError(400, 'INVALID_STAGE', 'Invalid upload stage')
+    let remoteDir, manifest, policy
+    try { remoteDir = cleanseRemoteDir(args.remoteDir); manifest = normalizeManifest(args.manifest); policy = validatePolicy(args.conflictPolicy ?? args.policy) } catch (error) { throw normalizeKernelError(error) }
+  if (manifest.some(entry => entry.kind !== 'file' && entry.kind !== 'directory')) throw transferError(400, 'INVALID_MANIFEST', 'Only regular files and directories can be staged')
+    const id = crypto.randomUUID()
+    const stageRoot = path.join(rootDir, 'stage-' + id)
+    fs.mkdirSync(stageRoot, { recursive: true, mode: 0o700 })
+    const stage = { id, sessionId: args.sessionId, remoteDir, manifest, policy, stageRoot, root: stageRoot, uploaded: new Set(), committed: false, createdAt: now(clock) }
+    stages.set(id, stage)
+    return stageSnapshot(stage)
+  }
+  function getUploadStage(id) { const stage = stages.get(id); if (!stage) throw transferError(404, 'UPLOAD_STAGE_NOT_FOUND', 'Upload stage not found or expired'); return stageSnapshot(stage) }
+  async function writeStageFile(stageId, relativePath, stream) {
+    const stage = requireStageOpen(stageId)
+    let rel
+    try { rel = normalizeRelativePath(relativePath) } catch (error) { throw normalizeKernelError(error) }
+    const entry = stage.manifest.find(item => item.path === rel && item.kind === 'file')
+    if (!entry) throw transferError(400, 'INVALID_STAGE_PATH', 'Path is not a file in the upload manifest')
+    if (stage.uploaded.has(rel)) throw transferError(409, 'STAGE_DUPLICATE_FILE', 'This file was already uploaded to the stage')
+    const filePath = localJoin(stage.stageRoot, rel)
+    fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 })
+    let handle
+    let written = 0
+    try {
+      handle = await fsp.open(filePath, 'wx', 0o600)
+      for await (const raw of stream) {
+        const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw)
+        if (written + chunk.length > entry.size) throw transferError(400, 'STAGE_SIZE_MISMATCH', 'Uploaded bytes exceed the declared file size')
+        let offset = 0
+        while (offset < chunk.length) {
+          const { bytesWritten } = await handle.write(chunk, offset, chunk.length - offset)
+          if (!bytesWritten) throw new Error('Staging write made no progress')
+          offset += bytesWritten
+          written += bytesWritten
+        }
+      }
+      if (written !== entry.size) throw transferError(400, 'STAGE_SIZE_MISMATCH', 'Uploaded bytes do not match the declared file size')
+      await handle.close(); handle = null
+    } catch (error) {
+      try { await handle?.close() } catch { /* ignore */ }
+      unlinkQuiet(filePath)
+      throw error
     }
-    if (rec.direction === 'download') removeFileQuietly(rec.localPath)
-    rec.settled = false
-    rec.state = 'queued'
-    rec.transferred = 0
-    rec.startedAt = undefined
-    rec.finishedAt = undefined
-    rec.error = undefined
-    rec.sftp = null
-    rec.lastNotifyAt = 0
-    rec.lastNotifiedTransferred = 0
-    if (rec.direction === 'download') rec.size = 0
-    rec._seq = ++seqCounter
-    notify(rec)
+    if (stage.committed) { unlinkQuiet(filePath); throw transferError(409, 'STAGE_ALREADY_COMMITTED', 'Upload stage was already committed') }
+    stage.uploaded.add(rel)
+    return { stage: stageSnapshot(stage), path: rel, size: entry.size }
+  }
+  function abortUploadStage(stageId) {
+    const stage = requireStageOpen(stageId)
+    removeTreeQuiet(stage.stageRoot)
+    stages.delete(stageId)
+    return { aborted: true, id: stageId }
+  }
+  function commitUploadStage(stageId, options = {}) {
+    const stage = requireStageOpen(stageId)
+    const policy = validatePolicy(options && typeof options === 'object' && options.conflictPolicy !== undefined ? options.conflictPolicy : stage.policy)
+    for (const entry of stage.manifest) {
+      if (entry.kind === 'file' && !stage.uploaded.has(entry.path)) throw transferError(409, 'STAGE_INCOMPLETE', 'Not all declared files were uploaded to the stage', { missing: entry.path })
+    }
+    stage.committed = true
+    const roots = manifestRoots(stage.manifest)
+    const label = roots.length === 1 ? roots[0].path : roots[0].path + ' 等 ' + roots.length + ' 项'
+    const rec = createRecord({
+      sessionId: stage.sessionId, direction: 'upload', name: label, remotePath: stage.remoteDir,
+      itemKind: stage.manifest.length > 1 || roots[0].kind === 'directory' ? 'tree' : 'file', size: manifestBytes(stage.manifest),
+      manifest: stage.manifest, stageRoot: stage.stageRoot, remoteDir: stage.remoteDir, conflictPolicy: policy,
+      skippedPaths: [], failedItems: [], items: [], chunks: 0, plan: null,
+    })
+    emit(rec)
+    const created = [snapshot(rec)]
+    pump()
+    return created
+  }
+
+  // ---- Old API adapters: same kernel, never fastPut/fastGet --------------
+  function enqueueUpload(args) {
+    const sessionId = validateSession(args)
+    if (!args || !['string', 'object'].includes(typeof args.data)) throw transferError(400, 'INVALID_DATA', 'Upload data must be provided')
+    let name, data, remoteDir, policy
+    try {
+      name = validateName(args.name); data = Buffer.isBuffer(args.data) ? args.data : ArrayBuffer.isView(args.data) ? Buffer.from(args.data.buffer, args.data.byteOffset, args.data.byteLength) : Buffer.from(args.data)
+      remoteDir = cleanseRemoteDir(args.remoteDir); policy = validatePolicy(args.conflictPolicy ?? args.policy)
+    } catch (error) { throw normalizeKernelError(error) }
+    const manifest = normalizeManifest([{ path: name, kind: 'file', size: data.length }])
+    const stage = createUploadStage({ sessionId, remoteDir, manifest, conflictPolicy: policy })
+    const filePath = localJoin(stages.get(stage.id).stageRoot, name)
+    fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 })
+    fs.writeFileSync(filePath, data, { flag: 'wx', mode: 0o600 })
+    stages.get(stage.id).uploaded.add(name)
+    const snapshots = commitUploadStage(stage.id, { conflictPolicy: policy })
+    // remove committed staging directory after the final task references the original stage files?
+    // adapter files are private copies and may be removed only once every task ends; keep until dispose.
+    return snapshots[0]
+  }
+  function enqueueDownload(args) {
+    const sessionId = validateSession(args)
+    if (!args || typeof args.remotePath !== 'string') throw transferError(400, 'INVALID_REMOTE_PATH', 'remotePath is required')
+    let remotePath, destinationDir = null, policy
+    try { remotePath = cleanseRemotePath(args.remotePath); if (args.destinationDir !== undefined) destinationDir = cleanseLocalDestination(args.destinationDir); policy = validatePolicy(args.conflictPolicy ?? args.policy) } catch (error) { throw normalizeKernelError(error) }
+    if (destinationDir && policy === undefined && args.requiresPolicy !== false) {
+      // Conflict discovery is asynchronous; callers must preflight conflicts and retry with an explicit policy.
+      throw transferError(409, 'CONFLICT_CHECK_REQUIRED', 'Preview conflicts against the local destination before starting a download')
+    }
+    const explicitName = args.name !== undefined ? args.name : null
+    let name
+    if (explicitName !== null) name = validateName(explicitName, 'destination name')
+    else { name = remotePath.split('/').filter(Boolean).pop() || 'download'; name = validateName(name, 'remote file name') }
+    const rec = createRecord({
+      sessionId, direction: 'download', name, remotePath,
+      destinationDir, conflictPolicy: policy, itemKind: destinationDir ? 'tree' : 'file',
+      size: destinationDir ? 0 : 0, manifest: null, workRoot: null, localPath: null,
+      skippedPaths: [], failedItems: [], items: [], chunks: 0, plan: null,
+    })
+    emit(rec)
     pump()
     return snapshot(rec)
   }
 
-  function subscribe(listener) {
-    if (typeof listener !== 'function') throw new TypeError('listener must be a function')
-    listeners.add(listener)
-    return () => { listeners.delete(listener) }
+  // ---- Conflicts are always discovered against the live target -----------
+  async function openPreviewSftp(rec) {
+    const client = connections.getSessionClient(rec.sessionId)
+    if (!client || client.destroyed) throw transferError(409, 'NOT_CONNECTED', 'Session is not connected')
+    return new Promise((resolve, reject) => {
+      try { client.sftp((error, channel) => error ? reject(normalizeKernelError(error)) : resolve(channel)) } catch (error) { reject(normalizeKernelError(error)) }
+    })
+  }
+  async function previewConflicts(args) {
+    validateSession(args)
+    if (!isObject(args) || !['upload', 'download'].includes(args.direction)) throw transferError(400, 'INVALID_DIRECTION', 'direction must be upload or download')
+    let sftp
+    try {
+      if (args.direction === 'upload') {
+        const remoteDir = cleanseRemoteDir(args.remoteDir); const manifest = normalizeManifest(args.manifest)
+        sftp = await openPreviewSftp(args)
+        const conflicts = buildConflicts(manifest, await collectRemoteConflicts(sftp, remoteDir, manifest))
+        return { direction: 'upload', remoteDir, manifest, conflicts, hasConflicts: conflicts.length > 0 }
+      }
+      const remotePath = cleanseRemotePath(args.remotePath); const destinationDir = cleanseLocalDestination(args.destinationDir)
+      sftp = await openPreviewSftp(args)
+      const manifest = await walkRemoteManifest(sftp, remotePath)
+      const kinds = collectLocalConflicts(destinationDir, manifest)
+      const conflicts = buildConflicts(manifest, kinds)
+      return { direction: 'download', remotePath, destinationDir, manifest, conflicts, hasConflicts: conflicts.length > 0 }
+    } catch (error) { throw normalizeKernelError(error) } finally { try { sftp?.end?.() } catch { /* ignore */ } }
+  }
+  async function previewForRecord(rec) {
+    const sftp = await openPreviewSftp(rec)
+    try {
+      if (rec.direction === 'upload') {
+        const kinds = await collectRemoteConflicts(sftp, rec.remoteDir, rec.manifest)
+        const conflicts = buildConflicts(rec.manifest, kinds)
+        return { direction: 'upload', conflicts }
+      }
+      if (!rec.destinationDir) return { direction: 'download', conflicts: [] }
+      const manifest = await walkRemoteManifest(sftp, rec.remotePath)
+      const kinds = collectLocalConflicts(rec.destinationDir, manifest)
+      return { direction: 'download', conflicts: buildConflicts(manifest, kinds) }
+    } finally { try { sftp.end?.() } catch { /* ignore */ } }
+  }
+  async function retry(id, options = {}) {
+    if (disposed) throw transferError(409, 'TRANSFER_DISPOSED', 'Transfer service was disposed')
+    const rec = findRecord(id)
+    if (!rec) throw transferError(404, 'TRANSFER_NOT_FOUND', 'Transfer not found')
+    if (rec.state !== 'failed' && rec.state !== 'cancelled') throw transferError(409, 'TRANSFER_NOT_RETRYABLE', 'Only failed or cancelled transfers can be retried')
+    let policy
+    try { policy = validatePolicy(options && typeof options === 'object' ? (options.conflictPolicy ?? options.policy) : undefined) } catch (error) { throw normalizeKernelError(error) }
+    try {
+      if (policy === undefined) {
+        let preview = { conflicts: [] }
+        if (rec.direction === 'upload' || rec.destinationDir) preview = await previewForRecord(rec)
+        if (preview.conflicts.length) throw transferError(409, 'CONFLICT_CONFIRMATION_REQUIRED', 'Resolve the current target conflicts before retrying', { direction: rec.direction, conflicts: preview.conflicts })
+      }
+    } catch (error) { throw normalizeKernelError(error) }
+    if (disposed) throw transferError(409, 'TRANSFER_DISPOSED', 'Transfer service was disposed')
+    if (rec.state !== 'failed' && rec.state !== 'cancelled') throw transferError(409, 'TRANSFER_NOT_RETRYABLE', 'Transfer state changed before retry')
+    if (rec.direction === 'upload' && !fs.existsSync(rec.stageRoot)) throw transferError(409, 'TRANSFER_STAGE_MISSING', 'Staged upload bytes are no longer available')
+    if (rec.direction === 'download') {
+      cleanupDownload(rec)
+      rec.localPath = null
+      rec.workRoot = null
+      rec.manifest = null
+    }
+    rec.state = 'queued'; rec.settled = false; rec.cancelled = false; rec.startedAt = undefined; rec.finishedAt = undefined; rec.error = undefined
+    rec.transferred = 0; rec.chunks = 0; rec.size = rec.direction === 'upload' ? manifestBytes(rec.manifest) : 0
+    rec.skippedPaths = []; rec.failedItems = []; rec.items = []; rec.plan = null
+    if (policy !== undefined) rec.conflictPolicy = policy
+    rec._seq = ++seq
+    emit(rec)
+    pump()
+    return snapshot(rec)
   }
 
-  function dispose() {
-    if (disposePromise) return disposePromise
+  async function dispose() {
+    if (disposed) return
     disposed = true
     for (const rec of records) {
-      if (rec.state === 'queued' || rec.state === 'running') cancelRecord(rec)
+      if (rec.state === 'queued' || rec.state === 'running') { rec.settled = true; rec.state = 'cancelled'; rec.finishedAt = now(clock); if (rec.sftp) detachSftp(rec, true); cleanupDownload(rec) }
+      else if (rec.direction === 'download' && rec.workRoot) cleanupDownload(rec)
     }
-    listeners.clear()
-    disposePromise = (async () => {
-      try {
-        await fsp.rm(rootDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
-      } catch (err) {
-        log('warn', 'failed to remove transfer temp directory', { error: err?.message || String(err) })
-      }
-    })()
-    return disposePromise
+    stages.clear(); listeners.clear()
+    await fsp.rm(rootDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 30 })
   }
 
   return {
-    enqueueUpload,
-    enqueueDownload,
-    downloadPath,
-    list,
-    get,
-    setConcurrency,
-    getConcurrency: () => concurrency,
-    cancel,
-    cancelSession,
-    retry,
-    subscribe,
-    dispose,
+    list, get, downloadPath, setConcurrency, getConcurrency, cancel, cancelSession, subscribe,
+    retry, dispose, createUploadStage, getUploadStage, writeStageFile, abortUploadStage, commitUploadStage,
+    previewConflicts, enqueueUpload, enqueueDownload,
   }
 }

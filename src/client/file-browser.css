@@ -1,4 +1,4 @@
-/* Stage 04.1 FILE-01: session-scoped SFTP dual-pane browsing and address bar. */
+/* Stage 04.1 FILE-01 and Stage 04.2 FILE-02: session-scoped SFTP dual-pane browsing, address bar, sorting and filtering. */
 .xd-files.xd-tool { height:100%; min-height:0; overflow:hidden; }
 .xd-files .xd-files-toolbar { align-items:center; gap:5px; }
 .xd-files .xd-files-toolbar .sd-btn { min-height:28px; padding:2px 8px; white-space:nowrap; }
@@ -40,11 +40,97 @@
 .xd-files .xd-files-table td:first-child { white-space:normal; overflow-wrap:anywhere; }
 .xd-files .xd-files-table tr:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }
 .xd-files .xd-files-table tr[aria-selected=true] .xd-filename { color:#e2fffa; }
+.xd-files .xd-file-search { display:flex; align-items:center; gap:2px; flex:0 1 204px; min-width:148px; }
+.xd-files .xd-file-search-input { flex:1 1 0; width:auto; min-width:90px; height:30px; padding:2px 8px; }
+.xd-files .xd-file-search-clear { flex:none; min-width:26px; padding:0 5px; font-size:16px; line-height:1; }
+.xd-files .xd-files-table thead th { padding:0; letter-spacing:normal; }
+.xd-files .xd-sort-button { display:inline-flex; align-items:center; gap:3px; width:100%; min-height:28px; padding:5px 8px; border:0; border-radius:0; color:inherit; background:transparent; font:inherit; letter-spacing:inherit; white-space:nowrap; cursor:pointer; }
+.xd-files .xd-sort-button:hover { color:#dcfffa; background:#ffffff0a; }
+.xd-files .xd-sort-button.active { color:#adf5e9; }
+.xd-files .xd-sort-button:focus-visible { outline:2px solid var(--sd-focus,#86f9e5); outline-offset:-2px; }
+.xd-files .xd-sort-arrow { color:var(--sd-accent,#64f0cf); font-size:11px; line-height:1; }
+.xd-files .xd-file-size, .xd-files .xd-file-perms, .xd-files .xd-file-mtime { font-variant-numeric:tabular-nums; }
+.xd-files .xd-file-type { color:#9fc6cc; }
+.xd-files .xd-files-table tr[data-broken=true] .xd-filename, .xd-files .xd-files-table tr[data-broken=true] .xd-file-type { color:var(--sd-danger,#ff8e9e); }
+.xd-files .xd-files-nomatch { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; color:#a8c5cb; }
+.xd-files .xd-files-nomatch strong { color:#d7ecee; font-size:13px; }
+.xd-files .xd-files-nomatch code { max-width:100%; padding:1px 5px; border-radius:4px; color:#a9f7ea; background:#ffffff0d; white-space:pre-wrap; overflow-wrap:anywhere; }
 .xd-files .xd-files-foot { flex:none; }
+.xd-files .xd-context-menu { position:fixed; z-index:10150; display:flex; flex-direction:column; gap:2px; min-width:188px; max-width:min(280px,calc(100vw - 8px)); padding:5px; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 14px 34px #000a, 0 0 0 1px #ffffff0a inset; }
+.xd-files .xd-context-item { display:block; width:100%; padding:6px 9px; border:1px solid transparent; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Microsoft YaHei UI",sans-serif; white-space:nowrap; }
+.xd-files .xd-context-item:hover, .xd-files .xd-context-item:focus-visible { background:#24bfa821; border-color:#24bfa866; outline:none; color:#effffb; }
+.xd-files .xd-context-item.danger { color:#ffabb5; }
+.xd-files .xd-context-item.danger:hover, .xd-files .xd-context-item.danger:focus-visible { background:#ff8e9e18; border-color:#ff8e9e55; color:#ffd0d6; }
+.xd-files .xd-delete-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }
+.xd-files .xd-delete-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
+.xd-files .xd-delete-notice-text strong { color:#dffdf6; font-weight:650; }
+.xd-files .xd-delete-notice[data-delete-status=cancelled] { border-left-color:#f0b965; background:#261f12cc; }
+.xd-files .xd-delete-notice[data-delete-status=failed], .xd-files .xd-delete-notice[data-delete-status=uncertain] { border-left-color:#ff8e9e; background:#2a151bd9; }
+.xd-files .xd-delete-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }
+.xd-files .xd-dialog-overlay { z-index:10060; padding:16px; }
+.xd-files .xd-file-dialog { width:min(500px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }
+.xd-files .xd-file-dialog .sd-dialog-body { flex:1 1 auto; min-height:0; overflow:auto; }
+.xd-files .xd-file-dialog .sd-dialog-head { padding:14px 19px; }
+.xd-files .xd-file-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; flex-wrap:wrap; }
+.xd-files .xd-dialog-desc { margin:0 0 12px; color:#c6dcdd; font-size:12px; line-height:1.75; overflow-wrap:anywhere; }
+.xd-files .xd-dialog-field { display:flex; flex-direction:column; gap:6px; color:#a9cacf; font-size:11.5px; }
+.xd-files .xd-dialog-hint { margin:9px 0 0; color:#829da7; font-size:10.5px; line-height:1.7; }
+.xd-files .xd-dialog-error { display:block; margin-top:9px; color:#ffb0ba; font-size:11.5px; line-height:1.65; overflow-wrap:anywhere; }
+.xd-files .xd-dialog-targets { margin:0 0 12px; padding:7px 10px 7px 26px; max-height:150px; overflow:auto; border:1px solid #88b9c529; border-radius:8px; background:#07111a80; color:#d8eeee; font-size:12px; line-height:1.8; }
+.xd-files .xd-dialog-targets li { overflow-wrap:anywhere; }
+.xd-files .xd-dialog-danger { margin:9px 0 0; color:#ffb7c0; font-size:12px; line-height:1.7; }
+.xd-files .xd-dialog-symlink { margin:9px 0 0; color:#f0cc91; font-size:12px; line-height:1.7; }
+.xd-files .xd-dialog-actions { justify-content:flex-end; }
+.xd-files .xd-dialog-foot .xd-dialog-hint { margin:0; max-width:220px; min-width:0; text-align:left; }
+.xd-files .xd-delete-progress { display:flex; flex-direction:column; gap:6px; margin-top:4px; padding:10px 12px; border:1px solid #72dacb38; border-radius:8px; background:#0a2029c9; font-size:11.5px; line-height:1.65; }
+.xd-files .xd-delete-progress strong { color:#aef9e9; font-size:14px; font-variant-numeric:tabular-nums; }
+.xd-files .xd-delete-progress span { color:#abc7cc; overflow-wrap:anywhere; }
 @media (max-width:620px) {
   .xd-files .xd-files-main { gap:4px; }
   .xd-files .xd-dir-pane { flex-basis:118px; min-width:92px; }
   .xd-files .xd-tree-name { max-width:98px; }
   .xd-files .xd-crumb { max-width:100px; }
   .xd-files .xd-files-current { gap:3px; }
+  .xd-files .xd-file-search { flex-basis:150px; min-width:124px; }
+  .xd-files .xd-file-dialog .sd-dialog-head { padding:12px 14px; }
+  .xd-files .xd-file-dialog .sd-dialog-body { padding:13px 14px; }
+  .xd-files .xd-file-dialog .sd-dialog-foot { padding:10px 14px; }
+  .xd-files .xd-dialog-foot .xd-dialog-hint { max-width:none; flex-basis:100%; }
+}
+
+/* FILE-14 conflict decision: shared by the file uploader and the transfers retry page. */
+.xd-conflict-overlay { z-index:10200; padding:16px; }
+.xd-transfer-conflict-dialog { width:min(640px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }
+.xd-transfer-conflict-dialog .sd-dialog-head { padding:14px 19px; }
+.xd-transfer-conflict-dialog .sd-dialog-body { padding:14px 19px; }
+.xd-transfer-conflict-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; flex-wrap:wrap; }
+.xd-conflict-close { flex:none; }
+.xd-conflict-dialog .xd-dialog-desc { color:#d0e4e6; font-size:12px; line-height:1.75; }
+.xd-conflict-summary { margin:0 0 9px; color:#b9ebdf; font-size:12px; line-height:1.65; overflow-wrap:anywhere; }
+.xd-conflict-list { display:flex; flex-direction:column; gap:6px; margin:0; padding:0; max-height:220px; overflow:auto; list-style:none; }
+.xd-conflict-list li { padding:8px 10px; border:1px solid #83b9c52e; border-left:3px solid #8ba9b3; border-radius:7px; background:#07131fc9; color:#c6d9de; font-size:11.5px; line-height:1.65; }
+.xd-conflict-list li[data-conflict-action=replace] { border-left-color:#f0b965; }
+.xd-conflict-list li[data-conflict-action=merge] { border-left-color:#64d8cc; }
+.xd-conflict-list li[data-conflict-action=mismatch] { border-left-color:#ff8e9e; background:#26151bd9; }
+.xd-conflict-item-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px 10px; }
+.xd-conflict-path { min-width:0; color:#e4f5f5; font:600 11.5px/1.6 "Cascadia Mono",Consolas,monospace; overflow-wrap:anywhere; }
+.xd-conflict-badge { flex:none; padding:1px 6px; border:1px solid #ffffff20; border-radius:4px; color:#d2e6e7; font-size:10.5px; }
+.xd-conflict-badge-replace { color:#ffe0a9; border-color:#f0b96555; background:#f0b96514; }
+.xd-conflict-badge-merge { color:#b1f6e9; border-color:#64d8cc55; background:#64d8cc14; }
+.xd-conflict-badge-mismatch { color:#ffc0c7; border-color:#ff8e9e66; background:#ff8e9e14; }
+.xd-conflict-kinds { margin-top:4px; color:#a9d2da; font-size:11px; }
+.xd-conflict-impact { margin-top:2px; color:#bad0d4; }
+.xd-conflict-dialog .xd-conflict-matrix { margin-top:11px; padding-left:8px; border-left:2px solid #3f8f9b66; color:#a8c3ca; }
+.xd-files .xd-transfer-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }
+.xd-files .xd-transfer-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
+.xd-files .xd-transfer-notice-text strong { color:#dffdf6; font-weight:650; }
+.xd-files .xd-transfer-notice[data-transfer-status=failed], .xd-files .xd-transfer-notice[data-transfer-status=error], .xd-files .xd-transfer-notice[data-transfer-status=uncertain] { border-left-color:#ff8e9e; background:#2a151bd9; }
+.xd-files .xd-transfer-notice[data-transfer-status=cancelled] { border-left-color:#f0b965; background:#261f12cc; }
+.xd-files .xd-transfer-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }
+.xd-transfers .xd-transfer-skipped { color:#ffe0a9; font-size:11px; }
+.xd-transfers .xd-transfer-failed-count { color:#ffb0ba; font-size:11px; }
+@media (max-width:620px) {
+  .xd-transfer-conflict-dialog .sd-dialog-head { padding:12px 14px; }
+  .xd-transfer-conflict-dialog .sd-dialog-body { padding:13px 14px; }
+  .xd-transfer-conflict-dialog .sd-dialog-foot { padding:10px 14px; }
 }

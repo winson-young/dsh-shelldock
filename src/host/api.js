@@ -100,6 +100,11 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
         if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec })) return
         return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: '未知的 ShellDock 接口' } })
       }
+      if (req.method === 'PUT') {
+        // The only write accepted by PUT is the raw octet-stream upload staging endpoint; never expose POST handlers to PUT.
+        if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec })) return
+        return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅传输暂存文件接口支持 PUT' } })
+      }
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅支持 GET 与 POST' } })
       if (route === '/settings') { const body = await readJson(req, MAX_JSON); if (!isRevision(body.baseRevision)) return send(res, 400, { ok: false, error: { code: 'INVALID_REVISION', message: 'baseRevision 必须是非负整数' } }); const saved = store.saveSettings(body.values, body.baseRevision); if (transfers && typeof transfers.setConcurrency === 'function') { try { transfers.setConcurrency(saved.values['transfer.concurrent']) } catch {} } return send(res, 200, { ok: true, settings: saved }) }
       if (route === '/layout') { const body = await readJson(req, MAX_JSON); if (!isRevision(body.baseRevision)) return send(res, 400, { ok: false, error: { code: 'INVALID_REVISION', message: 'baseRevision 必须是非负整数' } }); return send(res, 200, { ok: true, layout: store.saveLayout(body.layout, body.baseRevision) }) }

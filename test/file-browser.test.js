@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage } from '../src/client/file-browser.js'
+import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage, FILE_SORT_COLUMNS, fileTypeLabel, normalizeFileLocale, compareRemoteEntries, sortRemoteEntries, remoteNameMatches, filterRemoteEntries, nextFileSort } from '../src/client/file-browser.js'
 import { handleRemoteApi } from '../src/host/api-remote.js'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -82,6 +82,7 @@ function fakeRemote() {
     realpath(path, cb) { state.paths.push(['realpath', path]); cb(null, state.realpath ? state.realpath(path) : path) },
     readdir(path, cb) { state.paths.push(['readdir', path]); if (state.readdirError) cb(state.readdirError); else cb(null, state.entries || []) },
     readlink(path, cb) { state.paths.push(['readlink', path]); cb(null, '/target/链接目标') },
+    stat(path, cb) { state.paths.push(['stat', path]); if (state.statError) cb(state.statError); else cb(null, { mode: state.targetMode ?? 0o040755 }) },
     end() { state.ended += 1 },
   }) } }
   return { state, client }
@@ -97,8 +98,212 @@ test('FILE-01 API resolves canonical paths, sorts directories first and reads sy
   state.entries = [{ filename: '.', attrs: { mode: 0o040755 } }, { filename: '..', attrs: { mode: 0o040755 } }, { filename: 'zeta.txt', attrs: { mode: 0o100644, size: 12, mtime: 1700000000 } }, { filename: '链接', attrs: { mode: 0o120777 } }, { filename: '中文 目录', attrs: { mode: 0o040750 } }]
   const connections = { getSessionClient: id => id === 'S1' ? client : null }
   const result = await list(connections, '链接 目录'); assert.equal(result.status, 200); assert.equal(result.data.path, '/srv/共享 目录'); assert.equal(result.data.parent, '/srv'); assert.deepEqual(result.data.entries.map(item => item.name), ['中文 目录', '链接', 'zeta.txt'])
-  assert.deepEqual(state.paths, [['realpath', '链接 目录'], ['readdir', '/srv/共享 目录'], ['readlink', '/srv/共享 目录/链接']]); assert.equal(result.data.entries[1].linkTarget, '/target/链接目标'); assert.equal(result.data.entries[2].permissions, '644'); assert.equal(result.data.entries[2].size, 12); assert.equal(state.ended, 1)
-  const home = await list(connections); assert.equal(home.data.path, '/home/tester'); assert.deepEqual(state.paths.slice(-3), [['realpath', '.'], ['readdir', '/home/tester'], ['readlink', '/home/tester/链接']]); assert.equal(state.ended, 2)
+  assert.deepEqual(state.paths, [['realpath', '链接 目录'], ['readdir', '/srv/共享 目录'], ['readlink', '/srv/共享 目录/链接'], ['stat', '/srv/共享 目录/链接']]); assert.equal(result.data.entries[1].linkTarget, '/target/链接目标'); assert.equal(result.data.entries[1].targetType, 'directory'); assert.equal(result.data.entries[1].broken, undefined); assert.equal(result.data.entries[2].permissions, '644'); assert.equal(result.data.entries[2].size, 12); assert.equal(state.ended, 1)
+  const home = await list(connections); assert.equal(home.data.path, '/home/tester'); assert.deepEqual(state.paths.slice(-4), [['realpath', '.'], ['readdir', '/home/tester'], ['readlink', '/home/tester/链接'], ['stat', '/home/tester/链接']]); assert.equal(state.ended, 2)
+})
+
+test('FILE-02 API marks only missing symlink targets as broken; permission or generic errors are not misreported', async () => {
+  const cases = [
+    [{ code: 2, message: 'No such file' }, true],
+    [{ code: 40, message: 'No such file or directory' }, true],
+    [{ code: 'ENOENT', message: 'missing' }, true],
+    [{ code: 3, message: 'Permission denied' }, false],
+    [{ code: 4, message: 'Failure' }, false],
+  ]
+  for (const [statError, broken] of cases) {
+    const { state, client } = fakeRemote(); state.entries = [{ filename: '链接', attrs: { mode: 0o120777 } }]; state.statError = statError
+    const response = await list({ getSessionClient: () => client }, '/home/tester')
+    const item = response.data.entries[0]
+    assert.equal(item.linkTarget, '/target/链接目标'); assert.equal(item.broken === true, broken, statError.code + ' ' + statError.message)
+    assert.equal(item.targetType, undefined)
+    assert.deepEqual(state.paths.at(-1), ['stat', '/home/tester/链接']); assert.equal(state.ended, 1)
+  }
+  const { state, client } = fakeRemote(); state.entries = [{ filename: '链接', attrs: { mode: 0o120777 } }]; state.targetMode = 0o100640
+  const response = await list({ getSessionClient: () => client }, '/home/tester'); assert.equal(response.data.entries[0].targetType, 'file'); assert.equal(response.data.entries[0].broken, undefined)
+})
+
+function sortFixture() {
+  return [
+    { name: 'zeta.txt', type: 'file', size: 100, permissions: '600', mtime: '2024-01-01T00:00:00.200Z' },
+    { name: 'BetaDir', type: 'directory', size: 0, permissions: '755', mtime: '2024-01-01T00:00:00.100Z' },
+    { name: 'alphaDir', type: 'directory', size: 0, permissions: '755', mtime: '2024-01-01T00:00:00.200Z' },
+    { name: 'Alpha.txt', type: 'file', size: 100, permissions: '600', mtime: '2024-01-01T00:00:00.100Z' },
+    { name: 'beta.txt', type: 'file', size: 5, permissions: '644', mtime: null },
+    { name: 'source-link', type: 'symlink', size: 12, permissions: '777', mtime: '2024-01-01T00:00:00.300Z' },
+    { name: 'broken-z', type: 'symlink', size: 0, permissions: '777', broken: true, mtime: null },
+    { name: 'broken-a', type: 'symlink', size: 0, permissions: '777', broken: true, mtime: '2024-01-01T00:00:00.000Z' },
+  ]
+}
+const sortNames = (entries, sort, locale = 'zh') => sortRemoteEntries(entries, sort, locale).map(item => item.name)
+
+test('FILE-02 pure sorting: five columns, direction toggle, folder pinning, ties, missing values and broken-link placement', () => {
+  const fixture = sortFixture(); const raw = fixture.map(item => item.name)
+  assert.deepEqual(FILE_SORT_COLUMNS, ['name', 'size', 'type', 'mtime', 'permissions'])
+  assert.deepEqual(sortNames(fixture), ['alphaDir', 'BetaDir', 'Alpha.txt', 'beta.txt', 'broken-a', 'broken-z', 'source-link', 'zeta.txt'])
+  assert.deepEqual(sortNames(fixture, { key: 'name', dir: 'desc' }), ['BetaDir', 'alphaDir', 'zeta.txt', 'source-link', 'broken-z', 'broken-a', 'beta.txt', 'Alpha.txt'])
+  assert.deepEqual(sortNames(fixture, { key: 'size', dir: 'asc' }), ['alphaDir', 'BetaDir', 'beta.txt', 'source-link', 'Alpha.txt', 'zeta.txt', 'broken-a', 'broken-z'])
+  assert.deepEqual(sortNames(fixture, { key: 'size', dir: 'desc' }), ['alphaDir', 'BetaDir', 'Alpha.txt', 'zeta.txt', 'source-link', 'beta.txt', 'broken-a', 'broken-z'])
+  assert.deepEqual(sortNames(fixture, { key: 'type', dir: 'asc' }, 'zh'), ['alphaDir', 'BetaDir', 'source-link', 'broken-a', 'broken-z', 'Alpha.txt', 'beta.txt', 'zeta.txt'])
+  assert.deepEqual(sortNames(fixture, { key: 'type', dir: 'desc' }, 'zh'), ['alphaDir', 'BetaDir', 'Alpha.txt', 'beta.txt', 'zeta.txt', 'broken-a', 'broken-z', 'source-link'])
+  assert.deepEqual(sortNames(fixture, { key: 'type', dir: 'asc' }, 'en'), ['alphaDir', 'BetaDir', 'broken-a', 'broken-z', 'Alpha.txt', 'beta.txt', 'zeta.txt', 'source-link'])
+  assert.deepEqual(sortNames(fixture, { key: 'type', dir: 'desc' }, 'en'), ['alphaDir', 'BetaDir', 'source-link', 'Alpha.txt', 'beta.txt', 'zeta.txt', 'broken-a', 'broken-z'])
+  assert.deepEqual(sortNames(fixture, { key: 'mtime', dir: 'asc' }), ['BetaDir', 'alphaDir', 'broken-a', 'Alpha.txt', 'zeta.txt', 'source-link', 'beta.txt', 'broken-z'])
+  assert.deepEqual(sortNames(fixture, { key: 'mtime', dir: 'desc' }), ['alphaDir', 'BetaDir', 'source-link', 'zeta.txt', 'Alpha.txt', 'broken-a', 'beta.txt', 'broken-z'])
+  assert.deepEqual(sortNames(fixture, { key: 'permissions', dir: 'asc' }), ['alphaDir', 'BetaDir', 'Alpha.txt', 'zeta.txt', 'beta.txt', 'broken-a', 'broken-z', 'source-link'])
+  assert.deepEqual(sortNames(fixture, { key: 'permissions', dir: 'desc' }), ['alphaDir', 'BetaDir', 'broken-a', 'broken-z', 'source-link', 'beta.txt', 'Alpha.txt', 'zeta.txt'])
+  assert.deepEqual(fixture.map(item => item.name), raw, 'sorting never mutates the API entries')
+  const sorted = sortRemoteEntries(fixture, { key: 'size', dir: 'asc' }); assert.equal(sorted[0], fixture[2]); assert.ok(compareRemoteEntries(fixture[0], fixture[3], { key: 'size', dir: 'asc' }) > 0 && compareRemoteEntries(fixture[3], fixture[0], { key: 'size', dir: 'asc' }) < 0, 'equal sizes compare by name ascending')
+  const permissions = [
+    { name: 'dash', permissions: null }, { name: 'octal-low', permissions: '040' }, { name: 'octal-mid', permissions: '100' }, { name: 'octal-high', permissions: '700' }, { name: 'missing' }, { name: 'mode-only', mode: 0o100400 },
+  ]
+  assert.deepEqual(sortNames(permissions, { key: 'permissions', dir: 'asc' }), ['octal-low', 'octal-mid', 'mode-only', 'octal-high', 'dash', 'missing'], 'permissions compare as octal rwx bits, not text')
+  assert.deepEqual(sortNames(permissions, { key: 'permissions', dir: 'desc' }), ['octal-high', 'mode-only', 'octal-mid', 'octal-low', 'dash', 'missing'])
+  const unknownSort = { key: 'bogus', dir: 'weird' }; assert.deepEqual(sortNames(fixture, unknownSort).slice(0, 2), ['alphaDir', 'BetaDir'], 'invalid keys default to name ascending')
+})
+
+test('FILE-02 sort toggles and locale-aware type labels', () => {
+  const initial = { key: 'name', dir: 'asc' }
+  assert.deepEqual(nextFileSort(initial, 'name'), { key: 'name', dir: 'desc' })
+  assert.deepEqual(nextFileSort({ key: 'name', dir: 'desc' }, 'name'), { key: 'name', dir: 'asc' })
+  assert.deepEqual(nextFileSort(initial, 'size'), { key: 'size', dir: 'asc' }, 'a new column starts ascending')
+  assert.deepEqual(nextFileSort({ key: 'size', dir: 'desc' }, 'type'), { key: 'type', dir: 'asc' })
+  assert.equal(nextFileSort(initial, 'unknown'), initial)
+  assert.deepEqual(initial, { key: 'name', dir: 'asc' })
+  assert.equal(normalizeFileLocale('en-US'), 'en'); assert.equal(normalizeFileLocale('EN'), 'en'); assert.equal(normalizeFileLocale('zh-CN'), 'zh'); assert.equal(normalizeFileLocale('fr'), 'zh'); assert.equal(normalizeFileLocale(null), 'zh')
+  assert.equal(fileTypeLabel({ type: 'directory' }), '文件夹'); assert.equal(fileTypeLabel({ type: 'file' }), '文件'); assert.equal(fileTypeLabel({ type: 'symlink' }), '链接'); assert.equal(fileTypeLabel({ type: 'symlink', broken: true }), '失效链接')
+  const fixture = [{ type: 'directory', broken: true }, { type: 'symlink' }, { type: 'symlink', broken: true }, { type: 'file', broken: true }]
+  assert.deepEqual(fixture.map(item => fileTypeLabel(item, 'en-US')), ['Folder', 'Link', 'Broken link', 'Broken link'])
+  assert.deepEqual(fixture.map(item => fileTypeLabel(item, 'zh-CN')), ['文件夹', '链接', '失效链接', '失效链接'])
+})
+
+test('FILE-02 filtering: current directory only, case-insensitive substring, folders included and spaces kept', () => {
+  const entries = [{ name: '季度 报告.docx', type: 'file' }, { name: '季度报告.docx', type: 'file' }, { name: 'Reports', type: 'directory' }, { name: 'report.txt', type: 'file' }, { name: 'Alpha Beta.txt', type: 'file' }]
+  assert.equal(remoteNameMatches('季度 报告.docx', ' 报告'), true); assert.equal(remoteNameMatches('季度报告.docx', ' 报告'), false)
+  assert.equal(remoteNameMatches('季度报告.docx', '季度 报告'), false)
+  assert.equal(remoteNameMatches('Alpha Beta.txt', ' '), true); assert.equal(remoteNameMatches('AlphaBeta.txt', ' '), false)
+  assert.equal(remoteNameMatches('report.txt', 'REPORT'), true); assert.equal(remoteNameMatches('report.txt', ''), true)
+  assert.deepEqual(filterRemoteEntries(entries, 'REPORT').map(item => item.name), ['Reports', 'report.txt'])
+  assert.deepEqual(filterRemoteEntries(entries, ' ').map(item => item.name), ['季度 报告.docx', 'Alpha Beta.txt'])
+  assert.deepEqual(filterRemoteEntries(entries, '不存在').map(item => item.name), [])
+  assert.deepEqual(entries.map(item => item.name), ['季度 报告.docx', '季度报告.docx', 'Reports', 'report.txt', 'Alpha Beta.txt'], 'filtering never mutates the listing')
+})
+
+function fakeTimers() {
+  const pending = new Map(); const delays = []; let nextId = 1
+  return {
+    delays, pending,
+    timers: {
+      setTimeout(fn, ms) { const id = nextId++; pending.set(id, { fn, ms }); delays.push(ms); return id },
+      clearTimeout(id) { pending.delete(id) },
+    },
+    lastId() { return Array.from(pending.keys()).at(-1) },
+    run(id) { const item = pending.get(id); assert.ok(item, 'pending timer ' + id); pending.delete(id); item.fn() },
+  }
+}
+
+async function filteredController(clock = fakeTimers()) {
+  const entries = [
+    { name: 'notes.txt', type: 'file', size: 80, permissions: '644', mtime: '2024-01-01T00:00:03.000Z' },
+    { name: 'Reports', type: 'directory', size: 0, permissions: '755', mtime: '2024-01-01T00:00:04.000Z' },
+    { name: 'Alpha.txt', type: 'file', size: 100, permissions: '600', mtime: '2024-01-01T00:00:01.000Z' },
+    { name: 'report.txt', type: 'file', size: 200, permissions: '444', mtime: '2024-01-01T00:00:05.000Z' },
+    { name: 'scratch', type: 'directory', size: 0, permissions: '700', mtime: '2024-01-01T00:00:02.000Z' },
+    { name: 'beta.txt', type: 'file', size: 50, permissions: '600', mtime: '2024-01-01T00:00:06.000Z' },
+  ]
+  const api = async route => ({ ok: true, path: '/work', entries: entries.map(item => ({ ...item })) })
+  const controller = createFileBrowserController({ api, sessionId: 'filter-test', locale: 'zh', timers: clock.timers })
+  await controller.ensureLoaded()
+  return { controller, entries, clock }
+}
+
+test('FILE-02 controller: column toggles reorder visible rows, search debounces 250ms, cancels stale input and closes without resurrecting hidden selections', async () => {
+  const { controller, entries, clock } = await filteredController(); const snap = () => controller.getSnapshot()
+  const visible = () => snap().visibleEntries.map(item => item.name)
+  const treeBefore = snap().treeItems.map(item => item.path)
+  assert.deepEqual(snap().sort, { key: 'name', dir: 'asc' }); assert.deepEqual(visible(), ['Reports', 'scratch', 'Alpha.txt', 'beta.txt', 'notes.txt', 'report.txt'])
+  controller.toggleSort('name'); assert.deepEqual(snap().sort, { key: 'name', dir: 'desc' }); assert.deepEqual(visible(), ['scratch', 'Reports', 'report.txt', 'notes.txt', 'beta.txt', 'Alpha.txt'])
+  controller.toggleSort('size'); assert.deepEqual(snap().sort, { key: 'size', dir: 'asc' }); assert.deepEqual(visible(), ['Reports', 'scratch', 'beta.txt', 'notes.txt', 'Alpha.txt', 'report.txt'])
+  controller.toggleSort('size'); assert.deepEqual(snap().sort, { key: 'size', dir: 'desc' }); assert.deepEqual(visible(), ['Reports', 'scratch', 'report.txt', 'Alpha.txt', 'notes.txt', 'beta.txt'])
+  controller.toggleSort('name'); assert.deepEqual(snap().sort, { key: 'name', dir: 'asc' })
+  assert.deepEqual(snap().treeItems.map(item => item.path), treeBefore, 'sorting does not reorder the directory tree')
+  const byName = name => entries.find(item => item.name === name)
+  controller.clickEntry(byName('report.txt')); controller.clickEntry(byName('notes.txt'), { toggle: true })
+  assert.deepEqual(snap().selectedNames, ['report.txt', 'notes.txt']); assert.equal(snap().activeName, 'notes.txt')
+  controller.openSearch(); assert.equal(snap().searchOpen, true); controller.setSearchText('REPORT')
+  assert.equal(snap().searchText, 'REPORT'); assert.equal(snap().filter, ''); assert.equal(clock.pending.size, 1); assert.deepEqual(clock.delays, [250]); assert.equal(visible().length, 6, 'typing alone does not filter before debounce')
+  const firstTimer = clock.lastId(); controller.setSearchText('report.t')
+  assert.equal(clock.pending.size, 1); assert.equal(clock.pending.has(firstTimer), false, 'the previous timer was cancelled'); assert.equal(snap().filter, ''); assert.deepEqual(clock.delays, [250, 250])
+  clock.run(clock.lastId()); assert.equal(snap().filter, 'report.t'); assert.equal(snap().searchOpen, true); assert.equal(snap().searchText, 'report.t'); assert.deepEqual(visible(), ['report.txt'])
+  assert.deepEqual(snap().selectedNames, ['report.txt'], 'the hidden row is removed from selection'); assert.equal(snap().activeName, null, 'hidden active row is cleared'); assert.deepEqual(controller.selectedEntries().map(item => item.name), ['report.txt'])
+  const before = snap(); controller.clickEntry(byName('notes.txt'), { toggle: true }); assert.deepEqual(snap().selectedNames, before.selectedNames); assert.equal(snap().activeName, null, 'clicking a hidden entry is ignored')
+  controller.setSearchText(''); assert.equal(clock.pending.size, 0); assert.equal(snap().searchOpen, true); assert.equal(snap().filter, ''); assert.equal(visible().length, 6); assert.deepEqual(snap().selectedNames, ['report.txt'], 'clearing the box never resurrects a hidden selection')
+  controller.setSearchText('alpha'); assert.equal(clock.pending.size, 1); clock.run(clock.lastId()); assert.deepEqual(visible(), ['Alpha.txt']); assert.deepEqual(snap().selectedNames, []); assert.equal(snap().activeName, null)
+  assert.deepEqual(controller.selectedEntries(), [])
+  controller.setSearchText('e'); assert.equal(snap().filter, 'alpha', 'an edited query still waits for debounce'); controller.submitSearch(); assert.equal(clock.pending.size, 0, 'Enter commits immediately and cancels the timer'); assert.equal(snap().filter, 'e')
+  assert.deepEqual(visible(), ['Reports', 'beta.txt', 'notes.txt', 'report.txt'])
+  controller.clickEntry(byName('Reports')); controller.clickEntry(byName('notes.txt'), { range: true })
+  assert.deepEqual(snap().selectedNames, ['Reports', 'beta.txt', 'notes.txt'], 'Shift selects the visible slice, not hidden rows between them'); assert.deepEqual(controller.selectedEntries().map(item => item.name), ['Reports', 'beta.txt', 'notes.txt'])
+  controller.clickEntry(byName('notes.txt')); assert.deepEqual(snap().selectedNames, ['notes.txt']); assert.equal(snap().activeName, 'notes.txt')
+  controller.closeSearch(); assert.equal(snap().searchOpen, false); assert.equal(snap().searchText, ''); assert.equal(snap().filter, ''); assert.deepEqual(snap().selectedNames, ['notes.txt'], 'closing search keeps a selection that was visible in the filtered results'); assert.equal(snap().activeName, 'notes.txt'); assert.equal(visible().length, 6)
+  controller.openSearch(); controller.setSearchText('notes'); controller.submitSearch(); assert.deepEqual(visible(), ['notes.txt'])
+  controller.setSearchText(''); controller.blurSearch(); assert.equal(snap().searchOpen, false, 'empty search closes on blur')
+  controller.openSearch(); controller.setSearchText('beta'); controller.blurSearch(); assert.equal(snap().searchOpen, true, 'a non-empty search stays open on blur'); controller.closeSearch(); assert.equal(clock.pending.size, 0)
+  controller.setLocale('en-US'); assert.equal(snap().locale, 'en'); controller.setLocale('zh-CN'); assert.equal(snap().locale, 'zh')
+  controller.dispose()
+})
+
+test('FILE-02 controller refresh keeps sort, language, open search, committed filter and visible selections while pruning vanished rows', async () => {
+  let entries = [
+    { name: 'notes.txt', type: 'file', size: 80, permissions: '644', mtime: '2024-01-01T00:00:03.000Z' },
+    { name: 'Reports', type: 'directory', size: 0, permissions: '755', mtime: '2024-01-01T00:00:04.000Z' },
+    { name: 'Alpha.txt', type: 'file', size: 100, permissions: '600', mtime: '2024-01-01T00:00:01.000Z' },
+    { name: 'report.txt', type: 'file', size: 200, permissions: '444', mtime: '2024-01-01T00:00:05.000Z' },
+    { name: 'scratch', type: 'directory', size: 0, permissions: '700', mtime: '2024-01-01T00:00:02.000Z' },
+    { name: 'beta.txt', type: 'file', size: 50, permissions: '600', mtime: '2024-01-01T00:00:06.000Z' },
+  ]
+  const api = async route => ({ ok: true, path: '/work', entries: entries.map(item => ({ ...item })) })
+  const controller = createFileBrowserController({ api, sessionId: 'refresh-test', locale: 'zh' }); await controller.ensureLoaded()
+  controller.toggleSort('size'); controller.toggleSort('size'); controller.setLocale('en-US'); controller.openSearch(); controller.setSearchText('e'); controller.submitSearch()
+  assert.deepEqual(controller.getSnapshot().visibleEntries.map(item => item.name), ['Reports', 'report.txt', 'notes.txt', 'beta.txt'])
+  controller.selectNames(['beta.txt', 'notes.txt'], 'notes.txt')
+  entries = entries.filter(item => item.name !== 'beta.txt')
+  const refreshing = controller.refresh(); const loading = controller.getSnapshot()
+  assert.equal(loading.status, 'loading'); assert.deepEqual(loading.sort, { key: 'size', dir: 'desc' }); assert.equal(loading.locale, 'en'); assert.equal(loading.searchOpen, true); assert.equal(loading.searchText, 'e'); assert.equal(loading.filter, 'e'); assert.deepEqual(loading.selectedNames, ['beta.txt', 'notes.txt'], 'selection is retained while the refresh is in flight'); assert.equal(loading.activeName, 'notes.txt')
+  await refreshing; const snap = controller.getSnapshot()
+  assert.equal(snap.status, 'ready'); assert.deepEqual(snap.sort, { key: 'size', dir: 'desc' }); assert.equal(snap.locale, 'en'); assert.equal(snap.searchOpen, true); assert.equal(snap.searchText, 'e'); assert.equal(snap.filter, 'e')
+  assert.deepEqual(snap.visibleEntries.map(item => item.name), ['Reports', 'report.txt', 'notes.txt'], 'the refreshed list stays size-sorted and filtered')
+  assert.deepEqual(snap.selectedNames, ['notes.txt']); assert.equal(snap.activeName, 'notes.txt')
+  entries = entries.filter(item => item.name !== 'notes.txt'); await controller.refresh()
+  assert.equal(controller.getSnapshot().filter, 'e'); assert.deepEqual(controller.getSnapshot().selectedNames, [], 'a row that vanished on refresh cannot be selected'); assert.equal(controller.getSnapshot().activeName, null)
+  controller.toggleSort('name'); const navigating = controller.navigate('/work/Reports')
+  assert.equal(controller.getSnapshot().filter, '', 'entering a directory clears the search'); assert.equal(controller.getSnapshot().searchOpen, false); assert.equal(controller.getSnapshot().searchText, ''); assert.deepEqual(controller.getSnapshot().selectedNames, [])
+  await navigating
+  controller.dispose()
+})
+
+test('FILE-02 controller applyMutationResult keeps a matching open query and otherwise clears it before selecting the new row', async () => {
+  let entries = [{ name: 'Alpha.txt', type: 'file', size: 10 }, { name: 'notes.txt', type: 'file', size: 20 }, { name: 'report.txt', type: 'file', size: 30 }]
+  const requests = []; const api = async route => { requests.push(route); return { ok: true, path: '/work', entries: entries.map(item => ({ ...item })) } }
+  const clock = fakeTimers(); const controller = createFileBrowserController({ api, sessionId: 'mutation-test', timers: clock.timers }); await controller.ensureLoaded()
+  controller.openSearch(); controller.setSearchText('report'); controller.submitSearch(); assert.equal(controller.getSnapshot().filter, 'report'); assert.deepEqual(controller.getSnapshot().visibleEntries.map(item => item.name), ['report.txt'])
+  await controller.navigate('/work'); entries.push({ name: 'BetaNew.txt', type: 'file', size: 40 })
+  assert.equal(await controller.applyMutationResult('BetaNew.txt'), true)
+  let snap = controller.getSnapshot(); assert.equal(snap.status, 'ready'); assert.equal(snap.searchOpen, false); assert.equal(snap.searchText, ''); assert.equal(snap.filter, ''); assert.deepEqual(snap.selectedNames, ['BetaNew.txt']); assert.equal(snap.activeName, 'BetaNew.txt'); assert.ok(snap.visibleEntries.some(item => item.name === 'BetaNew.txt')); assert.equal(requests.length, 3)
+  controller.openSearch(); controller.setSearchText('new'); controller.submitSearch(); assert.equal(controller.getSnapshot().filter, 'new'); assert.deepEqual(controller.getSnapshot().visibleEntries.map(item => item.name), ['BetaNew.txt'])
+  controller.setSearchText('new-note'); entries.push({ name: 'new-note.txt', type: 'file', size: 50 }); assert.equal(clock.pending.size, 1)
+  assert.equal(await controller.applyMutationResult('new-note.txt'), true)
+  snap = controller.getSnapshot(); assert.equal(clock.pending.size, 0, 'pending debounce is cancelled'); assert.equal(snap.searchOpen, true); assert.equal(snap.searchText, 'new-note'); assert.equal(snap.filter, 'new-note', 'the open query is committed before revealing the match'); assert.deepEqual(snap.visibleEntries.map(item => item.name), ['new-note.txt']); assert.deepEqual(snap.selectedNames, ['new-note.txt']); assert.equal(snap.activeName, 'new-note.txt')
+  assert.equal(await controller.applyMutationResult('missing.txt'), false, 'a target absent from the refreshed listing is not falsely selected'); assert.deepEqual(controller.getSnapshot().selectedNames, []); assert.equal(controller.getSnapshot().searchOpen, false)
+  controller.dispose()
+})
+
+test('FILE-02 sort, filter and locale state is isolated between sessions', async () => {
+  const a = createFileBrowserController({ api: async () => ({ ok: true, path: '/srv/A', entries: [{ name: 'report-a.txt', type: 'file', size: 30 }, { name: 'notes-a.txt', type: 'file', size: 10 }] }), sessionId: 'A-sort', locale: 'zh' })
+  const b = createFileBrowserController({ api: async () => ({ ok: true, path: '/srv/B', entries: [{ name: 'report-b.txt', type: 'file', size: 2 }, { name: 'notes-b.txt', type: 'file', size: 1 }] }), sessionId: 'B-sort', locale: 'zh' })
+  await a.ensureLoaded(); await b.ensureLoaded(); a.toggleSort('size'); a.toggleSort('size'); a.openSearch(); a.setSearchText('report'); a.submitSearch(); a.setLocale('en-US')
+  assert.deepEqual(a.getSnapshot().sort, { key: 'size', dir: 'desc' }); assert.equal(a.getSnapshot().locale, 'en'); assert.equal(a.getSnapshot().filter, 'report'); assert.deepEqual(a.getSnapshot().visibleEntries.map(item => item.name), ['report-a.txt'])
+  assert.deepEqual(b.getSnapshot().sort, { key: 'name', dir: 'asc' }); assert.equal(b.getSnapshot().locale, 'zh'); assert.equal(b.getSnapshot().searchOpen, false); assert.equal(b.getSnapshot().filter, ''); assert.deepEqual(b.getSnapshot().visibleEntries.map(item => item.name), ['notes-b.txt', 'report-b.txt'])
+  a.dispose(); b.dispose()
 })
 
 test('FILE-01 API returns explicit status/code for permission, missing, non-directory, disconnect and unavailable SFTP without stale entries', async () => {

@@ -1,0 +1,538 @@
+/** Streaming, chunked SFTP transfer primitives. Uploads and downloads never use fastPut/fastGet. */
+import fs from 'node:fs'
+import fsp from 'node:fs/promises'
+import path from 'node:path'
+import { randomUUID } from 'node:crypto'
+
+export const TRANSFER_CHUNK_BYTES = 64 * 1024
+export const TRANSFER_POLICIES = Object.freeze(['overwrite', 'skip'])
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
+
+export function kernelError(code, message, details) {
+  const error = new Error(message)
+  error.code = code
+  if (details !== undefined) error.details = details
+  return error
+}
+
+export function sftpCall(sftp, method, ...args) {
+  return new Promise((resolve, reject) => {
+    try {
+      sftp[method](...args, (error, value) => error ? reject(error) : resolve(value))
+    } catch (error) { reject(error) }
+  })
+}
+
+export function isMissingSftpError(error) {
+  const code = error?.code
+  return code === 2 || code === 'ENOENT' || code === 'NO_SUCH_FILE' || code === 'SFTP_NO_SUCH_FILE' || /no such file|does not exist|not found/i.test(String(error?.message || ''))
+}
+
+export function kindFromAttrs(attrs) {
+  if (!attrs || typeof attrs !== 'object') return 'other'
+  if (typeof attrs.isDirectory === 'function') {
+    try {
+      if (attrs.isDirectory()) return 'directory'
+      if (typeof attrs.isFile === 'function' && attrs.isFile()) return 'file'
+      if (typeof attrs.isSymbolicLink === 'function' && attrs.isSymbolicLink()) return 'symlink'
+    } catch { /* fall back to mode bits */ }
+  }
+  const kind = (typeof attrs.mode === 'number' ? attrs.mode : 0) & 0o170000
+  if (kind === 0o040000) return 'directory'
+  if (kind === 0o120000) return 'symlink'
+  if (kind === 0o100000 || kind === 0) return 'file'
+  return 'other'
+}
+
+export function kindLabel(kind) {
+  return kind === 'directory' ? '文件夹' : kind === 'file' ? '文件' : kind === 'symlink' ? '符号链接' : '特殊项'
+}
+
+export function normalizeRelativePath(raw) {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > 4096) throw kernelError('INVALID_MANIFEST_PATH', '传输项目路径必须是非空文本')
+  if (raw.includes('\\') || raw.startsWith('/') || raw.endsWith('/') || raw.includes('//') || CONTROL_CHARS.test(raw)) throw kernelError('INVALID_MANIFEST_PATH', '传输项目路径必须是安全的相对 POSIX 路径：' + raw)
+  const parts = raw.split('/')
+  for (const part of parts) {
+    if (!part || part === '.' || part === '..') throw kernelError('INVALID_MANIFEST_PATH', '传输项目路径不能包含 .、.. 或空路径段：' + raw)
+    if (Buffer.byteLength(part, 'utf8') > 255) throw kernelError('INVALID_MANIFEST_PATH', '传输项目的单个名称超过 255 字节：' + raw)
+  }
+  return parts.join('/')
+}
+
+function parentRelative(value) {
+  const index = value.lastIndexOf('/')
+  return index < 0 ? '' : value.slice(0, index)
+}
+
+/** Normalize a browser/remote manifest, infer missing parent directories, reject file/dir contradictions. */
+export function normalizeManifest(raw) {
+  if (!Array.isArray(raw) || raw.length === 0) throw kernelError('INVALID_MANIFEST', '传输清单至少需要一个文件或空文件夹')
+  if (raw.length > 20000) throw kernelError('INVALID_MANIFEST', '单次传输清单超过 20000 项上限')
+  const map = new Map()
+  for (const candidate of raw) {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) throw kernelError('INVALID_MANIFEST', '传输清单项目格式无效')
+    const rel = normalizeRelativePath(candidate.path)
+    const kind = candidate.kind === 'directory' ? 'directory' : candidate.kind === 'file' ? 'file' : null
+    if (!kind) throw kernelError('INVALID_MANIFEST', '传输项目类型只能是 file 或 directory：' + rel)
+    const size = kind === 'file' ? candidate.size : 0
+    if (kind === 'file' && (!Number.isSafeInteger(size) || size < 0)) throw kernelError('INVALID_MANIFEST', '文件大小必须是非负安全整数：' + rel)
+    if (map.has(rel)) throw kernelError('INVALID_MANIFEST', '传输清单包含重复路径：' + rel)
+    map.set(rel, { path: rel, kind, size })
+  }
+  for (const original of [...map.keys()]) {
+    let parent = parentRelative(original)
+    while (parent) {
+      const existing = map.get(parent)
+      if (existing && existing.kind !== 'directory') throw kernelError('INVALID_MANIFEST', '传输清单把文件当作父目录：' + parent)
+      if (!existing) map.set(parent, { path: parent, kind: 'directory', size: 0 })
+      parent = parentRelative(parent)
+    }
+  }
+  return [...map.values()].sort((a, b) => {
+    const depth = a.path.split('/').length - b.path.split('/').length
+    if (depth !== 0) return depth
+    if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1
+    return a.path < b.path ? -1 : a.path > b.path ? 1 : 0
+  })
+}
+
+export function manifestRoots(manifest) {
+  return manifest.filter(item => !item.path.includes('/'))
+}
+
+export function manifestSubtree(manifest, rootPath) {
+  const prefix = rootPath + '/'
+  return manifest.filter(item => item.path === rootPath || item.path.startsWith(prefix))
+}
+
+export function manifestBytes(manifest) {
+  return manifest.reduce((sum, item) => sum + (item.kind === 'file' ? item.size : 0), 0)
+}
+
+export function remoteJoin(base, rel) {
+  if (!rel) return base
+  if (base === '.' || base === '') return rel
+  if (base === '/') return '/' + rel
+  return base.replace(/\/+$/, '') + '/' + rel
+}
+
+export function localJoin(root, rel) {
+  const resolvedRoot = path.resolve(root)
+  const full = path.resolve(resolvedRoot, ...rel.split('/'))
+  if (full !== resolvedRoot && !full.startsWith(resolvedRoot + path.sep)) throw kernelError('INVALID_MANIFEST_PATH', '本机目标路径越出所选目录：' + rel)
+  return full
+}
+
+export async function remoteKindOrNull(sftp, target) {
+  try { return kindFromAttrs(await sftpCall(sftp, 'lstat', target)) }
+  catch (error) {
+    if (isMissingSftpError(error)) return null
+    // Some servers report SFTP_FAILURE when an ancestor is a regular file.
+    const code = error?.code
+    if (code === 4 || code === 'ENOTDIR' || /not a directory|no such/i.test(String(error?.message || ''))) return null
+    throw error
+  }
+}
+
+export async function collectRemoteConflicts(sftp, remoteDir, manifest) {
+  const map = new Map()
+  for (const item of manifest) {
+    const kind = await remoteKindOrNull(sftp, remoteJoin(remoteDir, item.path))
+    if (kind !== null) map.set(item.path, kind)
+  }
+  return map
+}
+
+export function localKindOrNull(destinationDir, rel) {
+  let full
+  try { full = localJoin(destinationDir, rel) } catch { return null }
+  try {
+    const stat = fs.lstatSync(full)
+    if (stat.isSymbolicLink()) return 'symlink'
+    if (stat.isDirectory()) return 'directory'
+    if (stat.isFile()) return 'file'
+    return 'other'
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null
+    throw kernelError('LOCAL_TARGET_READ_FAILED', '无法检查本机目标「' + rel + '」：' + (error?.message || error))
+  }
+}
+
+export function collectLocalConflicts(destinationDir, manifest) {
+  const map = new Map()
+  for (const item of manifest) {
+    const kind = localKindOrNull(destinationDir, item.path)
+    if (kind !== null) map.set(item.path, kind)
+  }
+  return map
+}
+
+/** Turn existing target kinds into stable, displayable conflict records. Never mutates either side. */
+export function buildConflicts(manifest, targetKinds) {
+  const conflicts = []
+  for (const item of manifest) {
+    if (!targetKinds.has(item.path)) continue
+    const targetKind = targetKinds.get(item.path)
+    const sameKind = item.kind === targetKind
+    const action = sameKind ? item.kind === 'file' ? 'replace' : 'merge' : 'mismatch'
+    conflicts.push({
+      path: item.path, sourceKind: item.kind, targetKind,
+      sourceLabel: kindLabel(item.kind), targetLabel: kindLabel(targetKind), action,
+      message: action === 'replace' ? '同名文件：覆盖时替换，跳过时保留目标'
+        : action === 'merge' ? '同名文件夹：覆盖与跳过都会合并，目标独有内容保留'
+        : '类型不匹配：本次该项将失败，绝不替换目标',
+    })
+  }
+  return conflicts
+}
+
+export function validatePolicy(policy, optional = true) {
+  if ((policy === undefined || policy === null) && optional) return undefined
+  if (!TRANSFER_POLICIES.includes(policy)) throw kernelError('INVALID_CONFLICT_POLICY', '冲突处理方式只能是 overwrite 或 skip')
+  return policy
+}
+
+export function conflictRequiredError(direction, conflicts) {
+  const error = kernelError('CONFLICT_CONFIRMATION_REQUIRED', '目标出现同名项目，需要先确认覆盖或跳过；尚未写入任何目标内容。')
+  error.details = { direction, conflicts }
+  return error
+}
+
+function isUnderAny(value, roots) {
+  for (const root of roots) if (value === root || value.startsWith(root + '/')) return true
+  return false
+}
+
+function normalizeFailure(error, fallback = 'TRANSFER_FAILED') {
+  const code = typeof error?.code === 'string' && error.code ? error.code : typeof error?.code === 'number' ? ({ 2: 'SFTP_NO_SUCH_FILE', 3: 'SFTP_PERMISSION_DENIED', 6: 'NOT_CONNECTED', 7: 'SFTP_CONNECTION_LOST' }[error.code] || 'SFTP_ERROR_' + error.code) : fallback
+  return { code, message: typeof error?.message === 'string' && error.message ? error.message : String(error || fallback) }
+}
+
+function shortTag() { return randomUUID().replace(/-/g, '').slice(0, 12) }
+
+function remoteParent(value) {
+  const trimmed = value.replace(/\/+$/, '')
+  const index = trimmed.lastIndexOf('/')
+  if (index < 0) return '.'
+  if (index === 0) return '/'
+  return trimmed.slice(0, index)
+}
+
+function remoteChildName(target, tag, suffix) { return '.shelldock-' + tag + '.' + suffix }
+
+async function unlinkQuietly(sftp, target) {
+  try { await sftpCall(sftp, 'unlink', target) } catch { /* best-effort cleanup */ }
+}
+
+async function closeHandleQuietly(sftp, handle) {
+  if (handle === undefined || handle === null) return
+  try { await sftpCall(sftp, 'close', handle) } catch { /* the original error is more useful */ }
+}
+
+async function writeAllChunks(sftp, handle, buffer, length, position) {
+  let written = 0
+  while (written < length) {
+    const count = await sftpCall(sftp, 'write', handle, buffer, written, length - written, position + written)
+    if (!Number.isFinite(count) || count <= 0) throw new Error('SFTP WRITE returned no confirmed bytes')
+    written += count
+  }
+}
+
+async function uploadOneFile({ sftp, localPath, target, overwrite, tag, hooks }) {
+  const stat = await fsp.stat(localPath)
+  if (!stat.isFile()) throw kernelError('TRANSFER_SOURCE_INVALID', '上传源不是普通文件：' + localPath)
+  const temp = remoteChildName(target, tag, 'part')
+  // Every upload is written to a hidden same-directory temp file first. A cancel,
+  // disconnect or short write therefore never leaves a partial item at the final
+  // name. Publishing a fresh target uses standard SFTP rename (which must not
+  // replace an existing target); overwrite uses a backup/rename rollback dance.
+  const openingPath = remoteJoin(remoteParent(target), temp)
+  const flags = 'wx'
+  let handle = null
+  let local = null
+  let complete = false
+  try {
+    handle = await sftpCall(sftp, 'open', openingPath, flags, { mode: 0o644 })
+    local = await fsp.open(localPath, 'r')
+    const buffer = Buffer.allocUnsafe(TRANSFER_CHUNK_BYTES)
+    let position = 0
+    while (position < stat.size) {
+      await hooks.checkpoint()
+      const want = Math.min(buffer.length, stat.size - position)
+      const result = await local.read(buffer, 0, want, position)
+      if (!result.bytesRead) throw kernelError('TRANSFER_SOURCE_CHANGED', '上传暂存文件提前结束：' + localPath)
+      await writeAllChunks(sftp, handle, buffer, result.bytesRead, position)
+      position += result.bytesRead
+      await hooks.onBytes(result.bytesRead)
+    }
+    await closeHandleQuietly(sftp, handle)
+    handle = null
+    await local.close(); local = null
+    if (overwrite) {
+      const backup = remoteJoin(remoteParent(target), temp + '.bak')
+      await sftpCall(sftp, 'rename', target, backup)
+      try { await sftpCall(sftp, 'rename', openingPath, target) }
+      catch (error) {
+        try { await sftpCall(sftp, 'rename', backup, target) } catch { /* reported below if rollback fails */ }
+        await unlinkQuietly(sftp, openingPath)
+        throw error
+      }
+      await unlinkQuietly(sftp, backup)
+    } else {
+      // Standard SFTP RENAME refuses to replace a target that appeared during the
+      // upload. The original target (if any) is never overwritten in this branch.
+      try { await sftpCall(sftp, 'rename', openingPath, target) }
+      catch (error) { await unlinkQuietly(sftp, openingPath); throw error }
+    }
+    complete = true
+    return { chunks: Math.ceil(stat.size / TRANSFER_CHUNK_BYTES), bytes: stat.size }
+  } catch (error) {
+    if (handle !== null) await closeHandleQuietly(sftp, handle)
+    if (!complete) await unlinkQuietly(sftp, openingPath)
+    throw error
+  } finally {
+    if (local) { try { await local.close() } catch { /* ignore */ } }
+  }
+}
+
+/** Upload one normalized manifest to an SFTP destination through the single chunked kernel. */
+export async function uploadManifest({ sftp, manifest: rawManifest, stageRoot, remoteDir, policy: rawPolicy, hooks }) {
+  const manifest = normalizeManifest(rawManifest)
+  const policy = validatePolicy(rawPolicy)
+  const targetKinds = await collectRemoteConflicts(sftp, remoteDir, manifest)
+  const conflicts = buildConflicts(manifest, targetKinds)
+  if (conflicts.length && !policy) throw conflictRequiredError('upload', conflicts)
+  const skipPaths = new Set(policy === 'skip' ? conflicts.filter(c => c.action === 'replace').map(c => c.path) : [])
+  const mismatchRoots = conflicts.filter(c => c.action === 'mismatch').map(c => c.path)
+  const excluded = rel => skipPaths.has(rel) || isUnderAny(rel, mismatchRoots)
+  const planned = manifest.filter(item => item.kind === 'file' && !excluded(item.path))
+  const totalBytes = planned.reduce((sum, item) => sum + item.size, 0)
+  const skippedPaths = [...skipPaths]
+  if (hooks.onPlan) hooks.onPlan({ totalBytes, skippedPaths: skippedPaths.slice(), conflictCount: conflicts.length, plannedFiles: planned.length })
+  const failedItems = []
+  const items = []
+  const tag = shortTag()
+  for (const root of mismatchRoots) failedItems.push({ path: root, code: 'TRANSFER_TYPE_MISMATCH', message: '源' + kindLabel(manifest.find(e => e.path === root).kind) + '与目标' + kindLabel(targetKinds.get(root)) + '类型不匹配，未替换目标「' + root + '」' })
+  for (const item of manifest) {
+    if (item.kind !== 'directory') continue
+    if (excluded(item.path)) { if (!skipPaths.has(item.path)) items.push({ path: item.path, kind: 'directory', status: 'failed' }); continue }
+    await hooks.checkpoint()
+    const target = remoteJoin(remoteDir, item.path)
+    try {
+      let kind = await remoteKindOrNull(sftp, target)
+      if (kind === null) {
+        try { await sftpCall(sftp, 'mkdir', target, { mode: 0o755 }) }
+        catch (error) { kind = await remoteKindOrNull(sftp, target); if (kind !== 'directory') throw error }
+      } else if (kind !== 'directory') {
+        failedItems.push({ path: item.path, code: 'TRANSFER_TYPE_MISMATCH', message: '需要创建文件夹「' + item.path + '」，但目标同名项是' + kindLabel(kind) + '；未替换目标' })
+        items.push({ path: item.path, kind: 'directory', status: 'failed' })
+        continue
+      }
+      items.push({ path: item.path, kind: 'directory', status: 'created' })
+    } catch (error) {
+      const failure = normalizeFailure(error)
+      failedItems.push({ path: item.path, code: failure.code, message: failure.message })
+      items.push({ path: item.path, kind: 'directory', status: 'failed' })
+    }
+  }
+  for (const item of manifest) {
+    if (item.kind !== 'file') continue
+    if (skipPaths.has(item.path)) { items.push({ path: item.path, kind: 'file', status: 'skipped' }); continue }
+    if (isUnderAny(item.path, mismatchRoots)) { items.push({ path: item.path, kind: 'file', status: 'failed' }); continue }
+    await hooks.checkpoint()
+    const target = remoteJoin(remoteDir, item.path)
+    try {
+      let overwrite = false
+      let targetKind = await remoteKindOrNull(sftp, target)
+      if (targetKind !== null) {
+        if (targetKind !== 'file') {
+          failedItems.push({ path: item.path, code: 'TRANSFER_TYPE_MISMATCH', message: '源文件「' + item.path + '」遇到目标' + kindLabel(targetKind) + '；未替换目标' })
+          items.push({ path: item.path, kind: 'file', status: 'failed' }); continue
+        }
+        if (!policy) throw conflictRequiredError('upload', buildConflicts([item], new Map([[item.path, 'file']])))
+        if (policy === 'skip') {
+          skippedPaths.push(item.path)
+          hooks.onLateSkip?.(item.path, item.size)
+          items.push({ path: item.path, kind: 'file', status: 'skipped' }); continue
+        }
+        overwrite = true
+      }
+      await uploadOneFile({ sftp, localPath: localJoin(stageRoot, item.path), target, overwrite, tag, hooks })
+      items.push({ path: item.path, kind: 'file', status: 'done' })
+    } catch (error) {
+      if (error?.code === 'TRANSFER_CANCELLED' || error?.code === 'CONFLICT_CONFIRMATION_REQUIRED') throw error
+      const failure = normalizeFailure(error)
+      failedItems.push({ path: item.path, code: failure.code, message: failure.message })
+      items.push({ path: item.path, kind: 'file', status: 'failed' })
+    }
+  }
+  return { totalBytes, transferred: planned.reduce((sum, item) => sum + item.size, 0), skippedPaths, failedItems, items, conflicts, plannedFiles: planned.length }
+}
+
+/** Walk an ordinary remote file or directory tree for a fresh download/check. Links and special files are rejected, never followed. */
+export async function walkRemoteManifest(sftp, remotePath) {
+  const trimmed = remotePath.replace(/\/+$/, '')
+  const rootName = trimmed.slice(trimmed.lastIndexOf('/') + 1)
+  if (!rootName || rootName === '.' || rootName === '..') throw kernelError('INVALID_REMOTE_PATH', '无法从远端路径推导下载名称：' + remotePath)
+  const manifest = []
+  async function visit(remote, rel) {
+    const attrs = await sftpCall(sftp, 'lstat', remote)
+    const kind = kindFromAttrs(attrs)
+    if (kind === 'file') { manifest.push({ path: rel, kind: 'file', size: Math.max(0, Number(attrs.size) || 0) }); return }
+    if (kind !== 'directory') throw kernelError('TRANSFER_UNSUPPORTED_TYPE', '普通下载不支持远端' + kindLabel(kind) + '「' + rel + '」；未写入本机目标')
+    manifest.push({ path: rel, kind: 'directory', size: 0 })
+    const children = await sftpCall(sftp, 'readdir', remote)
+    children.sort((a, b) => a.filename < b.filename ? -1 : a.filename > b.filename ? 1 : 0)
+    for (const child of children) {
+      if (!child.filename || child.filename === '.' || child.filename === '..') continue
+      if (child.filename.includes('/') || child.filename.includes('\\') || child.filename.includes('\0')) throw kernelError('TRANSFER_UNSAFE_NAME', '远端目录包含不安全的名称，已停止下载')
+      await visit(remote.replace(/\/+$/, '') + '/' + child.filename, rel + '/' + child.filename)
+    }
+  }
+  await visit(trimmed, rootName)
+  return normalizeManifest(manifest)
+}
+
+async function copyIntoFreshFile(source, target) {
+  try { await fsp.copyFile(source, target, fs.constants.COPYFILE_EXCL) }
+  catch (error) { try { await fsp.unlink(target) } catch { /* target may not have been created */ }; throw error }
+}
+
+async function publishLocalFile({ source, target, overwrite, tag, index }) {
+  if (!overwrite) { await copyIntoFreshFile(source, target); return }
+  const parent = path.dirname(target)
+  const publishTemp = path.join(parent, '.shelldock-' + tag + '-' + index + '.part')
+  const backup = path.join(parent, '.shelldock-' + tag + '-' + index + '.bak')
+  await fsp.copyFile(source, publishTemp, fs.constants.COPYFILE_EXCL)
+  try {
+    await fsp.rename(target, backup)
+    try { await fsp.rename(publishTemp, target) }
+    catch (error) {
+      try { await fsp.rename(backup, target) } catch { /* keep original failure */ }
+      try { await fsp.unlink(publishTemp) } catch { /* ignore */ }
+      throw error
+    }
+    try { await fsp.unlink(backup) } catch { /* backup cleanup is best-effort */ }
+  } catch (error) {
+    // If target was never moved, publishTemp is the only partial item.
+    try { await fsp.lstat(backup) } catch { try { await fsp.unlink(publishTemp) } catch { /* ignore */ } }
+    throw error
+  }
+}
+
+async function downloadOneFile({ sftp, remotePath, size: expectedSize, tempPath, hooks }) {
+  let handle = null
+  let local = null
+  let complete = false
+  try {
+    handle = await sftpCall(sftp, 'open', remotePath, 'r')
+    local = await fsp.open(tempPath, 'wx', 0o600)
+    const buffer = Buffer.allocUnsafe(TRANSFER_CHUNK_BYTES)
+    const known = Number.isFinite(expectedSize) && expectedSize >= 0
+    const limit = known ? expectedSize : Number.MAX_SAFE_INTEGER
+    let position = 0
+    while (position < limit) {
+      await hooks.checkpoint()
+      const want = Math.min(buffer.length, limit - position)
+      const count = await sftpCall(sftp, 'read', handle, buffer, 0, want, position)
+      if (!Number.isFinite(count) || count < 0) throw kernelError('SFTP_READ_FAILED', 'SFTP READ 未返回有效字节数')
+      if (count === 0) break
+      await local.write(buffer, 0, count, position)
+      position += count
+      await hooks.onBytes(count)
+    }
+    if (known && position !== expectedSize) throw kernelError('TRANSFER_SIZE_MISMATCH', '下载字节数与源文件大小不一致：期望 ' + expectedSize + '，读取 ' + position)
+    await closeHandleQuietly(sftp, handle); handle = null
+    await local.close(); local = null
+    complete = true
+    return { bytes: position, chunks: Math.ceil(position / TRANSFER_CHUNK_BYTES) }
+  } finally {
+    if (handle !== null) await closeHandleQuietly(sftp, handle)
+    if (local) { try { await local.close() } catch { /* ignore */ } }
+    if (!complete) { try { await fsp.unlink(tempPath) } catch { /* ignore */ } }
+  }
+}
+
+/** Download one remote tree using the same chunked kernel and conflict policy as uploads. */
+export async function downloadManifest({ sftp, manifest: rawManifest, remotePath, workRoot, destinationDir = null, policy: rawPolicy, hooks, beforePublish }) {
+  const manifest = normalizeManifest(rawManifest)
+  const policy = validatePolicy(rawPolicy)
+  const targetKinds = destinationDir ? collectLocalConflicts(destinationDir, manifest) : new Map()
+  const conflicts = buildConflicts(manifest, targetKinds)
+  if (conflicts.length && !policy) throw conflictRequiredError('download', conflicts)
+  const skipPaths = new Set(policy === 'skip' ? conflicts.filter(c => c.action === 'replace').map(c => c.path) : [])
+  const mismatchRoots = conflicts.filter(c => c.action === 'mismatch').map(c => c.path)
+  const excluded = rel => skipPaths.has(rel) || isUnderAny(rel, mismatchRoots)
+  const planned = manifest.filter(item => item.kind === 'file' && !excluded(item.path))
+  const totalBytes = planned.reduce((sum, item) => sum + item.size, 0)
+  const skippedPaths = [...skipPaths]
+  if (hooks.onPlan) hooks.onPlan({ totalBytes, skippedPaths: skippedPaths.slice(), conflictCount: conflicts.length, plannedFiles: planned.length })
+  const failedItems = []
+  const items = []
+  const tag = shortTag()
+  for (const root of mismatchRoots) failedItems.push({ path: root, code: 'TRANSFER_TYPE_MISMATCH', message: '源' + kindLabel(manifest.find(e => e.path === root).kind) + '与目标' + kindLabel(targetKinds.get(root)) + '类型不匹配，未替换目标「' + root + '」' })
+  await fsp.mkdir(workRoot, { recursive: true, mode: 0o700 })
+  let localIndex = 0
+  for (const item of manifest) {
+    if (item.kind !== 'directory') continue
+    if (excluded(item.path)) { if (!skipPaths.has(item.path)) items.push({ path: item.path, kind: 'directory', status: 'failed' }); continue }
+    if (!destinationDir) { items.push({ path: item.path, kind: 'directory', status: 'created' }); continue }
+    await hooks.checkpoint()
+    const target = localJoin(destinationDir, item.path)
+    try {
+      try { await fsp.mkdir(target, { recursive: true, mode: 0o755 }) } catch (error) { if (error?.code !== 'EEXIST') throw error }
+      const stat = await fsp.lstat(target)
+      if (!stat.isDirectory() || stat.isSymbolicLink()) {
+        failedItems.push({ path: item.path, code: 'TRANSFER_TYPE_MISMATCH', message: '需要创建文件夹「' + item.path + '」，但本机同名项是' + (stat.isSymbolicLink() ? '符号链接' : '文件') + '；未替换目标' })
+        items.push({ path: item.path, kind: 'directory', status: 'failed' }); continue
+      }
+      items.push({ path: item.path, kind: 'directory', status: 'created' })
+    } catch (error) {
+      const failure = normalizeFailure(error, 'LOCAL_TARGET_WRITE_FAILED')
+      failedItems.push({ path: item.path, code: failure.code, message: failure.message })
+      items.push({ path: item.path, kind: 'directory', status: 'failed' })
+    }
+  }
+  for (const item of manifest) {
+    if (item.kind !== 'file') continue
+    if (skipPaths.has(item.path)) { items.push({ path: item.path, kind: 'file', status: 'skipped' }); continue }
+    if (isUnderAny(item.path, mismatchRoots)) { items.push({ path: item.path, kind: 'file', status: 'failed' }); continue }
+    await hooks.checkpoint()
+    const remote = remoteJoin(remotePath.replace(/\/+$/, ''), item.path.split('/').slice(1).join('/'))
+    const workFile = path.join(workRoot, 'part-' + (++localIndex))
+    try {
+      let overwrite = false
+      if (destinationDir) {
+        const target = localJoin(destinationDir, item.path)
+        const kind = localKindOrNull(destinationDir, item.path)
+        if (kind !== null) {
+          if (kind !== 'file') {
+            failedItems.push({ path: item.path, code: 'TRANSFER_TYPE_MISMATCH', message: '源文件「' + item.path + '」遇到本机' + kindLabel(kind) + '；未替换目标' })
+            items.push({ path: item.path, kind: 'file', status: 'failed' }); continue
+          }
+          if (!policy) throw conflictRequiredError('download', buildConflicts([item], new Map([[item.path, 'file']])))
+          if (policy === 'skip') {
+            skippedPaths.push(item.path); hooks.onLateSkip?.(item.path, item.size)
+            items.push({ path: item.path, kind: 'file', status: 'skipped' }); continue
+          }
+          overwrite = true
+        }
+        await downloadOneFile({ sftp, remotePath: remote, size: item.size, tempPath: workFile, hooks })
+        await beforePublish?.(workFile)
+        await publishLocalFile({ source: workFile, target, overwrite, tag, index: localIndex })
+        try { await fsp.unlink(workFile) } catch { /* ignore */ }
+      } else {
+        await downloadOneFile({ sftp, remotePath: remote, size: item.size, tempPath: workFile, hooks })
+        await beforePublish?.(workFile)
+      }
+      items.push({ path: item.path, kind: 'file', status: 'done' })
+    } catch (error) {
+      if (error?.code === 'TRANSFER_CANCELLED' || error?.code === 'CONFLICT_CONFIRMATION_REQUIRED') throw error
+      try { await fsp.unlink(workFile) } catch { /* ignore */ }
+      const failure = normalizeFailure(error)
+      failedItems.push({ path: item.path, code: failure.code, message: failure.message })
+      items.push({ path: item.path, kind: 'file', status: 'failed' })
+    }
+  }
+  return { totalBytes, transferred: planned.reduce((sum, item) => sum + item.size, 0), skippedPaths, failedItems, items, conflicts, plannedFiles: planned.length, manifest }
+}

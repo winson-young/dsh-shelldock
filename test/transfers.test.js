@@ -1,875 +1,228 @@
-import { test } from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
-import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { createTransferService } from '../src/host/transfers.js'
+import { EventEmitter } from 'node:events'
+import { Readable } from 'node:stream'
+import { createTransferService, TRANSFER_CONCURRENCY_DEFAULT, TRANSFER_CONCURRENCY_MAX } from '../src/host/transfers.js'
+import { TRANSFER_CHUNK_BYTES, normalizeManifest } from '../src/host/transfer-kernel.js'
 
 const delay = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms))
+const until = async (check, label = 'condition', limit = 1500) => { const deadline = Date.now() + limit; while (Date.now() < deadline) { if (check()) return; await delay(2) } throw new Error('Timed out: ' + label) }
+const attrs = node => ({ mode: node.kind === 'directory' ? 0o040755 : node.kind === 'symlink' ? 0o120777 : 0o100644, size: node.bytes?.length || 0, isDirectory: () => node.kind === 'directory', isFile: () => node.kind === 'file', isSymbolicLink: () => node.kind === 'symlink' })
+const gone = () => Object.assign(new Error('No such file'), { code: 2, level: 'server' })
 
-async function until(check, label = 'condition') {
-  const deadline = Date.now() + 5000
-  while (Date.now() < deadline) {
-    if (check()) return
-    await delay(2)
-  }
-  throw new Error(`Timed out waiting for ${label}`)
-}
-
-function walkFiles(dir) {
-  const out = []
-  if (!fs.existsSync(dir)) return out
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) out.push(...walkFiles(full))
-    else out.push(full)
-  }
-  return out
-}
-
-function makeClock(start = Date.parse('2026-01-01T00:00:00.000Z')) {
-  let current = start
-  return () => new Date(current += 1000)
-}
-
-// --- Controllable fake ssh2 client / SFTP channel -------------------------
-
-class FakeSftp extends EventEmitter {
-  constructor(client) {
-    super()
-    this.client = client
-    this.ended = false
-    this.endCalled = false
-    this.destroyed = false
-    this.destroyCalled = false
-  }
-  stat(remotePath, cb) {
-    this.client.statCalls.push(remotePath)
-    const options = this.client.options
-    const payload = this.client.remoteFiles.get(remotePath)
+class MemorySftp extends EventEmitter {
+  constructor() { super(); this.nodes = new Map([['/', { kind: 'directory' }]]); this.handles = new Map(); this.next = 1; this.failures = new Map(); this.calls = []; this.ended = false; this.destroyed = false; this.blockOpen = false; this.blocked = []; this.partialWrites = false; this.onWrite = null }
+  put(target, value) { this.nodes.set(target, { kind: 'file', bytes: Buffer.from(value) }); return this }
+  dir(target) { this.ensureParents(target); this.nodes.set(target, { kind: 'directory' }); return this }
+  link(target) { this.nodes.set(target, { kind: 'symlink' }); return this }
+  ensureParents(target) { const parts = target.split('/').filter(Boolean); let at = ''; for (let i = 0; i < parts.length - 1; i++) { at += '/' + parts[i]; if (!this.nodes.has(at)) this.nodes.set(at, { kind: 'directory' }) } }
+  value(target) { return this.nodes.get(target)?.bytes }
+  fail(method, target, code) { this.failures.set(method + ' ' + target, code); return this }
+  call(method, args, cb, channelState) {
+    this.calls.push([method, ...args]); const target = args[0]
+    const injected = this.failures.get(method + ' ' + target)
     const respond = () => {
-      if (options.statError) { cb(options.statError); return }
-      const size = options.statSize !== undefined ? options.statSize : (payload ? payload.length : undefined)
-      if (size !== undefined && size !== null) cb(null, { size, mode: 0o100644 })
-      else cb(Object.assign(new Error(`No such file: ${remotePath}`), { code: 'ENOENT' }))
-    }
-    if (options.syncSftp) respond()
-    else setImmediate(respond)
-  }
-  fastPut(localPath, remotePath, options, cb) {
-    const op = this.client.registerXfer(this, { type: 'put', localPath, remotePath, options }, cb)
-    if (this.client.options.fastPutThrows) throw new Error('fastPut threw')
-    if (this.client.options.syncComplete) op.complete()
-  }
-  fastGet(remotePath, localPath, options, cb) {
-    const op = this.client.registerXfer(this, { type: 'get', localPath, remotePath, options }, cb)
-    if (this.client.options.fastGetThrows) throw new Error('fastGet threw')
-    if (this.client.options.syncComplete) op.complete()
-  }
-  end() {
-    this.endCalled = true
-    this.ended = true
-    this.destroyed = true
-    queueMicrotask(() => { try { this.emit('close') } catch { /* ignore */ } })
-  }
-  destroy() {
-    this.destroyCalled = true
-    this.destroyed = true
-    queueMicrotask(() => { try { this.emit('close') } catch { /* ignore */ } })
-  }
-}
-
-class FakeClient extends EventEmitter {
-  constructor(options = {}) {
-    super()
-    this.options = options
-    this.remoteFiles = new Map()
-    this.sftpCalls = 0
-    this.sftps = []
-    this.starts = []
-    this.statCalls = []
-  }
-  sftp(cb) {
-    this.sftpCalls += 1
-    if (this.options.sftpThrows) throw new Error('sftp open threw')
-    const sftp = new FakeSftp(this)
-    this.sftps.push(sftp)
-    const respond = () => {
-      if (this.options.sftpError) cb(this.options.sftpError)
-      else cb(null, sftp)
-    }
-    if (this.options.syncSftp) respond()
-    else setImmediate(respond)
-  }
-  registerXfer(sftp, fields, cb) {
-    const client = this
-    const op = { ...fields, sftp, done: false, cb }
-    op.progress = (total, fsize = total) => { op.options.step(total, fsize, fsize) }
-    op.fail = (err) => { op.done = true; cb(err) }
-    op.complete = () => {
-      if (op.type === 'put') {
-        client.remoteFiles.set(op.remotePath, Buffer.from(fs.readFileSync(op.localPath)))
-      } else {
-        const payload = client.remoteFiles.get(op.remotePath)
-        if (!payload) {
-          op.fail(Object.assign(new Error(`No such file: ${op.remotePath}`), { code: 'ENOENT' }))
-          return
-        }
-        fs.mkdirSync(path.dirname(op.localPath), { recursive: true })
-        fs.writeFileSync(op.localPath, payload)
+      if (injected !== undefined) return cb(Object.assign(new Error(method + ' failed: ' + target), { code: injected }))
+      if (channelState?.destroyed) return cb(Object.assign(new Error('Connection lost'), { code: 6 }))
+      const node = typeof target === 'string' ? this.nodes.get(target) : null
+      const missing = () => { const error = gone(); error.message += ': ' + method + ' ' + String(target); return error }
+      if (method === 'lstat') return node ? cb(null, attrs(node)) : cb(missing())
+      if (method === 'open') {
+        const flag = args[1]
+        if (flag === 'r') { if (!node || node.kind !== 'file') return cb(missing()); const h = 'r' + this.next++; this.handles.set(h, { path: target, mode: 'r' }); return cb(null, h) }
+        if (node && flag.includes('x')) return cb(Object.assign(new Error('File exists'), { code: 4 }))
+        this.ensureParents(target); this.nodes.set(target, { kind: 'file', bytes: Buffer.alloc(0) }); const h = 'w' + this.next++; this.handles.set(h, { path: target, mode: 'w' }); return cb(null, h)
       }
-      op.done = true
-      cb()
+      if (method === 'write') {
+        const [h, buffer, offset, length, position] = args; const handle = this.handles.get(h); if (!handle || handle.mode !== 'w') return cb(Object.assign(new Error('Bad handle'), { code: 4 }))
+        const item = this.nodes.get(handle.path); const take = this.partialWrites ? Math.max(1, Math.min(length, 17321)) : length
+        const needed = position + take; if (item.bytes.length < needed) { const grown = Buffer.alloc(needed); item.bytes.copy(grown); item.bytes = grown }
+        buffer.copy(item.bytes, position, offset, offset + take); this.onWrite?.(handle.path, position, take)
+        return cb(null, take)
+      }
+      if (method === 'read') {
+        const [h, buffer, , length, position] = args; const handle = this.handles.get(h); const item = handle && this.nodes.get(handle.path); if (!item) return cb(missing())
+        const take = Math.max(0, Math.min(length, item.bytes.length - position)); if (take) item.bytes.copy(buffer, 0, position, position + take); return cb(null, take)
+      }
+      if (method === 'close') { if (!this.handles.has(args[0])) return cb(Object.assign(new Error('Bad handle'), { code: 4 })); this.handles.delete(args[0]); return cb(null) }
+      if (method === 'mkdir') { if (node) return cb(Object.assign(new Error('Already exists'), { code: 4 })); this.ensureParents(target); this.nodes.set(target, { kind: 'directory' }); return cb(null) }
+      if (method === 'rename') {
+        const dest = args[1]; if (!node) return cb(gone()); if (this.nodes.has(dest)) return cb(Object.assign(new Error('Target exists'), { code: 4 }))
+        const moves = [...this.nodes.keys()].filter(key => key === target || key.startsWith(target + '/')); for (const key of moves) { const value = this.nodes.get(key); this.nodes.delete(key); this.nodes.set(dest + key.slice(target.length), value) } return cb(null)
+      }
+      if (method === 'unlink') { if (!node) return cb(missing()); if (node.kind === 'directory') return cb(Object.assign(new Error('Is directory'), { code: 4 })); this.nodes.delete(target); return cb(null) }
+      if (method === 'readdir') { if (!node || node.kind !== 'directory') return cb(missing()); const prefix = target === '/' ? '/' : target + '/'; const names = new Set(); for (const key of this.nodes.keys()) if (key.startsWith(prefix) && key !== target) { const rest = key.slice(prefix.length); if (rest) names.add(rest.split('/')[0]) } return cb(null, [...names].map(filename => ({ filename }))) }
+      cb(new Error('Unexpected SFTP method ' + method))
     }
-    this.starts.push(op)
-    return op
+    if (method === 'open' && target.startsWith('/blocked/') && this.blockOpen) { this.blocked.push({ respond, channelState }); return }
+    queueMicrotask(respond)
+  }
+  channel() {
+    const channel = new EventEmitter()
+    const channelState = { destroyed: false }
+    for (const method of ['lstat', 'open', 'write', 'read', 'close', 'mkdir', 'rename', 'unlink', 'readdir']) channel[method] = (...args) => { const cb = args.pop(); this.call(method, args, cb, channelState) }
+    channel.end = () => { this.ended = true; this.emit('close') }
+    channel.destroy = () => { channelState.destroyed = true; this.emit('close') }
+    return channel
   }
 }
 
-class FakeConnections {
-  constructor() { this.clients = new Map(); this.calls = [] }
-  add(sessionId, options = {}) { const client = new FakeClient(options); this.clients.set(sessionId, client); return client }
-  remove(sessionId) { this.clients.delete(sessionId) }
-  getSessionClient(sessionId) { this.calls.push(sessionId); return this.clients.get(sessionId) ?? null }
+function setup(t, sftp = new MemorySftp()) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-transfer-04-4-')); const connections = { sftp, getSessionClient(id) { return ['S1', 'S2'].includes(id) ? { destroyed: false, sftp: cb => queueMicrotask(() => cb(null, sftp.channel())) } : null } }
+  const service = createTransferService({ connections, tempDir: temp })
+  t.after(async () => { await service.dispose(); await fsp.rm(temp, { recursive: true, force: true, maxRetries: 8, retryDelay: 30 }) })
+  return { service, sftp, temp, connections }
 }
 
-function createEnv(t, options = {}) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-transfers-test-'))
-  const connections = new FakeConnections()
-  const tempRoot = path.join(base, 'transfers')
-  const service = createTransferService({ connections, logger: options.logger ?? null, tempDir: tempRoot, clock: makeClock() })
-  t.after(async () => {
-    await service.dispose()
-    await fsp.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
-  })
-  return { base, tempRoot, connections, service }
+async function stageUpload(service, files, conflictPolicy) {
+  const manifest = files.map(entry => ({ path: entry.path, kind: entry.kind || 'file', ...(entry.data !== undefined ? { size: Buffer.byteLength(entry.data) } : {}) }))
+  const stage = service.createUploadStage({ sessionId: 'S1', remoteDir: '/dst', manifest, conflictPolicy })
+  for (const entry of files) if ((entry.kind || 'file') === 'file') await service.writeStageFile(stage.id, entry.path, Readable.from(Buffer.from(entry.data)))
+  return { stage, queued: service.commitUploadStage(stage.id, { conflictPolicy }) }
 }
 
-async function waitXfer(client, index = 0) {
-  await until(() => client.starts.length > index, `transfer #${index}`)
-  return client.starts[index]
+async function settle(service, id) {
+  await until(() => ['done', 'failed', 'cancelled'].includes(service.get(id).state), 'transfer ' + id + ' settles')
+  return service.get(id)
 }
 
-const expectError = (fn, status, code) => assert.throws(fn, err => {
-  assert.ok(err instanceof Error, 'expected an Error')
-  assert.equal(err.status, status)
-  assert.equal(err.code, code)
-  return true
-}, `expected ${status} ${code}`)
-
-// --- Tests ----------------------------------------------------------------
-
-test('upload: stages data privately, reports progress, completes and removes the temp file', async (t) => {
-  const { service, connections, tempRoot } = createEnv(t)
-  const client = connections.add('s1')
-  const events = []
-  const unsubscribe = service.subscribe(tf => events.push(tf))
-  const data = Buffer.from('hello shelldock')
-  const first = service.enqueueUpload({ sessionId: 's1', name: 'report.txt', data })
-  assert.equal(first.direction, 'upload')
-  assert.equal(first.sessionId, 's1')
-  assert.equal(first.remotePath, 'report.txt')
-  assert.equal(first.size, data.length)
-  assert.equal(first.transferred, 0)
-  assert.equal(first.state, 'running')
-  assert.match(first.id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
-  assert.equal(new Date(first.createdAt).toISOString(), first.createdAt)
-  assert.ok(first.startedAt)
-  assert.equal(first.finishedAt, undefined)
-  assert.equal(first.error, undefined)
-  assert.deepEqual(connections.calls, ['s1'])
-  assert.equal(events[0].state, 'queued')
-  assert.ok(events.some(e => e.id === first.id && e.state === 'running' && e.startedAt))
-
-  const xfer = await waitXfer(client, 0)
-  assert.equal(xfer.type, 'put')
-  assert.equal(xfer.remotePath, 'report.txt')
-  assert.ok(xfer.localPath.startsWith(tempRoot))
-  assert.notEqual(xfer.localPath, data)
-  assert.deepEqual(fs.readFileSync(xfer.localPath), data)
-  if (process.platform !== 'win32') assert.equal(fs.statSync(xfer.localPath).mode & 0o777, 0o600)
-  assert.equal(walkFiles(tempRoot).length, 1)
-
-  xfer.progress(4)
-  assert.equal(service.get(first.id).transferred, 4)
-  assert.ok(events.some(e => e.id === first.id && e.state === 'running' && e.transferred === 4))
-
-  xfer.complete()
-  const done = service.get(first.id)
-  assert.equal(done.state, 'done')
-  assert.equal(done.transferred, data.length)
-  assert.equal(done.size, data.length)
-  assert.ok(Date.parse(done.finishedAt) >= Date.parse(done.startedAt))
-  assert.equal(done.error, undefined)
-  assert.equal(xfer.sftp.endCalled, true)
-  assert.deepEqual(client.remoteFiles.get('report.txt'), data)
-  assert.equal(fs.existsSync(xfer.localPath), false)
-  assert.equal(walkFiles(tempRoot).length, 0)
-  assert.equal(events.filter(e => e.id === first.id && e.state === 'done').length, 1)
-
-  // listeners receive copies: mutating them cannot corrupt internal state
-  for (const e of events) { e.state = 'tampered'; e.size = -1 }
-  assert.equal(service.get(first.id).state, 'done')
-  assert.equal(service.get(first.id).size, data.length)
-  expectError(() => service.downloadPath(first.id), 404, 'TRANSFER_NOT_FOUND')
-
-  unsubscribe()
-  const count = events.length
-  const second = service.enqueueUpload({ sessionId: 's1', name: 'x.bin', data: Buffer.from('x'), remoteDir: '/home/u/dir///' })
-  assert.equal(second.remotePath, '/home/u/dir/x.bin')
-  await waitXfer(client, 1)
-  assert.equal(events.length, count)
-})
-
-test('remotePath composition, plain Uint8Array payloads and synchronous completion', async (t) => {
-  const { service, connections } = createEnv(t)
-  const client = connections.add('s1', { syncSftp: true, syncComplete: true })
-  client.remoteFiles.set('/dl/plain.dat', Buffer.from('remote-bytes'))
-  const u8 = new Uint8Array([9, 8, 7, 6]).subarray(1, 3)
-  const up = service.enqueueUpload({ sessionId: 's1', name: 'plain.dat', data: u8, remoteDir: '/' })
-  assert.equal(up.remotePath, '/plain.dat')
-  assert.equal(up.size, 2)
-  assert.equal(up.state, 'done')
-  assert.equal(up.transferred, 2)
-  assert.deepEqual(client.remoteFiles.get('/plain.dat'), Buffer.from([8, 7]))
-
-  const down = service.enqueueDownload({ sessionId: 's1', remotePath: '/dl/plain.dat' })
-  assert.equal(down.name, 'plain.dat')
-  assert.equal(down.state, 'done')
-  assert.equal(down.size, 12)
-  assert.equal(down.transferred, 12)
-  assert.equal(fs.readFileSync(service.downloadPath(down.id).path).toString(), 'remote-bytes')
-
-  const empty = service.enqueueUpload({ sessionId: 's1', name: 'empty.bin', data: Buffer.alloc(0), remoteDir: '.' })
-  assert.equal(empty.state, 'done')
-  assert.equal(empty.size, 0)
-  assert.equal(empty.transferred, 0)
-})
-
-test('download: stat size hint, fastGet, downloadPath only when done, dispose removes the private directory', async (t) => {
-  const { service, connections, tempRoot } = createEnv(t)
-  const payload = Buffer.alloc(300 * 1024 + 7, 7)
-  const client = connections.add('s1')
-  client.remoteFiles.set('/var/data/blob.bin', payload)
-  const task = service.enqueueDownload({ sessionId: 's1', remotePath: '/var/data/blob.bin' })
-  assert.equal(task.name, 'blob.bin')
-  assert.equal(task.direction, 'download')
-  assert.equal(task.size, 0)
-  assert.equal(task.transferred, 0)
-  expectError(() => service.downloadPath(task.id), 409, 'TRANSFER_NOT_READY')
-
-  const xfer = await waitXfer(client, 0)
-  assert.equal(xfer.type, 'get')
-  assert.equal(xfer.remotePath, '/var/data/blob.bin')
-  assert.ok(xfer.localPath.startsWith(tempRoot))
-  assert.equal(service.get(task.id).size, payload.length)
-  assert.equal(service.get(task.id).transferred, 0)
-  expectError(() => service.downloadPath(task.id), 409, 'TRANSFER_NOT_READY')
-
-  xfer.progress(1024)
-  assert.equal(service.get(task.id).transferred, 1024)
-  assert.equal(service.get(task.id).state, 'running')
-  expectError(() => service.downloadPath(task.id), 409, 'TRANSFER_NOT_READY')
-  xfer.complete()
-  const done = service.get(task.id)
-  assert.equal(done.state, 'done')
-  assert.equal(done.size, payload.length)
-  assert.equal(done.transferred, payload.length)
-  assert.equal(xfer.sftp.endCalled, true)
-  const dl = service.downloadPath(task.id)
-  assert.equal(dl.name, 'blob.bin')
-  assert.equal(dl.size, payload.length)
-  assert.equal(dl.path, xfer.localPath)
-  assert.ok(fs.readFileSync(dl.path).equals(payload))
-
-  const rootDir = path.dirname(dl.path)
-  assert.ok(fs.existsSync(rootDir))
-  await service.dispose()
-  assert.equal(fs.existsSync(rootDir), false)
-  assert.equal(fs.existsSync(tempRoot), true)
-})
-
-test('download: derived/explicit names and non-fatal stat failure fall back to transferred bytes', async (t) => {
-  const { service, connections } = createEnv(t)
-  const client = connections.add('s1', { statError: Object.assign(new Error('stat not supported'), { code: 'SFTP_OP_UNSUPPORTED' }) })
-  const data = Buffer.from('0123456789')
-  client.remoteFiles.set('/exports/data/archive.tar.gz/', data)
-  client.remoteFiles.set('/exports/data/archive.tar.gz', data)
-  const a = service.enqueueDownload({ sessionId: 's1', remotePath: '/exports/data/archive.tar.gz/' })
-  const b = service.enqueueDownload({ sessionId: 's1', remotePath: '/exports/data/archive.tar.gz', name: 'renamed.bin' })
-  assert.equal(a.name, 'archive.tar.gz')
-  assert.equal(b.name, 'renamed.bin')
-  await until(() => client.starts.length === 2, 'two downloads')
-  const [xa, xb] = client.starts
-  assert.equal(service.get(a.id).size, 0)
-  xa.progress(4); xa.progress(10); xa.complete()
-  xb.progress(3); xb.progress(2); xb.complete()
-  const da = service.get(a.id), db = service.get(b.id)
-  assert.equal(da.state, 'done'); assert.equal(da.transferred, 10); assert.equal(da.size, 10)
-  assert.equal(db.state, 'done'); assert.equal(db.transferred, 3); assert.equal(db.size, 3)
-  assert.equal(service.downloadPath(a.id).size, 10)
-  assert.equal(service.downloadPath(b.id).name, 'renamed.bin')
-  assert.deepEqual(fs.readFileSync(service.downloadPath(a.id).path), data)
-})
-
-test('download local write failure marks failed, cleans the partial file and downloadPath stays 409', async (t) => {
-  const { service, connections, tempRoot } = createEnv(t)
-  const client = connections.add('s1')
-  client.remoteFiles.set('/a/fail.bin', Buffer.from('abc'))
-  const task = service.enqueueDownload({ sessionId: 's1', remotePath: '/a/fail.bin' })
-  const xfer = await waitXfer(client, 0)
-  fs.writeFileSync(xfer.localPath, 'partial bytes')
-  xfer.progress(2)
-  xfer.fail(Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }))
-  const failed = service.get(task.id)
-  assert.equal(failed.state, 'failed')
-  assert.equal(failed.error.code, 'ENOSPC')
-  assert.equal(failed.error.message, 'ENOSPC: no space left on device')
-  assert.ok(failed.finishedAt)
-  assert.equal(xfer.sftp.destroyCalled, true)
-  assert.equal(fs.existsSync(xfer.localPath), false)
-  assert.equal(walkFiles(tempRoot).length, 0)
-  expectError(() => service.downloadPath(task.id), 409, 'TRANSFER_NOT_READY')
-})
-
-test('concurrency: lowering never interrupts running work; raising fills free slots immediately', async (t) => {
-  const { service, connections } = createEnv(t)
-  const client = connections.add('s1')
-  for (let i = 0; i < 5; i++) client.remoteFiles.set(`/data/f${i}.bin`, Buffer.from(`file-${i}`))
-  assert.equal(service.getConcurrency(), 2)
-  assert.equal(service.setConcurrency(3), 3)
-  const tasks = []
-  for (let i = 0; i < 5; i++) tasks.push(service.enqueueDownload({ sessionId: 's1', remotePath: `/data/f${i}.bin` }))
-  const running = () => service.list().filter(x => x.state === 'running').length
-  const queued = () => service.list().filter(x => x.state === 'queued').length
-  assert.equal(running(), 3)
-  assert.equal(queued(), 2)
-  assert.equal(service.get(tasks[0].id).state, 'running')
-  assert.equal(service.get(tasks[2].id).state, 'running')
-  assert.equal(service.get(tasks[3].id).state, 'queued')
-  assert.equal(service.get(tasks[4].id).state, 'queued')
-  await until(() => client.starts.length === 3, 'three transfers')
-  assert.deepEqual(connections.calls, ['s1', 's1', 's1'])
-
-  service.setConcurrency(1)
-  await delay(20)
-  assert.equal(running(), 3)
-  assert.equal(queued(), 2)
-  assert.equal(client.sftps.length, 3)
-  assert.equal(client.starts.every(x => !x.sftp.destroyed && !x.sftp.destroyCalled), true)
-
-  client.starts[0].complete()
-  assert.equal(service.get(tasks[0].id).state, 'done')
-  assert.equal(running(), 2)
-  assert.equal(queued(), 2)
-  await delay(20)
-  assert.equal(client.sftps.length, 3)
-
-  client.starts[1].complete()
-  assert.equal(service.get(tasks[1].id).state, 'done')
-  assert.equal(running(), 1)
-  assert.equal(queued(), 2)
-  await delay(20)
-  assert.equal(client.sftps.length, 3)
-
-  client.starts[2].complete()
-  assert.equal(service.get(tasks[2].id).state, 'done')
-  assert.equal(running(), 1)
-  assert.equal(queued(), 1)
-  await until(() => client.starts.length === 4, 'fourth transfer')
-  assert.equal(service.get(tasks[3].id).state, 'running')
-  assert.equal(service.get(tasks[4].id).state, 'queued')
-
-  service.setConcurrency(2)
-  assert.equal(running(), 2)
-  assert.equal(queued(), 0)
-  assert.equal(service.get(tasks[4].id).state, 'running')
-  await until(() => client.starts.length === 5, 'fifth transfer')
-  for (const xfer of [...client.starts]) if (!xfer.done) xfer.complete()
-  assert.equal(service.list().every(x => x.state === 'done'), true)
-  assert.equal(running(), 0)
-  assert.equal(connections.calls.length, 5)
-})
-
-test('setConcurrency rejects invalid values with 400 INVALID_CONCURRENCY', (t) => {
-  const { service } = createEnv(t)
-  for (const bad of [0, 5, -1, 1.5, '2', null, undefined, NaN, Infinity, {}, [2]]) {
-    expectError(() => service.setConcurrency(bad), 400, 'INVALID_CONCURRENCY')
-  }
-  assert.equal(service.getConcurrency(), 2)
-  for (const good of [1, 2, 3, 4]) {
-    assert.equal(service.setConcurrency(good), good)
-    assert.equal(service.getConcurrency(), good)
-  }
-  expectError(() => service.setConcurrency(5), 400, 'INVALID_CONCURRENCY')
+test('04.4 kernel configuration: default concurrency 2, supports 1/2/3/4 and rejects everything else', t => {
+  const { service } = setup(t); assert.equal(TRANSFER_CONCURRENCY_DEFAULT, 2); assert.equal(TRANSFER_CONCURRENCY_MAX, 4); assert.equal(service.getConcurrency(), 2)
+  for (const value of [1, 2, 3, 4]) assert.equal(service.setConcurrency(value), value)
+  for (const bad of [0, 5, -1, 1.5, '2', null, undefined, NaN]) assert.throws(() => service.setConcurrency(bad), error => error.status === 400 && error.code === 'INVALID_CONCURRENCY')
   assert.equal(service.getConcurrency(), 4)
 })
 
-test('cancel: queued never starts; running is destroyed once, frees its slot and late callbacks cannot revive it', async (t) => {
-  const { service, connections } = createEnv(t)
-  const client = connections.add('s1')
-  service.setConcurrency(1)
-  const first = service.enqueueDownload({ sessionId: 's1', remotePath: '/a/one.bin' })
-  const second = service.enqueueDownload({ sessionId: 's1', remotePath: '/a/two.bin' })
-  const third = service.enqueueUpload({ sessionId: 's1', name: 'three.bin', data: Buffer.from('three') })
-  client.remoteFiles.set('/a/one.bin', Buffer.from('one'))
-  client.remoteFiles.set('/a/two.bin', Buffer.from('two'))
-  const xfer1 = await waitXfer(client, 0)
-  assert.equal(client.starts.length, 1)
-  assert.equal(service.get(second.id).state, 'queued')
-  assert.equal(service.get(third.id).state, 'queued')
-  const events = []
-  service.subscribe(tf => events.push({ id: tf.id, state: tf.state, transferred: tf.transferred }))
-
-  const eventsBeforeQueuedCancel = events.length
-  assert.deepEqual(service.cancel(third.id), { cancelled: true })
-  const cancelledQueued = service.get(third.id)
-  assert.equal(cancelledQueued.state, 'cancelled')
-  assert.ok(cancelledQueued.finishedAt)
-  assert.equal(cancelledQueued.error, undefined)
-  assert.equal(cancelledQueued.startedAt, undefined)
-  assert.equal(events.length, eventsBeforeQueuedCancel + 1)
-  assert.equal(events.at(-1).state, 'cancelled')
-  assert.deepEqual(service.cancel(third.id), { cancelled: false })
-  await delay(10)
-  assert.equal(client.starts.length, 1)
-  assert.equal(client.sftpCalls, 1)
-
-  fs.writeFileSync(xfer1.localPath, 'partial download body')
-  xfer1.progress(3)
-  assert.deepEqual(service.cancel(first.id), { cancelled: true })
-  const cancelled = service.get(first.id)
-  assert.equal(cancelled.state, 'cancelled')
-  assert.equal(cancelled.transferred, 3)
-  assert.equal(cancelled.error, undefined)
-  assert.ok(Date.parse(cancelled.finishedAt) >= Date.parse(cancelled.startedAt))
-  assert.equal(xfer1.sftp.destroyCalled, true)
-  assert.equal(xfer1.sftp.endCalled, false)
-  assert.equal(fs.existsSync(xfer1.localPath), false)
-
-  // the freed slot immediately starts the next queued transfer
-  assert.equal(service.get(second.id).state, 'running')
-  await until(() => client.starts.length === 2, 'second transfer')
-  assert.equal(service.list().filter(x => x.state === 'running').length, 1)
-
-  // late progress / callbacks / channel events must not change the cancelled record or re-notify
-  const frozen = service.get(first.id)
-  const eventCount = events.length
-  xfer1.progress(99)
-  xfer1.complete()
-  xfer1.fail(new Error('channel closed'))
-  xfer1.sftp.emit('close')
-  xfer1.sftp.emit('error', new Error('late error'))
-  await delay(10)
-  assert.deepEqual(service.get(first.id), frozen)
-  assert.equal(events.length, eventCount)
-  assert.equal(service.list().filter(x => x.state === 'running').length, 1)
-  assert.equal(client.starts.length, 2)
-  assert.equal(xfer1.sftp.destroyCalled, true)
-
-  client.starts[1].complete()
-  assert.equal(service.get(second.id).state, 'done')
-  assert.deepEqual(service.cancel(second.id), { cancelled: false })
-  assert.deepEqual(service.cancel('nope'), { cancelled: false })
+test('04.4 streaming upload: multiple 64 KiB chunks go directly through write/read handles, never fastPut/fastGet', async t => {
+  const sftp = new MemorySftp(); sftp.partialWrites = true; const payload = Buffer.alloc(260123); for (let i = 0; i < payload.length; i++) payload[i] = (i * 31 + 7) & 255
+  const { service } = setup(t, sftp); const { queued } = await stageUpload(service, [{ path: 'large.bin', data: payload }]); const task = await settle(service, queued[0].id)
+  assert.equal(task.state, 'done'); assert.equal(task.transferred, payload.length); assert.equal(task.size, payload.length); assert.equal(task.chunks, Math.ceil(payload.length / TRANSFER_CHUNK_BYTES)); assert.equal(task.chunkBytes, 65536); assert.ok(task.items.some(item => item.path === 'large.bin' && item.status === 'done'))
+  assert.ok(sftp.value('/dst/large.bin').equals(payload)); assert.ok(sftp.calls.some(call => call[0] === 'write')); assert.ok(sftp.calls.some(call => call[0] === 'open' && call[2] === 'wx')); assert.equal(sftp.calls.some(call => ['fastPut', 'fastGet'].includes(call[0])), false); assert.equal(sftp.ended, true)
 })
 
-test('cancelSession cancels only its own queued/running work and hands the freed slots to other sessions', async (t) => {
-  const { service, connections } = createEnv(t)
-  const a = connections.add('session-a')
-  const b = connections.add('session-b')
-  service.setConcurrency(2)
-  const a1 = service.enqueueDownload({ sessionId: 'session-a', remotePath: '/a/1.bin' })
-  const a2 = service.enqueueDownload({ sessionId: 'session-a', remotePath: '/a/2.bin' })
-  const a3 = service.enqueueDownload({ sessionId: 'session-a', remotePath: '/a/3.bin' })
-  const b1 = service.enqueueDownload({ sessionId: 'session-b', remotePath: '/b/1.bin' })
-  const b2 = service.enqueueDownload({ sessionId: 'session-b', remotePath: '/b/2.bin' })
-  a.remoteFiles.set('/a/1.bin', Buffer.from('a1'))
-  a.remoteFiles.set('/a/2.bin', Buffer.from('a2'))
-  b.remoteFiles.set('/b/1.bin', Buffer.from('b1'))
-  b.remoteFiles.set('/b/2.bin', Buffer.from('b2'))
-  await until(() => a.starts.length === 2, 'session-a running')
-  assert.equal(b.starts.length, 0)
-  assert.equal(service.get(a1.id).state, 'running')
-  assert.equal(service.get(a2.id).state, 'running')
-  assert.equal(service.get(a3.id).state, 'queued')
-  assert.equal(service.get(b1.id).state, 'queued')
-  assert.equal(service.get(b2.id).state, 'queued')
-
-  const bEvents = []
-  service.subscribe(tf => { if (tf.sessionId === 'session-b') bEvents.push(tf) })
-  assert.deepEqual(service.cancelSession('session-a', 'disconnect'), { cancelled: 3 })
-  for (const id of [a1.id, a2.id, a3.id]) {
-    const tf = service.get(id)
-    assert.equal(tf.state, 'cancelled')
-    assert.ok(tf.finishedAt)
-  }
-  assert.equal(service.get(a3.id).startedAt, undefined)
-  assert.equal(a.starts.length, 2)
-  assert.equal(a.starts.every(x => x.sftp.destroyCalled && x.sftp.destroyed), true)
-
-  // both slots were freed, so both session-b tasks start; their handles were never touched
-  await until(() => b.starts.length === 2, 'session-b running')
-  assert.equal(service.get(b1.id).state, 'running')
-  assert.equal(service.get(b2.id).state, 'running')
-  assert.equal(b.starts.every(x => !x.sftp.destroyed && !x.sftp.destroyCalled && !x.sftp.endCalled), true)
-  assert.equal(bEvents.some(e => e.state === 'cancelled'), false)
-
-  assert.deepEqual(service.cancelSession('session-x'), { cancelled: 0 })
-  assert.deepEqual(service.cancelSession('session-a'), { cancelled: 0 })
-
-  // latened callbacks for cancelled session-a work cannot change state
-  a.starts[0].progress(50)
-  a.starts[0].fail(new Error('closed'))
-  a.starts[1].complete()
-  assert.equal(service.get(a1.id).state, 'cancelled')
-  assert.equal(service.get(a2.id).state, 'cancelled')
-  assert.equal(b.starts.length, 2)
-
-  b.starts[0].complete()
-  b.starts[1].complete()
-  assert.equal(service.get(b1.id).state, 'done')
-  assert.equal(service.get(b2.id).state, 'done')
+test('04.4 streaming download: private queue copy is built in chunks and survives after transfer completes; dispose removes only private bytes', async t => {
+  const sftp = new MemorySftp(); const payload = Buffer.alloc(200111); for (let i = 0; i < payload.length; i++) payload[i] = (i * 13 + i % 7) & 255; sftp.dir('/remote').put('/remote/chunk.bin', payload).put('/remote/empty.bin', '')
+  const { service } = setup(t, sftp); const task = service.enqueueDownload({ sessionId: 'S1', remotePath: '/remote/chunk.bin' }); const done = await settle(service, task.id)
+  assert.equal(done.state, 'done'); assert.equal(done.transferred, payload.length); assert.equal(done.chunks, 4); assert.ok(sftp.calls.some(call => call[0] === 'read')); assert.equal(sftp.calls.some(call => ['fastPut', 'fastGet'].includes(call[0])), false)
+  const dl = service.downloadPath(task.id); assert.ok(fs.readFileSync(dl.path).equals(payload)); const folder = path.dirname(dl.path); assert.ok(folder.toLowerCase().startsWith(os.tmpdir().toLowerCase()), 'private bytes live under the service temp directory')
+  const empty = await settle(service, service.enqueueDownload({ sessionId: 'S1', remotePath: '/remote/empty.bin' }).id); assert.equal(empty.state, 'done'); assert.equal(empty.chunks, 0); assert.equal(empty.transferred, 0); assert.equal(fs.readFileSync(service.downloadPath(empty.id).path).length, 0)
+  await service.dispose(); assert.equal(fs.existsSync(folder), false); assert.ok(fs.existsSync(path.join(os.tmpdir()))); assert.throws(() => service.downloadPath(task.id), error => error.status === 404)
 })
 
-test('failures are contained: NOT_CONNECTED, sftp errors, throwing transports and bad listeners never stall the queue', async (t) => {
-  const { service, connections, tempRoot } = createEnv(t)
-  service.setConcurrency(1)
-  const good = connections.add('good')
-  const broken = connections.add('broken', { sftpError: Object.assign(new Error('channel open failed'), { code: 'EOPEN' }) })
-  connections.add('throwing', { sftpThrows: true })
-  connections.add('badput', { syncSftp: true, fastPutThrows: true })
-  const seen = []
-  service.subscribe(() => { throw new Error('listener boom') })
-  service.subscribe(() => Promise.reject(new Error('async listener boom')))
-  service.subscribe(tf => seen.push(tf))
-
-  const missing = service.enqueueUpload({ sessionId: 'missing', name: 'm.bin', data: Buffer.from('m') })
-  assert.equal(missing.state, 'failed')
-  assert.equal(missing.error.code, 'NOT_CONNECTED')
-  assert.ok(missing.error.message)
-  assert.ok(missing.finishedAt)
-
-  const brokenTask = service.enqueueDownload({ sessionId: 'broken', remotePath: '/x/y.bin' })
-  assert.equal(brokenTask.state, 'running')
-  await until(() => service.get(brokenTask.id).state === 'failed', 'broken sftp failure')
-  assert.equal(service.get(brokenTask.id).error.code, 'EOPEN')
-  assert.equal(service.get(brokenTask.id).error.message, 'channel open failed')
-
-  const throwingTask = service.enqueueDownload({ sessionId: 'throwing', remotePath: '/x/z.bin' })
-  assert.equal(throwingTask.state, 'failed')
-  assert.equal(throwingTask.error.code, 'SFTP_ERROR')
-  assert.equal(throwingTask.error.message, 'sftp open threw')
-
-  const badPut = service.enqueueUpload({ sessionId: 'badput', name: 'b.bin', data: Buffer.from('b') })
-  assert.equal(badPut.state, 'failed')
-  assert.equal(badPut.error.code, 'TRANSFER_FAILED')
-  assert.equal(badPut.error.message, 'fastPut threw')
-
-  const goodTask = service.enqueueUpload({ sessionId: 'good', name: 'ok1.bin', data: Buffer.from('payload') })
-  const xfer = await waitXfer(good, 0)
-  xfer.progress(2)
-  xfer.fail(new Error('disk full'))
-  const failed = service.get(goodTask.id)
-  assert.equal(failed.state, 'failed')
-  assert.equal(failed.error.code, 'TRANSFER_FAILED')
-  assert.equal(failed.error.message, 'disk full')
-  assert.equal(failed.transferred, 2)
-  assert.equal(xfer.sftp.destroyCalled, true)
-
-  const goodTask2 = service.enqueueUpload({ sessionId: 'good', name: 'ok2.bin', data: Buffer.from('payload2') })
-  assert.equal(service.get(goodTask2.id).state, 'running')
-  await until(() => good.starts.length === 2, 'second good transfer')
-  good.starts[1].progress(8)
-  good.starts[1].complete()
-  assert.equal(service.get(goodTask2.id).state, 'done')
-  assert.ok(seen.some(tf => tf.id === goodTask2.id && tf.state === 'done'))
-
-  // failed uploads keep their staged bytes for retry(); downloads never do; done uploads are removed
-  const names = walkFiles(tempRoot).map(p => path.basename(p))
-  assert.ok(names.includes(`upload-${missing.id}.part`))
-  assert.ok(names.includes(`upload-${goodTask.id}.part`))
-  assert.ok(names.includes(`upload-${badPut.id}.part`))
-  assert.ok(!names.includes(`upload-${goodTask2.id}.part`))
-  assert.equal(names.length, 3)
-  const rootDir = path.dirname(walkFiles(tempRoot)[0])
-  await service.dispose()
-  assert.equal(fs.existsSync(rootDir), false)
+test('04.4 upload conflict gate: preview only lists live targets; no policy fails before any write and leaves target bytes intact', async t => {
+  const sftp = new MemorySftp().dir('/dst').put('/dst/existing.txt', 'OLD').dir('/dst/folder').put('/dst/folder/keep.txt', 'KEEP')
+  const { service } = setup(t, sftp); const manifest = [{ path: 'existing.txt', kind: 'file', size: 3 }, { path: 'folder', kind: 'directory' }, { path: 'folder/new.txt', kind: 'file', size: 3 }, { path: 'fresh.txt', kind: 'file', size: 3 }]
+  const preview = await service.previewConflicts({ sessionId: 'S1', direction: 'upload', remoteDir: '/dst', manifest }); assert.equal(preview.hasConflicts, true); assert.deepEqual(preview.conflicts.map(c => [c.path, c.action, c.sourceLabel, c.targetLabel]), [['folder', 'merge', '文件夹', '文件夹'], ['existing.txt', 'replace', '文件', '文件']]); assert.equal(sftp.calls.some(call => ['open', 'mkdir', 'write', 'rename', 'unlink'].includes(call[0])), false)
+  const stage = service.createUploadStage({ sessionId: 'S1', remoteDir: '/dst', manifest }); for (const entry of manifest) if (entry.kind === 'file') await service.writeStageFile(stage.id, entry.path, Readable.from(Buffer.from(entry.path === 'existing.txt' ? 'NEW' : 'ADD'))); const before = sftp.calls.length; const submitted = service.commitUploadStage(stage.id); const failed = await settle(service, submitted[0].id)
+  assert.equal(failed.state, 'failed'); assert.equal(failed.error.code, 'CONFLICT_CONFIRMATION_REQUIRED'); assert.equal(failed.error.details.conflicts.length, 2); assert.equal(sftp.calls.slice(before).some(call => ['open', 'mkdir', 'write', 'rename', 'unlink'].includes(call[0])), false); assert.equal(sftp.value('/dst/existing.txt').toString(), 'OLD'); assert.equal(sftp.nodes.has('/dst/fresh.txt'), false)
+  const aborted = service.abortUploadStage(service.createUploadStage({ sessionId: 'S1', remoteDir: '/dst', manifest }).id); assert.equal(aborted.aborted, true)
 })
 
-test('failures after disconnect: a session removed before its queued task starts fails with NOT_CONNECTED', async (t) => {
-  const { service, connections } = createEnv(t)
-  service.setConcurrency(1)
-  const client = connections.add('s1')
-  const first = service.enqueueDownload({ sessionId: 's1', remotePath: '/a/first.bin' })
-  const second = service.enqueueDownload({ sessionId: 's1', remotePath: '/a/second.bin' })
-  const third = service.enqueueDownload({ sessionId: 's1', remotePath: '/a/third.bin' })
-  client.remoteFiles.set('/a/first.bin', Buffer.from('first'))
-  const xfer = await waitXfer(client, 0)
-  assert.equal(service.get(second.id).state, 'queued')
-  connections.remove('s1')
-  xfer.complete()
-  assert.equal(service.get(first.id).state, 'done')
-  const disconnected = service.get(second.id)
-  assert.equal(disconnected.state, 'failed')
-  assert.equal(disconnected.error.code, 'NOT_CONNECTED')
-  assert.equal(client.sftpCalls, 1)
-  assert.equal(service.get(third.id).state, 'failed')
-  assert.equal(service.get(third.id).error.code, 'NOT_CONNECTED')
-  assert.equal(client.sftpCalls, 1)
+test('04.4 upload overwrite: merges folders, replaces same-kind files, preserves target-only entries and creates empty folders', async t => {
+  const sftp = new MemorySftp().dir('/dst').dir('/dst/root').put('/dst/root/target-only.txt', 'TARGET-ONLY').dir('/dst/root/target-empty').put('/dst/root/same.txt', 'OLD').dir('/dst/root/nested').put('/dst/root/nested/same2.txt', 'OLD2').put('/dst/root/nested/target2.txt', 'KEEP2')
+  const { service } = setup(t, sftp); const files = [{ path: 'root', kind: 'directory' }, { path: 'root/same.txt', data: 'NEW' }, { path: 'root/source-only.txt', data: 'SOURCE-ONLY' }, { path: 'root/empty', kind: 'directory' }, { path: 'root/nested', kind: 'directory' }, { path: 'root/nested/same2.txt', data: 'NEW2' }, { path: 'root/nested/source2.txt', data: 'SOURCE2' }, { path: 'root/nested/empty2', kind: 'directory' }]
+  const preview = await service.previewConflicts({ sessionId: 'S1', direction: 'upload', remoteDir: '/dst', manifest: normalizeManifest(files.map(f => ({ path: f.path, kind: f.kind || 'file', size: f.data ? Buffer.byteLength(f.data) : 0 }))) }); assert.deepEqual(preview.conflicts.map(c => [c.path, c.action]), [['root', 'merge'], ['root/nested', 'merge'], ['root/same.txt', 'replace'], ['root/nested/same2.txt', 'replace']])
+  const { queued } = await stageUpload(service, files, 'overwrite'); const done = await settle(service, queued[0].id)
+  assert.equal(done.state, 'done'); assert.equal(done.size, Buffer.byteLength('NEWSOURCE-ONLYNEW2SOURCE2')); assert.equal(done.skippedCount, 0); assert.equal(done.conflictPolicy, 'overwrite')
+  assert.equal(sftp.value('/dst/root/same.txt').toString(), 'NEW'); assert.equal(sftp.value('/dst/root/source-only.txt').toString(), 'SOURCE-ONLY'); assert.equal(sftp.value('/dst/root/target-only.txt').toString(), 'TARGET-ONLY'); assert.equal(sftp.nodes.get('/dst/root/empty').kind, 'directory'); assert.equal(sftp.nodes.get('/dst/root/target-empty').kind, 'directory'); assert.equal(sftp.value('/dst/root/nested/same2.txt').toString(), 'NEW2'); assert.equal(sftp.value('/dst/root/nested/source2.txt').toString(), 'SOURCE2'); assert.equal(sftp.value('/dst/root/nested/target2.txt').toString(), 'KEEP2'); assert.equal(sftp.nodes.get('/dst/root/nested/empty2').kind, 'directory'); assert.equal([...sftp.nodes.keys()].some(key => key.includes('.shelldock-')), false)
 })
 
-test('input validation rejects malformed requests with 400 and leaves no tasks, temp files or client lookups behind', async (t) => {
-  const { service, connections, tempRoot } = createEnv(t)
-  connections.add('s1')
-  const bad = (fn, code) => expectError(fn, 400, code)
-  bad(() => service.enqueueUpload(), 'INVALID_TRANSFER')
-  bad(() => service.enqueueUpload(null), 'INVALID_TRANSFER')
-  bad(() => service.enqueueUpload('nope'), 'INVALID_TRANSFER')
-  bad(() => service.enqueueUpload({ sessionId: '', name: 'a.txt', data: Buffer.from('a') }), 'INVALID_SESSION')
-  bad(() => service.enqueueUpload({ sessionId: 42, name: 'a.txt', data: Buffer.from('a') }), 'INVALID_SESSION')
-  for (const data of ['text', [1, 2, 3], null, undefined, 7, new DataView(new ArrayBuffer(2))]) {
-    bad(() => service.enqueueUpload({ sessionId: 's1', name: 'a.txt', data }), 'INVALID_DATA')
-  }
-  for (const name of ['', '   ', 'a/b.txt', 'a\\b.txt', '..', '.', 'a..b', 'bad\nname', 'null\u0000byte', 123, null, undefined]) {
-    bad(() => service.enqueueUpload({ sessionId: 's1', name, data: Buffer.from('a') }), 'INVALID_NAME')
-  }
-  for (const remoteDir of ['', 'home', './relative', '/abs\u0000bad', '/a/../b', 42, null]) {
-    bad(() => service.enqueueUpload({ sessionId: 's1', name: 'a.txt', data: Buffer.from('a'), remoteDir }), 'INVALID_REMOTE_DIR')
-  }
-  bad(() => service.enqueueDownload(), 'INVALID_TRANSFER')
-  bad(() => service.enqueueDownload('nope'), 'INVALID_TRANSFER')
-  for (const remotePath of ['', '   ', 42, null, undefined, '/a/\u0000b', '/a/\nb']) {
-    bad(() => service.enqueueDownload({ sessionId: 's1', remotePath }), 'INVALID_REMOTE_PATH')
-  }
-  bad(() => service.enqueueDownload({ sessionId: '', remotePath: '/a/b.txt' }), 'INVALID_SESSION')
-  for (const name of ['', '   ', '..', 'a..b', '../x', 'x/y', 'x\\y', 'bad\nname', 42]) {
-    bad(() => service.enqueueDownload({ sessionId: 's1', remotePath: '/a/b.txt', name }), 'INVALID_NAME')
-  }
-  bad(() => service.enqueueDownload({ sessionId: 's1', remotePath: '/' }), 'INVALID_NAME')
-  bad(() => service.enqueueDownload({ sessionId: 's1', remotePath: '/a/..' }), 'INVALID_NAME')
-  bad(() => service.enqueueDownload({ sessionId: 's1', remotePath: '/a/.' }), 'INVALID_NAME')
-
-  assert.equal(service.list().length, 0)
-  assert.equal(walkFiles(tempRoot).length, 0)
-  assert.equal(connections.calls.length, 0)
-  expectError(() => service.downloadPath('missing'), 404, 'TRANSFER_NOT_FOUND')
-  expectError(() => service.retry('missing'), 404, 'TRANSFER_NOT_FOUND')
+test('04.4 upload skip: merges folders but preserves every same-name file/link and excludes skipped bytes; non-conflicts and empty folders still transfer', async t => {
+  const sftp = new MemorySftp().dir('/dst').dir('/dst/root').put('/dst/root/same.txt', 'ORIGINAL').link('/dst/root/link').put('/dst/root/target-only.txt', 'KEEP').dir('/dst/root/nested').put('/dst/root/nested/same2.txt', 'ORIGINAL2')
+  const { service } = setup(t, sftp); const files = [{ path: 'root', kind: 'directory' }, { path: 'root/same.txt', data: 'MUST-NOT-WRITE' }, { path: 'root/link', data: 'source-link-bytes' }, { path: 'root/fresh.txt', data: 'FRESH' }, { path: 'root/empty', kind: 'directory' }, { path: 'root/nested', kind: 'directory' }, { path: 'root/nested/same2.txt', data: 'NO2' }, { path: 'root/nested/fresh2.txt', data: 'FRESH2' }]
+  const { queued } = await stageUpload(service, files, 'skip'); const done = await settle(service, queued[0].id)
+  assert.equal(done.state, 'failed'); assert.equal(done.error.code, 'TRANSFER_TYPE_MISMATCH'); assert.deepEqual(done.failedItems.map(item => item.path), ['root/link'], 'the source file over a target link is an explicit type mismatch, never overwritten')
+  assert.deepEqual(done.skippedPaths.sort(), ['root/nested/same2.txt', 'root/same.txt']); assert.equal(done.skippedCount, 2); assert.equal(done.size, Buffer.byteLength('FRESHFRESH2')); assert.equal(done.transferred, done.size)
+  assert.equal(sftp.value('/dst/root/same.txt').toString(), 'ORIGINAL'); assert.equal(sftp.nodes.get('/dst/root/link').kind, 'symlink'); assert.equal(sftp.value('/dst/root/target-only.txt').toString(), 'KEEP'); assert.equal(sftp.value('/dst/root/fresh.txt').toString(), 'FRESH'); assert.equal(sftp.nodes.get('/dst/root/empty').kind, 'directory'); assert.equal(sftp.value('/dst/root/nested/same2.txt').toString(), 'ORIGINAL2'); assert.equal(sftp.value('/dst/root/nested/fresh2.txt').toString(), 'FRESH2')
+  const writes = sftp.calls.filter(call => call[0] === 'open' && call[2] === 'wx').map(call => call[1]); assert.equal(writes.length, 2); assert.equal(writes.some(key => key.includes('same') || key.includes('link')), false)
 })
 
-test('list is ordered by createdAt, get/list return copies, unsubscribe stops notifications', async (t) => {
-  const { service, connections } = createEnv(t)
-  connections.add('s1')
-  const seen = []
-  const unsubscribe = service.subscribe(tf => seen.push(tf))
-  const ids = []
-  for (let i = 0; i < 3; i++) ids.push(service.enqueueDownload({ sessionId: 's1', remotePath: `/a/f${i}.txt` }).id)
-  const listed = service.list()
-  assert.deepEqual(listed.map(x => x.id), ids)
-  assert.deepEqual(listed.map(x => x.state), ['running', 'running', 'queued'])
-  for (let i = 1; i < listed.length; i++) assert.ok(listed[i - 1].createdAt <= listed[i].createdAt)
-  listed[0].state = 'tampered'
-  listed[0].error = { code: 'X', message: 'X' }
-  assert.equal(service.get(ids[0]).state, 'running')
-  assert.equal(service.get(ids[0]).error, undefined)
-  assert.equal(service.get('missing'), null)
-
-  const before = seen.length
-  unsubscribe()
-  unsubscribe()
-  assert.deepEqual(service.cancel(ids[0]), { cancelled: true })
-  assert.deepEqual(service.cancel(ids[1]), { cancelled: true })
-  assert.deepEqual(service.cancel(ids[2]), { cancelled: true })
-  assert.equal(seen.length, before)
-
-  const later = []
-  service.subscribe(tf => later.push(tf))
-  const next = service.enqueueDownload({ sessionId: 's1', remotePath: '/a/next.txt' })
-  assert.ok(later.some(tf => tf.id === next.id && tf.state === 'running'))
-  assert.equal(service.list().length, 4)
+test('04.4 upload skip: a file/folder kind mismatch fails explicitly, preserves the target and still transfers unrelated items', async t => {
+  const sftp = new MemorySftp().dir('/dst').put('/dst/kindfile', 'TARGET-FILE').dir('/dst/kinddir').put('/dst/kinddir/own.txt', 'OWN')
+  const { service } = setup(t, sftp); const files = [{ path: 'kindfile', kind: 'directory' }, { path: 'kindfile/child.txt', data: 'NO-WRITE' }, { path: 'kinddir', data: 'WOULD-REPLACE-DIR' }, { path: 'ok.txt', data: 'OK' }]
+  const { queued } = await stageUpload(service, files, 'skip'); const done = await settle(service, queued[0].id)
+  assert.equal(done.state, 'failed'); assert.equal(done.error.code, 'TRANSFER_TYPE_MISMATCH'); assert.deepEqual(done.failedItems.map(item => item.path).sort(), ['kinddir', 'kindfile']); assert.ok(done.failedItems.every(item => /不匹配|未替换/.test(item.message)))
+  assert.equal(sftp.value('/dst/kindfile').toString(), 'TARGET-FILE'); assert.equal(sftp.nodes.has('/dst/kindfile/child.txt'), false); assert.equal(sftp.nodes.get('/dst/kinddir').kind, 'directory'); assert.equal(sftp.value('/dst/kinddir/own.txt').toString(), 'OWN'); assert.equal(sftp.value('/dst/ok.txt').toString(), 'OK')
 })
 
-test('progress notifications are throttled but completion is always delivered', async (t) => {
-  const { service, connections } = createEnv(t)
-  const client = connections.add('s1')
-  const data = Buffer.alloc(300 * 1024, 1)
-  const events = []
-  service.subscribe(tf => events.push(tf))
-  const task = service.enqueueUpload({ sessionId: 's1', name: 'big.bin', data })
-  const xfer = await waitXfer(client, 0)
-  const runningEvents = () => events.filter(e => e.id === task.id && e.state === 'running').length
-  const before = runningEvents()
-  for (let i = 1; i <= 300; i++) xfer.progress(i * 1024)
-  const mid = service.get(task.id)
-  assert.equal(mid.state, 'running')
-  assert.equal(mid.transferred, 300 * 1024)
-  const emitted = runningEvents() - before
-  assert.ok(emitted >= 1, 'at least one progress notification')
-  assert.ok(emitted <= 4, `expected throttled notifications, got ${emitted}`)
-  xfer.progress(400 * 1024)
-  assert.equal(service.get(task.id).transferred, data.length)
-  xfer.complete()
-  const done = events.filter(e => e.id === task.id && e.state === 'done')
-  assert.equal(done.length, 1)
-  assert.equal(done[0].transferred, data.length)
-  assert.equal(done[0].size, data.length)
+test('04.4 upload cancel stops before another chunk and preserves the existing target; no partial bytes appear under its final name', async t => {
+  const sftp = new MemorySftp().dir('/dst').put('/dst/big.bin', 'ORIGINAL'); const payload = Buffer.alloc(TRANSFER_CHUNK_BYTES * 4 + 11, 0x5a)
+  const { service } = setup(t, sftp); const { queued } = await stageUpload(service, [{ path: 'big.bin', data: payload }, { path: 'later.txt', data: 'LATER' }], 'overwrite'); let cancelled = false
+  const off = service.subscribe(item => { if (item.id === queued[0].id && item.state === 'running' && item.chunks >= 1 && !cancelled) { cancelled = true; service.cancel(item.id) } })
+  const done = await settle(service, queued[0].id); off(); assert.equal(done.state, 'cancelled'); assert.ok(done.chunks >= 1 && done.chunks < 5); assert.equal(sftp.value('/dst/big.bin').toString(), 'ORIGINAL'); assert.equal(sftp.value('/dst/later.txt'), undefined); assert.equal([...sftp.nodes.keys()].some(key => key.endsWith('.part') && key === '/dst/big.bin'), false)
 })
 
-test('retry re-queues failed and cancelled work and re-acquires the session client', async (t) => {
-  const { service, connections } = createEnv(t)
-  service.setConcurrency(1)
-  const client = connections.add('s1')
-  const task = service.enqueueUpload({ sessionId: 's1', name: 'retry.bin', data: Buffer.from('retry me') })
-  const first = await waitXfer(client, 0)
-  const stagedPath = first.localPath
-  first.fail(Object.assign(new Error('connection reset'), { code: 'ECONNRESET' }))
-  let current = service.get(task.id)
-  assert.equal(current.state, 'failed')
-  assert.equal(current.error.code, 'ECONNRESET')
-  assert.equal(fs.existsSync(stagedPath), true)
-
-  const retried = service.retry(task.id)
-  assert.equal(retried.id, task.id)
-  assert.equal(retried.state, 'running')
-  assert.equal(retried.transferred, 0)
-  assert.equal(retried.error, undefined)
-  assert.equal(retried.finishedAt, undefined)
-  assert.equal(retried.createdAt, current.createdAt)
-  assert.ok(Date.parse(retried.startedAt) >= Date.parse(current.startedAt))
-  assert.equal(connections.calls.filter(s => s === 's1').length, 2)
-  await until(() => client.starts.length === 2, 'second attempt')
-  assert.equal(client.starts[1].localPath, stagedPath)
-  client.starts[1].progress(4)
-  client.starts[1].complete()
-  current = service.get(task.id)
-  assert.equal(current.state, 'done')
-  assert.equal(current.transferred, 8)
-  assert.equal(fs.existsSync(stagedPath), false)
-  assert.deepEqual(client.remoteFiles.get('retry.bin'), Buffer.from('retry me'))
-  expectError(() => service.retry(task.id), 409, 'TRANSFER_NOT_RETRYABLE')
-
-  // cancelled downloads restart from scratch and can be retried too
-  client.remoteFiles.set('/r/other.bin', Buffer.from('download-retry'))
-  client.remoteFiles.set('/r/held.bin', Buffer.from('held'))
-  const other = service.enqueueDownload({ sessionId: 's1', remotePath: '/r/other.bin' })
-  const held = service.enqueueDownload({ sessionId: 's1', remotePath: '/r/held.bin' })
-  await until(() => client.starts.length === 3, 'third transfer')
-  assert.equal(service.get(held.id).state, 'queued')
-  expectError(() => service.retry(held.id), 409, 'TRANSFER_NOT_RETRYABLE')
-  client.starts[2].progress(2)
-  assert.deepEqual(service.cancel(other.id), { cancelled: true })
-  assert.equal(service.get(held.id).state, 'running')
-  const again = service.retry(other.id)
-  assert.equal(again.state, 'queued') // held still occupies the single slot
-  assert.equal(again.transferred, 0)
-  assert.equal(again.size, 0)
-  await until(() => client.starts.length === 4, 'held transfer')
-  client.starts[3].complete()
-  assert.equal(service.get(held.id).state, 'done')
-  await until(() => client.starts.length === 5, 'retried download')
-  assert.equal(service.get(other.id).state, 'running')
-  client.starts[4].progress(14)
-  client.starts[4].complete()
-  const doneOther = service.get(other.id)
-  assert.equal(doneOther.state, 'done')
-  assert.equal(doneOther.transferred, 14)
-  assert.equal(doneOther.size, 14)
-  assert.equal(service.downloadPath(other.id).size, 14)
-  client.starts[4].fail(new Error('too late'))
-  assert.equal(service.get(other.id).state, 'done')
+test('04.4 retry rechecks live targets: stale overwrite is not reused after a failure; skip then preserves the newly changed target', async t => {
+  const sftp = new MemorySftp().dir('/dst').put('/dst/a.txt', 'ORIGINAL').fail('open', '/.never', 2)
+  // Fail only the first remote temp-channel write, not the target lstat.
+  let firstWrite = true; const originalCall = sftp.call.bind(sftp); sftp.call = (method, args, cb) => { if (method === 'write' && firstWrite) { firstWrite = false; sftp.calls.push([method, ...args]); return queueMicrotask(() => cb(Object.assign(new Error('disk temporarily unavailable'), { code: 'EIO' }))) } originalCall(method, args, cb) }
+  const { service } = setup(t, sftp); const files = [{ path: 'a.txt', data: 'FIRST-ATTEMPT' }]; const { queued } = await stageUpload(service, files, 'overwrite'); const first = await settle(service, queued[0].id)
+  assert.equal(first.state, 'failed'); assert.equal(first.error.code, 'EIO'); assert.equal(sftp.value('/dst/a.txt').toString(), 'ORIGINAL')
+  sftp.nodes.set('/dst/a.txt', { kind: 'file', bytes: Buffer.from('CHANGED-ELSEWHERE') }); const before = sftp.calls.length
+  await assert.rejects(service.retry(first.id), error => error.status === 409 && error.code === 'CONFLICT_CONFIRMATION_REQUIRED' && error.details.conflicts.some(item => item.path === 'a.txt')); assert.equal(sftp.calls.slice(before).some(call => ['open', 'write', 'rename', 'unlink'].includes(call[0])), false); assert.equal(sftp.value('/dst/a.txt').toString(), 'CHANGED-ELSEWHERE'); assert.equal(service.get(first.id).state, 'failed')
+  const retried = await service.retry(first.id, { conflictPolicy: 'skip' }); assert.ok(['queued', 'running'].includes(retried.state)); const done = await settle(service, first.id)
+  assert.equal(done.state, 'done'); assert.equal(done.conflictPolicy, 'skip'); assert.deepEqual(done.skippedPaths, ['a.txt']); assert.equal(done.size, 0); assert.equal(sftp.value('/dst/a.txt').toString(), 'CHANGED-ELSEWHERE'); assert.equal(sftp.nodes.has('/dst/b.txt'), false)
+  await assert.rejects(service.retry(first.id), error => error.status === 409 && error.code === 'TRANSFER_NOT_RETRYABLE')
 })
 
-test('dispose cancels everything, closes handles, removes the private directory and rejects new work', async (t) => {
-  const { service, connections, tempRoot } = createEnv(t)
-  const client = connections.add('s1')
-  service.setConcurrency(1)
-  const running = service.enqueueUpload({ sessionId: 's1', name: 'run.bin', data: Buffer.from('run') })
-  const queued = service.enqueueDownload({ sessionId: 's1', remotePath: '/q/file.bin' })
-  const xfer = await waitXfer(client, 0)
-  const rootDir = path.dirname(xfer.localPath)
-  const p1 = service.dispose()
-  const p2 = service.dispose()
-  assert.equal(p1, p2)
-  assert.equal(service.get(running.id).state, 'cancelled')
-  assert.equal(service.get(queued.id).state, 'cancelled')
-  assert.equal(xfer.sftp.destroyCalled, true)
-  await p1
-  assert.equal(fs.existsSync(rootDir), false)
-  assert.equal(fs.existsSync(tempRoot), true)
-  assert.equal(fs.existsSync(xfer.localPath), false)
-  expectError(() => service.enqueueUpload({ sessionId: 's1', name: 'x.bin', data: Buffer.from('x') }), 503, 'SERVICE_DISPOSED')
-  expectError(() => service.enqueueDownload({ sessionId: 's1', remotePath: '/x/y.bin' }), 503, 'SERVICE_DISPOSED')
-  expectError(() => service.retry(running.id), 503, 'SERVICE_DISPOSED')
-  xfer.fail(new Error('late failure'))
-  xfer.sftp.emit('close')
-  await delay(10)
-  assert.equal(service.get(running.id).state, 'cancelled')
-  assert.equal(service.get(queued.id).state, 'cancelled')
-  assert.equal(service.list().filter(x => x.state === 'running' || x.state === 'queued').length, 0)
+test('04.4 download preview and overwrite: reports targeted local conflicts before writing, merges folders, replaces only same-kind files and preserves target-only content', async t => {
+  const sftp = new MemorySftp().dir('/remote').dir('/remote/root').put('/remote/root/same.txt', 'REMOTE-NEW').put('/remote/root/remote-only.txt', 'REMOTE-ONLY').dir('/remote/root/empty').dir('/remote/root/nested').put('/remote/root/nested/same2.txt', 'REMOTE2').put('/remote/root/nested/fresh2.txt', 'FRESH2')
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-dl-overwrite-')); t.after(() => fsp.rm(base, { recursive: true, force: true, maxRetries: 8, retryDelay: 30 })); const root = path.join(base, 'root'); fs.mkdirSync(path.join(root, 'target-empty'), { recursive: true }); fs.mkdirSync(path.join(root, 'nested'), { recursive: true }); fs.writeFileSync(path.join(root, 'same.txt'), 'LOCAL-OLD'); fs.writeFileSync(path.join(root, 'target-only.txt'), 'LOCAL-ONLY'); fs.writeFileSync(path.join(root, 'nested', 'same2.txt'), 'LOCAL2'); fs.writeFileSync(path.join(root, 'nested', 'target2.txt'), 'KEEP2')
+  const { service } = setup(t, sftp); const preview = await service.previewConflicts({ sessionId: 'S1', direction: 'download', remotePath: '/remote/root', destinationDir: base }); assert.deepEqual(preview.conflicts.map(item => [item.path, item.action]), [['root', 'merge'], ['root/nested', 'merge'], ['root/same.txt', 'replace'], ['root/nested/same2.txt', 'replace']]); assert.equal(fs.readFileSync(path.join(root, 'same.txt'), 'utf8'), 'LOCAL-OLD'); assert.equal(fs.existsSync(path.join(root, 'remote-only.txt')), false)
+  assert.throws(() => service.enqueueDownload({ sessionId: 'S1', remotePath: '/remote/root', destinationDir: base }), error => error.status === 409 && error.code === 'CONFLICT_CHECK_REQUIRED'); const task = service.enqueueDownload({ sessionId: 'S1', remotePath: '/remote/root', destinationDir: base, conflictPolicy: 'overwrite' }); const done = await settle(service, task.id)
+  assert.equal(done.state, 'done'); assert.equal(done.conflictPolicy, 'overwrite'); assert.equal(done.destinationDir, base); assert.equal(done.transferred, Buffer.byteLength('REMOTE-NEWREMOTE-ONLYREMOTE2FRESH2')); assert.equal(fs.readFileSync(path.join(root, 'same.txt'), 'utf8'), 'REMOTE-NEW'); assert.equal(fs.readFileSync(path.join(root, 'remote-only.txt'), 'utf8'), 'REMOTE-ONLY'); assert.equal(fs.readFileSync(path.join(root, 'target-only.txt'), 'utf8'), 'LOCAL-ONLY'); assert.equal(fs.readFileSync(path.join(root, 'nested', 'same2.txt'), 'utf8'), 'REMOTE2'); assert.equal(fs.readFileSync(path.join(root, 'nested', 'fresh2.txt'), 'utf8'), 'FRESH2'); assert.equal(fs.readFileSync(path.join(root, 'nested', 'target2.txt'), 'utf8'), 'KEEP2'); assert.equal(fs.statSync(path.join(root, 'empty')).isDirectory(), true); assert.equal(fs.statSync(path.join(root, 'target-empty')).isDirectory(), true); assert.equal(fs.readdirSync(root).some(name => name.includes('.shelldock-')), false)
 })
 
-test('tempDir handling: a private subdirectory under tempDir is used and cleaned, tempDir itself is kept', async (t) => {
-  const { service, connections, tempRoot } = createEnv(t)
-  const client = connections.add('s1')
-  client.remoteFiles.set('/a/file.bin', Buffer.from('data'))
-  service.enqueueDownload({ sessionId: 's1', remotePath: '/a/file.bin' })
-  const xfer = await waitXfer(client, 0)
-  const rootDir = path.dirname(xfer.localPath)
-  assert.equal(path.dirname(rootDir), tempRoot)
-  assert.match(path.basename(rootDir), /^shelldock-transfers-/)
-  // 同一服务内所有任务共用这个私有目录
-  const second = service.enqueueDownload({ sessionId: 's1', remotePath: '/a/file.bin' })
-  await until(() => client.starts.length === 2, 'second download')
-  assert.equal(path.dirname(client.starts[1].localPath), rootDir)
-  assert.notEqual(client.starts[1].localPath, xfer.localPath)
-  assert.equal(service.get(second.id).state, 'running')
+test('04.4 download skip and type mismatch: skipped file bytes excluded, folder merges; file-over-folder and folder-over-file fail without replacing local targets or links', async t => {
+  const sftp = new MemorySftp().dir('/remote').put('/remote/same.txt', 'REMOTE'); put: { sftp.put('/remote/remote-only.txt', 'NEW') }; sftp.put('/remote/link', 'WANTS-TO-REPLACE-LINK').put('/remote/kindfile', 'REMOTE-FILE').dir('/remote/kinddir').put('/remote/kinddir/child.txt', 'CHILD').put('/remote/ok.txt', 'OK')
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-dl-skip-')); t.after(() => fsp.rm(base, { recursive: true, force: true, maxRetries: 8, retryDelay: 30 })); const root = path.join(base, 'remote'); fs.mkdirSync(root); fs.mkdirSync(path.join(base, 'link-target')); fs.writeFileSync(path.join(base, 'link-target', 'inside.txt'), 'INSIDE'); fs.writeFileSync(path.join(root, 'same.txt'), 'LOCAL'); fs.symlinkSync(path.join(base, 'link-target'), path.join(root, 'link'), 'junction'); fs.mkdirSync(path.join(root, 'kindfile')); fs.writeFileSync(path.join(root, 'kindfile', 'own.txt'), 'OWN'); fs.writeFileSync(path.join(root, 'kinddir'), 'LOCAL-FILE')
+  const { service } = setup(t, sftp); const task = service.enqueueDownload({ sessionId: 'S1', remotePath: '/remote', destinationDir: base, conflictPolicy: 'skip' }); const done = await settle(service, task.id)
+  assert.equal(done.state, 'failed'); assert.equal(done.error.code, 'TRANSFER_TYPE_MISMATCH'); assert.deepEqual(done.failedItems.map(item => item.path).sort(), ['remote/kinddir', 'remote/kindfile', 'remote/link']); assert.deepEqual(done.skippedPaths, ['remote/same.txt']); assert.equal(done.size, Buffer.byteLength('NEWOK')); assert.equal(done.transferred, done.size)
+  assert.equal(fs.readFileSync(path.join(root, 'same.txt'), 'utf8'), 'LOCAL'); assert.equal(fs.lstatSync(path.join(root, 'link')).isSymbolicLink(), true); assert.equal(fs.readFileSync(path.join(base, 'link-target', 'inside.txt'), 'utf8'), 'INSIDE'); assert.equal(fs.readFileSync(path.join(root, 'remote-only.txt'), 'utf8'), 'NEW'); assert.equal(fs.statSync(path.join(root, 'kindfile')).isDirectory(), true); assert.equal(fs.readFileSync(path.join(root, 'kinddir'), 'utf8'), 'LOCAL-FILE'); assert.equal(fs.readFileSync(path.join(root, 'kindfile', 'own.txt'), 'utf8'), 'OWN'); assert.equal(fs.readFileSync(path.join(root, 'ok.txt'), 'utf8'), 'OK')
 })
 
-test('without tempDir each service uses its own private directory under the OS temp dir', async (t) => {
-  const connections = new FakeConnections()
-  connections.add('s1')
-  const service = createTransferService({ connections, clock: makeClock() })
-  t.after(() => service.dispose())
-  service.enqueueDownload({ sessionId: 's1', remotePath: '/a/file.bin' })
-  await until(() => connections.clients.get('s1').starts.length === 1, 'download start')
-  const localPath = connections.clients.get('s1').starts[0].localPath
-  const rootDir = path.dirname(localPath)
-  assert.equal(path.dirname(rootDir), path.resolve(os.tmpdir()))
-  assert.match(path.basename(rootDir), /^shelldock-transfers-/)
-  await service.dispose()
-  assert.equal(fs.existsSync(rootDir), false)
+test('04.4 download rejects remote links/special items before writing and does not follow them', async t => {
+  const sftp = new MemorySftp().dir('/remote').dir('/remote/root').link('/remote/root/link').put('/remote/root/normal.txt', 'N').dir('/secret').put('/secret/outside.txt', 'OUTSIDE'); const base = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-dl-link-')); t.after(() => fsp.rm(base, { recursive: true, force: true, maxRetries: 8, retryDelay: 30 }))
+  const { service } = setup(t, sftp); await assert.rejects(service.previewConflicts({ sessionId: 'S1', direction: 'download', remotePath: '/remote/root', destinationDir: base }), error => error.status === 422 && error.code === 'TRANSFER_UNSUPPORTED_TYPE'); assert.deepEqual(fs.readdirSync(base), []); const task = service.enqueueDownload({ sessionId: 'S1', remotePath: '/remote/root', destinationDir: base, conflictPolicy: 'skip' }); const done = await settle(service, task.id); assert.equal(done.state, 'failed'); assert.equal(done.error.code, 'TRANSFER_UNSUPPORTED_TYPE'); assert.deepEqual(fs.readdirSync(base), []); assert.equal(sftp.calls.some(call => call[0] === 'open'), false)
 })
 
-test('logger failures never break scheduling', async (t) => {
-  const logger = { warn() { throw new Error('logger down') }, info() { throw new Error('logger down') } }
-  const { service, connections } = createEnv(t, { logger })
-  const client = connections.add('s1')
-  client.remoteFiles.set('/a/first.bin', Buffer.from('first'))
-  service.setConcurrency(1)
-  const orphan = service.enqueueUpload({ sessionId: 'missing', name: 'x.bin', data: Buffer.from('x') })
-  assert.equal(orphan.state, 'failed')
-  assert.equal(orphan.error.code, 'NOT_CONNECTED')
-  const first = service.enqueueDownload({ sessionId: 's1', remotePath: '/a/first.bin' })
-  const third = service.enqueueDownload({ sessionId: 's1', remotePath: '/a/third.bin' })
-  await until(() => client.starts.length === 1, 'first start')
-  assert.equal(service.get(third.id).state, 'queued')
-  client.starts[0].complete()
-  await until(() => client.starts.length === 2, 'third start')
-  assert.equal(service.get(third.id).state, 'running')
-  assert.equal(service.get(first.id).state, 'done')
-  assert.deepEqual(service.cancelSession('s1', 'bye'), { cancelled: 1 })
+test('04.4 download retry must recheck a changed local target, and an explicit skip decision preserves it', async t => {
+  const sftp = new MemorySftp().dir('/remote').put('/remote/a.txt', 'REMOTE-A').put('/remote/b.txt', 'REMOTE-B'); const base = fs.mkdtempSync(path.join(os.tmpdir(), 'sd-dl-retry-')); t.after(() => fsp.rm(base, { recursive: true, force: true, maxRetries: 8, retryDelay: 30 })); const localRoot = path.join(base, 'remote'); fs.mkdirSync(localRoot); fs.writeFileSync(path.join(localRoot, 'a.txt'), 'LOCAL-ORIGINAL')
+  const { service } = setup(t, sftp); const task = service.enqueueDownload({ sessionId: 'S1', remotePath: '/remote', destinationDir: base, conflictPolicy: 'overwrite' }); let failedOnce = false
+  // Corrupt the first streamed read of a.txt so the first attempt fails before publish.
+  const call0 = sftp.call.bind(sftp); sftp.call = (method, args, cb) => { if (method === 'read' && !failedOnce) { const item = sftp.nodes.get(sftp.handles.get(args[0])?.path); if (item && item.bytes.toString() === 'REMOTE-A') { failedOnce = true; sftp.calls.push([method, ...args]); return queueMicrotask(() => cb(Object.assign(new Error('connection interrupted'), { code: 7 }))) } } call0(method, args, cb) }
+  const first = await settle(service, task.id); assert.equal(first.state, 'failed'); assert.equal(first.error.code, 'SFTP_CONNECTION_LOST'); assert.equal(fs.readFileSync(path.join(localRoot, 'a.txt'), 'utf8'), 'LOCAL-ORIGINAL')
+  fs.writeFileSync(path.join(localRoot, 'a.txt'), 'LOCAL-CHANGED'); const before = sftp.calls.length; let staleError; try { await service.retry(first.id) } catch (error) { staleError = error } assert.equal(staleError.status, 409); assert.equal(staleError.code, 'CONFLICT_CONFIRMATION_REQUIRED'); assert.deepEqual(staleError.details.conflicts.map(item => item.path), ['remote', 'remote/a.txt', 'remote/b.txt']); assert.equal(sftp.calls.slice(before).some(call => ['open', 'read'].includes(call[0])), false); assert.equal(fs.readFileSync(path.join(localRoot, 'a.txt'), 'utf8'), 'LOCAL-CHANGED')
+  await service.retry(first.id, { conflictPolicy: 'skip' }); const done = await settle(service, first.id); assert.equal(done.state, 'done'); assert.deepEqual(done.skippedPaths, ['remote/a.txt', 'remote/b.txt']); assert.equal(fs.readFileSync(path.join(localRoot, 'a.txt'), 'utf8'), 'LOCAL-CHANGED'); assert.equal(fs.readFileSync(path.join(localRoot, 'b.txt'), 'utf8'), 'REMOTE-B')
 })
 
-test('a failing session lookup for one task does not throw out of enqueue', async (t) => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-transfers-test-'))
-  const connections = { getSessionClient() { throw new Error('lookup exploded') } }
-  const service = createTransferService({ connections, tempDir: path.join(base, 't'), clock: makeClock() })
-  t.after(async () => {
-    await service.dispose()
-    await fsp.rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
-  })
-  const task = service.enqueueUpload({ sessionId: 's1', name: 'a.bin', data: Buffer.from('a') })
-  assert.equal(task.state, 'failed')
-  assert.equal(task.error.code, 'NOT_CONNECTED')
+test('04.4 queue: default starts exactly 2, raising to 4 fills slots immediately, lowering never interrupts running work and cancelled sessions free slots for unrelated work', async t => {
+  const sftp = new MemorySftp().dir('/dst'); sftp.dir('/blocked'); sftp.dir('/other'); sftp.blockOpen = true
+  const { service } = setup(t, sftp); const create = (sessionId, name) => service.enqueueUpload({ sessionId, name, data: Buffer.from('payload-' + name), remoteDir: '/blocked' })
+  const tasks = [0, 1, 2].map(i => create('S1', 'a' + i)); await until(() => tasks.filter(task => service.get(task.id).state === 'running').length === 2); assert.equal(tasks.filter(task => service.get(task.id).state === 'queued').length, 1)
+  const other = create('S2', 'other.txt'); assert.equal(service.get(other.id).state, 'queued'); tasks.push(create('S1', 'a3'), create('S1', 'a4'))
+  service.setConcurrency(4); await until(() => service.get(other.id).state === 'running'); assert.equal(tasks.filter(task => service.get(task.id).state === 'running').length + 1, 4); assert.equal(tasks.filter(task => service.get(task.id).state === 'running').length, 3)
+  service.setConcurrency(1); assert.equal(tasks.filter(task => service.get(task.id).state === 'running').length, 3); assert.equal(service.get(other.id).state, 'running')
+  const beforeCancel = sftp.calls.length; assert.deepEqual(service.cancelSession('S1', 'disconnect'), { cancelled: 5 }); assert.ok(tasks.every(task => service.get(task.id).state === 'cancelled')); assert.equal(sftp.calls.length, beforeCancel, 'queued never opened channels and running cancellation sends no new operation')
+  assert.deepEqual(service.cancelSession('S1'), { cancelled: 0 }); assert.equal(service.get(other.id).state, 'running')
+  sftp.blockOpen = false; const blocked = sftp.blocked.splice(0); for (const item of blocked) item.respond()
+  const done = await settle(service, other.id); assert.equal(done.state, 'done'); assert.equal(sftp.value('/blocked/other.txt').toString(), 'payload-other.txt')
+})
+
+test('04.4 staging API guards manifest paths, byte counts, duplicates and incomplete commit; abort deletes only private staged data', async t => {
+  const { service, sftp } = setup(t); const manifest = [{ path: 'folder', kind: 'directory' }, { path: 'folder/a.bin', kind: 'file', size: 5 }, { path: 'empty', kind: 'directory' }]
+  const stage = service.createUploadStage({ sessionId: 'S1', remoteDir: '/dst', manifest }); assert.equal(stage.fileCount, 1); assert.equal(stage.bytes, 5); assert.throws(() => service.commitUploadStage(stage.id), error => error.code === 'STAGE_INCOMPLETE')
+  await assert.rejects(service.writeStageFile(stage.id, '../outside', Readable.from('123')), error => error.code === 'INVALID_MANIFEST_PATH'); await assert.rejects(service.writeStageFile(stage.id, 'not-in-manifest', Readable.from('123')), error => error.code === 'INVALID_STAGE_PATH')
+  await assert.rejects(service.writeStageFile(stage.id, 'folder/a.bin', Readable.from('123456')), error => error.status === 400 && error.code === 'STAGE_SIZE_MISMATCH'); await assert.rejects(service.writeStageFile(stage.id, 'folder/a.bin', Readable.from('123')), error => error.code === 'STAGE_SIZE_MISMATCH')
+  const staged = await service.writeStageFile(stage.id, 'folder/a.bin', Readable.from(Buffer.from('12345'))); assert.deepEqual(staged.stage.uploaded, ['folder/a.bin']); assert.equal(staged.stage.complete, false); await assert.rejects(service.writeStageFile(stage.id, 'folder/a.bin', Readable.from('12345')), error => error.code === 'STAGE_DUPLICATE_FILE')
+  const other = service.createUploadStage({ sessionId: 'S1', remoteDir: '/dst', manifest }); assert.equal(service.abortUploadStage(other.id).aborted, true); assert.throws(() => service.getUploadStage(other.id), error => error.code === 'UPLOAD_STAGE_NOT_FOUND'); assert.equal(sftp.calls.length, 0)
+  await assert.rejects(service.previewConflicts({ sessionId: 'missing', direction: 'upload', remoteDir: '/dst', manifest }), error => error.status === 409 && error.code === 'NOT_CONNECTED'); await assert.rejects(service.previewConflicts({ sessionId: 'S1', direction: 'upload', remoteDir: '/dst', manifest: [{ path: '../escape', kind: 'file', size: 1 }] }), error => error.status === 400 && error.code === 'INVALID_MANIFEST_PATH')
+})
+
+test('04.4 public snapshots and listener payloads are defensive copies; terminated transfers ignore later cancellation', async t => {
+  const { service } = setup(t); const events = []; service.subscribe(item => events.push(item)); const queued = service.enqueueUpload({ sessionId: 'S1', name: 'a.txt', data: Buffer.from('abc'), remoteDir: '/dst' }); const done = await settle(service, queued.id); assert.equal(done.state, 'done'); done.skippedPaths.push('tamper'); done.failedItems.push({ path: 'tamper' }); assert.deepEqual(service.get(done.id).skippedPaths, []); assert.equal(service.get(done.id).failedItems.length, 0); assert.deepEqual(service.cancel(done.id), { cancelled: false }); assert.ok(events.some(item => item.state === 'done')); const bad = service.subscribe(() => { throw new Error('bad listener') }); await new Promise(resolve => queueMicrotask(resolve)); bad(); assert.equal(service.get(done.id).state, 'done')
 })

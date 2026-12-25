@@ -1,6 +1,7 @@
 /** ShellDock remote tool pages: files, transfers, tunnels, processes, network, commands. Plain React.createElement so the harness bundle stays dependency-free. */
 
 import { FilesTool as FileBrowser, invalidateFileBrowser } from './file-browser.js';
+import { ConflictDialog } from './transfer-dialog.js';
 
 export function formatBytes(n) {
   const value = Number(n); if (!Number.isFinite(value) || value < 0) return '—';
@@ -40,20 +41,41 @@ export function normalizeTransfer(raw) {
   const percent = total > 0 ? Math.max(0, Math.min(100, Math.round(transferred * 100 / total))) : (state === 'done' ? 100 : 0);
   return { id: t.id || t.transferId, name: t.name || t.filename || (t.remotePath ? String(t.remotePath).split('/').pop() : '未命名'), direction, state, total, transferred, percent, error: (t.error && typeof t.error === 'object' ? (t.error.code ? t.error.code + ' · ' : '') + (t.error.message || '') : t.error) || t.errorMessage || '', sessionId: t.sessionId, remotePath: t.remotePath, raw: t };
 }
-function TransfersTool({ h, R, api, sessionId }) {
-  const [items, setItems] = R.useState([]); const [error, setError] = R.useState('');
+function TransfersTool({ h, R, api, sessionId, notify }) {
+  const [items, setItems] = R.useState([]); const [error, setError] = R.useState(''); const [conflict, setConflict] = R.useState(null); const [retryBusyId, setRetryBusyId] = R.useState(''); const [actionError, setActionError] = R.useState(''); const retryLockRef = R.useRef(false);
   const load = R.useCallback(async () => { try { const res = await api('/transfers/list'); setItems((res.transfers || []).map(normalizeTransfer)); setError(''); } catch (err) { setError(errorText(err)); } }, [api]);
   R.useEffect(() => { let alive = true; let timer = null; const tick = async () => { await load(); if (alive) timer = setTimeout(tick, 800); }; tick(); return () => { alive = false; clearTimeout(timer); }; }, [load]);
   const cancel = async id => { try { await api('/transfers/cancel', { method: 'POST', body: { id } }); await load(); } catch (err) { setError(errorText(err)); } };
-  const retry = async id => { try { await api('/transfers/retry', { method: 'POST', body: { id } }); await load(); } catch (err) { setError(errorText(err)); } };
+  const conflictFromError = (id, err) => {
+    if (err && err.code === 'CONFLICT_CONFIRMATION_REQUIRED' && err.details && Array.isArray(err.details.conflicts) && err.details.conflicts.length) {
+      const entry = items.find(item => item.id === id); const direction = err.details.direction || (entry && entry.direction) || 'upload';
+      setConflict({ id, direction, remoteDir: (entry && entry.remotePath) || '', conflicts: err.details.conflicts }); return true;
+    } return false;
+  };
+  // Always preview the live target first with no policy. A previous decision is never reused for a later attempt.
+  const retry = async id => {
+    if (retryLockRef.current) return; retryLockRef.current = true; setRetryBusyId(id); setActionError('');
+    try { await api('/transfers/retry', { method: 'POST', body: { id } }); await load(); }
+    catch (err) { if (!conflictFromError(id, err)) setActionError(err && err.code === 'CONFLICT_CONFIRMATION_REQUIRED' ? '目标存在同名冲突，但服务器没有返回可核对的冲突清单；未重试。' : '未能重新加入队列：' + errorText(err)); }
+    finally { retryLockRef.current = false; setRetryBusyId(''); }
+  };
+  const chooseRetry = async policy => {
+    const request = conflict; if (!request || retryLockRef.current) return; retryLockRef.current = true; setConflict(null); setRetryBusyId(request.id); setActionError('');
+    try { await api('/transfers/retry', { method: 'POST', body: { id: request.id, conflictPolicy: policy } }); if (typeof notify === 'function') notify(policy === 'skip' ? '已确认跳过同名文件；正在重试队列中的任务。' : '已确认覆盖同名文件并合并文件夹；正在重试队列中的任务。', ''); await load(); }
+    catch (err) { if (!conflictFromError(request.id, err)) setActionError('未能按所选方式重试：' + errorText(err)); }
+    finally { retryLockRef.current = false; setRetryBusyId(''); }
+  };
+  const cancelRetry = () => { setConflict(null); if (typeof notify === 'function') notify('已取消重试；没有改动目标项目，原任务保持原状态。', ''); };
   return h('div', { className: 'xd-tool xd-transfers' },
     h('div', { className: 'xd-toolbar' }, h('span', { className: 'xd-dim' }, '排队与活动任务 ' + items.filter(t => ['queued', 'running'].includes(t.state)).length + ' 个，共 ' + items.length + ' 个；并发数由选项中心“并发传输数”实时控制。'), h('button', { type: 'button', className: 'sd-btn ghost', onClick: load }, '刷新')),
     error ? h('div', { className: 'sd-banner error', role: 'status' }, '传输队列读取失败：' + error) : null,
+    actionError ? h('div', { className: 'sd-banner error xd-transfer-action-error', role: 'alert' }, actionError) : null,
     h('div', { className: 'xd-tablewrap' }, h('table', { className: 'xd-table', 'aria-label': '传输队列' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, '方向'), h('th', { scope: 'col' }, '文件'), h('th', { scope: 'col' }, '状态'), h('th', { scope: 'col' }, '进度'), h('th', { scope: 'col' }, '操作'))),
       h('tbody', null, items.length === 0 ? h('tr', null, h('td', { colSpan: 5, className: 'xd-dim' }, '暂无传输任务。可在“文件”页选择远端文件下载，或上传本机文件。')) : items.map(t => h('tr', { key: t.id },
         h('td', null, t.direction === 'download' ? '↓ 下载' : '↑ 上传'), h('td', { className: 'xd-name' }, t.name), h('td', null, stateLabel(t.state), t.error ? h('div', { className: 'xd-error-inline', role: 'status' }, t.error) : null),
-        h('td', null, h('progress', { max: 100, value: t.percent, 'aria-label': t.name + ' 传输进度', style: { width: '90px', verticalAlign: 'middle' } }), ' ' + t.percent + '%', t.total ? h('div', { className: 'xd-dim' }, formatBytes(t.transferred) + ' / ' + formatBytes(t.total)) : null),
-        h('td', null, ['queued', 'running'].includes(t.state) ? h('button', { type: 'button', className: 'sd-btn ghost', onClick: () => cancel(t.id) }, '取消') : null, t.state === 'done' && t.direction === 'download' ? h('a', { className: 'sd-btn ghost', href: '/shelldock/api/transfers/download?id=' + encodeURIComponent(t.id), download: t.name }, '保存到本机') : null, t.state === 'failed' || t.state === 'cancelled' ? h('button', { type: 'button', className: 'sd-btn ghost', onClick: () => retry(t.id) }, '重试') : null)))))));
+        h('td', null, h('progress', { max: 100, value: t.percent, 'aria-label': t.name + ' 传输进度', style: { width: '90px', verticalAlign: 'middle' } }), ' ' + t.percent + '%', t.total ? h('div', { className: 'xd-dim' }, formatBytes(t.transferred) + ' / ' + formatBytes(t.total)) : null, t.raw && t.raw.skippedCount ? h('div', { className: 'xd-transfer-skipped' }, '跳过 ' + t.raw.skippedCount + ' 个同名文件（保留旧版）') : null, t.raw && t.raw.failedCount ? h('div', { className: 'xd-transfer-failed-count' }, '失败 ' + t.raw.failedCount + ' 项') : null),
+        h('td', null, ['queued', 'running'].includes(t.state) ? h('button', { type: 'button', className: 'sd-btn ghost', onClick: () => cancel(t.id) }, '取消') : null, t.state === 'done' && t.direction === 'download' ? h('a', { className: 'sd-btn ghost', href: '/shelldock/api/transfers/download?id=' + encodeURIComponent(t.id), download: t.name }, '保存到本机') : null, t.state === 'failed' || t.state === 'cancelled' ? h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-retry', title: '重新读取当前目标后再确认处理方式', disabled: Boolean(retryBusyId), onClick: () => retry(t.id) }, retryBusyId === t.id ? '检查目标…' : '重试') : null)))))),
+    conflict ? h(ConflictDialog, { h, R, conflicts: conflict.conflicts, direction: conflict.direction, remoteDir: conflict.remoteDir, retry: true, onChoose: chooseRetry, onCancel: cancelRetry }) : null);
 }
 
 function TunnelsTool({ h }) {

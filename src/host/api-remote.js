@@ -1,10 +1,17 @@
 /** Authenticated remote-session endpoints: terminals, SFTP transfers, monitoring, files and quick remote exec. */
 import fs from 'node:fs'
 import path from 'node:path'
+import { randomUUID } from 'node:crypto'
 
 export const MAX_TRANSFER_BYTES = 32 * 1024 * 1024
+export const SFTP_DELETE_CONCURRENCY = 16
 const MAX_TRANSFER_BODY = Math.ceil(MAX_TRANSFER_BYTES * 4 / 3) + 65536
+const MAX_JSON_TRANSFER = 2 * 1024 * 1024
 const MAX_COMMAND = 16 * 1024
+const MAX_REMOTE_NAME_BYTES = 255
+const MAX_DELETE_NAMES = 1000
+const DELETE_CANCELLED = Symbol('delete-cancelled')
+const DELETE_JOBS = new WeakMap()
 
 function fail(status, code, message) {
   return Object.assign(new Error(message), { status, code })
@@ -97,6 +104,301 @@ function entryType(mode) {
   return 'file'
 }
 
+// FILE-02 uses this hint only for display/sorting. A target that exists but is
+// unreadable (EACCES etc.) is not a broken link; only a missing or looping target is.
+function isMissingSymlinkTarget(error) {
+  const code = error?.code
+  if (code === 2 || code === 40 || code === 'ENOENT' || code === 'ELOOP') return true
+  return /no such file|not exist|does not exist|too many levels|symbolic link loop|ELOOP|ENOENT/i.test(String(error?.message || ''))
+}
+
+function normalizeMutationDir(input) {
+  if (typeof input !== 'string' || !input || input.length > 4096 || input.includes('\0') || !input.startsWith('/')) {
+    throw fail(400, 'INVALID_PATH', '远端目录必须是以 / 开头的有效绝对路径')
+  }
+  const parts = []
+  for (const part of input.split('/')) {
+    if (!part || part === '.') continue
+    if (part === '..') {
+      if (!parts.length) throw fail(400, 'INVALID_PATH', '远端目录不能越过根目录')
+      parts.pop()
+      continue
+    }
+    parts.push(part)
+  }
+  return '/' + parts.join('/')
+}
+
+function validateMutationName(raw) {
+  if (typeof raw !== 'string') throw fail(400, 'INVALID_NAME', '名称必须是字符串')
+  if (!raw.trim()) throw fail(400, 'INVALID_NAME', '名称不能为空')
+  if (raw === '.' || raw === '..') throw fail(400, 'INVALID_NAME', '名称不能是 . 或 ..')
+  if (raw.includes('/') || raw.includes('\\')) throw fail(400, 'INVALID_NAME', '名称不能包含斜线')
+  if (/[\u0000-\u001f\u007f]/.test(raw)) throw fail(400, 'INVALID_NAME', '名称不能包含控制字符')
+  if (Buffer.byteLength(raw, 'utf8') > MAX_REMOTE_NAME_BYTES) throw fail(400, 'INVALID_NAME', '名称超过 255 字节上限')
+  return raw
+}
+
+function joinMutationPath(dir, name) {
+  return dir === '/' ? '/' + name : dir + '/' + name
+}
+
+function mutationError(error, action, targetPath) {
+  if (error?.status) return error
+  const code = error?.code
+  const message = String(error?.message || '')
+  if (code === 3 || code === 'EACCES' || /permission denied/i.test(message)) {
+    return fail(403, 'SFTP_PERMISSION_DENIED', `服务器拒绝${action}：无权限操作远端项目「${targetPath}」`)
+  }
+  if (code === 2 || code === 'ENOENT' || code === 'NO_SUCH_FILE') return fail(404, 'SFTP_NOT_FOUND', `远端目标或其所在目录不存在：「${targetPath}」`)
+  if ([6, 7, 8].includes(code) || /not connected|no connection|connection (?:lost|closed)|sftp session (?:closed|termination)/i.test(message)) {
+    return fail(409, 'NOT_CONNECTED', 'SSH 连接已断开，无法操作远端文件；请重新连接后再试')
+  }
+  return fail(502, 'SFTP_FILE_OPERATION_FAILED', `${action}远端项目「${targetPath}」失败${message ? '：' + message : ''}`)
+}
+
+function isNoEntryError(error) {
+  return error?.code === 2 || error?.code === 'ENOENT' || error?.code === 'NO_SUCH_FILE'
+}
+
+async function remoteEntryExists(sftp, targetPath) {
+  try {
+    await sftpCall(sftp, 'lstat', targetPath)
+    return true
+  } catch (error) {
+    if (isNoEntryError(error)) return false
+    throw error
+  }
+}
+
+async function cleanupCreatedFile(sftp, full, name) {
+  // The target might have appeared after our preflight, or another client may
+  // have raced us. Never write to an existing path; open('wx') is the guard.
+  let appeared = false
+  try { appeared = await remoteEntryExists(sftp, full) } catch {}
+  if (appeared) throw fail(409, 'FILE_EXISTS', `同名项目「${name}」已存在；未覆盖任何内容`)
+}
+
+export async function createRemoteEntry(client, { dir, name, kind, dirOwner = dir }) {
+  const full = joinMutationPath(dir, name)
+  try {
+    await withSftp(client, async sftp => {
+      if (await remoteEntryExists(sftp, full)) throw fail(409, 'FILE_EXISTS', `同名项目「${name}」已存在；未覆盖任何内容`)
+      if (kind === 'directory') {
+        try {
+          await sftpCall(sftp, 'mkdir', full, { mode: 0o755 })
+        } catch (error) {
+          if (error?.status) throw error
+          await cleanupCreatedFile(sftp, full, name)
+          throw error
+        }
+        return
+      }
+      let handle
+      try {
+        handle = await sftpCall(sftp, 'open', full, 'wx', { mode: 0o644 })
+      } catch (error) {
+        if (error?.status) throw error
+        await cleanupCreatedFile(sftp, full, name)
+        throw error
+      }
+      try {
+        await sftpCall(sftp, 'close', handle)
+      } catch (error) {
+        throw fail(502, 'SFTP_FILE_OPERATION_FAILED', `已创建文件「${name}」，但关闭 SFTP 句柄失败：${error?.message || error}`)
+      }
+    })
+  } catch (error) {
+    throw mutationError(error, kind === 'directory' ? '创建文件夹' : '创建文件', full)
+  }
+  return full
+}
+
+export async function renameRemoteEntry(client, { dir, oldName, newName }) {
+  const from = joinMutationPath(dir, oldName)
+  const to = joinMutationPath(dir, newName)
+  if (from === to) return { unchanged: true, from, to }
+  try {
+    await withSftp(client, async sftp => {
+      if (!(await remoteEntryExists(sftp, from))) throw fail(404, 'SFTP_NOT_FOUND', `要重命名的远端项目不存在：「${from}」`)
+      if (await remoteEntryExists(sftp, to)) throw fail(409, 'FILE_EXISTS', `同一目录已存在「${newName}」；未覆盖任何内容`)
+      try {
+        // Standard SFTP RENAME only. Do not use OpenSSH's posix-rename extension,
+        // which can overwrite an existing destination.
+        await sftpCall(sftp, 'rename', from, to)
+      } catch (error) {
+        if (error?.status) throw error
+        let destinationExists = false
+        try { destinationExists = await remoteEntryExists(sftp, to) } catch {}
+        if (destinationExists) throw fail(409, 'FILE_EXISTS', `同一目录已存在「${newName}」；未覆盖任何内容`)
+        throw error
+      }
+    })
+  } catch (error) {
+    throw mutationError(error, '重命名', from)
+  }
+  return { unchanged: false, from, to }
+}
+
+function deleteJobsFor(connections, create = false) {
+  if (!connections || (typeof connections !== 'object' && typeof connections !== 'function')) return null
+  let jobs = DELETE_JOBS.get(connections)
+  if (!jobs && create) { jobs = new Map(); DELETE_JOBS.set(connections, jobs) }
+  return jobs || null
+}
+
+function pruneDeleteJobs(connections) {
+  const jobs = deleteJobsFor(connections)
+  if (!jobs || jobs.size <= 100) return
+  for (const [id, job] of jobs) {
+    if (jobs.size <= 100) break
+    if (job.status !== 'queued' && job.status !== 'running') jobs.delete(id)
+  }
+}
+
+export function snapshotDeleteTask(task) {
+  const removed = new Set(task.deleted)
+  return {
+    id: task.id, status: task.status, cancelRequested: task.cancelRequested,
+    dir: task.dir, names: task.names.slice(), targets: task.targets.slice(),
+    deleted: task.deleted.slice(), failed: task.failed.map(item => ({ ...item })),
+    remaining: task.targets.filter(target => !removed.has(target)),
+    deletedCount: task.deleted.length, failedCount: task.failed.length,
+    stats: { active: task.stats.active, maxActive: task.stats.maxActive, operations: task.stats.operations },
+    createdAt: task.createdAt, startedAt: task.startedAt, finishedAt: task.finishedAt,
+  }
+}
+
+// All recursive-delete SFTP calls share this bounded pool. Unlinking a symlink
+// never stats its target; directories use readdir + rmdir only after children.
+export function createDeleteScheduler(task, limit = SFTP_DELETE_CONCURRENCY) {
+  let sftp = null
+  let closed = false
+  let cancelled = false
+  let active = 0
+  const queue = []
+  const syncActive = () => { task.stats.active = active }
+  const pump = () => {
+    if (closed || cancelled) return
+    while (active < limit && queue.length) {
+      const item = queue.shift()
+      active++
+      task.stats.operations++
+      if (active > task.stats.maxActive) task.stats.maxActive = active
+      syncActive()
+      let pending
+      try {
+        if (!sftp) throw new Error('SFTP 通道尚未就绪')
+        pending = sftpCall(sftp, item.method, ...item.args)
+      } catch (error) { pending = Promise.reject(error) }
+      pending.then(item.resolve, item.reject).finally(() => { active--; syncActive(); pump() })
+    }
+  }
+  return {
+    setSftp(next) { sftp = next },
+    run(method, args = []) {
+      if (cancelled || closed) return Promise.reject(DELETE_CANCELLED)
+      return new Promise((resolve, reject) => { queue.push({ method, args, resolve, reject }); pump() })
+    },
+    cancel() {
+      if (cancelled) return
+      cancelled = true
+      for (const item of queue.splice(0)) item.reject(DELETE_CANCELLED)
+    },
+    isCancelled() { return cancelled || closed },
+    close() {
+      closed = true
+      for (const item of queue.splice(0)) item.reject(DELETE_CANCELLED)
+      syncActive()
+    },
+  }
+}
+
+function recordDeleteFailure(task, targetPath, error, action) {
+  if (error === DELETE_CANCELLED) return
+  if (task.failed.some(item => item.path === targetPath)) return
+  const mapped = mutationError(error, action || '删除', targetPath)
+  task.failed.push({ path: targetPath, code: mapped.code || 'SFTP_DELETE_FAILED', message: mapped.message || '删除失败' })
+}
+
+async function removeRemoteNode(scheduler, task, targetPath) {
+  if (scheduler.isCancelled()) return false
+  let attrs
+  try {
+    attrs = await scheduler.run('lstat', [targetPath])
+  } catch (error) {
+    if (error === DELETE_CANCELLED) return false
+    recordDeleteFailure(task, targetPath, error, '读取')
+    return false
+  }
+  const isDirectory = ((typeof attrs?.mode === 'number' ? attrs.mode : 0) & 0o170000) === 0o040000
+  if (!isDirectory) {
+    if (scheduler.isCancelled()) return false
+    try {
+      await scheduler.run('unlink', [targetPath])
+    } catch (error) {
+      if (error === DELETE_CANCELLED) return false
+      recordDeleteFailure(task, targetPath, error, '删除')
+      return false
+    }
+    task.deleted.push(targetPath)
+    return true
+  }
+  let entries
+  try {
+    entries = await scheduler.run('readdir', [targetPath])
+  } catch (error) {
+    if (error === DELETE_CANCELLED) return false
+    recordDeleteFailure(task, targetPath, error, '读取目录')
+    return false
+  }
+  const children = (Array.isArray(entries) ? entries : []).map(entry => typeof entry === 'string' ? entry : entry?.filename)
+    .filter(name => typeof name === 'string' && name && name !== '.' && name !== '..')
+  const results = await Promise.all(children.map(name => removeRemoteNode(scheduler, task, joinMutationPath(targetPath, name))))
+  if (scheduler.isCancelled()) return false
+  if (results.some(ok => !ok)) {
+    recordDeleteFailure(task, targetPath, Object.assign(new Error('目录内仍有未删除的项目'), { code: 'DIRECTORY_NOT_EMPTY' }), '删除目录')
+    return false
+  }
+  if (scheduler.isCancelled()) return false
+  try {
+    await scheduler.run('rmdir', [targetPath])
+  } catch (error) {
+    if (error === DELETE_CANCELLED) return false
+    recordDeleteFailure(task, targetPath, error, '删除目录')
+    return false
+  }
+  task.deleted.push(targetPath)
+  return true
+}
+
+async function runDeleteTask(connections, task) {
+  task.status = 'running'
+  task.startedAt = new Date().toISOString()
+  const scheduler = createDeleteScheduler(task, SFTP_DELETE_CONCURRENCY)
+  task.cancel = () => {
+    if (task.status !== 'queued' && task.status !== 'running') return
+    task.cancelRequested = true
+    scheduler.cancel()
+  }
+  try {
+    const client = requireClient(connections, task.sessionId)
+    await withSftp(client, async sftp => {
+      scheduler.setSftp(sftp)
+      await Promise.all(task.targets.map(target => removeRemoteNode(scheduler, task, target)))
+    })
+  } catch (error) {
+    if (error !== DELETE_CANCELLED) {
+      for (const target of task.targets) if (!task.deleted.includes(target)) recordDeleteFailure(task, target, error, '删除')
+    }
+  } finally {
+    scheduler.close()
+    task.finishedAt = new Date().toISOString()
+    task.status = task.cancelRequested ? 'cancelled' : task.failed.length ? 'failed' : 'completed'
+    pruneDeleteJobs(connections)
+  }
+}
+
 async function listFiles(connections, url) {
   const sessionId = url.searchParams.get('sessionId')
   const client = requireClient(connections, sessionId)
@@ -120,7 +422,14 @@ async function listFiles(connections, url) {
           permissions: (Number(attrs.mode) & 0o777).toString(8).padStart(3, '0'),
         }
         if (type === 'symlink') {
-          try { item.linkTarget = await sftpCall(sftp, 'readlink', canonical.replace(/\/+$/, '') + '/' + entry.filename) } catch {}
+          const linkPath = canonical.replace(/\/+$/, '') + '/' + entry.filename
+          try { item.linkTarget = await sftpCall(sftp, 'readlink', linkPath) } catch {}
+          try {
+            const target = await sftpCall(sftp, 'stat', linkPath)
+            item.targetType = entryType(target && target.mode)
+          } catch (error) {
+            if (isMissingSymlinkTarget(error)) item.broken = true
+          }
         }
         out.push(item)
       }
@@ -246,6 +555,45 @@ async function readDownload(transfers, id, res) {
 
 export async function handleRemoteApi({ req, res, route, url, method, send, readJson, logger, connections, terminal, transfers, monitor, pendingExec }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
+  // Live transfer conflict discovery, raw streaming staging and retry are method-specific operations, not GET reads.
+  // Keep this dispatch before the GET/POST branches so PUT /transfers/upload-stage/file reaches the raw-body handler.
+    if (route === '/transfers/conflicts') {
+      if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
+      if (method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 POST')
+      const body = await readJson(req, MAX_JSON_TRANSFER)
+      if (typeof transfers.previewConflicts !== 'function') throw fail(503, 'CONFLICTS_UNAVAILABLE', '冲突预检服务不可用')
+      return send(res, 200, { ok: true, ...(await transfers.previewConflicts(body)) }), true
+    }
+    if (route === '/transfers/upload-stage') {
+      if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
+      if (method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 POST')
+      const body = await readJson(req, 4 * 1024 * 1024)
+      if (typeof transfers.createUploadStage !== 'function') throw fail(503, 'UPLOAD_STAGE_UNAVAILABLE', '流式上传暂存服务不可用')
+      return send(res, 201, { ok: true, stage: transfers.createUploadStage(body) }), true
+    }
+    if (route === '/transfers/upload-stage/file') {
+      if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
+      if (method !== 'PUT' && method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 PUT')
+      if (!/^application\/octet-stream(?:;|$)/i.test(String(req.headers?.['content-type'] || ''))) throw fail(415, 'UNSUPPORTED_MEDIA_TYPE', '上传分块必须使用 application/octet-stream')
+      const stageId = url.searchParams.get('stageId')
+      const relativePath = url.searchParams.get('path')
+      if (typeof transfers.writeStageFile !== 'function') throw fail(503, 'UPLOAD_STAGE_UNAVAILABLE', '流式上传暂存服务不可用')
+      const result = await transfers.writeStageFile(stageId, relativePath, req)
+      return send(res, 200, { ok: true, ...result }), true
+    }
+    if (route === '/transfers/upload-stage/commit') {
+      if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
+      if (method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 POST')
+      const body = await readJson(req, 16 * 1024)
+      const queued = transfers.commitUploadStage(body.stageId, { conflictPolicy: body.conflictPolicy ?? body.policy })
+      return send(res, 200, { ok: true, transfer: queued[0], transfers: queued }), true
+    }
+    if (route === '/transfers/upload-stage/abort') {
+      if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
+      if (method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 POST')
+      const body = await readJson(req, 16 * 1024)
+      return send(res, 200, { ok: true, ...transfers.abortUploadStage(body.stageId) }), true
+    }
   if (method === 'GET') {
     if (route === '/terminal/stream') {
       const id = url.searchParams.get('id') || url.searchParams.get('terminalId')
@@ -280,6 +628,15 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       return send(res, 200, { ok: true, ...terminal.snapshot(id) }), true
     }
     if (route === '/files/list') return send(res, 200, await listFiles(connections, url)), true
+    if (route === '/files/delete-status') {
+      const sessionId = url.searchParams.get('sessionId')
+      if (typeof sessionId !== 'string' || !sessionId) throw fail(400, 'INVALID_SESSION', '缺少有效的 sessionId')
+      const taskId = url.searchParams.get('taskId')
+      if (typeof taskId !== 'string' || !taskId) throw fail(400, 'INVALID_DELETE_TASK_ID', '缺少删除任务 id')
+      const task = deleteJobsFor(connections)?.get(taskId)
+      if (!task || task.sessionId !== sessionId) throw fail(404, 'DELETE_TASK_NOT_FOUND', '删除任务不存在或不属于该会话')
+      return send(res, 200, { ok: true, task: snapshotDeleteTask(task) }), true
+    }
     if (route === '/transfers/list') {
       if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
       return send(res, 200, { ok: true, transfers: transfers.list() }), true
@@ -307,6 +664,57 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
     return false
   }
   if (method === 'POST') {
+    if (route === '/files/create') {
+      const body = await readJson(req, 64 * 1024)
+      const client = requireClient(connections, body.sessionId)
+      const dir = normalizeMutationDir(body.dir)
+      const name = validateMutationName(body.name)
+      if (body.kind !== 'file' && body.kind !== 'directory') throw fail(400, 'INVALID_KIND', 'kind 必须是 file 或 directory')
+      const full = await createRemoteEntry(client, { dir, name, kind: body.kind })
+      return send(res, 200, { ok: true, dir, name, kind: body.kind, path: full }), true
+    }
+    if (route === '/files/rename') {
+      const body = await readJson(req, 64 * 1024)
+      const client = requireClient(connections, body.sessionId)
+      const dir = normalizeMutationDir(body.dir)
+      const oldName = validateMutationName(body.oldName)
+      const newName = validateMutationName(body.newName)
+      const result = await renameRemoteEntry(client, { dir, oldName, newName })
+      return send(res, 200, { ok: true, unchanged: result.unchanged, dir, oldName, newName, from: result.from, to: result.to }), true
+    }
+    if (route === '/files/delete') {
+      const body = await readJson(req, 64 * 1024)
+      requireClient(connections, body.sessionId)
+      const dir = normalizeMutationDir(body.dir)
+      if (!Array.isArray(body.names) || !body.names.length) throw fail(400, 'INVALID_NAMES', '至少需要一个要删除的项目名称')
+      if (body.names.length > MAX_DELETE_NAMES) throw fail(400, 'INVALID_NAMES', `一次最多删除 ${MAX_DELETE_NAMES} 个远端项目`)
+      const names = []
+      const seen = new Set()
+      for (const raw of body.names) {
+        const name = validateMutationName(raw)
+        if (seen.has(name)) continue
+        seen.add(name)
+        names.push(name)
+      }
+      const targets = names.map(name => joinMutationPath(dir, name))
+      const task = {
+        id: randomUUID(), sessionId: body.sessionId, dir, names, targets,
+        status: 'queued', cancelRequested: false, createdAt: new Date().toISOString(), startedAt: null, finishedAt: null,
+        deleted: [], failed: [], stats: { active: 0, maxActive: 0, operations: 0 },
+      }
+      deleteJobsFor(connections, true).set(task.id, task)
+      runDeleteTask(connections, task).catch(() => {})
+      return send(res, 200, { ok: true, task: snapshotDeleteTask(task) }), true
+    }
+    if (route === '/files/delete-cancel') {
+      const body = await readJson(req, 16 * 1024)
+      if (typeof body.sessionId !== 'string' || !body.sessionId) throw fail(400, 'INVALID_SESSION', '缺少有效的 sessionId')
+      if (typeof body.taskId !== 'string' || !body.taskId) throw fail(400, 'INVALID_DELETE_TASK_ID', '缺少删除任务 id')
+      const task = deleteJobsFor(connections)?.get(body.taskId)
+      if (!task || task.sessionId !== body.sessionId) throw fail(404, 'DELETE_TASK_NOT_FOUND', '删除任务不存在或不属于该会话')
+      if (typeof task.cancel === 'function') task.cancel()
+      return send(res, 200, { ok: true, task: snapshotDeleteTask(task) }), true
+    }
     if (route === '/terminal/create') {
       if (!terminal) throw fail(503, 'TERMINAL_UNAVAILABLE', '终端服务不可用')
       const body = await readJson(req, 16 * 1024)
@@ -368,7 +776,8 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       const body = await readJson(req, 16 * 1024)
       const id = body.id || body.transferId
       if (typeof id !== 'string' || !id) throw fail(400, 'INVALID_TRANSFER_ID', '缺少传输 id')
-      return send(res, 200, { ok: true, transfer: transfers.retry(id) }), true
+      if (body.conflictPolicy !== undefined) return send(res, 200, { ok: true, transfer: await transfers.retry(id, { conflictPolicy: body.conflictPolicy }) }), true
+      return send(res, 200, { ok: true, transfer: await transfers.retry(id) }), true
     }
     if (route === '/commands/run') {
       const body = await readJson(req, MAX_COMMAND + 1024)

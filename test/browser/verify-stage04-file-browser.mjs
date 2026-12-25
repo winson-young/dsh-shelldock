@@ -1,6 +1,7 @@
-// Stage 04.1 FILE-01 real-browser acceptance: real loopback SSH/SFTP fixture, temporary production store/API,
-// production client bundle in headless Chrome. Covers dual-pane listing, path/breadcrumb modes, long paths,
-// Unicode/spaces, relative paths, error recovery and independent session-scoped browsing.
+// Stage 04.1 FILE-01 + Stage 04.2 FILE-02 real-browser acceptance: real loopback SSH/SFTP fixture,
+// temporary production store/API, production client bundle in headless Chrome. Covers dual-pane listing,
+// path/breadcrumb modes, long paths, Unicode/spaces, relative paths, error recovery, column sorting and
+// current-directory filtering with independent session-scoped browsing state.
 import assert from "node:assert/strict"
 import http from "node:http"
 import { readFile, mkdtemp, rm } from "node:fs/promises"
@@ -45,20 +46,64 @@ function startSshFixture() {
   const chineseVersion = chineseRoot + "/版本 一"
   const chineseArchive = chineseVersion + "/文档归档"
   const chineseReport = chineseArchive + "/2026年第四季度验收记录"
+  const sortRoot = HOME + "/排序 筛选"
+  const archiveDir = sortRoot + "/Archive"
   const files = new Map([
     [HOME + "/notes.txt", Buffer.from("shelldock stage04 fixture\n")],
     [HOME + "/projects/readme.md", Buffer.from("# fixture project\n")],
     [chineseVersion + "/说明.txt", Buffer.from("中文路径与空格验证。\n")],
     [DEEP + "/交付清单.txt", Buffer.from("第一项：文件和路径均可读。\n")],
+    [archiveDir + "/inside.txt", Buffer.from("nested only\n")],
+    [sortRoot + "/Alpha.txt", Buffer.from("alpha-file-content")],
+    [sortRoot + "/beta.txt", Buffer.from("beta!")],
+    [sortRoot + "/report.txt", Buffer.from("0123456789012345678901234567890123456789")],
   ])
-  const dirs = new Set([HOME, HOME + "/projects", HOME + "/empty", HOME + "/受限目录", chineseRoot, chineseVersion, chineseArchive, chineseReport, DEEP])
+  const symlinks = new Map([
+    [sortRoot + "/good-link.txt", "report.txt"],
+    [sortRoot + "/broken-a", "missing-a.txt"],
+    [sortRoot + "/broken-z", "missing-z.txt"],
+  ])
+  const dirs = new Set([HOME, HOME + "/projects", HOME + "/empty", HOME + "/受限目录", chineseRoot, chineseVersion, chineseArchive, chineseReport, DEEP, sortRoot, archiveDir, sortRoot + "/z-dir"])
   const protectedDirs = new Set([HOME + "/受限目录"])
   const clients = new Set()
+  const operations = {
+    failures: new Map(), hold: null, deleteActive: 0, maxDeleteActive: 0, deleteRequests: 0, deleteDelayMs: 0,
+    activeWrites: 0, maxActiveWrites: 0, writeRequests: 0, writeDelayMs: 0,
+  }
   const state = { shellInput: "", execCommands: [], monitorTick: 0, sftpReads: 0, sftpWrites: 0 }
-  const attr = p => dirs.has(p)
-    ? { mode: 0o040755, uid: 1000, gid: 1000, size: 0, atime: 1700000000, mtime: 1700000000 }
-    : files.has(p) ? { mode: 0o100644, uid: 1000, gid: 1000, size: files.get(p).length, atime: 1700000000, mtime: 1700000000 } : null
   const resolve = remote => { const raw = String(remote || "."); const abs = raw.startsWith("/") ? raw : path.posix.join(HOME, raw); return path.posix.resolve(abs).replace(/\/+$/, "") || "/" }
+  const seconds = value => Date.parse(value) / 1000
+  const nowSeconds = () => Math.floor(Date.now() / 1000)
+  const isProtectedPath = target => [...protectedDirs].some(dir => target === dir || target.startsWith(dir + "/"))
+  const writablePath = target => target.startsWith(HOME + "/") && target !== HOME && !isProtectedPath(target)
+  const nodeExists = target => dirs.has(target) || files.has(target) || symlinks.has(target)
+  const failureCode = (action, target) => operations.failures.get(action + ":" + target) ?? 0
+  const movePath = (from, to, target) => target === from ? to : target.startsWith(from + "/") ? to + target.slice(from.length) : target
+  const rewriteSet = (set, from, to) => { for (const item of [...set]) { if (item !== from && !item.startsWith(from + "/")) continue; set.delete(item); set.add(movePath(from, to, item)) } }
+  const rewriteMap = (map, from, to) => { const entries = [...map]; map.clear(); for (const [key, value] of entries) map.set(movePath(from, to, key), value) }
+  const metadata = new Map([
+    [archiveDir, { mode: 0o040755, mtime: seconds("2026-05-01T00:00:00Z") }],
+    [sortRoot + "/z-dir", { mode: 0o040700, mtime: seconds("2024-05-01T00:00:00Z") }],
+    [sortRoot + "/Alpha.txt", { mode: 0o100640, mtime: seconds("2025-04-05T06:07:08Z") }],
+    [sortRoot + "/beta.txt", { mode: 0o100600, mtime: seconds("2026-02-03T04:05:06Z") }],
+    [sortRoot + "/report.txt", { mode: 0o100644, mtime: seconds("2024-06-07T08:09:10Z") }],
+    [sortRoot + "/good-link.txt", { mode: 0o120777, mtime: seconds("2025-03-03T03:03:03Z") }],
+    [sortRoot + "/broken-a", { mode: 0o120777, mtime: seconds("2023-01-01T00:00:00Z") }],
+    [sortRoot + "/broken-z", { mode: 0o120777, mtime: seconds("2027-01-01T00:00:00Z") }],
+  ])
+  const linkDestination = p => { const raw = symlinks.get(p); return raw ? path.posix.resolve(path.posix.dirname(p), raw) : null }
+  const baseAttrs = (mode, size, mtime) => ({ mode, uid: 1000, gid: 1000, size, atime: mtime, mtime })
+  const attr = (p, follow = true) => {
+    const custom = metadata.get(p)
+    if (symlinks.has(p)) {
+      if (!follow) return baseAttrs(custom?.mode ?? 0o120777, symlinks.get(p).length, custom?.mtime ?? 1700000000)
+      const destination = linkDestination(p)
+      return destination ? attr(destination, true) : null
+    }
+    if (dirs.has(p)) return baseAttrs(custom?.mode ?? 0o040755, 0, custom?.mtime ?? 1700000000)
+    if (files.has(p)) return baseAttrs(custom?.mode ?? 0o100644, files.get(p).length, custom?.mtime ?? 1700000000)
+    return null
+  }
 
   function monitorOutput() {
     const t = ++state.monitorTick
@@ -112,12 +157,24 @@ function startSshFixture() {
     const mk = value => { const handle = Buffer.alloc(4); handle.writeUInt32BE(++next, 0); handles.set(handle.toString("hex"), value); return handle }
     const get = handle => handles.get(Buffer.from(handle).toString("hex"))
     const absent = reqid => sftp.status(reqid, STATUS_CODE.NO_SUCH_FILE)
+    const sendStatus = (reqid, code) => { try { sftp.status(reqid, code) } catch {} }
+    const beginDelete = () => {
+      operations.deleteActive += 1; operations.deleteRequests += 1; operations.maxDeleteActive = Math.max(operations.maxDeleteActive, operations.deleteActive)
+      let ended = false
+      return () => { if (ended) return; ended = true; operations.deleteActive -= 1 }
+    }
     sftp.on("OPEN", (reqid, filename, flags) => {
       const remote = resolve(filename)
       const writing = Boolean(flags & (OPEN_MODE.WRITE | OPEN_MODE.APPEND | OPEN_MODE.CREAT | OPEN_MODE.TRUNC | OPEN_MODE.EXCL))
       if (writing) {
-        if (remote !== "/" && !remote.startsWith(HOME + "/")) return sftp.status(reqid, STATUS_CODE.PERMISSION_DENIED)
+        if (!writablePath(remote) || failureCode("open", remote)) return sftp.status(reqid, STATUS_CODE.PERMISSION_DENIED)
+        if ((flags & OPEN_MODE.EXCL) && nodeExists(remote)) return sftp.status(reqid, STATUS_CODE.FAILURE)
+        if (dirs.has(remote) || symlinks.has(remote)) return sftp.status(reqid, STATUS_CODE.FAILURE)
+        if (!dirs.has(path.posix.dirname(remote))) return absent(reqid)
+        if (!files.has(remote) && !(flags & OPEN_MODE.CREAT)) return absent(reqid)
+        const old = metadata.get(remote)
         if ((flags & OPEN_MODE.TRUNC) || !files.has(remote)) files.set(remote, Buffer.alloc(0))
+        metadata.set(remote, { mode: 0o100000 | ((old && typeof old.mode === "number" ? old.mode : 0o100644) & 0o7777), mtime: nowSeconds() })
         return sftp.handle(reqid, mk({ kind: "file", path: remote }))
       }
       if (!files.has(remote)) return absent(reqid)
@@ -132,24 +189,80 @@ function startSshFixture() {
     sftp.on("WRITE", (reqid, handle, offset, data) => {
       const h = get(handle)
       if (!h || h.kind !== "file") return sftp.status(reqid, STATUS_CODE.FAILURE)
-      const old = files.get(h.path) || Buffer.alloc(0); const end = offset + data.length
-      const next = end > old.length ? Buffer.concat([old, Buffer.alloc(end - old.length)]) : Buffer.from(old)
-      data.copy(next, offset); files.set(h.path, next); state.sftpWrites++
-      sftp.status(reqid, STATUS_CODE.OK)
+      const commit = () => {
+        const old = files.get(h.path) || Buffer.alloc(0); const end = offset + data.length
+        const next = end > old.length ? Buffer.concat([old, Buffer.alloc(end - old.length)]) : Buffer.from(old)
+        data.copy(next, offset); files.set(h.path, next); state.sftpWrites++
+        if (operations.writeDelayMs > 0) operations.activeWrites -= 1
+        sendStatus(reqid, STATUS_CODE.OK)
+      }
+      if (operations.writeDelayMs > 0) {
+        operations.writeRequests += 1; operations.activeWrites += 1
+        operations.maxActiveWrites = Math.max(operations.maxActiveWrites, operations.activeWrites)
+        setTimeout(commit, operations.writeDelayMs)
+      } else commit()
     })
     sftp.on("FSTAT", (reqid, handle) => { const h = get(handle); const attrs = h && attr(h.path); if (attrs) sftp.attrs(reqid, attrs); else absent(reqid) })
-    for (const event of ["STAT", "LSTAT"]) sftp.on(event, (reqid, remote) => { const attrs = attr(resolve(remote)); if (attrs) sftp.attrs(reqid, attrs); else absent(reqid) })
+    sftp.on("STAT", (reqid, remote) => { const attrs = attr(resolve(remote), true); if (attrs) sftp.attrs(reqid, attrs); else absent(reqid) })
+    sftp.on("LSTAT", (reqid, remote) => { const attrs = attr(resolve(remote), false); if (attrs) sftp.attrs(reqid, attrs); else absent(reqid) })
+    sftp.on("READLINK", (reqid, remote) => { const abs = resolve(remote); const target = symlinks.get(abs); if (target === undefined) return absent(reqid); sftp.name(reqid, [{ filename: target, longname: target, attrs: attr(abs, false) || undefined }]) })
     sftp.on("REALPATH", (reqid, remote) => { const abs = resolve(remote); sftp.name(reqid, [{ filename: abs, longname: abs, attrs: attr(abs) || undefined }]) })
+    sftp.on("MKDIR", (reqid, remote, attrs) => {
+      const abs = resolve(remote)
+      if (!writablePath(abs) || failureCode("mkdir", abs)) return sftp.status(reqid, STATUS_CODE.PERMISSION_DENIED)
+      if (!dirs.has(path.posix.dirname(abs))) return absent(reqid)
+      if (nodeExists(abs)) return sftp.status(reqid, STATUS_CODE.FAILURE)
+      dirs.add(abs); metadata.set(abs, { mode: 0o040000 | ((typeof attrs?.mode === "number" ? attrs.mode : 0o755) & 0o7777), mtime: nowSeconds() })
+      sftp.status(reqid, STATUS_CODE.OK)
+    })
+    sftp.on("RENAME", (reqid, oldPath, newPath) => {
+      const from = resolve(oldPath), to = resolve(newPath)
+      if (!writablePath(from) || !writablePath(to) || failureCode("rename", from) || failureCode("rename", to)) return sftp.status(reqid, STATUS_CODE.PERMISSION_DENIED)
+      if (!nodeExists(from)) return absent(reqid)
+      if (!dirs.has(path.posix.dirname(to)) || nodeExists(to)) return sftp.status(reqid, STATUS_CODE.FAILURE)
+      if (dirs.has(from)) rewriteSet(dirs, from, to)
+      for (const [file, data] of [...files]) { if (file !== from && !file.startsWith(from + "/")) continue; files.delete(file); files.set(movePath(from, to, file), data) }
+      for (const [link, target] of [...symlinks]) { if (link !== from && !link.startsWith(from + "/")) continue; symlinks.delete(link); symlinks.set(movePath(from, to, link), target) }
+      rewriteMap(metadata, from, to)
+      sftp.status(reqid, STATUS_CODE.OK)
+    })
+    sftp.on("REMOVE", (reqid, remote) => {
+      const target = resolve(remote); const done = beginDelete(); const finish = code => { done(); sendStatus(reqid, code) }
+      if (!writablePath(target) || failureCode("remove", target)) return finish(STATUS_CODE.PERMISSION_DENIED)
+      if (dirs.has(target)) return finish(STATUS_CODE.FAILURE)
+      if (!files.has(target) && !symlinks.has(target)) return finish(STATUS_CODE.NO_SUCH_FILE)
+      const proceed = () => {
+        const commit = () => { files.delete(target); symlinks.delete(target); metadata.delete(target); finish(STATUS_CODE.OK) }
+        if (operations.deleteDelayMs > 0) setTimeout(commit, operations.deleteDelayMs); else commit()
+      }
+      const hold = operations.hold
+      if (hold && hold.predicate(target)) { hold.entries.push({ path: target, complete: proceed }); return }
+      proceed()
+    })
+    sftp.on("RMDIR", (reqid, remote) => {
+      const target = resolve(remote); const done = beginDelete(); const finish = code => { done(); sendStatus(reqid, code) }
+      if (!writablePath(target) || failureCode("rmdir", target)) return finish(STATUS_CODE.PERMISSION_DENIED)
+      if (!dirs.has(target)) return finish(STATUS_CODE.NO_SUCH_FILE)
+      const children = [...dirs, ...files.keys(), ...symlinks.keys()].some(item => item !== target && path.posix.dirname(item) === target)
+      if (children) return finish(STATUS_CODE.FAILURE)
+      const proceed = () => {
+        const commit = () => { dirs.delete(target); metadata.delete(target); finish(STATUS_CODE.OK) }
+        if (operations.deleteDelayMs > 0) setTimeout(commit, operations.deleteDelayMs); else commit()
+      }
+      const hold = operations.hold
+      if (hold && hold.predicate(target)) { hold.entries.push({ path: target, complete: proceed }); return }
+      proceed()
+    })
     sftp.on("OPENDIR", (reqid, remote) => { const abs = resolve(remote); if (protectedDirs.has(abs)) return sftp.status(reqid, STATUS_CODE.PERMISSION_DENIED); if (files.has(abs)) return sftp.status(reqid, STATUS_CODE.FAILURE); if (!dirs.has(abs)) return absent(reqid); sftp.handle(reqid, mk({ kind: "dir", path: abs, done: false })) })
     sftp.on("READDIR", (reqid, handle) => {
       const h = get(handle); if (!h || h.kind !== "dir") return sftp.status(reqid, STATUS_CODE.FAILURE)
       if (h.done) return sftp.status(reqid, STATUS_CODE.EOF)
       h.done = true
       const base = h.path
-      const children = [...[...dirs].filter(d => d !== base && path.posix.dirname(d) === base).map(d => path.posix.basename(d)), ...[...files.keys()].filter(f => path.posix.dirname(f) === base).map(f => path.posix.basename(f))]
+      const children = [...[...dirs].filter(d => d !== base && path.posix.dirname(d) === base).map(d => path.posix.basename(d)), ...[...files.keys()].filter(f => path.posix.dirname(f) === base).map(f => path.posix.basename(f)), ...[...symlinks.keys()].filter(s => path.posix.dirname(s) === base).map(s => path.posix.basename(s))]
       const entries = [".", "..", ...children].map(name => {
         const full = name === "." ? base : name === ".." ? path.posix.dirname(base) : path.posix.join(base, name)
-        const attrs = attr(full) || { mode: 0o040755, uid: 1000, gid: 1000, size: 0, atime: 1700000000, mtime: 1700000000 }
+        const attrs = attr(full, false) || { mode: 0o040755, uid: 1000, gid: 1000, size: 0, atime: 1700000000, mtime: 1700000000 }
         return { filename: name, longname: name, attrs }
       })
       sftp.name(reqid, entries)
@@ -191,9 +304,17 @@ function startSshFixture() {
     sshServer.listen(0, "127.0.0.1", () => {
       sshServer.removeListener("error", rejectReady)
       resolveReady({
-        port: sshServer.address().port, state, files, attr,
+        port: sshServer.address().port, state, files, attr, dirs, symlinks, operations,
+        fail(action, target, code = STATUS_CODE.PERMISSION_DENIED) { operations.failures.set(action + ":" + resolve(target), code); return this },
+        clearFailures() { operations.failures.clear(); return this },
+        holdDeletes(predicate) { operations.hold = { predicate, entries: [] }; return this },
+        releaseDeletes() { const held = operations.hold; operations.hold = null; const entries = held ? held.entries.splice(0) : []; for (const entry of entries) entry.complete(); return entries.length },
+        resetDeleteStats() { operations.deleteActive = 0; operations.maxDeleteActive = 0; operations.deleteRequests = 0; return this },
+        resetWriteStats() { operations.activeWrites = 0; operations.maxActiveWrites = 0; operations.writeRequests = 0; return this },
         remoteBytes(name) { return files.get(HOME + "/" + name) },
         close() {
+          for (const entry of operations.hold ? operations.hold.entries.splice(0) : []) { try { entry.complete() } catch {} }
+          operations.hold = null
           for (const client of [...clients]) { try { client.end() } catch {} try { client.destroy() } catch {} }
           clients.clear()
           return new Promise(resolve => { try { sshServer.close(() => resolve()) } catch { resolve() } })
@@ -276,7 +397,7 @@ try {
   const expectPath = (value, label) => until(async () => (await currentPath()) === value && (await pane.locator(".xd-files-loading").count()) === 0, label)
   await until(async () => (await rows()).includes("notes.txt"), "initial home listing")
   check(await currentPath() === HOME, "initial SFTP directory resolves canonical HOME")
-  check(JSON.stringify(await table.locator("thead th").allInnerTexts()) === JSON.stringify(["名称", "大小", "权限", "修改时间"]), "file table exposes name, size, permissions and modified time columns")
+  check(JSON.stringify(await table.locator("thead .xd-sort-label").allInnerTexts()) === JSON.stringify(["名称", "大小", "类型", "修改时间", "权限"]), "file table exposes sortable name, size, type, modified time and permission columns")
   const initialRows = await rows()
   check(initialRows.includes("projects") && initialRows.includes("notes.txt") && initialRows.includes("项目 资料") && initialRows.includes("受限目录"), "home table includes real directories and files")
   const firstFile = initialRows.findIndex(n => ["notes.txt"].includes(n))
@@ -414,6 +535,228 @@ try {
   await until(async () => await addressInput.isVisible(), "path input returns immediately")
   check(await pane.locator(`nav[aria-label="远端目录路径（面包屑）"]`).count() === 0 && await currentPath() === HOME + "/empty", "switching back to path restores input without losing directory")
   await go(HOME + "/projects")
+  await expectPath(HOME + "/projects", "projects navigation completes before next address entry")
+  // Stage 04.2 (FILE-02): real SFTP sortable columns, locale-aware type labels, debounced current-directory filtering,
+  // visible-only selection/range behavior, refresh retention and non-recursive folder search.
+  const SORT_ROOT = HOME + "/排序 筛选"
+  const ARCHIVE = SORT_ROOT + "/Archive"
+  const NAME_ASC = ["Archive", "z-dir", "Alpha.txt", "beta.txt", "broken-a", "broken-z", "good-link.txt", "report.txt"]
+  const NAME_DESC = ["z-dir", "Archive", "report.txt", "good-link.txt", "broken-z", "broken-a", "beta.txt", "Alpha.txt"]
+  const SIZE_ASC = ["Archive", "z-dir", "beta.txt", "good-link.txt", "Alpha.txt", "report.txt", "broken-a", "broken-z"]
+  const SIZE_DESC = ["Archive", "z-dir", "report.txt", "Alpha.txt", "good-link.txt", "beta.txt", "broken-a", "broken-z"]
+  const TYPE_ZH_ASC = ["Archive", "z-dir", "good-link.txt", "broken-a", "broken-z", "Alpha.txt", "beta.txt", "report.txt"]
+  const TYPE_ZH_DESC = ["Archive", "z-dir", "Alpha.txt", "beta.txt", "report.txt", "broken-a", "broken-z", "good-link.txt"]
+  const TYPE_EN_ASC = ["Archive", "z-dir", "broken-a", "broken-z", "Alpha.txt", "beta.txt", "report.txt", "good-link.txt"]
+  const TYPE_EN_DESC = ["Archive", "z-dir", "good-link.txt", "Alpha.txt", "beta.txt", "report.txt", "broken-a", "broken-z"]
+  const MTIME_ASC = ["z-dir", "Archive", "broken-a", "report.txt", "good-link.txt", "Alpha.txt", "beta.txt", "broken-z"]
+  const MTIME_DESC = ["Archive", "z-dir", "broken-z", "beta.txt", "Alpha.txt", "good-link.txt", "report.txt", "broken-a"]
+  const PERMS_ASC = ["z-dir", "Archive", "beta.txt", "Alpha.txt", "report.txt", "broken-a", "broken-z", "good-link.txt"]
+  const PERMS_DESC = ["Archive", "z-dir", "broken-a", "broken-z", "good-link.txt", "report.txt", "Alpha.txt", "beta.txt"]
+  const FILTER_A_DESC = ["Archive", "Alpha.txt", "beta.txt", "broken-a"]
+  const sortButton = key => pane.locator('thead .xd-sort-button[data-sort-key="' + key + '"]')
+  const sortState = () => pane.locator("thead th").evaluateAll(list => list.map(th => ({ key: th.querySelector(".xd-sort-button")?.dataset.sortKey || "", label: th.querySelector(".xd-sort-label")?.textContent || "", sort: th.getAttribute("aria-sort") || "", arrow: th.querySelector(".xd-sort-arrow")?.textContent || "" })))
+  const waitSort = (key, dir, label) => until(async () => { const list = await sortState(); const active = list.find(item => item.key === key); return Boolean(active && active.sort === (dir === "asc" ? "ascending" : "descending") && active.arrow === (dir === "asc" ? "↑" : "↓") && list.filter(item => item.sort !== "none").length === 1) }, label || "sort " + key + " " + dir)
+  const waitRows = (expected, label) => until(async () => JSON.stringify(await rows()) === JSON.stringify(expected), label || "rows " + expected.join(", "))
+  const selectedInUi = () => pane.locator('tbody tr[aria-selected="true"]').evaluateAll(list => list.map(row => row.dataset.fileName))
+  const liveCount = () => pane.locator(".xd-files-current span[aria-live=polite]").innerText()
+  const searchToggle = pane.locator("button.xd-files-search-toggle")
+  const searchInput = pane.locator("input.xd-file-search-input")
+  const searchClear = pane.locator("button.xd-file-search-clear")
+  const downloadBtn = pane.locator("button.xd-files-download")
+  const typeLabels = () => pane.locator("td.xd-file-type").allInnerTexts()
+  await go(SORT_ROOT)
+  await expectPath(SORT_ROOT, "navigate to the deterministic sorting/filtering fixture")
+  await waitRows(NAME_ASC, "default name ascending rows with directories pinned first")
+  let heads = await sortState()
+  check(heads.map(item => item.label).join("|") === "名称|大小|类型|修改时间|权限" && heads[0].sort === "ascending" && heads[0].arrow === "↑" && heads.slice(1).every(item => item.sort === "none" && item.arrow === ""), "table defaults to directories-first name ascending with one accessible active sort arrow")
+  const alphaRow = pane.locator('tr[data-file-name="Alpha.txt"]')
+  const reportRow = pane.locator('tr[data-file-name="report.txt"]')
+  const alphaMeta = { size: await alphaRow.locator(".xd-file-size").innerText(), type: await alphaRow.locator(".xd-file-type").innerText(), mtime: await alphaRow.locator(".xd-file-mtime").innerText(), perms: await alphaRow.locator(".xd-file-perms").innerText() }
+  const reportMtime = { text: await reportRow.locator(".xd-file-mtime").innerText(), title: await reportRow.locator(".xd-file-mtime").getAttribute("title") }
+  check(alphaMeta.size === "18 B" && alphaMeta.type === "文件" && alphaMeta.perms === "640" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(alphaMeta.mtime) && reportMtime.title === "2024-06-07T08:09:10.000Z" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(reportMtime.text), "rows show formatted size/type/permissions and local full timestamp over raw SFTP mtime")
+  const goodRow = pane.locator('tr[data-file-name="good-link.txt"]')
+  const brokenRows = pane.locator('tbody tr[data-broken="true"]')
+  const goodColor = await goodRow.locator(".xd-filename").evaluate(el => getComputedStyle(el).color)
+  const brokenColor = await brokenRows.first().locator(".xd-filename").evaluate(el => getComputedStyle(el).color)
+  check((await brokenRows.count()) === 2 && JSON.stringify(await brokenRows.evaluateAll(list => list.map(row => row.dataset.fileName))) === JSON.stringify(["broken-a", "broken-z"]) && (await goodRow.locator(".xd-file-type").innerText()) === "链接" && (await goodRow.locator(".xd-filename").innerText()).includes("→ report.txt") && (await goodRow.getAttribute("data-broken")) === null && (await brokenRows.first().locator(".xd-file-type").innerText()) === "失效链接" && (await brokenRows.first().locator(".xd-file-size").innerText()) === "—" && goodColor !== brokenColor, "real SFTP readlink/stat distinguishes valid links from broken links, shows targets and danger styling")
+  await sortButton("name").click()
+  await waitSort("name", "desc")
+  await waitRows(NAME_DESC, "name descending rows (directories remain first but reverse by name)")
+  check(true, "clicking the active name column flips only its direction and sorts real rows descending")
+  await sortButton("size").click()
+  await waitSort("size", "asc")
+  await waitRows(SIZE_ASC, "size ascending rows")
+  check(true, "changing column starts ascending: numeric size order, directory ties by name, broken links last")
+  await sortButton("size").click()
+  await waitSort("size", "desc")
+  await waitRows(SIZE_DESC, "size descending rows")
+  check(true, "clicking active size column reverses regular file sizes while directories and broken links keep stable name order")
+  await sortButton("type").click()
+  await waitSort("type", "asc")
+  await waitRows(TYPE_ZH_ASC, "type ascending zh rows")
+  check(JSON.stringify(await typeLabels()) === JSON.stringify(["文件夹", "文件夹", "链接", "失效链接", "失效链接", "文件", "文件", "文件"]), "Chinese type sort groups localized labels as 链接, 失效链接, 文件 with directories prepended")
+  const originalLang = await page.evaluate(() => document.documentElement.lang)
+  await page.evaluate(() => { document.documentElement.lang = "en-US" })
+  await waitRows(TYPE_EN_ASC, "English ascending type rows after document lang changes")
+  await until(async () => JSON.stringify(await typeLabels()) === JSON.stringify(["Folder", "Folder", "Broken link", "Broken link", "File", "File", "File", "Link"]), "English type labels follow html lang")
+  check(true, "changing document html lang to English reformats type cells and re-sorts the same type column")
+  await sortButton("type").click()
+  await waitSort("type", "desc")
+  await waitRows(TYPE_EN_DESC, "English descending type rows")
+  check(JSON.stringify(await typeLabels()) === JSON.stringify(["Folder", "Folder", "Link", "File", "File", "File", "Broken link", "Broken link"]), "English descending locates Link before File before Broken link with names stable inside equal labels")
+  await page.evaluate(lang => { document.documentElement.lang = lang }, originalLang)
+  await waitRows(TYPE_ZH_DESC, "Chinese descending type rows after restoring document lang")
+  await until(async () => JSON.stringify(await typeLabels()) === JSON.stringify(["文件夹", "文件夹", "文件", "文件", "文件", "失效链接", "失效链接", "链接"]), "Chinese type labels restored")
+  check(true, "restoring html lang returns Chinese labels and re-sorts the active column back to localized order")
+  await sortButton("mtime").click()
+  await waitSort("mtime", "asc")
+  await waitRows(MTIME_ASC, "mtime ascending rows")
+  check(true, "modified-time ascending uses full timestamps (including second precision) while keeping directories grouped first")
+  await sortButton("mtime").click()
+  await waitSort("mtime", "desc")
+  await waitRows(MTIME_DESC, "mtime descending rows")
+  check(true, "clicking modified time again reverses the full timestamp ordering")
+  await sortButton("permissions").click()
+  await waitSort("permissions", "asc")
+  await waitRows(PERMS_ASC, "permissions ascending rows")
+  check(true, "permissions ascending compares numeric rwx bits (600 < 640 < 644 < 777; directory 700 < 755)")
+  await sortButton("permissions").click()
+  await waitSort("permissions", "desc")
+  await waitRows(PERMS_DESC, "permissions descending rows")
+  check(true, "permissions descending reverses numeric bits and keeps equal-permission links ordered by name")
+  await sortButton("name").click()
+  await waitSort("name", "asc")
+  await waitRows(NAME_ASC, "name ascending restored by switching columns")
+  check(true, "switching back to an inactive column always starts ascending and restores the default ordering")
+  // Filtering: a hidden selection is pruned, cannot become a download target, and never revives after clearing.
+  await pane.locator('tr[data-file-name="beta.txt"]').click()
+  await until(async () => JSON.stringify(await selectedInUi()) === JSON.stringify(["beta.txt"]), "select beta before filtering")
+  check(await downloadBtn.isEnabled(), "a single selected regular file enables the download action before filtering")
+  await searchToggle.click()
+  await searchInput.waitFor({ state: "visible" })
+  await until(() => searchInput.evaluate(el => el === document.activeElement), "opening search focuses its input")
+  const beforeDebounce = await page.evaluate(() => {
+    const tool = document.querySelector("#sd-tool-pane .xd-tool.xd-files")
+    const input = tool.querySelector(".xd-file-search-input")
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "ALPHA")
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+    return { names: [...tool.querySelectorAll("tbody tr")].map(row => row.dataset.fileName), count: tool.querySelector(".xd-files-current span[aria-live]").textContent }
+  })
+  check(JSON.stringify(beforeDebounce.names) === JSON.stringify(NAME_ASC) && beforeDebounce.count === "共 8 项", "typed search text does not immediately filter rows or change the committed count during the debounce window")
+  await waitRows(["Alpha.txt"], "uppercase ALPHA matches Alpha.txt after debounce")
+  check((await liveCount()) === "共 8 项 · 匹配 1 项" && (await selectedInUi()).length === 0 && await downloadBtn.isDisabled(), "case-insensitive debounced filter hides other rows, prunes the hidden selection and disables download")
+  await pane.locator('tr[data-file-name="Alpha.txt"]').click()
+  await until(async () => JSON.stringify(await selectedInUi()) === JSON.stringify(["Alpha.txt"]), "select visible filtered file")
+  check(await downloadBtn.isEnabled(), "a visible selected result becomes the actionable target")
+  await searchInput.focus()
+  await searchInput.press("Escape")
+  await until(async () => (await pane.locator(".xd-file-search").count()) === 0 && JSON.stringify(await rows()) === JSON.stringify(NAME_ASC), "Escape closes search and restores all rows")
+  check((await liveCount()) === "共 8 项" && JSON.stringify(await selectedInUi()) === JSON.stringify(["Alpha.txt"]) && await downloadBtn.isEnabled(), "Esc clears filtering while retaining the still-visible selection; pruned hidden names do not revive")
+  await until(async () => await searchToggle.evaluate(el => el === document.activeElement), "Esc returns focus to the search toggle")
+  await searchToggle.click()
+  await searchInput.waitFor({ state: "visible" })
+  await searchInput.fill("REPORT")
+  await waitRows(["report.txt"], "case-insensitive REPORT filter")
+  check((await liveCount()) === "共 8 项 · 匹配 1 项" && (await selectedInUi()).length === 0 && await downloadBtn.isDisabled(), "changing the filter prunes Alpha.txt once it is hidden and removes the download target")
+  await searchInput.fill("good")
+  await searchInput.press("Enter")
+  await waitRows(["good-link.txt"], "Enter applies the current query without waiting for debounce")
+  check((await liveCount()) === "共 8 项 · 匹配 1 项" && (await searchInput.inputValue()) === "good", "Enter commits a valid symlink result immediately")
+  await searchClear.click()
+  await until(async () => (await pane.locator(".xd-file-search").count()) === 0 && JSON.stringify(await rows()) === JSON.stringify(NAME_ASC), "clear button closes search and restores all rows")
+  check((await liveCount()) === "共 8 项" && (await selectedInUi()).length === 0 && await downloadBtn.isDisabled(), "× button clears the filter, closes search, and leaves no actionable selection")
+  await searchToggle.click()
+  await searchInput.waitFor({ state: "visible" })
+  await searchInput.fill("zzz-no-such-file")
+  await pane.locator(".xd-files-nomatch").waitFor({ state: "visible" })
+  const noMatch = pane.locator(".xd-files-nomatch")
+  const noMatchText = await noMatch.innerText()
+  check((await noMatch.getAttribute("data-filter")) === "zzz-no-such-file" && noMatchText.includes("没有匹配的文件或文件夹") && noMatchText.includes("当前筛选：") && await pane.locator("table[aria-label=远端目录内容]").count() === 0 && (await liveCount()) === "共 8 项 · 匹配 0 项" && await downloadBtn.isDisabled(), "a no-match query shows an explicit filtered empty state, removes the stale table, and has no download target")
+  await searchInput.press("Escape")
+  await until(async () => (await pane.locator(".xd-files-nomatch").count()) === 0 && JSON.stringify(await rows()) === JSON.stringify(NAME_ASC), "Escape clears no-match state")
+  check(true, "Esc recovers from a no-match filter to the complete directory")
+  await searchToggle.click()
+  await searchInput.waitFor({ state: "visible" })
+  await until(() => searchInput.evaluate(el => el === document.activeElement), "empty reopened input focused")
+  await pane.locator(".xd-files-current strong").first().click()
+  await until(async () => (await pane.locator(".xd-file-search").count()) === 0, "click outside empty search closes it")
+  check(JSON.stringify(await rows()) === JSON.stringify(NAME_ASC) && await searchToggle.isVisible(), "clicking outside an empty filter box dismisses search and leaves the complete listing")
+  await searchToggle.click()
+  await searchInput.waitFor({ state: "visible" })
+  await searchInput.fill("beta")
+  await waitRows(["beta.txt"], "beta filter before outside click")
+  await pane.locator(".xd-files-current").click()
+  await sleep(120)
+  check((await pane.locator(".xd-file-search").count()) === 1 && (await searchInput.inputValue()) === "beta" && JSON.stringify(await rows()) === JSON.stringify(["beta.txt"]) && (await liveCount()) === "共 8 项 · 匹配 1 项", "clicking outside a non-empty filter keeps search open and its query/results intact")
+  await searchInput.fill("inside")
+  await searchInput.press("Enter")
+  await pane.locator(".xd-files-nomatch").waitFor({ state: "visible" })
+  check((await pane.locator(".xd-files-nomatch").getAttribute("data-filter")) === "inside" && JSON.stringify(await rows()) === "[]", "searching for a filename that only exists inside a child folder yields no match, not recursive results")
+  await searchInput.press("Escape")
+  await waitRows(NAME_ASC, "full rows before folder search")
+  const treePathsBeforeFilter = await pane.locator(".xd-tree-row").evaluateAll(list => list.map(el => el.dataset.treePath))
+  await searchToggle.click()
+  await searchInput.waitFor({ state: "visible" })
+  await searchInput.fill("Archive")
+  await searchInput.press("Enter")
+  await waitRows(["Archive"], "folder name search returns the directory itself")
+  check((await typeLabels())[0] === "文件夹" && (await liveCount()) === "共 8 项 · 匹配 1 项" && JSON.stringify(await pane.locator(".xd-tree-row").evaluateAll(list => list.map(el => el.dataset.treePath))) === JSON.stringify(treePathsBeforeFilter), "filtering includes a matching folder while leaving the directory tree unfiltered")
+  await pane.locator('tr[data-file-name="Archive"]').dblclick()
+  await expectPath(ARCHIVE, "double-click matching folder enters it")
+  await waitRows(["inside.txt"], "nested child listing after entering folder")
+  check((await pane.locator(".xd-file-search").count()) === 0 && (await searchToggle.count()) === 1 && (await liveCount()) === "共 1 项" && (await selectedInUi()).length === 0, "entering a directory clears filter, search UI and selection and loads only its direct children")
+  await pane.getByRole("button", { name: "上一级", exact: true }).click()
+  await expectPath(SORT_ROOT, "up returns to sorted/filter fixture root")
+  await waitRows(NAME_ASC, "sort choice survives ordinary navigation after filter reset")
+  check((await pane.locator(".xd-file-search").count()) === 0 && (await selectedInUi()).length === 0, "ordinary navigation resets filtering and selection but keeps the sort preference")
+  // Refresh with a real held /files/list response: loading clears rows but keeps search/sort; ready restores filter and visible selection.
+  await sortButton("size").click()
+  await waitSort("size", "asc")
+  await sortButton("size").click()
+  await waitSort("size", "desc")
+  await waitRows(SIZE_DESC, "size descending before refresh")
+  await searchToggle.click()
+  await searchInput.waitFor({ state: "visible" })
+  await searchInput.fill("a")
+  await searchInput.press("Enter")
+  await waitRows(FILTER_A_DESC, "filter a with size descending before refresh")
+  await pane.locator('tr[data-file-name="beta.txt"]').click()
+  await until(async () => JSON.stringify(await selectedInUi()) === JSON.stringify(["beta.txt"]), "select visible beta for refresh retention")
+  let releaseRefresh
+  const refreshGate = new Promise(resolve => { releaseRefresh = resolve })
+  const refreshPattern = "**/shelldock/api/files/list**"
+  await page.route(refreshPattern, async route => { await refreshGate; await route.continue() })
+  await pane.locator("button.xd-files-refresh").click()
+  await pane.locator(".xd-files-loading").waitFor({ state: "visible", timeout: 5000 })
+  check((await pane.locator("table[aria-label=远端目录内容]").count()) === 0 && (await pane.locator(".xd-file-search").count()) === 1 && (await searchInput.inputValue()) === "a" && (await pane.locator(".xd-files-loading").innerText()).includes("旧目录内容已清除"), "during real in-flight refresh old rows clear while open search input and query text remain")
+  releaseRefresh()
+  await until(async () => (await pane.locator(".xd-files-loading").count()) === 0 && JSON.stringify(await rows()) === JSON.stringify(FILTER_A_DESC), "refresh response reloads filtered rows")
+  await page.unroute(refreshPattern)
+  heads = await sortState()
+  check(heads.find(item => item.key === "size")?.sort === "descending" && heads.find(item => item.key === "size")?.arrow === "↓" && heads.filter(item => item.sort !== "none").length === 1, "refresh retains active size descending sort and arrow")
+  check((await pane.locator(".xd-file-search").count()) === 1 && (await searchInput.inputValue()) === "a" && (await liveCount()) === "共 8 项 · 匹配 4 项" && JSON.stringify(await selectedInUi()) === JSON.stringify(["beta.txt"]) && await downloadBtn.isEnabled(), "refresh retains search text, committed filter/count, and visible selected download target")
+  await searchInput.fill("r")
+  await searchInput.press("Enter")
+  await waitRows(["Archive", "z-dir", "report.txt", "broken-a", "broken-z"], "filter r under size descending")
+  check((await liveCount()) === "共 8 项 · 匹配 5 项" && (await selectedInUi()).length === 0, "changing the query after refresh prunes the now-hidden beta selection")
+  await pane.locator('tr[data-file-name="report.txt"]').click()
+  await pane.locator('tr[data-file-name="broken-a"]').click({ modifiers: ["Shift"] })
+  check(JSON.stringify(await selectedInUi()) === JSON.stringify(["report.txt", "broken-a"]) && await downloadBtn.isDisabled(), "Shift range is limited to the visible filtered slice; hidden full-list rows are never selected")
+  await searchInput.focus()
+  await searchInput.press("Escape")
+  await waitRows(SIZE_DESC, "clearing filter returns complete rows with sort retained")
+  check(JSON.stringify(await selectedInUi()) === JSON.stringify(["report.txt", "broken-a"]) && await downloadBtn.isDisabled(), "visible-only range selections remain selected after clearing filter but do not enable a multi-target download")
+  await pane.locator('tr[data-file-name="broken-a"]').click()
+  await until(async () => JSON.stringify(await selectedInUi()) === JSON.stringify(["broken-a"]), "select broken symlink alone")
+  check(await downloadBtn.isDisabled(), "a selected broken symlink alone is not a valid download target")
+  await sortButton("permissions").click()
+  await waitSort("permissions", "asc")
+  await sortButton("permissions").click()
+  await waitSort("permissions", "desc")
+  await waitRows(PERMS_DESC, "leave first session sorted by permissions descending")
+  check(true, "first session sorting state prepared for cross-session isolation checks")
+
+  await go(HOME + "/projects")
   await expectPath(HOME + "/projects", "first session moves to projects")
   await until(async () => (await rows()).includes("readme.md"), "first session projects rows")
   await post("/hosts/save", { name: SECOND_HOST, address: "127.0.0.1", port: fixture.port, username: USERNAME, folderId: null, authType: "password", credential: { mode: "set", value: PASSWORD }, options: { exec: { enabled:true } } })
@@ -427,25 +770,526 @@ try {
   await until(async () => (await sessionTabs.count()) === 2 && await selectedTab.getAttribute("data-tab-status") === "connected", "second real SSH session connected")
   await expectPath(HOME, "second session opens its own controller at HOME")
   await until(async () => (await rows()).includes("notes.txt"), "second session home listing")
+  heads = await sortState()
+  check(heads[0].key === "name" && heads[0].sort === "ascending" && heads.every(item => item.sort === "none" || item.key === "name") && (await pane.locator(".xd-file-search").count()) === 0, "new second session starts with default name ascending sort and no inherited search from the first session")
   await go(VERSION)
   await expectPath(VERSION, "second session browses Unicode directory")
   await until(async () => (await rows()).includes("文档归档"), "second session lists version contents")
+  await sortButton("size").click()
+  await waitSort("size", "asc")
+  await sortButton("size").click()
+  await waitSort("size", "desc")
+  await searchToggle.click()
+  await searchInput.waitFor({ state: "visible" })
+  await searchInput.fill("档")
+  await searchInput.press("Enter")
+  await waitRows(["文档归档"], "second session local filter while sorting by size")
+  check((await liveCount()) === "共 2 项 · 匹配 1 项" && (await pane.locator(".xd-file-search").count()) === 1, "second session independently sets size descending sort and a live folder filter")
   await sessionTabs.filter({ hasText: HOST_NAME }).locator(".sd-tab-label").click()
   await until(async () => (await selectedTab.innerText()).includes(HOST_NAME), "select first session tab")
   await expectPath(HOME + "/projects", "first session retained its own directory")
   await until(async () => JSON.stringify(await rows()) === JSON.stringify(["readme.md"]), "first session retained its own rows")
   check(true, "switching sessions restores the first session directory independently")
+  heads = await sortState()
+  check(heads.find(item => item.key === "permissions")?.sort === "descending" && heads.find(item => item.key === "permissions")?.arrow === "↓" && (await pane.locator(".xd-file-search").count()) === 0, "returning to first session restores its own permissions descending sort without inheriting the second session search")
   await sessionTabs.filter({ hasText: SECOND_HOST }).locator(".sd-tab-label").click()
   await until(async () => (await selectedTab.innerText()).includes(SECOND_HOST), "select second session tab")
   await expectPath(VERSION, "second session retained its own directory")
   await until(async () => (await rows()).includes("文档归档"), "second session retained its own rows")
   check(true, "two live SFTP sessions keep independent controller state and selection")
+  await waitRows(["文档归档"], "second session retained filtered rows")
+  heads = await sortState()
+  check(heads.find(item => item.key === "size")?.sort === "descending" && heads.find(item => item.key === "size")?.arrow === "↓" && (await searchInput.inputValue()) === "档" && (await liveCount()) === "共 2 项 · 匹配 1 项", "returning to second session restores its own size descending sort, open search text and filtered folder result")
   await sessionTabs.filter({ hasText: HOST_NAME }).locator(".sd-tab-label").click()
   await expectPath(HOME + "/projects", "first selected again for disconnect")
   const live = (await getJson("/sessions")).sessions
   check(live.length === 2, "two real SSH sessions owned by server")
   const firstLive = live.find(item => item.title === HOST_NAME)
   assert.ok(firstLive, "first session server-side identity")
+  // Stage 04.3 FILE-06 / FILE-08: real-browser mutations against the SFTP fixture.
+  const WORK = HOME + "/操作 验收"
+  const EMPTY_CREATED = WORK + "/新文件夹 一"
+  const FILTER_RENAMED = WORK + "/改名后清筛选.txt"
+  const FILTER_CREATED = WORK + "/新建不命中.txt"
+  const TREE_CREATED = WORK + "/保留目标/树中新建文件.txt"
+  const ORIGINAL_FILE = WORK + "/原文件.txt"
+  const ORIGINAL_BYTES = Buffer.from("ORIGINAL-CONTENT-不可覆盖-0123456789")
+  const EMPTY_DELETE = WORK + "/待删空目录"
+  const MULTI_EMPTY = WORK + "/多选空目录"
+  const SOURCE_DIR = WORK + "/原目录 旧名"
+  const RENAMED_DIR = WORK + "/原目录 新名"
+  const FINAL_DIR = WORK + "/目录再次改名"
+  const KEEP_DIR = WORK + "/保留目标"
+  const LINK_PATH = WORK + "/目录链接"
+  const LARGE_DIR = WORK + "/待删大树"
+  const CANCEL_DIR = WORK + "/取消目录"
+  const PARTIAL_DIR = WORK + "/部分失败"
+  fixture.dirs.add(WORK); fixture.dirs.add(MULTI_EMPTY)
+  fixture.dirs.add(EMPTY_DELETE); fixture.dirs.add(SOURCE_DIR); fixture.dirs.add(KEEP_DIR)
+  fixture.dirs.add(LARGE_DIR); fixture.dirs.add(CANCEL_DIR); fixture.dirs.add(PARTIAL_DIR)
+  fixture.files.set(ORIGINAL_FILE, ORIGINAL_BYTES)
+  fixture.files.set(WORK + "/命中 旧名.txt", Buffer.from("rename-original-content"))
+  fixture.files.set(WORK + "/多选甲.txt", Buffer.from("multi-a"))
+  fixture.files.set(WORK + "/多选乙.txt", Buffer.from("multi-b"))
+  fixture.files.set(WORK + "/取消确认.txt", Buffer.from("must-survive-cancel"))
+  fixture.files.set(WORK + "/筛选基准.txt", Buffer.from("filter-baseline"))
+  fixture.files.set(SOURCE_DIR + "/子文件.txt", Buffer.from("child-follows-directory-rename"))
+  fixture.files.set(KEEP_DIR + "/保留内容.txt", Buffer.from("symlink-target-must-survive"))
+  fixture.files.set(PARTIAL_DIR + "/保留锁定.txt", Buffer.from("locked-file-remains"))
+  fixture.files.set(PARTIAL_DIR + "/已删除.txt", Buffer.from("partial-success-file"))
+  fixture.symlinks.set(LINK_PATH, "保留目标")
+  for (let index = 1; index <= 40; index++) {
+    fixture.files.set(LARGE_DIR + "/批量 " + String(index).padStart(2, "0") + ".txt", Buffer.from("large-" + index))
+    fixture.files.set(CANCEL_DIR + "/取消 " + String(index).padStart(2, "0") + ".txt", Buffer.from("cancel-" + index))
+  }
+  const mutationLog = []
+  page.on("request", request => {
+    const pathname = new URL(request.url()).pathname
+    if (/^\/shelldock\/api\/files\/(create|rename|delete|delete-cancel)$/.test(pathname)) mutationLog.push({ method: request.method(), pathname, body: request.postData() })
+  })
+  const mutationCount = route => mutationLog.filter(item => item.pathname.endsWith(route)).length
+  const menu = page.locator(".xd-context-menu[role=menu]")
+  const menuItem = name => menu.getByRole("menuitem", { name, exact: true })
+  const menuLabels = () => menu.locator(".xd-context-item").allInnerTexts()
+  const entryDialog = kind => page.locator('.xd-dialog-overlay[data-dialog-kind="' + kind + '"]')
+  const deleteDialog = phase => page.locator('.xd-dialog-overlay[data-delete-phase="' + phase + '"]')
+  const deleteNotice = pane.locator('.xd-delete-notice[role="status"]')
+  const row = name => pane.locator('tr[data-file-name="' + name + '"]')
+  const treeRow = target => pane.locator('.xd-tree-row[data-tree-path="' + target + '"]')
+  const sortedSelection = async () => (await selectedInUi()).slice().sort()
+  const closeDeleteNotice = async () => { await deleteNotice.locator('.xd-delete-notice-close').click(); await until(async () => (await deleteNotice.count()) === 0, "delete notice dismissed") }
+  const waitCompletedNotice = async (status, label) => { await until(async () => (await deleteNotice.count()) === 1 && (await deleteNotice.getAttribute('data-delete-status')) === status, label); return await deleteNotice.innerText() }
+  await go(WORK)
+  await expectPath(WORK, "first session browses isolated Stage 04.3 work directory")
+  await until(async () => (await rows()).includes("待删大树") && (await rows()).includes("目录链接"), "mutation fixture listing ready")
+  await sortButton("name").click()
+  await waitSort("name", "asc")
+  check((await rows()).length === 14 && (await rows()).every(name => fixture.dirs.has(WORK + "/" + name) || fixture.files.has(WORK + "/" + name) || fixture.symlinks.has(WORK + "/" + name)), "isolated mutation fixture has 14 real SFTP entries under name ascending")
+
+  // FILE-06 AC1: blank table context menu creates a legal folder, then an empty-directory menu creates a file.
+  const blankTableMenu = async (label) => {
+    const wrapper = pane.locator(".xd-files-tablewrap")
+    const box = await wrapper.boundingBox(); assert.ok(box, label + " table bounds")
+    await wrapper.dispatchEvent("contextmenu", { bubbles: true, cancelable: true, button: "right", clientX: box.x + 4, clientY: box.y + 4 })
+    await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "table", label + " table context menu")
+  }
+  await blankTableMenu("blank table")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件"]), "blank table context menu offers only create directory and create file")
+  await menuItem("新建文件夹").click()
+  let dialog = entryDialog("create-dir")
+  await dialog.waitFor({ state: "visible" })
+  let nameInput = dialog.locator('input[aria-label="名称"]'); let entryError = dialog.locator('.xd-dialog-error[role="alert"]'); let submitButton = dialog.locator('.xd-dialog-submit')
+  await until(async () => await nameInput.evaluate(el => document.activeElement === el), "create folder name input focused")
+  check((await dialog.locator('#xd-entry-dialog-title').innerText()) === "新建文件夹" && (await submitButton.innerText()) === "创建文件夹", "legal create-folder dialog is labeled and ready")
+  const dirsBeforeInvalid = [...fixture.dirs].sort(); const filesBeforeInvalid = [...fixture.files.keys()].sort()
+  const invalidNames = [["", "empty"], [".", "dot"], ["..", "dot-dot"], ["非法/名称", "slash"], ["非法\\名称", "backslash"], ["原文件.txt", "duplicate"]]
+  for (const [candidate, kind] of invalidNames) {
+    await nameInput.fill(candidate); await submitButton.click()
+    await until(async () => (await entryError.count()) === 1 && (await entryError.innerText()).trim().length > 0, "invalid create name " + kind + " error")
+    const message = await entryError.innerText()
+    check(kind === "duplicate" ? message.includes("已存在") && message.includes("原文件.txt") : message.length > 0, "local validation explains rejected " + kind + " create name")
+    check((await dialog.isVisible()) && (await nameInput.inputValue()) === candidate && await submitButton.isEnabled(), "rejected " + kind + " create keeps editable dialog without busy submit")
+  }
+  check(mutationCount("/files/create") === 0 && mutationCount("/files/rename") === 0 && mutationCount("/files/delete") === 0, "all invalid create names are rejected before any mutation request is sent")
+  check(JSON.stringify([...fixture.dirs].sort()) === JSON.stringify(dirsBeforeInvalid) && JSON.stringify([...fixture.files.keys()].sort()) === JSON.stringify(filesBeforeInvalid) && Buffer.compare(fixture.files.get(ORIGINAL_FILE), ORIGINAL_BYTES) === 0, "rejected create attempts leave remote names, nodes and existing bytes unchanged")
+  await nameInput.fill("新文件夹 一"); await submitButton.click()
+  await until(async () => (await dialog.count()) === 0 && fixture.dirs.has(EMPTY_CREATED), "legal empty folder created on real fixture")
+  await until(async () => JSON.stringify(await selectedInUi()) === JSON.stringify(["新文件夹 一"]), "newly created folder is selected in refreshed table")
+  check(mutationCount("/files/create") === 1 && mutationLog.at(-1).body.includes("新文件夹 一"), "legal folder creation sends one server create request")
+  await row("新文件夹 一").dblclick(); await expectPath(EMPTY_CREATED, "new folder opens as real empty directory")
+  await pane.locator(".xd-files-empty").waitFor({ state: "visible" })
+  await pane.locator(".xd-files-empty").click({ button: "right" })
+  await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "table", "empty directory context menu")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件"]), "right-click empty directory offers create actions using current directory")
+  await menuItem("新建文件").click(); dialog = entryDialog("create-file"); await dialog.waitFor({ state: "visible" })
+  nameInput = dialog.locator('input[aria-label="名称"]'); submitButton = dialog.locator('.xd-dialog-submit')
+  check((await dialog.locator('#xd-entry-dialog-title').innerText()) === "新建文件", "empty-directory menu opens labeled create-file dialog")
+  await nameInput.fill("空目录新文件.txt"); await submitButton.click()
+  await until(async () => (await dialog.count()) === 0 && fixture.files.has(EMPTY_CREATED + "/空目录新文件.txt"), "legal file created from empty directory menu")
+  await waitRows(["空目录新文件.txt"])
+  check(JSON.stringify(await selectedInUi()) === JSON.stringify(["空目录新文件.txt"]) && fixture.files.get(EMPTY_CREATED + "/空目录新文件.txt").length === 0, "new empty regular file appears alone and selected")
+
+  // FILE-06 AC2: real SFTP permission denial is visible inline and a retained dialog accepts corrected input.
+  await go(WORK); await expectPath(WORK, "back to work directory for permission failure")
+  await until(async () => (await rows()).includes("原文件.txt"), "work rows restored after returning")
+  const deniedPath = WORK + "/被拒文件.txt"; fixture.fail("open", deniedPath, STATUS_CODE.PERMISSION_DENIED)
+  await pane.locator(".xd-files-pane > .xd-hint").click({ button: "right" })
+  await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "table", "current directory hint context menu")
+  await menuItem("新建文件").click(); dialog = entryDialog("create-file"); await dialog.waitFor({ state: "visible" })
+  nameInput = dialog.locator('input[aria-label="名称"]'); entryError = dialog.locator('.xd-dialog-error[role="alert"]'); submitButton = dialog.locator('.xd-dialog-submit')
+  await nameInput.fill("被拒文件.txt"); const createBeforeDenied = mutationCount("/files/create"); await submitButton.click()
+  await until(async () => (await entryError.count()) === 1 && (await entryError.innerText()).trim().length > 0, "server permission error shown inside dialog")
+  const deniedMessage = await entryError.innerText()
+  check(deniedMessage.includes("无权限") && !fixture.files.has(deniedPath), "real SFTP permission failure maps to visible denial and creates no file")
+  check((await dialog.isVisible()) && (await nameInput.inputValue()) === "被拒文件.txt" && await submitButton.isEnabled() && mutationCount("/files/create") === createBeforeDenied + 1, "denied create keeps dialog and entered name editable after the failed request")
+  fixture.clearFailures()
+  await nameInput.fill("改许可后成功.txt"); await submitButton.click()
+  await until(async () => (await dialog.count()) === 0 && fixture.files.has(WORK + "/改许可后成功.txt"), "corrected after-denial create succeeds")
+  await until(async () => JSON.stringify(await selectedInUi()) === JSON.stringify(["改许可后成功.txt"]), "corrected create selects newly visible file")
+  check(!fixture.files.has(deniedPath) && mutationCount("/files/create") === createBeforeDenied + 2, "corrected retry creates only the new name after clearing simulated denial")
+
+  // FILE-06 AC3: F2 selects the basename before the extension; file and folder renames preserve content and paths.
+  await row("命中 旧名.txt").click(); await row("命中 旧名.txt").press("F2")
+  dialog = entryDialog("rename"); await dialog.waitFor({ state: "visible" })
+  nameInput = dialog.locator('input[aria-label="名称"]')
+  await until(async () => (await nameInput.inputValue()) === "命中 旧名.txt", "F2 rename dialog prefilled")
+  await until(async () => JSON.stringify(await nameInput.evaluate(el => [el.selectionStart, el.selectionEnd])) === JSON.stringify([0, "命中 旧名.txt".lastIndexOf(".")]), "F2 selects file stem only")
+  check((await dialog.locator('#xd-entry-dialog-title').innerText()) === "重命名项目" && JSON.stringify(await nameInput.evaluate(el => [el.selectionStart, el.selectionEnd])) === "[0,5]", "F2 defaults selection to stem before .txt and leaves extension outside selection")
+  await nameInput.fill("命中 新名.txt"); await dialog.locator('.xd-dialog-submit').click()
+  await until(async () => (await dialog.count()) === 0 && fixture.files.has(WORK + "/命中 新名.txt"), "renamed regular file exists under new path")
+  await until(async () => JSON.stringify(await selectedInUi()) === JSON.stringify(["命中 新名.txt"]), "renamed file selected at new row")
+  check(!fixture.files.has(WORK + "/命中 旧名.txt") && fixture.files.get(WORK + "/命中 新名.txt").toString() === "rename-original-content" && Buffer.compare(fixture.files.get(ORIGINAL_FILE), ORIGINAL_BYTES) === 0, "file rename preserves exact bytes and leaves other original content intact")
+  await row("原目录 旧名").click(); await row("原目录 旧名").press("F2")
+  dialog = entryDialog("rename"); await dialog.waitFor({ state: "visible" }); nameInput = dialog.locator('input[aria-label="名称"]')
+  await until(async () => JSON.stringify(await nameInput.evaluate(el => [el.selectionStart, el.selectionEnd])) === JSON.stringify([0, "原目录 旧名".length]), "folder rename selects whole folder name")
+  await nameInput.fill("原目录 新名"); await dialog.locator('.xd-dialog-submit').click()
+  await until(async () => (await dialog.count()) === 0 && fixture.dirs.has(RENAMED_DIR), "rename folder moves real directory")
+  await until(async () => JSON.stringify(await selectedInUi()) === JSON.stringify(["原目录 新名"]), "renamed folder selected in parent table")
+  check(!fixture.dirs.has(SOURCE_DIR) && fixture.dirs.has(RENAMED_DIR + "/") === false && fixture.files.get(RENAMED_DIR + "/子文件.txt")?.toString() === "child-follows-directory-rename", "folder rename rewrites its own and descendants' remote paths without losing child data")
+  await row("原目录 新名").dblclick(); await expectPath(RENAMED_DIR, "renamed folder opens at new path")
+  await waitRows(["子文件.txt"])
+  await until(async () => (await treeRow(RENAMED_DIR).count()) === 1 && await treeRow(RENAMED_DIR).getAttribute("aria-selected") === "true", "renamed current folder present and current in tree")
+  await treeRow(RENAMED_DIR).click({ button: "right" })
+  await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "tree", "tree rename menu on current folder")
+  check((await menuLabels()).includes("重命名") && (await menuLabels()).includes("删除"), "non-root directory tree menu includes rename and delete")
+  await menuItem("重命名").click(); dialog = entryDialog("rename"); await dialog.waitFor({ state: "visible" }); nameInput = dialog.locator('input[aria-label="名称"]')
+  check((await dialog.locator('#xd-entry-dialog-title').innerText()) === "重命名文件夹" && (await nameInput.inputValue()) === "原目录 新名", "tree rename identifies folder and original name")
+  await nameInput.fill("目录再次改名"); await dialog.locator('.xd-dialog-submit').click()
+  await expectPath(FINAL_DIR, "renaming current directory follows to new canonical path")
+  await until(async () => (await dialog.count()) === 0 && (await rows()).includes("子文件.txt"), "renamed current directory keeps child listing")
+  check(await pane.locator(".xd-tree-row.current").getAttribute("data-tree-path") === FINAL_DIR && !fixture.dirs.has(RENAMED_DIR) && fixture.files.get(FINAL_DIR + "/子文件.txt").toString() === "child-follows-directory-rename", "current directory identity, tree selection and child path all follow tree rename")
+  await go(WORK); await expectPath(WORK, "return from renamed current folder to work directory")
+  await until(async () => (await rows()).includes("改名后清筛选.txt") === false && (await rows()).includes("命中 新名.txt"), "work listing includes renamed file after returning")
+
+  // FILE-06 AC3 / FILE-02 integration: rename and create whose new names do not match an active filter.
+  await searchToggle.click(); await searchInput.waitFor({ state: "visible" }); await searchInput.fill("命中"); await searchInput.press("Enter")
+  await waitRows(["命中 新名.txt"])
+  await row("命中 新名.txt").click(); await row("命中 新名.txt").press("F2")
+  dialog = entryDialog("rename"); await dialog.waitFor({ state: "visible" }); nameInput = dialog.locator('input[aria-label="名称"]')
+  await nameInput.fill("改名后清筛选.txt"); await dialog.locator('.xd-dialog-submit').click()
+  await until(async () => (await dialog.count()) === 0 && fixture.files.has(FILTER_RENAMED), "filtered rename applies new server name")
+  await until(async () => (await pane.locator('.xd-file-search').count()) === 0 && (await rows()).includes("改名后清筛选.txt"), "renamed file leaving active filter clears search and shows full directory")
+  check(JSON.stringify(await selectedInUi()) === JSON.stringify(["改名后清筛选.txt"]) && !fixture.files.has(WORK + "/命中 新名.txt") && (await liveCount()).startsWith("共 "), "filter-hidden renamed target is revealed and selected after clearing the filter")
+  await searchToggle.click(); await searchInput.waitFor({ state: "visible" }); await searchInput.fill("筛选"); await searchInput.press("Enter")
+  await until(async () => { const names = await rows(); return names.length === 2 && names.includes("筛选基准.txt") && names.includes("改名后清筛选.txt") }, "filter 筛选 shows both matching fixture files")
+  await pane.locator(".xd-files-pane > .xd-hint").click({ button: "right" })
+  await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "table", "create menu under active filter")
+  await menuItem("新建文件").click(); dialog = entryDialog("create-file"); await dialog.waitFor({ state: "visible" }); nameInput = dialog.locator('input[aria-label="名称"]')
+  await nameInput.fill("新建不命中.txt"); await dialog.locator('.xd-dialog-submit').click()
+  await until(async () => (await dialog.count()) === 0 && fixture.files.has(FILTER_CREATED), "filtered create applies new server file")
+  await until(async () => (await pane.locator('.xd-file-search').count()) === 0 && (await rows()).includes("新建不命中.txt"), "created file absent from active filter query clears search and reveals full listing")
+  check(JSON.stringify(await selectedInUi()) === JSON.stringify(["新建不命中.txt"]), "newly created filter-nonmatching file is selected after clearing the filter")
+
+  // FILE-08 menu boundaries and tree-targeted creation/deletion.
+  await until(async () => (await treeRow(WORK).count()) === 1, "work directory tree row")
+  if (await treeRow(WORK).getAttribute("aria-expanded") === "false") await treeRow(WORK).locator(".xd-tree-toggle").click()
+  await until(async () => (await treeRow(EMPTY_DELETE).count()) === 1, "empty fixture child appears in tree")
+  await treeRow("/").click({ button: "right" })
+  await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "tree", "root tree menu")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件"]), "root directory tree menu offers only create actions, no rename or delete")
+  await page.keyboard.press("Escape"); await until(async () => (await menu.count()) === 0, "root tree menu closed by Escape")
+  await until(async () => (await page.evaluate(() => document.activeElement?.getAttribute("data-tree-path"))) === "/", "Escape restores focus to root tree trigger")
+  check(true, "Escape restores focus to root tree trigger")
+  await treeRow(HOME).click({ button: "right" })
+  await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "tree", "non-root tree menu")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "重命名", "删除"]), "non-root directory tree menu includes create, rename and delete")
+  await page.keyboard.press("Escape"); await until(async () => (await menu.count()) === 0, "non-root tree menu closed")
+  await treeRow(KEEP_DIR).click({ button: "right" })
+  await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "tree", "target directory tree menu")
+  await menuItem("新建文件").click(); dialog = entryDialog("create-file"); await dialog.waitFor({ state: "visible" })
+  check((await dialog.locator('#xd-entry-dialog-desc').innerText()).includes(KEEP_DIR), "tree create dialog targets the right-clicked directory instead of current directory")
+  await dialog.locator('input[aria-label="名称"]').fill("树中新建文件.txt"); await dialog.locator('.xd-dialog-submit').click()
+  await until(async () => (await dialog.count()) === 0 && fixture.files.has(TREE_CREATED), "tree-targeted create writes into selected directory")
+  check(!fixture.files.has(WORK + "/树中新建文件.txt") && !(await rows()).includes("树中新建文件.txt"), "tree-targeted creation does not put the file in current directory")
+  await go(KEEP_DIR); await expectPath(KEEP_DIR, "tree-created file is visible on entering its target directory"); await until(async () => { const names = await rows(); return names.includes("保留内容.txt") && names.includes("树中新建文件.txt") && names.length === 2 }, "target directory rows include tree-created file")
+  await go(WORK); await expectPath(WORK, "back to work after tree-target verification")
+  await until(async () => (await treeRow(EMPTY_DELETE).count()) === 1, "empty directory row available for tree delete")
+  await treeRow(EMPTY_DELETE).click({ button: "right" }); await until(async () => (await menu.count()) === 1, "empty directory tree menu")
+  await menuItem("删除").click(); let confirmDel = deleteDialog("confirm"); await confirmDel.waitFor({ state: "visible" })
+  check((await confirmDel.innerText()).includes("待删空目录") && (await confirmDel.innerText()).includes("尚未发送删除请求"), "tree delete confirmation names the folder and sends nothing before confirmation")
+  await confirmDel.locator(".xd-delete-confirm").click()
+  let noticeText = await waitCompletedNotice("completed", "empty directory deletion completed")
+  check(noticeText.includes("删除完成") && noticeText.includes("已删除 1 项（1 个选中项目）") && noticeText.includes("递归删除"), "tree deletion reports recursive one-item success without rollback")
+  check(!fixture.dirs.has(EMPTY_DELETE) && await treeRow(EMPTY_DELETE).count() === 0 && !(await rows()).includes("待删空目录"), "emptied deleted directory disappears from fixture, tree and parent table")
+  await closeDeleteNotice()
+
+  // FILE-08 AC1: delete confirmation cancellation has zero side effects; keyboard multi-select deletes files and a directory.
+  await row("取消确认.txt").click({ button: "right" })
+  await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "table", "row context menu before delete confirmation")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "重命名", "删除"]) && JSON.stringify(await selectedInUi()) === JSON.stringify(["取消确认.txt"]), "right-click single row selects it and offers complete per-entry actions")
+  const deleteBeforeConfirm = mutationCount("/files/delete")
+  await menuItem("删除").click(); confirmDel = deleteDialog("confirm"); await confirmDel.waitFor({ state: "visible" })
+  check((await confirmDel.innerText()).includes("取消确认.txt") && (await confirmDel.innerText()).includes("尚未发送删除请求"), "delete confirmation lists target and explicitly says no request sent yet")
+  check(fixture.files.get(WORK + "/取消确认.txt").toString() === "must-survive-cancel" && mutationCount("/files/delete") === deleteBeforeConfirm, "opening delete confirmation has no server side effect and sends no delete request")
+  await confirmDel.getByRole("button", { name: "取消", exact: true }).click(); await until(async () => (await confirmDel.count()) === 0, "delete confirmation cancelled")
+  check(fixture.files.get(WORK + "/取消确认.txt").toString() === "must-survive-cancel" && mutationCount("/files/delete") === deleteBeforeConfirm && await deleteNotice.count() === 0, "cancelling delete confirmation leaves target and absence of task unchanged")
+  await row("多选甲.txt").click(); await row("多选乙.txt").click({ modifiers: ["Control"] }); await row("多选空目录").click({ modifiers: ["Control"] })
+  const multiExpected = ["多选乙.txt", "多选甲.txt", "多选空目录"].sort()
+  await until(async () => JSON.stringify(await sortedSelection()) === JSON.stringify(multiExpected), "multi-select files and empty folder")
+  await row("多选空目录").press("Delete"); confirmDel = deleteDialog("confirm"); await confirmDel.waitFor({ state: "visible" })
+  const multiConfirmText = await confirmDel.innerText()
+  check(["多选甲.txt", "多选乙.txt", "多选空目录"].every(name => multiConfirmText.includes(name)) && fixture.files.has(WORK + "/多选甲.txt") && fixture.files.has(WORK + "/多选乙.txt") && fixture.dirs.has(MULTI_EMPTY), "Delete key on multiple selected entries confirms all targets before any change")
+  const deleteBeforeMulti = mutationCount("/files/delete"); await confirmDel.locator(".xd-delete-confirm").click()
+  noticeText = await waitCompletedNotice("completed", "multi-target recursive deletion completed")
+  check(noticeText.includes("已删除 3 项（3 个选中项目）") && noticeText.includes("递归删除"), "multi-select recursive delete reports every file and top-level folder without rollback")
+  check(!fixture.files.has(WORK + "/多选甲.txt") && !fixture.files.has(WORK + "/多选乙.txt") && !fixture.dirs.has(MULTI_EMPTY) && fixture.files.has(WORK + "/取消确认.txt") && mutationCount("/files/delete") === deleteBeforeMulti + 1, "recursive multi-delete removes only selected nodes in one task and keeps cancelled target")
+  await closeDeleteNotice()
+
+  // FILE-08 AC2: deleting a directory symlink preserves its target; 40 files run through 16 bounded real SFTP requests.
+  await row("目录链接").click(); await row("目录链接").press("Delete"); confirmDel = deleteDialog("confirm"); await confirmDel.waitFor({ state: "visible" })
+  check((await confirmDel.innerText()).includes("目录链接") && fixture.symlinks.get(LINK_PATH) === "保留目标" && fixture.dirs.has(KEEP_DIR), "symlink confirmation precedes unlink and target still exists")
+  await confirmDel.locator(".xd-delete-confirm").click(); noticeText = await waitCompletedNotice("completed", "directory symlink unlink completed")
+  check(noticeText.includes("已删除 1 项（1 个选中项目）") && !fixture.symlinks.has(LINK_PATH) && fixture.dirs.has(KEEP_DIR) && fixture.files.get(KEEP_DIR + "/保留内容.txt").toString() === "symlink-target-must-survive" && fixture.files.get(TREE_CREATED).toString() === "", "deleting directory symlink removes only the link and leaves target directory and contents intact")
+  check(!(await rows()).includes("目录链接") && (await rows()).includes("保留目标"), "unlinked row disappears while target directory row remains")
+  await closeDeleteNotice()
+  fixture.resetDeleteStats(); fixture.operations.deleteDelayMs = 25
+  await row("待删大树").click(); await row("待删大树").press("Delete"); confirmDel = deleteDialog("confirm"); await confirmDel.waitFor({ state: "visible" })
+  await confirmDel.locator(".xd-delete-confirm").click(); noticeText = await waitCompletedNotice("completed", "large recursive deletion completed within bounded concurrency")
+  check(noticeText.includes("已删除 41 项（1 个选中项目）") && !fixture.dirs.has(LARGE_DIR) && ![...fixture.files.keys()].some(key => key.startsWith(LARGE_DIR + "/")), "recursive non-empty tree deletion removes all 40 files and then the folder")
+  check(fixture.operations.maxDeleteActive === 16 && fixture.operations.maxDeleteActive <= 16 && fixture.operations.deleteRequests === 41 && fixture.operations.deleteActive === 0, "real SFTP deletion queue caps 40 file removes plus final rmdir at 16 concurrent requests and drains fully")
+  fixture.operations.deleteDelayMs = 0
+  check(!(await rows()).includes("待删大树") && mutationCount("/files/delete") >= deleteBeforeMulti + 2, "large deleted folder vanishes from UI after terminal task status")
+  await closeDeleteNotice()
+
+  // FILE-08 AC3: cancel stops queued requests, in-flight requests finish, and UI reports the partial result honestly.
+  fixture.resetDeleteStats()
+  fixture.holdDeletes(target => target.startsWith(CANCEL_DIR + "/"))
+  await row("取消目录").click(); await row("取消目录").press("Delete"); confirmDel = deleteDialog("confirm"); await confirmDel.waitFor({ state: "visible" })
+  await confirmDel.locator(".xd-delete-confirm").click()
+  const runningDel = deleteDialog("running"); await runningDel.waitFor({ state: "visible" })
+  await until(async () => fixture.operations.deleteRequests === 16 && fixture.operations.deleteActive === 16, "cancel fixture saturated at 16 in-flight deletes")
+  await until(async () => (await runningDel.locator('.xd-delete-progress').innerText()).includes("进行中请求 16") && await runningDel.locator(".xd-delete-cancel").isEnabled(), "running deletion UI observes 16 active requests and enables cancel")
+  const progressAtCancel = await runningDel.locator('.xd-delete-progress').innerText()
+  check(/已删除 0 项/.test(progressAtCancel) && /进行中请求 16/.test(progressAtCancel) && fixture.operations.deleteRequests === 16, "cancelable UI shows pending held deletes without claiming completion")
+  await runningDel.locator(".xd-delete-cancel").click()
+  await until(async () => (await page.locator('#xd-delete-title').innerText()) === "正在取消删除" && await runningDel.locator(".xd-delete-cancel").isDisabled(), "cancel request acknowledged while deletions are still running")
+  await sleep(180)
+  check(fixture.operations.deleteRequests === 16 && fixture.operations.maxDeleteActive === 16 && fixture.operations.deleteActive === 16, "after cancel no queued delete is sent; only the original 16 held in-flight requests remain")
+  const beforeRelease = [...fixture.files.keys()].filter(key => key.startsWith(CANCEL_DIR + "/")).length
+  const releasedHeld = fixture.releaseDeletes()
+  noticeText = await waitCompletedNotice("cancelled", "cancelled deletion reaches terminal notice after inflight completions")
+  check(releasedHeld === 16 && beforeRelease === 40 && noticeText.includes("删除已取消") && noticeText.includes("已删除 16 项") && noticeText.includes("1 个选中项目未完成/保留") && noticeText.includes("取消目录") && noticeText.includes("不会回滚"), "partial cancellation notice reports exactly 16 deleted, one retained top-level folder, and no rollback")
+  const leftovers = [...fixture.files.keys()].filter(key => key.startsWith(CANCEL_DIR + "/"))
+  check(fixture.operations.deleteRequests === 16 && fixture.operations.deleteActive === 0 && fixture.dirs.has(CANCEL_DIR) && leftovers.length === 24 && (await rows()).includes("取消目录"), "cancel sends no new requests, leaves the top-level folder and its 24 undeleted files visible without rollback")
+  await closeDeleteNotice()
+
+  // FILE-08 partial failure: successful sibling deletion is kept; failed path and parent stay visible and reported.
+  const lockedPath = PARTIAL_DIR + "/保留锁定.txt"; const unlockedPath = PARTIAL_DIR + "/已删除.txt"
+  fixture.fail("remove", lockedPath, STATUS_CODE.PERMISSION_DENIED)
+  await row("部分失败").click(); await row("部分失败").press("Delete"); confirmDel = deleteDialog("confirm"); await confirmDel.waitFor({ state: "visible" })
+  await confirmDel.locator(".xd-delete-confirm").click(); noticeText = await waitCompletedNotice("failed", "partial failure terminal notice")
+  check(noticeText.includes("删除部分失败") && noticeText.includes("已删除 1 项") && noticeText.includes("仍有 1 个选中项目未删除") && noticeText.includes("记录到 2 个错误") && noticeText.includes("首个错误") && noticeText.includes("无权限操作远端项目"), "partial failure notice distinguishes deleted count, one retained top-level target, protected-child error and retained-parent error")
+  check(fixture.dirs.has(PARTIAL_DIR) && fixture.files.get(lockedPath).toString() === "locked-file-remains" && !fixture.files.has(unlockedPath) && (await rows()).includes("部分失败"), "partial failure keeps locked child and parent visible while already deleted sibling is not rolled back")
+  await closeDeleteNotice(); fixture.clearFailures()
+
+
+  // Stage 04.4 (FILE-14): conflict decisions, live retry checks and the single streaming upload path in real Chrome/SFTP.
+  const UPLOAD_DIR = HOME + "/上传 验收"
+  const SAME_FILE = UPLOAD_DIR + "/同名.txt"
+  const KEEP_SAME_FILE = UPLOAD_DIR + "/保留旧版.txt"
+  const TARGET_ONLY_FILE = UPLOAD_DIR + "/仅远端.txt"
+  const KIND_NAME = "种类目录"
+  const KIND_TARGET = UPLOAD_DIR + "/" + KIND_NAME
+  const LATE_NAME = "迟到.txt"
+  const LATE_TARGET = UPLOAD_DIR + "/" + LATE_NAME
+  fixture.dirs.add(UPLOAD_DIR); fixture.dirs.add(KIND_TARGET)
+  fixture.files.set(SAME_FILE, Buffer.from("TARGET-ORIGINAL-overwrite"))
+  fixture.files.set(KEEP_SAME_FILE, Buffer.from("TARGET-KEEP-ONLY"))
+  fixture.files.set(TARGET_ONLY_FILE, Buffer.from("ONLY-ON-REMOTE"))
+  fixture.files.set(KIND_TARGET + "/目标专有.txt", Buffer.from("DIRECTORY-MUST-REMAIN"))
+  await go(UPLOAD_DIR)
+  await expectPath(UPLOAD_DIR, "real conflict fixture directory loaded")
+  await until(async () => (await rows()).includes("同名.txt") && (await rows()).includes(KIND_NAME), "conflict fixture entries listed")
+  const transferAudit = []
+  page.on("request", request => {
+    const route = new URL(request.url()).pathname
+    if (route.startsWith("/shelldock/api/transfers/")) transferAudit.push({ method: request.method(), route: route.slice("/shelldock/api".length), body: request.postData() || "", contentType: request.headers()["content-type"] || "" })
+  })
+  const audited = (method, route) => transferAudit.filter(item => item.method === method && item.route === route)
+  const conflict = page.locator(".xd-conflict-overlay")
+  const uploadNotice = pane.locator(".xd-transfer-notice[data-transfer-status]")
+  const chooseLocalFiles = async entries => uploadInputSet(entries.map(entry => ({ name: entry.name, mimeType: "application/octet-stream", buffer: Buffer.from(entry.text) })))
+  const uploadInputSet = entries => pane.locator("input.xd-file-input").setInputFiles(entries)
+  const focusedClass = () => page.evaluate(() => String((document.activeElement && document.activeElement.className) || ""))
+  const conflictItems = () => conflict.locator("li[data-conflict-path]").evaluateAll(list => list.map(el => ({ path: el.dataset.conflictPath, action: el.dataset.conflictAction, text: el.innerText })))
+  const waitUploadNotice = async (status, label) => { await until(async () => await uploadNotice.count() === 1 && await uploadNotice.getAttribute("data-transfer-status") === status, label, 500, 50); return await uploadNotice.innerText() }
+  const closeUploadNotice = async () => { if (await uploadNotice.count()) { await uploadNotice.locator(".xd-transfer-notice-close").click(); await until(async () => await uploadNotice.count() === 0, "upload result notice dismissed") } }
+  const residue = () => [...fixture.files.keys(), ...fixture.dirs].some(key => key.startsWith(UPLOAD_DIR + "/") && key.includes(".shelldock-"))
+  const initialTransferSettings = (await getJson("/bootstrap")).settings.values
+  check(initialTransferSettings["transfer.concurrent"] === 2 && initialTransferSettings["transfer.confirmOverwrite"] === true, "defaults are concurrency 2 and confirm overwrite on before any 04.4 upload")
+  await page.getByRole("button", { name: "选项中心", exact: true }).click()
+  await settingsDialog.waitFor({ state: "visible" })
+  await settingsDialog.locator("#sd-tab-transfer").click()
+  const concurrencyControl = settingsDialog.locator('[id="sd-control-transfer.concurrent"]')
+  const confirmControl = settingsDialog.locator('[id="sd-control-transfer.confirmOverwrite"]')
+  await concurrencyControl.waitFor({ state: "visible" })
+  const offeredConcurrency = await concurrencyControl.locator("option").evaluateAll(list => list.map(item => item.value))
+  check(JSON.stringify(offeredConcurrency) === JSON.stringify(["1", "2", "3", "4"]) && await concurrencyControl.inputValue() === "2", "Options Center offers exactly 1, 2, 3, 4 concurrent transfers and starts at 2")
+  check(await confirmControl.isChecked() === true, "Options Center shows overwrite confirmation enabled by default")
+  await settingsDialog.getByRole("button", { name: "关闭选项中心" }).click()
+  await until(async () => await settingsDialog.count() === 0 && await pane.locator(".xd-files-upload").isVisible(), "options closed without changing transfer defaults")
+
+  // AC2: default focus is overwrite; Esc cancels with no staging, enqueue, or remote write.
+  const beforeEscapeWrites = fixture.state.sftpWrites
+  await chooseLocalFiles([{ name: "同名.txt", text: "LOCAL-MUST-NOT-WRITE-取消内容" }])
+  await conflict.waitFor({ state: "visible" })
+  check((await conflict.getAttribute("data-conflict-direction")) === "upload" && (await conflict.getByRole("alertdialog").count()) === 1 && (await focusedClass()).includes("xd-conflict-overwrite"), "same-name upload opens an alert dialog with focus on overwrite, not on cancel")
+  check((await conflict.locator(".xd-conflict-summary").innerText()).includes("共 1 项冲突：覆盖同名文件 1 项 · 合并同名文件夹 0 项 · 类型不符 0 项"), "dialog distinguishes replace, merge and mismatch counts")
+  let uiConflicts = await conflictItems()
+  check(uiConflicts.length === 1 && uiConflicts[0].path === "同名.txt" && uiConflicts[0].action === "replace" && uiConflicts[0].text.includes("本次上传来源：文件 → 远端目标：文件") && uiConflicts[0].text.includes("选择“覆盖”会替换目标旧内容；选择“跳过”会保留目标旧内容"), "conflict item shows path, source/target file labels and exact overwrite versus skip effects")
+  await page.keyboard.press("Escape")
+  await until(async () => await conflict.count() === 0 && await pane.locator(".xd-files-upload").isEnabled() && (await focusedClass()).includes("xd-files-upload") && (await page.locator(".sd-toast").allInnerTexts()).some(text => text.includes("已取消上传")), "Esc cancels conflict decision, returns focus to upload and shows cancellation feedback")
+  check(fixture.state.sftpWrites === beforeEscapeWrites && fixture.files.get(SAME_FILE).toString() === "TARGET-ORIGINAL-overwrite" && audited("POST", "/transfers/upload-stage").length === 0 && audited("PUT", "/transfers/upload-stage/file").length === 0 && audited("POST", "/transfers/upload-stage/commit").length === 0, "opening and cancelling conflict review sent no staging/write/commit request and changed no target bytes")
+  check(audited("POST", "/transfers/conflicts").length === 1 && (await focusedClass()).includes("xd-files-upload") && (await page.locator(".sd-toast").allInnerTexts()).some(text => text.includes("已取消上传")), "Esc restores focus, displays cancellation feedback, and only the read-only conflict preview reached the server")
+
+  // AC1 skip: same-name files stay untouched; a fresh non-conflict file still uploads via raw staging and the kernel.
+  await closeUploadNotice()
+  const beforeSkipAudit = transferAudit.length; const beforeSkipWrites = fixture.state.sftpWrites
+  await chooseLocalFiles([{ name: "同名.txt", text: "LOCAL-SHOULD-NOT-REPLACE" }, { name: "保留旧版.txt", text: "LOCAL-SHOULD-NOT-REPLACE-EITHER" }, { name: "新文件.txt", text: "FRESH-FILE-跳过其余-新内容" }])
+  await conflict.waitFor({ state: "visible" })
+  uiConflicts = await conflictItems()
+  check(uiConflicts.length === 2 && uiConflicts.every(item => item.action === "replace" && item.text.includes("本次上传来源：文件 → 远端目标：文件")) && (await conflict.locator(".xd-conflict-summary").innerText()).includes("覆盖同名文件 2 项"), "multiple conflicts are listed individually before any destination changes")
+  await conflict.locator(".xd-conflict-skip").click()
+  const skipNoticeText = await waitUploadNotice("completed", "skip-policy upload completes")
+  check(skipNoticeText.includes("上传完成") && skipNoticeText.includes("已跳过 2 个同名文件并保留目标旧版") && skipNoticeText.includes("本次采用跳过策略：同名文件保留，目标独有内容保留"), "skip result explicitly reports two preserved files and target-only content")
+  check(fixture.files.get(SAME_FILE).toString() === "TARGET-ORIGINAL-overwrite" && fixture.files.get(KEEP_SAME_FILE).toString() === "TARGET-KEEP-ONLY" && fixture.state.sftpWrites - beforeSkipWrites === 1 && fixture.files.get(UPLOAD_DIR + "/新文件.txt").toString() === "FRESH-FILE-跳过其余-新内容", "skip sends one actual SFTP write for only the fresh file after staging three raw PUTs, preserves both existing files, and writes the expected fresh bytes")
+  check(audited("POST", "/transfers/upload-stage").length === 1 && audited("POST", "/transfers/upload-stage/commit").length === 1 && transferAudit.slice(beforeSkipAudit).filter(item => item.route === "/transfers/upload-stage/file").length === 3 && transferAudit.slice(beforeSkipAudit).filter(item => item.route === "/transfers/upload-stage/file").every(item => item.method === "PUT" && item.contentType.startsWith("application/octet-stream")), "upload uses one declared stage, three raw octet-stream PUTs and one commit, never the old base64 endpoint")
+  await until(async () => (await rows()).includes("新文件.txt") && !residue(), "fresh uploaded item appears in the real directory without private kernel temp files")
+
+  // AC1 overwrite: default-focused primary action replaces only the selected same-name file; target-only items survive.
+  await closeUploadNotice()
+  await chooseLocalFiles([{ name: "同名.txt", text: "NEW-CONTENT-覆盖内容-0123456789" }, { name: "不冲突新文件.txt", text: "ALSO-FRESH" }])
+  await conflict.waitFor({ state: "visible" })
+  check((await focusedClass()).includes("xd-conflict-overwrite") && (await conflictItems()).length === 1, "overwrite is the focused action and only the existing file is a conflict")
+  await conflict.locator(".xd-conflict-overwrite").click()
+  const overwriteNoticeText = await waitUploadNotice("completed", "overwrite-policy upload completes")
+  check(overwriteNoticeText.includes("上传已完成") && overwriteNoticeText.includes("本次采用覆盖策略：同名文件由本次内容替换") && fixture.files.get(SAME_FILE).toString() === "NEW-CONTENT-覆盖内容-0123456789" && fixture.files.get(UPLOAD_DIR + "/不冲突新文件.txt").toString() === "ALSO-FRESH", "confirmed overwrite replaces the same-name file with exact bytes and still uploads non-conflicting files")
+  check(fixture.files.get(KEEP_SAME_FILE).toString() === "TARGET-KEEP-ONLY" && fixture.files.get(TARGET_ONLY_FILE).toString() === "ONLY-ON-REMOTE" && !residue(), "overwrite keeps unrelated same-directory files and target-only content, with no leftover temp file")
+
+  // AC3 mismatch: both policies explicitly fail this item and keep an existing folder and its contents.
+  await closeUploadNotice()
+  const beforeMismatchWrites = fixture.state.sftpWrites
+  await chooseLocalFiles([{ name: KIND_NAME, text: "THIS-LOCAL-FILE-MUST-NOT-REPLACE-A-DIRECTORY" }])
+  await conflict.waitFor({ state: "visible" })
+  uiConflicts = await conflictItems()
+  check(uiConflicts.length === 1 && uiConflicts[0].action === "mismatch" && uiConflicts[0].text.includes("本次上传来源：文件 → 远端目标：文件夹") && uiConflicts[0].text.includes("绝不替换或删除目标") && (await conflict.locator(".xd-conflict-summary").innerText()).includes("类型不符 1 项"), "mismatched conflict is labelled as a source file targeting a folder, never as replaceable")
+  check((await focusedClass()).includes("xd-conflict-overwrite"), "mismatch dialog remains explicit and defaults to the documented primary button rather than silently continuing")
+  await conflict.locator(".xd-conflict-overwrite").click()
+  const mismatchText = await waitUploadNotice("failed", "mismatched item reaches a reported failed terminal state")
+  check((await uploadNotice.getAttribute("role")) === "alert" && mismatchText.includes("上传失败或部分失败") && mismatchText.includes("TRANSFER_TYPE_MISMATCH") && mismatchText.includes("失败/类型不符的冲突目标不会被替换"), "UI reports mismatch failure as an alert with the kernel error and no false success")
+  check(fixture.dirs.has(KIND_TARGET) && fixture.files.get(KIND_TARGET + "/目标专有.txt").toString() === "DIRECTORY-MUST-REMAIN" && !fixture.files.has(KIND_TARGET) && fixture.state.sftpWrites === beforeMismatchWrites && !residue(), "mismatch writes zero bytes, leaves the target folder and its child intact and replaces nothing")
+
+  // Live target changes after preview: the kernel refuses without a policy; the queue offers a fresh retry decision.
+  await closeUploadNotice()
+  const beforeLateAudit = transferAudit.length; const beforeLateWrites = fixture.state.sftpWrites
+  const lateCommitPattern = "**/shelldock/api/transfers/upload-stage/commit"
+  let injectLate = true
+  const lateCommitHandler = async route => { if (injectLate) { injectLate = false; fixture.files.set(LATE_TARGET, Buffer.from("TARGET-APPEARED-LATE")) } await route.continue() }
+  await page.route(lateCommitPattern, lateCommitHandler)
+  try {
+    await chooseLocalFiles([{ name: LATE_NAME, text: "LOCAL-LATE-MUST-NOT-OVERWRITE" }])
+    const lateNoticeText = await waitUploadNotice("failed", "a target created between preview and commit fails the live conflict gate")
+    check(!injectLate && lateNoticeText.includes("目标在上传前发生变化") && lateNoticeText.includes("本次未覆盖新目标") && lateNoticeText.includes("传输页重试"), "late same-name target causes an honest failure that asks for a fresh retry instead of committing with a stale decision")
+  } finally { await page.unroute(lateCommitPattern, lateCommitHandler) }
+  check(fixture.state.sftpWrites === beforeLateWrites && fixture.files.get(LATE_TARGET).toString() === "TARGET-APPEARED-LATE" && !residue() && audited("POST", "/transfers/upload-stage/commit").length === 4, "late conflict leaves the newly appeared target intact and its job writes no bytes after the already accepted commit")
+  await page.locator("#sd-tool-tab-transfers").click()
+  const queuePane = page.locator("#sd-tool-pane .xd-tool.xd-transfers")
+  await queuePane.waitFor({ state: "visible" })
+  const lateRow = queuePane.locator("tbody tr").filter({ hasText: LATE_NAME })
+  await until(async () => await lateRow.count() === 1 && (await lateRow.innerText()).includes("失败") && (await lateRow.locator(".xd-transfer-retry").count()) === 1, "failed late upload is visible in the real transfer queue")
+  const retryStart = transferAudit.length
+  await lateRow.locator(".xd-transfer-retry").click()
+  await conflict.waitFor({ state: "visible" })
+  uiConflicts = await conflictItems()
+  check((await conflict.getAttribute("data-conflict-retry")) === "true" && (await conflict.getByRole("alertdialog").count()) === 1 && (await focusedClass()).includes("xd-conflict-overwrite"), "retry opens a new alert dialog focused on overwrite only after the fresh check finds a conflict")
+  check(uiConflicts.length === 1 && uiConflicts[0].path === LATE_NAME && uiConflicts[0].action === "replace" && uiConflicts[0].text.includes("本次上传来源：文件 → 远端目标：文件") && (await conflict.locator("#xd-conflict-desc").innerText()).includes("重试前已重新读取当前目标"), "retry dialog describes the newly discovered live target and clearly labels both kinds")
+  let lateRecord = (await getJson("/transfers/list")).transfers.find(item => item.name === LATE_NAME)
+  const retryChecks = transferAudit.slice(retryStart).filter(item => item.method === "POST" && item.route === "/transfers/retry")
+  check(lateRecord && lateRecord.state === "failed" && retryChecks.length === 1 && !JSON.parse(retryChecks[0].body).conflictPolicy && fixture.files.get(LATE_TARGET).toString() === "TARGET-APPEARED-LATE" && fixture.state.sftpWrites === beforeLateWrites, "retry preflight sends no old policy, leaves the task failed and writes nothing while awaiting a decision")
+  await conflict.locator(".xd-conflict-skip").click()
+  await until(async () => { lateRecord = (await getJson("/transfers/list")).transfers.find(item => item.name === LATE_NAME); return lateRecord && lateRecord.state === "done" && lateRecord.skippedCount === 1 && fixture.operations.activeWrites === 0 }, "retry with freshly chosen skip finishes as a skipped task")
+  await until(async () => { const text = await lateRow.innerText(); return text.includes("已完成") && text.includes("跳过 1 个同名文件（保留旧版）") }, "queue UI shows the retried task as complete with one preserved file", 350, 100)
+  const retryCalls = transferAudit.slice(retryStart).filter(item => item.method === "POST" && item.route === "/transfers/retry")
+  check(retryCalls.length === 2 && JSON.parse(retryCalls[1].body).conflictPolicy === "skip" && lateRecord.conflictPolicy === "skip" && lateRecord.skippedCount === 1 && fixture.state.sftpWrites === beforeLateWrites, "confirmed retry sends only the newly chosen skip policy; no stale overwrite decision or file bytes are reused")
+  check(fixture.files.get(LATE_TARGET).toString() === "TARGET-APPEARED-LATE" && !fixture.files.has(UPLOAD_DIR + "/.shelldock-") && !residue(), "skip retry preserves the late target bytes and leaves no kernel temp artifacts")
+
+  // Default scheduler concurrency: six one-chunk files with deliberately slow real SFTP WRITEs observe exactly two active writes.
+  await page.locator(".sd-tab[data-tool=files]").click()
+  await pane.waitFor({ state: "visible" })
+  await expectPath(UPLOAD_DIR, "file browser returns to the transfer directory")
+  await until(async () => (await rows()).includes("新文件.txt") && (await pane.locator(".xd-files-upload").isEnabled()), "uploaded rows remain visible after returning from queue")
+  // The scheduler limits independent transfer tasks, not files inside one staged task. Prepare independent tasks through
+  // the same authenticated HTTP routes and real transfer service; only their commit calls are started together.
+  const submitConcurrentTasks = async (entries, policy = "overwrite") => {
+    const prepared = []
+    for (const entry of entries) {
+      const payload = Buffer.from(entry.text), apiRoot = base + "/shelldock/api"
+      const staged = await fetch(apiRoot + "/transfers/upload-stage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId: firstLive.sessionId, remoteDir: UPLOAD_DIR, manifest: [{ path: entry.name, kind: "file", size: payload.length }] }) })
+      const stagedText = await staged.text(); assert.equal(staged.status, 201, "independent stage -> " + stagedText); const stage = JSON.parse(stagedText).stage; assert.ok(stage && stage.id)
+      const put = await fetch(apiRoot + "/transfers/upload-stage/file?stageId=" + encodeURIComponent(stage.id) + "&path=" + encodeURIComponent(entry.name), { method: "PUT", headers: { "content-type": "application/octet-stream" }, body: payload })
+      const putText = await put.text(); assert.equal(put.status, 200, "independent raw PUT -> " + putText)
+      prepared.push(stage.id)
+    }
+    const committed = await Promise.all(prepared.map(async stageId => {
+      const response = await fetch(base + "/shelldock/api/transfers/upload-stage/commit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ stageId, conflictPolicy: policy }) })
+      const text = await response.text(); assert.equal(response.status, 200, "independent commit -> " + text); const result = JSON.parse(text); const task = result.transfer || (result.transfers && result.transfers[0]); assert.ok(task && task.id); return task.id
+    }))
+    return committed
+  }
+  const waitConcurrentTasks = async (ids, label) => {
+    await until(async () => { const listed = (await getJson("/transfers/list")).transfers; return ids.every(id => listed.find(task => task.id === id)?.state === "done") && fixture.operations.activeWrites === 0 }, label, 600, 40)
+  }
+
+  fixture.resetWriteStats(); fixture.operations.writeDelayMs = 240
+  const defaultBatch = Array.from({ length: 6 }, (_, index) => ({ name: "默认并发 0" + (index + 1) + ".txt", text: "default-scheduler-payload-" + index + "-" + "x".repeat(96) }))
+  await chooseLocalFiles(defaultBatch)
+  const defaultBatchNotice = await waitUploadNotice("completed", "six slow files in one upload task complete under the default scheduler setting")
+  check(fixture.operations.maxActiveWrites === 1 && fixture.operations.writeRequests === 6 && fixture.operations.activeWrites === 0, `one multi-file task streams its six files sequentially to a single SFTP channel: ${JSON.stringify(fixture.operations)}`)
+  check(defaultBatch.every(entry => fixture.files.get(UPLOAD_DIR + "/" + entry.name)?.toString() === entry.text) && defaultBatchNotice.includes("上传已完成") && !residue(), "all six files finish with exact bytes inside the single task and leave no temporary residue")
+  check(audited("POST", "/transfers/upload-stage/commit").length === 5 && audited("PUT", "/transfers/upload-stage/file").length === 13 && audited("POST", "/transfers/upload").length === 0, "real browser traffic consists only of raw staged transfers (thirteen PUT files so far), never the legacy upload endpoint")
+
+  fixture.resetWriteStats(); fixture.operations.writeDelayMs = 240
+  const defaultQueued = Array.from({ length: 6 }, (_, index) => ({ name: "调度默认 0" + (index + 1) + ".txt", text: "default-task-payload-" + index + "-" + "x".repeat(96) }))
+  const defaultTaskIds = await submitConcurrentTasks(defaultQueued)
+  await waitConcurrentTasks(defaultTaskIds, "six independent slow tasks all finish under default concurrency two")
+  check(defaultTaskIds.length === 6 && fixture.operations.maxActiveWrites === 2 && fixture.operations.writeRequests === 6 && fixture.operations.activeWrites === 0, `real SFTP WRITE instrumentation observes exactly two active writes for six independent tasks at default concurrency: ${JSON.stringify(fixture.operations)}`)
+  check(defaultQueued.every(entry => fixture.files.get(UPLOAD_DIR + "/" + entry.name)?.toString() === entry.text) && !residue(), "all six independent default-concurrency tasks finish with exact bytes and no temporary residue")
+
+  // Save concurrency 4 and confirmation off through the real Options Center; both take effect without reconnect.
+  await page.getByRole("button", { name: "选项中心", exact: true }).click()
+  await settingsDialog.waitFor({ state: "visible" })
+  await settingsDialog.locator("#sd-tab-transfer").click()
+  await concurrencyControl.waitFor({ state: "visible" })
+  await concurrencyControl.selectOption("4")
+  await confirmControl.setChecked(false)
+  await settingsDialog.getByRole("button", { name: "应用并保存" }).click()
+  await until(async () => (await settingsDialog.locator(".sd-modal-message").innerText()).includes("已保存并提交"), "apply transfer concurrency and confirmation preferences")
+  const changedTransferSettings = (await getJson("/bootstrap")).settings.values
+  check(changedTransferSettings["transfer.concurrent"] === 4 && changedTransferSettings["transfer.confirmOverwrite"] === false && transfers.getConcurrency() === 4, "saved values are 4 and confirmation off, and the live transfer service already reports concurrency 4")
+  await settingsDialog.getByRole("button", { name: "关闭选项中心" }).click()
+  await until(async () => await settingsDialog.count() === 0 && await pane.locator(".xd-files-upload").isEnabled(), "options closes and upload button becomes available")
+  fixture.resetWriteStats(); fixture.operations.writeDelayMs = 240
+  const auditBeforeRaised = transferAudit.length; const writesBeforeRaised = fixture.state.sftpWrites
+  const overwriteOffText = "OVERWRITE-WITHOUT-DIALOG-升到四并发-新内容"
+  const raisedBatch = [{ name: "同名.txt", text: overwriteOffText }, ...Array.from({ length: 7 }, (_, index) => ({ name: "四并发 0" + (index + 1) + ".txt", text: "raised-scheduler-payload-" + index + "-" + "y".repeat(96) }))]
+  await chooseLocalFiles(raisedBatch)
+  check(await conflict.count() === 0, "with overwrite confirmation disabled, an existing target produces no conflict dialog")
+  const raisedNoticeText = await waitUploadNotice("completed", "eight slow files in the confirmation-off upload task complete")
+  const raisedAudit = transferAudit.slice(auditBeforeRaised)
+  check(fixture.operations.maxActiveWrites === 1 && fixture.operations.writeRequests === 8 && fixture.operations.activeWrites === 0, "the eight-file confirmation-off upload remains one sequential staging task, not eight concurrent writes")
+  check(fixture.files.get(SAME_FILE).toString() === overwriteOffText && fixture.state.sftpWrites - writesBeforeRaised === 8 && fixture.files.get(KEEP_SAME_FILE).toString() === "TARGET-KEEP-ONLY" && raisedBatch.slice(1).every(entry => fixture.files.get(UPLOAD_DIR + "/" + entry.name)?.toString() === entry.text), "confirmation-off path explicitly overwrites only the same-name file with new bytes while all fresh files finish and unrelated files survive")
+  const lastCommit = raisedAudit.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage/commit").at(-1)
+  check(raisedNoticeText.includes("上传已完成") && raisedNoticeText.includes("本次采用覆盖策略：同名文件由本次内容替换") && lastCommit && JSON.parse(lastCommit.body).conflictPolicy === "overwrite" && raisedAudit.filter(item => item.route === "/transfers/upload-stage/file").length === 8 && !residue(), "raw streaming used eight PUTs and committed the explicit overwrite decision, reported honestly and left no temp files")
+  fixture.resetWriteStats(); fixture.operations.writeDelayMs = 240
+  const raisedQueued = Array.from({ length: 8 }, (_, index) => ({ name: "调度四并发 0" + (index + 1) + ".txt", text: "raised-task-payload-" + index + "-" + "y".repeat(96) }))
+  const raisedTaskIds = await submitConcurrentTasks(raisedQueued)
+  await waitConcurrentTasks(raisedTaskIds, "eight independent slow tasks all finish under the newly applied concurrency four")
+  check(raisedTaskIds.length === 8 && fixture.operations.maxActiveWrites === 4 && fixture.operations.writeRequests === 8 && fixture.operations.activeWrites === 0, `live SFTP WRITE instrumentation observes raised concurrency four for eight independent tasks: ${JSON.stringify(fixture.operations)}`)
+  check(raisedQueued.every(entry => fixture.files.get(UPLOAD_DIR + "/" + entry.name)?.toString() === entry.text) && !residue(), "all eight raised-concurrency tasks finish with exact bytes and no temporary residue")
+  check(audited("POST", "/transfers/upload").length === 0 && fixture.state.sftpWrites === 31 && audited("POST", "/transfers/upload-stage/commit").length === 6, "all 04.4 transfers used the chunked kernel: thirty-one actual SFTP WRITEs across six browser-submitted jobs and fourteen independent HTTP tasks, zero legacy base64 upload requests")
+  fixture.operations.writeDelayMs = 0
+
+
   await post("/hosts/disconnect", { sessionId: firstLive.sessionId })
   await until(async () => await selectedTab.getAttribute("data-tab-status") === "disconnected", "SSE marks first tab disconnected")
   const unavailable = page.locator("#sd-tool-pane .xd-files-unavailable")

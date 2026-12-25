@@ -1392,6 +1392,137 @@
     return alt ? ESC + seq : seq;
   }
 
+  // src/client/transfer-dialog.js
+  function transferKindLabel(kind) {
+    if (kind === "file") return "\u6587\u4EF6";
+    if (kind === "directory") return "\u6587\u4EF6\u5939";
+    if (kind === "symlink") return "\u7B26\u53F7\u94FE\u63A5";
+    return kind === void 0 || kind === null || kind === "" ? "\u672A\u77E5\u7C7B\u578B" : "\u5176\u4ED6\u7C7B\u578B\uFF08" + String(kind) + "\uFF09";
+  }
+  function conflictActionLabel(action) {
+    if (action === "replace") return "\u8986\u76D6\u540C\u540D\u6587\u4EF6";
+    if (action === "merge") return "\u5408\u5E76\u540C\u540D\u6587\u4EF6\u5939";
+    if (action === "mismatch") return "\u7C7B\u578B\u4E0D\u7B26";
+    return "\u672A\u77E5\u51B2\u7A81";
+  }
+  function summarizeConflicts(conflicts) {
+    const counts = { replace: 0, merge: 0, mismatch: 0, other: 0, total: Array.isArray(conflicts) ? conflicts.length : 0 };
+    for (const item of Array.from(conflicts || [])) {
+      if (item && Object.hasOwn(counts, item.action) && item.action !== "total") counts[item.action] += 1;
+      else counts.other += 1;
+    }
+    return counts;
+  }
+  function conflictImpactText(action) {
+    if (action === "replace") return "\u540C\u540D\u6587\u4EF6\uFF1A\u9009\u62E9\u201C\u8986\u76D6\u201D\u4F1A\u66FF\u6362\u76EE\u6807\u65E7\u5185\u5BB9\uFF1B\u9009\u62E9\u201C\u8DF3\u8FC7\u201D\u4F1A\u4FDD\u7559\u76EE\u6807\u65E7\u5185\u5BB9\u3002";
+    if (action === "merge") return "\u540C\u540D\u6587\u4EF6\u5939\uFF1A\u8986\u76D6\u4E0E\u8DF3\u8FC7\u90FD\u4F1A\u5408\u5E76\uFF0C\u53EA\u5199\u5165\u672C\u6B21\u9879\u76EE\u5E76\u4FDD\u7559\u76EE\u6807\u72EC\u6709\u5185\u5BB9\uFF1B\u4E0D\u4F1A\u6E05\u7A7A\u6574\u4E2A\u6587\u4EF6\u5939\u3002";
+    if (action === "mismatch") return "\u7C7B\u578B\u4E0D\u7B26\uFF1A\u6587\u4EF6\u4E0E\u6587\u4EF6\u5939\u7C7B\u578B\u4E0D\u4E00\u81F4\uFF0C\u672C\u6B21\u8BE5\u9879\u5C06\u660E\u786E\u5931\u8D25\uFF1B\u7EDD\u4E0D\u66FF\u6362\u6216\u5220\u9664\u76EE\u6807\uFF0C\u5176\u4ED6\u9879\u76EE\u4E0D\u53D7\u5F71\u54CD\u3002";
+    return "\u6B64\u9879\u51B2\u7A81\u7C7B\u578B\u672A\u77E5\uFF0C\u4E0D\u4F1A\u628A\u5B83\u5F53\u4F5C\u53EF\u5B89\u5168\u8986\u76D6\u7684\u9879\u76EE\u3002";
+  }
+  function ConflictDialog({ h, R, conflicts, direction = "upload", remoteDir = "", retry = false, onChoose, onCancel }) {
+    const items = Array.from(conflicts || []);
+    const counts = summarizeConflicts(items);
+    const upload = direction !== "download";
+    const dialogRef = R.useRef(null);
+    const primaryRef = R.useRef(null);
+    const chosenRef = R.useRef(false);
+    const cancelRef = R.useRef(onCancel);
+    cancelRef.current = onCancel;
+    const chooseRef = R.useRef(onChoose);
+    chooseRef.current = onChoose;
+    R.useEffect(() => {
+      const previous = typeof document !== "undefined" ? document.activeElement : null;
+      try {
+        primaryRef.current?.focus?.({ preventScroll: true });
+      } catch {
+        primaryRef.current?.focus?.();
+      }
+      const onKey = (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelRef.current?.();
+          return;
+        }
+        if (event.key !== "Tab" || !dialogRef.current) return;
+        const buttons = Array.from(dialogRef.current.querySelectorAll("button:not(:disabled)"));
+        if (!buttons.length) return;
+        const first = buttons[0], last = buttons[buttons.length - 1], active = document.activeElement;
+        if (event.shiftKey && (active === first || !dialogRef.current.contains(active))) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (active === last || !dialogRef.current.contains(active))) {
+          event.preventDefault();
+          first.focus();
+        }
+      };
+      document.addEventListener("keydown", onKey, true);
+      return () => {
+        document.removeEventListener("keydown", onKey, true);
+        if (previous && previous.isConnected && !previous.disabled) {
+          try {
+            previous.focus({ preventScroll: true });
+          } catch {
+          }
+        }
+      };
+    }, []);
+    if (!items.length) return null;
+    const choose = (policy) => {
+      if (chosenRef.current) return;
+      chosenRef.current = true;
+      chooseRef.current?.(policy);
+    };
+    const cancel = () => {
+      if (chosenRef.current) return;
+      chosenRef.current = true;
+      cancelRef.current?.();
+    };
+    const location = upload ? remoteDir ? "\u8FDC\u7AEF\u76EE\u5F55\u300C" + remoteDir + "\u300D" : "\u8FDC\u7AEF\u76EE\u6807\u76EE\u5F55" : "\u4E0B\u8F7D\u76EE\u6807\u4F4D\u7F6E";
+    const sourceRole = upload ? "\u672C\u6B21\u4E0A\u4F20\u6765\u6E90" : "\u8FDC\u7AEF\u6765\u6E90";
+    const targetRole = upload ? "\u8FDC\u7AEF\u76EE\u6807" : "\u672C\u673A\u76EE\u6807";
+    const description = retry ? "\u91CD\u8BD5\u524D\u5DF2\u91CD\u65B0\u8BFB\u53D6\u5F53\u524D\u76EE\u6807\uFF0C\u4EE5\u4E0B\u662F\u6700\u65B0\u7684\u51B2\u7A81\u3002\u9009\u62E9\u540E\u624D\u5F00\u59CB\u91CD\u8BD5\uFF1B\u53D6\u6D88\u4E0D\u4F1A\u4FEE\u6539\u76EE\u6807\uFF0C\u4E5F\u4E0D\u4F1A\u91CD\u542F\u539F\u4EFB\u52A1\u3002" : location + "\u5DF2\u6709\u4E0E\u672C\u6B21\u4E0A\u4F20\u540C\u540D\u7684\u9879\u76EE\u3002\u8FDB\u5165\u51B3\u7B56\u524D\u5C1A\u672A\u8986\u76D6\u3001\u5408\u5E76\u6216\u8DF3\u8FC7\u4EFB\u4F55\u76EE\u6807\uFF0C\u4E5F\u5C1A\u672A\u5199\u5165\u4E0A\u4F20\u5185\u5BB9\u3002";
+    return h(
+      "div",
+      { className: "sd-overlay2 xd-dialog-overlay xd-conflict-overlay", "data-conflict-direction": direction, "data-conflict-retry": retry ? "true" : "false", onMouseDown: (event) => {
+        if (event.target === event.currentTarget) cancel();
+      } },
+      h(
+        "div",
+        { ref: dialogRef, className: "sd-dialog small xd-file-dialog xd-transfer-conflict-dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "xd-conflict-title", "aria-describedby": "xd-conflict-desc", onKeyDown: (event) => event.stopPropagation() },
+        h("header", { className: "sd-dialog-head" }, h("div", null, h("span", { id: "xd-conflict-title" }, retry ? "\u91CD\u8BD5\u524D\u518D\u6B21\u68C0\u67E5\uFF1A\u53D1\u73B0\u540C\u540D\u51B2\u7A81" : "\u53D1\u73B0\u540C\u540D\u9879\u76EE\uFF1A\u9009\u62E9\u5904\u7406\u65B9\u5F0F")), h("button", { type: "button", className: "sd-iconbtn xd-conflict-close", "aria-label": "\u53D6\u6D88\u5E76\u5173\u95ED\u51B2\u7A81\u51B3\u7B56", onClick: cancel }, "\u2715")),
+        h(
+          "div",
+          { className: "sd-dialog-body xd-file-dialog-body" },
+          h("p", { id: "xd-conflict-desc", className: "xd-dialog-desc" }, description),
+          h("p", { className: "xd-conflict-summary", "aria-label": "\u51B2\u7A81\u6458\u8981" }, "\u5171 " + counts.total + " \u9879\u51B2\u7A81\uFF1A\u8986\u76D6\u540C\u540D\u6587\u4EF6 " + counts.replace + " \u9879 \xB7 \u5408\u5E76\u540C\u540D\u6587\u4EF6\u5939 " + counts.merge + " \u9879 \xB7 \u7C7B\u578B\u4E0D\u7B26 " + counts.mismatch + " \u9879" + (counts.other ? " \xB7 \u5176\u4ED6 " + counts.other + " \u9879" : "") + "\u3002"),
+          h("ul", { className: "xd-conflict-list", "aria-label": "\u9010\u9879\u51B2\u7A81\u4E0E\u7C7B\u578B" }, items.map((item, index) => {
+            const action = item && item.action;
+            const path = item && item.path || "\u672A\u547D\u540D\u9879\u76EE";
+            const sourceKind = transferKindLabel(item && item.sourceKind);
+            const targetKind = transferKindLabel(item && item.targetKind);
+            return h(
+              "li",
+              { key: String(index) + ":" + path, "data-conflict-action": String(action || "unknown"), "data-conflict-path": path },
+              h("div", { className: "xd-conflict-item-head" }, h("code", { className: "xd-conflict-path" }, path), h("span", { className: "xd-conflict-badge xd-conflict-badge-" + String(action || "unknown") }, conflictActionLabel(action))),
+              h("div", { className: "xd-conflict-kinds" }, sourceRole + "\uFF1A" + sourceKind + " \u2192 " + targetRole + "\uFF1A" + targetKind),
+              h("div", { className: "xd-conflict-impact" }, conflictImpactText(action))
+            );
+          })),
+          h("p", { className: "xd-dialog-hint xd-conflict-matrix" }, "\u8986\u76D6\uFF1A\u66FF\u6362\u540C\u540D\u6587\u4EF6\uFF1B\u8DF3\u8FC7\uFF1A\u4FDD\u7559\u540C\u540D\u6587\u4EF6\u65E7\u7248\uFF1B\u4E24\u79CD\u7EE7\u7EED\u65B9\u5F0F\u90FD\u4F1A\u5408\u5E76\u540C\u540D\u6587\u4EF6\u5939\u5E76\u4FDD\u7559\u76EE\u6807\u72EC\u6709\u5185\u5BB9\u3002\u7C7B\u578B\u4E0D\u7B26\u5728\u4E24\u79CD\u65B9\u5F0F\u4E0B\u90FD\u4F1A\u5931\u8D25\u4E14\u4E0D\u66FF\u6362\u76EE\u6807\u3002\u53D6\u6D88\uFF1A\u4E0D\u5199\u5165\u3001\u4E0D\u5165\u961F\u3001\u4E0D\u91CD\u8BD5\u3002"),
+          h("p", { className: "xd-dialog-hint" }, "\u9ED8\u8BA4\u7126\u70B9\u5728\u201C\u8986\u76D6\u5E76\u7EE7\u7EED\u201D\uFF1B\u6309 Esc\u3001\u70B9\u906E\u7F69\u6216\u201C\u53D6\u6D88\u201D\u4F1A\u53D6\u6D88\u672C\u6B21\u64CD\u4F5C\uFF0C\u800C\u4E0D\u662F\u786E\u8BA4\u8986\u76D6\u3002")
+        ),
+        h(
+          "footer",
+          { className: "sd-dialog-foot xd-dialog-actions xd-conflict-actions" },
+          h("button", { type: "button", className: "sd-btn ghost xd-conflict-cancel", onClick: cancel }, "\u53D6\u6D88"),
+          h("button", { type: "button", className: "sd-btn xd-conflict-skip", title: "\u8DF3\u8FC7\u7B56\u7565\uFF1A\u4FDD\u7559\u540C\u540D\u6587\u4EF6\uFF1B\u540C\u540D\u6587\u4EF6\u5939\u4ECD\u5408\u5E76\uFF1B\u7C7B\u578B\u4E0D\u7B26\u9879\u5931\u8D25\u4E0D\u66FF\u6362\u76EE\u6807", onClick: () => choose("skip") }, "\u8DF3\u8FC7\u540C\u540D\u6587\u4EF6\u5E76\u7EE7\u7EED"),
+          h("button", { ref: primaryRef, type: "button", className: "sd-btn primary xd-conflict-overwrite", title: "\u8986\u76D6\u7B56\u7565\uFF1A\u66FF\u6362\u540C\u540D\u6587\u4EF6\uFF1B\u540C\u540D\u6587\u4EF6\u5939\u5408\u5E76\uFF1B\u7C7B\u578B\u4E0D\u7B26\u9879\u5931\u8D25\u4E0D\u66FF\u6362\u76EE\u6807", onClick: () => choose("overwrite") }, "\u8986\u76D6\u5E76\u7EE7\u7EED")
+        )
+      )
+    );
+  }
+
   // src/client/file-browser.js
   function remoteParent(path) {
     const value = String(path || "/");
@@ -1480,6 +1611,107 @@
     if (code === "SFTP_UNAVAILABLE") return { title: "\u8FDC\u7AEF SFTP \u4E0D\u53EF\u7528", detail: "\u8BE5 SSH \u4F1A\u8BDD\u65E0\u6CD5\u63D0\u4F9B SFTP \u6587\u4EF6\u670D\u52A1\uFF1B\u7EC8\u7AEF\u4ECD\u53EF\u4F7F\u7528\u3002", message };
     return { title: "\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25", detail: "", message };
   }
+  function remoteEntryNameError(name) {
+    if (typeof name !== "string" || !name.trim()) return "\u540D\u79F0\u4E0D\u80FD\u4E3A\u7A7A\u3002";
+    if (name === "." || name === "..") return "\u540D\u79F0\u4E0D\u80FD\u662F . \u6216 ..\u3002";
+    if (name.includes("/") || name.includes("\\")) return "\u540D\u79F0\u4E0D\u80FD\u5305\u542B / \u6216 \\\u3002";
+    if (/[\u0000-\u001f\u007f]/.test(name)) return "\u540D\u79F0\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\u3002";
+    const bytes = typeof TextEncoder === "function" ? new TextEncoder().encode(name).length : name.length;
+    if (bytes > 255) return "\u540D\u79F0\u8D85\u8FC7 255 \u5B57\u8282\u4E0A\u9650\u3002";
+    return "";
+  }
+  function renameSelectionRange(name, type = "file") {
+    const text = String(name ?? "");
+    if (type === "directory") return { start: 0, end: text.length };
+    const dot = text.lastIndexOf(".");
+    return { start: 0, end: dot > 0 ? dot : text.length };
+  }
+  var FILE_SORT_COLUMNS = Object.freeze(["name", "size", "type", "mtime", "permissions"]);
+  var FILE_SORT_KEYS = new Set(FILE_SORT_COLUMNS);
+  var FILE_TYPE_LABELS = {
+    zh: { directory: "\u6587\u4EF6\u5939", file: "\u6587\u4EF6", symlink: "\u94FE\u63A5", broken: "\u5931\u6548\u94FE\u63A5" },
+    en: { directory: "Folder", file: "File", symlink: "Link", broken: "Broken link" }
+  };
+  function normalizeFileLocale(locale) {
+    return String(locale ?? "").trim().toLowerCase().startsWith("en") ? "en" : "zh";
+  }
+  function documentFileLocale() {
+    const doc = typeof document !== "undefined" ? document : null;
+    return normalizeFileLocale(doc && doc.documentElement && doc.documentElement.lang);
+  }
+  function fileCollator(locale) {
+    return new Intl.Collator(normalizeFileLocale(locale) === "en" ? "en" : "zh-CN", { sensitivity: "base", usage: "sort" });
+  }
+  function fileTypeLabel(entry, locale = "zh-CN") {
+    const kind = entry && entry.type === "directory" ? "directory" : entry && entry.broken === true ? "broken" : entry && entry.type === "symlink" ? "symlink" : "file";
+    return FILE_TYPE_LABELS[normalizeFileLocale(locale)][kind];
+  }
+  function compareNames(a, b, locale) {
+    const x = String(a ?? ""), y = String(b ?? "");
+    const primary = fileCollator(locale).compare(x, y);
+    if (primary) return primary;
+    return x < y ? -1 : x > y ? 1 : 0;
+  }
+  function remoteSize(entry) {
+    const value = entry && entry.size !== null && entry.size !== void 0 && entry.size !== "" ? Number(entry.size) : NaN;
+    return Number.isFinite(value) ? value : null;
+  }
+  function remoteMtime(entry) {
+    const raw = entry && entry.mtime;
+    if (raw === null || raw === void 0 || raw === "") return null;
+    const value = raw instanceof Date ? raw.getTime() : typeof raw === "number" ? raw : Date.parse(String(raw));
+    return Number.isFinite(value) ? value : null;
+  }
+  function remotePermissionBits(entry) {
+    const raw = entry && entry.permissions !== void 0 && entry.permissions !== null && entry.permissions !== "" ? entry.permissions : entry && entry.mode;
+    if (typeof raw === "number" && Number.isFinite(raw)) return raw & 511;
+    if (typeof raw === "string" && /^[0-7]{1,4}$/.test(raw.trim())) return parseInt(raw.trim(), 8);
+    return null;
+  }
+  function compareOptionalNumbers(a, b, direction) {
+    if (a === null || b === null) {
+      if (a === b) return 0;
+      return a === null ? 1 : -1;
+    }
+    return (a - b) * direction;
+  }
+  function compareRemoteEntries(a, b, sort = { key: "name", dir: "asc" }, locale = "zh-CN") {
+    const key = FILE_SORT_KEYS.has(sort && sort.key) ? sort.key : "name";
+    const direction = sort && sort.dir === "desc" ? -1 : 1;
+    const aDirectory = Boolean(a && a.type === "directory"), bDirectory = Boolean(b && b.type === "directory");
+    if (aDirectory !== bDirectory) return aDirectory ? -1 : 1;
+    if (key === "name") return compareNames(a && a.name, b && b.name, locale) * direction;
+    if (key === "size") {
+      if (aDirectory) return compareNames(a.name, b.name, locale);
+      const aBroken = Boolean(a && a.broken === true), bBroken = Boolean(b && b.broken === true);
+      if (aBroken !== bBroken) return aBroken ? 1 : -1;
+      if (aBroken) return compareNames(a.name, b.name, locale);
+      return compareOptionalNumbers(remoteSize(a), remoteSize(b), direction) || compareNames(a.name, b.name, locale);
+    }
+    if (key === "type") {
+      const primary = fileCollator(locale).compare(fileTypeLabel(a, locale), fileTypeLabel(b, locale)) * direction;
+      return primary || compareNames(a && a.name, b && b.name, locale);
+    }
+    if (key === "mtime") return compareOptionalNumbers(remoteMtime(a), remoteMtime(b), direction) || compareNames(a && a.name, b && b.name, locale);
+    if (key === "permissions") return compareOptionalNumbers(remotePermissionBits(a), remotePermissionBits(b), direction) || compareNames(a && a.name, b && b.name, locale);
+    return 0;
+  }
+  function sortRemoteEntries(entries, sort = { key: "name", dir: "asc" }, locale = "zh-CN") {
+    return (Array.isArray(entries) ? entries : []).slice().sort((a, b) => compareRemoteEntries(a, b, sort, locale));
+  }
+  function remoteNameMatches(name, query) {
+    const needle = String(query ?? "").toLowerCase();
+    return needle === "" || String(name ?? "").toLowerCase().includes(needle);
+  }
+  function filterRemoteEntries(entries, query) {
+    const needle = String(query ?? "");
+    return (Array.isArray(entries) ? entries : []).filter((entry) => remoteNameMatches(entry && entry.name, needle));
+  }
+  function nextFileSort(sort, key) {
+    if (!FILE_SORT_KEYS.has(key)) return sort;
+    if (sort && sort.key === key) return { key, dir: sort.dir === "desc" ? "asc" : "desc" };
+    return { key, dir: "asc" };
+  }
   var CONTROLLERS = /* @__PURE__ */ new Map();
   function getFileBrowserController(api, sessionId) {
     if (!sessionId || typeof api !== "function") return null;
@@ -1501,18 +1733,27 @@
       CONTROLLERS.delete(sessionId);
     }
   }
-  function createFileBrowserController({ api, sessionId }) {
-    let state = { status: "idle", path: "", inputPath: "", data: null, error: null, selectedNames: [], activeName: null, treeItems: [], treeLoading: [], disconnected: false };
+  function createFileBrowserController({ api, sessionId, locale, getLocale, debounceMs = 250, timers } = {}) {
+    const timerApi = timers || { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id) };
+    let state = { status: "idle", path: "", inputPath: "", data: null, error: null, selectedNames: [], activeName: null, treeItems: [], treeLoading: [], disconnected: false, sort: { key: "name", dir: "asc" }, locale: normalizeFileLocale(typeof getLocale === "function" ? getLocale() : locale ?? documentFileLocale()), searchOpen: false, searchText: "", filter: "", visibleEntries: [] };
     const listeners = /* @__PURE__ */ new Set();
     let generation = 0;
     let treeGeneration = 0;
     let active = true;
     let disposed = false;
+    let filterTimer = null;
     const expanded = /* @__PURE__ */ new Set(["/"]);
     const loaded = /* @__PURE__ */ new Set();
     const loading = /* @__PURE__ */ new Set();
     const ancestorLinks = /* @__PURE__ */ new Map();
     const listedLinks = /* @__PURE__ */ new Map();
+    const visibleEntriesOf = (snapshot) => sortRemoteEntries(filterRemoteEntries(snapshot.data && snapshot.data.entries || [], snapshot.filter), snapshot.sort, snapshot.locale);
+    const cancelFilterTimer = () => {
+      if (filterTimer !== null) {
+        timerApi.clearTimeout(filterTimer);
+        filterTimer = null;
+      }
+    };
     const childrenOf = (parent) => {
       const set = /* @__PURE__ */ new Set([...ancestorLinks.get(parent) || [], ...listedLinks.get(parent) || []]);
       return Array.from(set).sort((a, b) => a.localeCompare(b));
@@ -1554,6 +1795,7 @@
       state = { ...state, ...patch };
       state.treeItems = buildTreeItems();
       state.treeLoading = Array.from(loading);
+      state.visibleEntries = visibleEntriesOf(state);
       for (const listener of listeners) {
         try {
           listener(state);
@@ -1574,8 +1816,17 @@
       }
       listedLinks.set(canonical, childLinks);
     };
-    async function navigate(target) {
-      if (!active || disposed) return;
+    function commitFilter(query, extra = {}) {
+      const matching = new Set(filterRemoteEntries(state.data && state.data.entries || [], query).map((entry) => entry.name));
+      const selectedNames = state.selectedNames.filter((name) => matching.has(name));
+      const activeName = state.activeName && matching.has(state.activeName) ? state.activeName : null;
+      publish({ ...extra, filter: query, selectedNames, activeName });
+    }
+    async function navigate(target, options = {}) {
+      if (!active || disposed) return false;
+      const preserveSearch = options.preserveSearch === true;
+      const preserveSelection = options.preserveSelection === true;
+      const revealName = options.revealName === void 0 || options.revealName === null ? null : String(options.revealName);
       const raw = target === void 0 || target === null ? "" : String(target);
       let requestPath = raw;
       let resolved = state.path || "";
@@ -1594,20 +1845,51 @@
         }
       } catch (error) {
         generation += 1;
-        publish({ status: "error", data: null, selectedNames: [], activeName: null, error: { code: error.code || "INVALID_PATH", message: error.message }, inputPath: raw });
-        return;
+        const patch2 = { status: "error", data: null, error: { code: error.code || "INVALID_PATH", message: error.message }, inputPath: raw };
+        if (!preserveSelection) {
+          patch2.selectedNames = [];
+          patch2.activeName = null;
+        }
+        if (!preserveSearch) {
+          cancelFilterTimer();
+          Object.assign(patch2, { searchOpen: false, searchText: "", filter: "" });
+        }
+        publish(patch2);
+        return false;
       }
+      if (!preserveSearch) cancelFilterTimer();
       const token = ++generation;
-      publish({ status: "loading", path: resolved, inputPath: requestPath || raw, data: null, error: null, selectedNames: [], activeName: null });
+      const patch = { status: "loading", path: resolved, inputPath: requestPath || raw, data: null, error: null };
+      if (!preserveSelection) {
+        patch.selectedNames = [];
+        patch.activeName = null;
+      }
+      if (!preserveSearch) Object.assign(patch, { searchOpen: false, searchText: "", filter: "" });
+      publish(patch);
       try {
         const res = await api("/files/list?sessionId=" + encodeURIComponent(sessionId) + "&path=" + encodeURIComponent(requestPath));
-        if (token !== generation || !active || disposed) return;
+        if (token !== generation || !active || disposed) return false;
         const canonical = res && res.path || resolved || "/";
-        applyListing(canonical, res && res.entries || []);
-        publish({ status: "ready", path: canonical, inputPath: canonical, data: { ...res, path: canonical, entries: res && res.entries || [] }, error: null, selectedNames: [], activeName: null });
+        const entries = Array.isArray(res && res.entries) ? res.entries : [];
+        applyListing(canonical, entries);
+        const visibleNames = new Set(visibleEntriesOf({ data: { entries }, filter: state.filter, sort: state.sort, locale: state.locale }).map((entry) => entry.name));
+        let selectedNames = [];
+        let activeName = null;
+        if (revealName !== null) {
+          if (visibleNames.has(revealName)) {
+            selectedNames = [revealName];
+            activeName = revealName;
+          }
+        } else if (preserveSelection) {
+          selectedNames = state.selectedNames.filter((name) => visibleNames.has(name));
+          activeName = state.activeName && visibleNames.has(state.activeName) ? state.activeName : selectedNames[0] || null;
+        }
+        publish({ status: "ready", path: canonical, inputPath: canonical, data: { ...res || {}, path: canonical, entries }, error: null, selectedNames, activeName });
+        return true;
       } catch (error) {
-        if (token !== generation || !active || disposed) return;
+        if (token !== generation || !active || disposed) return false;
         publish({ status: "error", path: resolved, inputPath: requestPath || raw, data: null, error: { code: error && error.code || "REQUEST_FAILED", message: error && error.message || String(error) }, selectedNames: [], activeName: null });
+        return false;
       }
     }
     async function loadTreeDirectory(path) {
@@ -1641,20 +1923,171 @@
         if (!loaded.has(path)) loadTreeDirectory(path);
       }
     }
+    function toggleSort(key) {
+      if (!active || disposed) return;
+      const sort = nextFileSort(state.sort, key);
+      if (sort === state.sort || sort.key === state.sort.key && sort.dir === state.sort.dir) return;
+      publish({ sort });
+    }
+    function setLocale(value) {
+      if (!active || disposed) return;
+      const next = normalizeFileLocale(value);
+      if (next !== state.locale) publish({ locale: next });
+    }
+    function openSearch() {
+      if (!active || disposed || state.searchOpen) return;
+      publish({ searchOpen: true });
+    }
+    function closeSearch() {
+      if (!active || disposed) return;
+      cancelFilterTimer();
+      commitFilter("", { searchOpen: false, searchText: "" });
+    }
+    function submitSearch() {
+      if (!active || disposed) return;
+      cancelFilterTimer();
+      commitFilter(state.searchText);
+    }
+    function setSearchText(value) {
+      if (!active || disposed) return;
+      const text = String(value ?? "");
+      cancelFilterTimer();
+      if (text === "") {
+        commitFilter("", { searchOpen: true, searchText: "" });
+        return;
+      }
+      publish(state.searchOpen ? { searchText: text } : { searchOpen: true, searchText: text });
+      filterTimer = timerApi.setTimeout(() => {
+        filterTimer = null;
+        if (active && !disposed) commitFilter(state.searchText);
+      }, debounceMs);
+    }
+    function blurSearch() {
+      if (active && !disposed && state.searchOpen && state.searchText === "") closeSearch();
+    }
     function refresh() {
-      return navigate(state.path || "");
+      return navigate(state.path || "", { preserveSearch: true, preserveSelection: true });
     }
     function up() {
       return navigate(remoteParent(state.path || "/"));
     }
+    async function applyMutationResult(name) {
+      if (!active || disposed) return false;
+      const target = name === void 0 || name === null ? "" : String(name);
+      if (!target) return false;
+      const currentQuery = state.searchOpen ? state.searchText : state.filter;
+      const clearsFilter = currentQuery !== "" && !remoteNameMatches(target, currentQuery);
+      if (clearsFilter) cancelFilterTimer();
+      else if (state.searchOpen && state.searchText !== state.filter) {
+        cancelFilterTimer();
+        commitFilter(state.searchText);
+      }
+      const before = state.path;
+      await navigate(before, { preserveSearch: !clearsFilter, preserveSelection: false, revealName: target });
+      return Boolean(active && !disposed && state.status === "ready" && state.path === before && state.selectedNames.includes(target));
+    }
+    function rewriteTreePaths(oldPath, newPath) {
+      const rewrite = (value) => value === oldPath ? newPath : value.startsWith(oldPath + "/") ? newPath + value.slice(oldPath.length) : value;
+      const rewriteSet = (set) => {
+        const next = /* @__PURE__ */ new Set();
+        for (const value of set) next.add(rewrite(value));
+        set.clear();
+        for (const value of next) set.add(value);
+      };
+      const rewriteLinks = (map) => {
+        const next = /* @__PURE__ */ new Map();
+        for (const [key, children] of map) {
+          const nextKey = rewrite(key);
+          if (!next.has(nextKey)) next.set(nextKey, /* @__PURE__ */ new Set());
+          const target = next.get(nextKey);
+          for (const child of children) target.add(rewrite(child));
+        }
+        map.clear();
+        for (const [key, children] of next) map.set(key, children);
+      };
+      for (const set of [expanded, loaded, loading]) rewriteSet(set);
+      rewriteLinks(ancestorLinks);
+      rewriteLinks(listedLinks);
+      addAncestorChain(newPath);
+    }
+    async function reloadTreeDirectory(targetPath) {
+      if (!active || disposed || !targetPath) return false;
+      const token = treeGeneration;
+      loading.add(targetPath);
+      publish({});
+      try {
+        const res = await api("/files/list?sessionId=" + encodeURIComponent(sessionId) + "&path=" + encodeURIComponent(targetPath));
+        if (token !== treeGeneration || !active || disposed) return false;
+        const canonical = res && res.path || targetPath;
+        const entries = Array.isArray(res && res.entries) ? res.entries : [];
+        applyListing(canonical, entries);
+        if (canonical !== targetPath) {
+          loaded.add(targetPath);
+          listedLinks.set(targetPath, new Set(entries.filter((entry) => entry.type === "directory").map((entry) => joinRemotePath(targetPath, entry.name))));
+        }
+        return true;
+      } catch {
+        return false;
+      } finally {
+        loading.delete(targetPath);
+        if (active && !disposed) publish({});
+      }
+    }
+    async function afterCreate({ dir, name } = {}) {
+      if (!active || disposed) return false;
+      const target = name === void 0 || name === null ? "" : String(name);
+      if (!target) return false;
+      const parent = String(dir || state.path || "/");
+      if (parent === state.path) return applyMutationResult(target);
+      if (loaded.has(parent)) await reloadTreeDirectory(parent);
+      return Boolean(active && !disposed);
+    }
+    async function afterRename({ dir, oldName, newName } = {}) {
+      if (!active || disposed || !dir || !oldName || !newName) return false;
+      const parent = String(dir);
+      const fromName = String(oldName);
+      const toName = String(newName);
+      const oldPath = joinRemotePath(parent, fromName);
+      const newPath = joinRemotePath(parent, toName);
+      if (oldPath !== newPath) rewriteTreePaths(oldPath, newPath);
+      const current = state.path || "/";
+      if (current === oldPath || current.startsWith(oldPath + "/")) {
+        const next = current === oldPath ? newPath : newPath + current.slice(oldPath.length);
+        return navigate(next, { preserveSearch: true, preserveSelection: true });
+      }
+      if (parent === current) return applyMutationResult(toName);
+      if (loaded.has(parent)) return reloadTreeDirectory(parent);
+      return Boolean(active && !disposed);
+    }
+    async function afterDelete({ targets = [], result } = {}) {
+      if (!active || disposed) return false;
+      const removed = new Set(Array.isArray(result && result.deleted) ? result.deleted : []);
+      for (const target of removed) {
+        expanded.delete(target);
+        loaded.delete(target);
+        loading.delete(target);
+        for (const map of [ancestorLinks, listedLinks]) for (const key of Array.from(map.keys())) if (key === target || key.startsWith(target + "/")) map.delete(key);
+      }
+      for (const map of [ancestorLinks, listedLinks]) for (const children of map.values()) for (const target of removed) children.delete(target);
+      const current = state.path || "/";
+      let firstRemoved = null;
+      let cursor = current;
+      while (cursor && cursor !== "/") {
+        if (removed.has(cursor)) firstRemoved = cursor;
+        cursor = remoteParent(cursor);
+      }
+      if (firstRemoved) return navigate(remoteParent(firstRemoved));
+      return refresh();
+    }
     function selectNames(names, activeName) {
       if (!state.data) return;
-      const valid = new Set(state.data.entries.map((entry) => entry.name));
+      const valid = new Set(state.visibleEntries.map((entry) => entry.name));
       publish({ selectedNames: Array.from(new Set(names)).filter((name) => valid.has(name)), activeName: activeName && valid.has(activeName) ? activeName : null });
     }
     function clickEntry(entry, { toggle = false, range = false } = {}) {
       if (!state.data || !entry) return;
-      const entries = state.data.entries;
+      const entries = state.visibleEntries;
+      if (!entries.some((item) => item.name === entry.name)) return;
       const names = state.selectedNames.slice();
       const currentActive = state.activeName;
       if (range && currentActive) {
@@ -1680,10 +2113,11 @@
     function invalidate(reason) {
       if (!active && state.disconnected) return;
       active = false;
+      cancelFilterTimer();
       generation += 1;
       treeGeneration += 1;
       loading.clear();
-      publish({ status: "error", data: null, selectedNames: [], activeName: null, inputPath: "", error: { code: "NOT_CONNECTED", message: reason || "SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00" }, disconnected: true });
+      publish({ status: "error", data: null, selectedNames: [], activeName: null, inputPath: "", error: { code: "NOT_CONNECTED", message: reason || "SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00" }, disconnected: true, searchOpen: false, searchText: "", filter: "" });
     }
     function ensureLoaded() {
       if (active && state.status === "idle") {
@@ -1693,6 +2127,7 @@
       return Promise.resolve();
     }
     function dispose() {
+      cancelFilterTimer();
       disposed = true;
       active = false;
       generation += 1;
@@ -1712,6 +2147,17 @@
       refresh,
       up,
       toggleTree,
+      toggleSort,
+      setLocale,
+      openSearch,
+      closeSearch,
+      submitSearch,
+      setSearchText,
+      blurSearch,
+      applyMutationResult,
+      afterCreate,
+      afterRename,
+      afterDelete,
       clickEntry,
       keyboardMove,
       selectNames,
@@ -1720,9 +2166,12 @@
       },
       invalidate,
       dispose,
+      visibleEntries() {
+        return state.visibleEntries.slice();
+      },
       selectedEntries() {
         const selected = new Set(state.selectedNames);
-        return (state.data && state.data.entries || []).filter((entry) => selected.has(entry.name));
+        return state.visibleEntries.filter((entry) => selected.has(entry.name));
       }
     };
     return controller;
@@ -1861,66 +2310,567 @@
       h("button", { type: "button", className: "sd-address-edit", "aria-label": "\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84", title: "\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84", onClick: beginEdit }, "\u270E")
     );
   }
-  function DirectoryTree({ h, controller, snapshot }) {
+  function DirectoryTree({ h, controller, snapshot, onTreeContextMenu }) {
     return h(
       "aside",
       { className: "xd-dir-pane", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u6811" },
       h("div", { className: "xd-dir-head" }, h("strong", null, "\u76EE\u5F55"), h("span", { className: "xd-dim" }, " / ")),
       h("ul", { className: "xd-tree", role: "tree", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u6811" }, snapshot.treeItems.map((item) => h(
         "li",
-        { key: item.path, role: "treeitem", "aria-level": item.depth + 1, "aria-expanded": item.expanded, "aria-selected": item.current, className: "xd-tree-row" + (item.current ? " current" : ""), "data-tree-path": item.path, style: { paddingLeft: 5 + item.depth * 13 + "px" } },
+        { key: item.path, role: "treeitem", tabIndex: -1, "aria-level": item.depth + 1, "aria-expanded": item.expanded, "aria-selected": item.current, className: "xd-tree-row" + (item.current ? " current" : ""), "data-tree-path": item.path, style: { paddingLeft: 5 + item.depth * 13 + "px" }, onContextMenu: (event) => onTreeContextMenu && onTreeContextMenu(event, item) },
         h("button", { type: "button", className: "xd-tree-toggle", "aria-label": (item.expanded ? "\u6298\u53E0\u76EE\u5F55 " : "\u5C55\u5F00\u76EE\u5F55 ") + item.path, disabled: !item.canExpand && !item.loading, title: item.loading ? "\u6B63\u5728\u8BFB\u53D6\u2026" : item.expanded ? "\u6298\u53E0" : "\u5C55\u5F00", onClick: () => controller.toggleTree(item.path) }, item.loading ? "\u2026" : item.canExpand ? item.expanded ? "\u25BE" : "\u25B8" : "\xB7"),
         h("button", { type: "button", className: "xd-tree-name", title: item.path, "aria-current": item.current ? "location" : void 0, onClick: () => controller.navigate(item.path) }, item.label)
       ))),
       snapshot.status === "ready" ? null : h("div", { className: "xd-tree-status xd-dim", role: "status" }, snapshot.status === "loading" ? "\u6B63\u5728\u540C\u6B65\u76EE\u5F55\u6811\u2026" : "\u76EE\u5F55\u6811\u4EC5\u663E\u793A\u5DF2\u9A8C\u8BC1\u7684\u76EE\u5F55\u3002")
     );
   }
-  function FilesTool({ h, R, api, sessionId, settings, notify, confirmed }) {
+  function formatFileMtime(value) {
+    if (value === null || value === void 0 || value === "") return "\u2014";
+    const date = value instanceof Date ? value : new Date(value);
+    if (!Number.isFinite(date.getTime())) return "\u2014";
+    const pad = (number) => String(number).padStart(2, "0");
+    return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + " " + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds());
+  }
+  var FILE_SORT_HEADERS = [["name", "\u540D\u79F0"], ["size", "\u5927\u5C0F"], ["type", "\u7C7B\u578B"], ["mtime", "\u4FEE\u6539\u65F6\u95F4"], ["permissions", "\u6743\u9650"]];
+  var DELETE_TERMINAL = /* @__PURE__ */ new Set(["completed", "failed", "cancelled"]);
+  var TRANSFER_TERMINAL = /* @__PURE__ */ new Set(["done", "failed", "cancelled"]);
+  function FileContextMenu({ h, R, menu, onClose, onAction }) {
+    const ref = R.useRef(null);
+    const closeRef = R.useRef(onClose);
+    closeRef.current = onClose;
+    R.useEffect(() => {
+      const first = ref.current?.querySelector('[role="menuitem"]:not(:disabled)');
+      try {
+        first?.focus?.({ preventScroll: true });
+      } catch {
+        first?.focus?.();
+      }
+      const onPointer = (event) => {
+        if (ref.current && !ref.current.contains(event.target)) closeRef.current?.(false);
+      };
+      const onKey = (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          closeRef.current?.(true);
+        }
+      };
+      const onScroll = () => closeRef.current?.(false);
+      document.addEventListener("pointerdown", onPointer, true);
+      document.addEventListener("keydown", onKey, true);
+      window.addEventListener("scroll", onScroll, true);
+      window.addEventListener("resize", onScroll);
+      return () => {
+        document.removeEventListener("pointerdown", onPointer, true);
+        document.removeEventListener("keydown", onKey, true);
+        window.removeEventListener("scroll", onScroll, true);
+        window.removeEventListener("resize", onScroll);
+      };
+    }, [menu.key]);
+    if (!menu) return null;
+    const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1024;
+    const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 768;
+    const left = Math.max(4, Math.min(menu.x, viewportWidth - 212));
+    const top = Math.max(4, Math.min(menu.y, viewportHeight - menu.items.length * 34 - 20));
+    const move = (event) => {
+      const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
+      if (!keys.includes(event.key) || !ref.current) return;
+      const items = Array.from(ref.current.querySelectorAll('[role="menuitem"]:not(:disabled)'));
+      if (!items.length) return;
+      event.preventDefault();
+      const index = items.indexOf(document.activeElement);
+      let next = index;
+      if (event.key === "ArrowDown") next = (index + 1 + items.length) % items.length;
+      else if (event.key === "ArrowUp") next = (index - 1 + items.length) % items.length;
+      else if (event.key === "Home") next = 0;
+      else next = items.length - 1;
+      items[next]?.focus?.();
+    };
+    return h(
+      "div",
+      { ref, className: "xd-context-menu", role: "menu", "aria-label": menu.kind === "tree" ? "\u76EE\u5F55\u6811\u64CD\u4F5C" : "\u9009\u4E2D\u9879\u76EE\u64CD\u4F5C", "data-context-kind": menu.kind, style: { left: left + "px", top: top + "px" }, onContextMenu: (event) => event.preventDefault(), onKeyDown: move },
+      menu.items.map((item) => h("button", { key: item.id, type: "button", role: "menuitem", className: "xd-context-item" + (item.danger ? " danger" : ""), disabled: Boolean(item.disabled), onClick: () => onAction(item.id) }, item.label))
+    );
+  }
+  function EntryDialog({ h, R, dialog, entries, currentPath, api, sessionId, controller, onClose, onDone }) {
+    const rename = dialog.mode === "rename";
+    const [value, setValue] = R.useState(rename ? dialog.oldName : "");
+    const [error, setError] = R.useState("");
+    const [busy, setBusy] = R.useState(false);
+    const inputRef = R.useRef(null);
+    const mounted = R.useRef(true);
+    R.useEffect(() => () => {
+      mounted.current = false;
+    }, []);
+    R.useEffect(() => {
+      const timer = setTimeout(() => {
+        const input = inputRef.current;
+        if (!input) return;
+        input.focus();
+        if (rename) {
+          const range = renameSelectionRange(dialog.oldName, dialog.type);
+          try {
+            input.setSelectionRange(range.start, range.end);
+          } catch {
+          }
+        } else input.select?.();
+      }, 0);
+      return () => clearTimeout(timer);
+    }, []);
+    function requestClose() {
+      if (!busy) onClose();
+    }
+    function validate(name) {
+      const invalid = remoteEntryNameError(name);
+      if (invalid) return invalid;
+      if (dialog.dir !== currentPath) return "";
+      if (entries.some((entry) => entry.name === name && !(rename && name === dialog.oldName))) return "\u540C\u4E00\u76EE\u5F55\u5DF2\u5B58\u5728\u300C" + name + "\u300D\uFF1B\u672A\u8986\u76D6\u4EFB\u4F55\u5185\u5BB9\u3002";
+      return "";
+    }
+    async function submit(event) {
+      event.preventDefault();
+      if (busy) return;
+      const name = value;
+      const invalid = validate(name);
+      if (invalid) {
+        setError(invalid);
+        inputRef.current?.focus();
+        return;
+      }
+      setError("");
+      setBusy(true);
+      let result;
+      try {
+        if (rename) result = await api("/files/rename", { method: "POST", body: { sessionId, dir: dialog.dir, oldName: dialog.oldName, newName: name } });
+        else result = await api("/files/create", { method: "POST", body: { sessionId, dir: dialog.dir, name, kind: dialog.mode === "create-dir" ? "directory" : "file" } });
+      } catch (err) {
+        if (!mounted.current) return;
+        setBusy(false);
+        setError(errorText(err));
+        setTimeout(() => {
+          if (mounted.current) inputRef.current?.focus();
+        }, 0);
+        return;
+      }
+      if (!mounted.current) return;
+      try {
+        if (rename) await controller.afterRename({ dir: dialog.dir, oldName: dialog.oldName, newName: name });
+        else await controller.afterCreate({ dir: dialog.dir, name });
+      } catch {
+      }
+      if (!mounted.current) return;
+      const note = rename ? result && result.unchanged ? "\u540D\u79F0\u672A\u53D8\uFF1A" + name + "\u3002" : "\u5DF2\u91CD\u547D\u540D\u300C" + dialog.oldName + "\u300D\u4E3A\u300C" + name + "\u300D\u3002" : (dialog.mode === "create-dir" ? "\u5DF2\u65B0\u5EFA\u6587\u4EF6\u5939\uFF1A" : "\u5DF2\u65B0\u5EFA\u6587\u4EF6\uFF1A") + name + "\u3002";
+      onDone(note);
+    }
+    const kindLabel = rename ? "\u91CD\u547D\u540D\u9879\u76EE" : dialog.mode === "create-dir" ? "\u65B0\u5EFA\u6587\u4EF6\u5939" : "\u65B0\u5EFA\u6587\u4EF6";
+    const title = rename ? dialog.source === "tree" ? "\u91CD\u547D\u540D\u6587\u4EF6\u5939" : "\u91CD\u547D\u540D\u9879\u76EE" : kindLabel;
+    const actionLabel = rename ? "\u4FDD\u5B58" : dialog.mode === "create-dir" ? "\u521B\u5EFA\u6587\u4EF6\u5939" : "\u521B\u5EFA\u6587\u4EF6";
+    return h(
+      "div",
+      { className: "sd-overlay2 xd-dialog-overlay", "data-dialog-kind": dialog.mode, onMouseDown: (event) => {
+        if (event.target === event.currentTarget) requestClose();
+      } },
+      h(
+        "div",
+        { className: "sd-dialog small xd-file-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "xd-entry-dialog-title", "aria-describedby": "xd-entry-dialog-desc", onKeyDown: (event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            requestClose();
+          }
+        } },
+        h("header", { className: "sd-dialog-head" }, h("div", null, h("span", { id: "xd-entry-dialog-title" }, title)), h("button", { type: "button", className: "sd-iconbtn", onClick: requestClose, disabled: busy, "aria-label": "\u5173\u95ED" + kindLabel + "\u5BF9\u8BDD\u6846" }, "\u2715")),
+        h(
+          "form",
+          { className: "sd-dialog-body xd-file-dialog-body", onSubmit: submit },
+          h("p", { id: "xd-entry-dialog-desc", className: "xd-dialog-desc" }, rename ? "\u5728\u300C" + dialog.dir + "\u300D\u4E2D\u91CD\u547D\u540D\u300C" + dialog.oldName + "\u300D\uFF1B\u4EC5\u6539\u53D8\u540D\u79F0\uFF0C\u4E0D\u8986\u76D6\u5176\u4ED6\u9879\u76EE\u3002" : "\u5728\u300C" + dialog.dir + "\u300D\u4E2D\u65B0\u5EFA" + (dialog.mode === "create-dir" ? "\u6587\u4EF6\u5939" : "\u6587\u4EF6") + "\uFF1B\u4E0D\u4F1A\u8986\u76D6\u5DF2\u6709\u9879\u76EE\u3002"),
+          h("label", { className: "sd-field xd-dialog-field" }, "\u540D\u79F0", h("input", { ref: inputRef, className: "sd-input", "aria-label": "\u540D\u79F0", value, autoComplete: "off", spellCheck: false, "aria-invalid": Boolean(error), "aria-describedby": error ? "xd-entry-dialog-error" : "xd-entry-dialog-hint", onChange: (event) => setValue(event.target.value), disabled: busy })),
+          error ? h("div", { id: "xd-entry-dialog-error", className: "xd-error-inline xd-dialog-error", role: "alert" }, error) : null,
+          h("p", { id: "xd-entry-dialog-hint", className: "xd-dialog-hint" }, rename ? "Esc \u53D6\u6D88\uFF1B\u540D\u79F0\u4E0D\u5408\u6CD5\u6216\u4E0E\u540C\u76EE\u5F55\u73B0\u6709\u9879\u76EE\u91CD\u540D\u65F6\u4E0D\u4F1A\u53D1\u9001\u8BF7\u6C42\u3002" : "Esc \u53D6\u6D88\uFF1B\u540D\u79F0\u4E0D\u80FD\u5305\u542B / \u6216 \\\uFF0C\u4E14\u4E0D\u4F1A\u8986\u76D6\u540C\u540D\u9879\u76EE\u3002"),
+          h("footer", { className: "sd-dialog-foot xd-dialog-actions" }, h("button", { type: "button", className: "sd-btn ghost", onClick: requestClose, disabled: busy }, "\u53D6\u6D88"), h("button", { type: "submit", className: "sd-btn primary xd-dialog-submit", disabled: busy }, busy ? "\u5904\u7406\u4E2D\u2026" : actionLabel))
+        )
+      )
+    );
+  }
+  function deleteResultNotice(job, task) {
+    const deleted = Number.isFinite(task.deletedCount) ? task.deletedCount : (task.deleted || []).length;
+    const remaining = Array.from(task.remaining || []);
+    const failed = Array.from(task.failed || []);
+    const selected = job.rootPaths.length || job.names.length;
+    const remainingNames = remaining.slice(0, 4).map((path) => path.slice(path.lastIndexOf("/") + 1)).join("\u3001") + (remaining.length > 4 ? " \u7B49" : "");
+    if (task.status === "cancelled") {
+      return remaining.length === 0 ? { kind: "cancelled", status: "cancelled", title: "\u5220\u9664\u5DF2\u7ED3\u675F\uFF08\u6536\u5230\u53D6\u6D88\u8BF7\u6C42\uFF09", text: "\u5DF2\u5220\u9664 " + deleted + " \u9879\uFF1B\u53D6\u6D88\u8BF7\u6C42\u5230\u8FBE\u65F6\u5DF2\u6CA1\u6709\u672A\u5B8C\u6210\u7684\u9009\u4E2D\u9879\u76EE\u3002\u5DF2\u5220\u9664\u5185\u5BB9\u4E0D\u4F1A\u56DE\u6EDA\u3002" } : { kind: "cancelled", status: "cancelled", title: "\u5220\u9664\u5DF2\u53D6\u6D88", text: "\u5DF2\u5220\u9664 " + deleted + " \u9879\uFF1B" + remaining.length + " \u4E2A\u9009\u4E2D\u9879\u76EE\u672A\u5B8C\u6210/\u4FDD\u7559\u3002\u5DF2\u53D1\u51FA\u7684\u5220\u9664\u8BF7\u6C42\u5DF2\u7ED3\u675F\uFF0C\u672A\u5B8C\u6210\u7684\u9879\u76EE\u4E0D\u4F1A\u5220\u9664\uFF1B\u5DF2\u5220\u9664\u5185\u5BB9\u4E0D\u4F1A\u56DE\u6EDA\u3002" + (remainingNames ? "\u672A\u5B8C\u6210/\u4FDD\u7559\uFF1A" + remainingNames + "\u3002" : "") };
+    }
+    if (task.status === "failed" || failed.length > 0 || remaining.length > 0) {
+      const first = failed[0] && failed[0].message || "\u670D\u52A1\u5668\u672A\u5220\u9664\u90E8\u5206\u9879\u76EE";
+      return { kind: "failed", status: "failed", title: "\u5220\u9664\u90E8\u5206\u5931\u8D25", text: "\u5DF2\u5220\u9664 " + deleted + " \u9879\uFF1B\u4ECD\u6709 " + remaining.length + " \u4E2A\u9009\u4E2D\u9879\u76EE\u672A\u5220\u9664\uFF0C\u8BB0\u5F55\u5230 " + failed.length + " \u4E2A\u9519\u8BEF\u3002\u9996\u4E2A\u9519\u8BEF\uFF1A" + first + (remainingNames ? "\u672A\u5220\u9664/\u4FDD\u7559\uFF1A" + remainingNames + "\u3002" : "") };
+    }
+    return { kind: "success", status: "completed", title: "\u5220\u9664\u5B8C\u6210", text: "\u5DF2\u5220\u9664 " + deleted + " \u9879\uFF08" + selected + " \u4E2A\u9009\u4E2D\u9879\u76EE\uFF09\u3002", detail: job.includesDirectory ? "\u6240\u9009\u6587\u4EF6\u5939\u5DF2\u8FDE\u540C\u5185\u5BB9\u9012\u5F52\u5220\u9664\uFF0C\u672A\u56DE\u6EDA\u3002" : "" };
+  }
+  function DeleteDialog({ h, R, job, api, sessionId, controller, pollMs = 70, onClose, onFinished }) {
+    const [phase, setPhase] = R.useState("confirm");
+    const [task, setTask] = R.useState(null);
+    const [cancelBusy, setCancelBusy] = R.useState(false);
+    const [error, setError] = R.useState("");
+    const [cancelError, setCancelError] = R.useState("");
+    const mounted = R.useRef(true);
+    const runRef = R.useRef(0);
+    R.useEffect(() => () => {
+      mounted.current = false;
+      runRef.current += 1;
+    }, []);
+    const uncertainNotice = () => ({ kind: "uncertain", status: "uncertain", title: "\u5220\u9664\u7ED3\u679C\u672A\u77E5", text: (error || "\u65E0\u6CD5\u786E\u8BA4\u5220\u9664\u4EFB\u52A1\u7684\u6700\u7EC8\u72B6\u6001\u3002") + " \u5DF2\u8BF7\u6C42\u91CD\u65B0\u8BFB\u53D6\u5F53\u524D\u76EE\u5F55\uFF1B\u5DF2\u53D1\u51FA\u7684\u5220\u9664\u8BF7\u6C42\u53EF\u80FD\u5DF2\u7ECF\u751F\u6548\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u56DE\u6EDA\uFF0C\u8BF7\u6838\u5BF9\u5269\u4F59\u9879\u76EE\u3002" });
+    const dismiss = () => {
+      if (phase === "confirm") onClose(null);
+      else if (phase === "error") onClose(uncertainNotice());
+    };
+    async function follow(jobId, first) {
+      const run = ++runRef.current;
+      let latest = first;
+      try {
+        for (; ; ) {
+          if (!mounted.current || runRef.current !== run) return;
+          setTask(latest);
+          if (DELETE_TERMINAL.has(latest.status)) break;
+          await new Promise((resolve) => setTimeout(resolve, pollMs));
+          if (!mounted.current || runRef.current !== run) return;
+          const response = await api("/files/delete-status?sessionId=" + encodeURIComponent(sessionId) + "&taskId=" + encodeURIComponent(jobId));
+          latest = response.task;
+        }
+        await controller.afterDelete({ targets: job.rootPaths, result: latest });
+        if (!mounted.current || runRef.current !== run) return;
+        onFinished(deleteResultNotice(job, latest));
+      } catch (err) {
+        if (!mounted.current || runRef.current !== run) return;
+        setError("\u65E0\u6CD5\u786E\u8BA4\u5220\u9664\u4EFB\u52A1\u7684\u6700\u7EC8\u72B6\u6001\uFF1A" + errorText(err) + "\u3002");
+        setPhase("error");
+        try {
+          await controller.refresh();
+        } catch {
+        }
+      }
+    }
+    async function start() {
+      if (phase !== "confirm") return;
+      setError("");
+      setPhase("running");
+      let created;
+      try {
+        created = await api("/files/delete", { method: "POST", body: { sessionId, dir: job.dir, names: job.names } });
+      } catch (err) {
+        if (!mounted.current) return;
+        setPhase("confirm");
+        setError("\u5220\u9664\u8BF7\u6C42\u672A\u88AB\u670D\u52A1\u5668\u63A5\u53D7\uFF1A" + errorText(err));
+        return;
+      }
+      if (!mounted.current) return;
+      const initial = created && created.task;
+      if (!initial) {
+        setPhase("error");
+        setError("\u670D\u52A1\u5668\u672A\u8FD4\u56DE\u5220\u9664\u4EFB\u52A1\u72B6\u6001\uFF1B\u672A\u81EA\u52A8\u91CD\u8BD5\u3002");
+        return;
+      }
+      setTask(initial);
+      await follow(initial.id, initial);
+    }
+    async function requestCancel() {
+      if (!task || cancelBusy || task.cancelRequested || DELETE_TERMINAL.has(task.status)) return;
+      setCancelBusy(true);
+      setCancelError("");
+      try {
+        const response = await api("/files/delete-cancel", { method: "POST", body: { sessionId, taskId: task.id } });
+        if (!mounted.current) return;
+        if (response && response.task) setTask(response.task);
+      } catch (err) {
+        if (mounted.current) setCancelError("\u53D6\u6D88\u8BF7\u6C42\u672A\u9001\u8FBE\uFF1A" + errorText(err) + "\uFF1B\u5220\u9664\u53EF\u80FD\u4ECD\u5728\u7EE7\u7EED\u3002");
+      } finally {
+        if (mounted.current) setCancelBusy(false);
+      }
+    }
+    const deletedCount = task ? task.deletedCount : 0;
+    const remainingCount = task ? task.remaining.length : job.rootPaths.length;
+    const terminal = task && DELETE_TERMINAL.has(task.status);
+    const title = phase === "confirm" ? "\u786E\u8BA4\u5220\u9664" : phase === "error" ? "\u5220\u9664\u7ED3\u679C\u672A\u77E5" : task && task.cancelRequested ? "\u6B63\u5728\u53D6\u6D88\u5220\u9664" : "\u6B63\u5728\u5220\u9664";
+    const header = h("header", { className: "sd-dialog-head" }, h("div", null, h("span", { id: "xd-delete-title" }, title)), phase === "running" ? null : h("button", { type: "button", className: "sd-iconbtn", onClick: dismiss, "aria-label": phase === "error" ? "\u5173\u95ED\u5220\u9664\u72B6\u6001\u63D0\u793A" : "\u5173\u95ED\u5220\u9664\u786E\u8BA4\u5BF9\u8BDD\u6846" }, "\u2715"));
+    let body;
+    if (phase === "confirm") {
+      body = h(
+        R.Fragment,
+        null,
+        h(
+          "div",
+          { className: "sd-dialog-body xd-file-dialog-body" },
+          h("p", { id: "xd-delete-desc", className: "xd-dialog-desc" }, "\u5C06\u5220\u9664\u300C" + job.dir + "\u300D\u4E2D\u7684\u4EE5\u4E0B " + job.rootPaths.length + " \u4E2A\u9009\u4E2D\u9879\u76EE\uFF1A"),
+          h("ul", { className: "xd-dialog-targets", "aria-label": "\u5F85\u5220\u9664\u9879\u76EE" }, job.names.map((name, index) => h("li", { key: name }, job.targets && job.targets[index] && job.targets[index].type === "directory" ? "\u6587\u4EF6\u5939 " : "", name))),
+          job.includesDirectory ? h("p", { className: "xd-dialog-danger" }, "\u5C06\u9012\u5F52\u5220\u9664\u6240\u9009\u6587\u4EF6\u5939\u53CA\u5176\u4E2D\u7684\u5168\u90E8\u5185\u5BB9\uFF0C\u4E14\u4E0D\u53EF\u6062\u590D\u3002") : null,
+          job.includesSymlink ? h("p", { className: "xd-dialog-symlink" }, "\u7B26\u53F7\u94FE\u63A5\u53EA\u5220\u9664\u94FE\u63A5\u672C\u8EAB\uFF0C\u4E0D\u8DDF\u968F\u6216\u5220\u9664\u94FE\u63A5\u76EE\u6807\u7684\u5185\u5BB9\u3002") : null,
+          job.includesDirectory ? null : h("p", { className: "xd-dialog-danger" }, "\u6240\u9009\u9879\u76EE\u5220\u9664\u540E\u4E0D\u53EF\u6062\u590D\u3002"),
+          h("p", { className: "xd-dialog-hint" }, "\u6B64\u65F6\u5C1A\u672A\u53D1\u9001\u5220\u9664\u8BF7\u6C42\u3002\u53D6\u6D88\u4E0D\u4F1A\u5220\u9664\u4EFB\u4F55\u5185\u5BB9\u3002"),
+          error ? h("div", { className: "xd-error-inline xd-dialog-error", role: "alert" }, error) : null
+        ),
+        h("footer", { className: "sd-dialog-foot xd-dialog-actions" }, h("button", { type: "button", className: "sd-btn ghost", autoFocus: true, onClick: () => onClose(null) }, "\u53D6\u6D88"), h("button", { type: "button", className: "sd-btn danger xd-delete-confirm", disabled: false, onClick: start }, "\u5220\u9664"))
+      );
+    } else if (phase === "running") {
+      body = h(
+        R.Fragment,
+        null,
+        h(
+          "div",
+          { className: "sd-dialog-body xd-file-dialog-body", "aria-busy": "true" },
+          h("p", { className: "xd-dialog-desc" }, task && task.cancelRequested ? "\u6B63\u5728\u53D6\u6D88\uFF1A\u7B49\u5F85\u5DF2\u7ECF\u53D1\u51FA\u7684\u5220\u9664\u8BF7\u6C42\u7ED3\u675F\uFF0C\u4E0D\u518D\u53D1\u51FA\u65B0\u7684\u5220\u9664\u8BF7\u6C42\uFF1B\u5DF2\u5220\u9664\u5185\u5BB9\u4E0D\u4F1A\u56DE\u6EDA\u3002" : "\u6B63\u5728\u5220\u9664\u6240\u9009\u9879\u76EE\uFF1B\u7B49\u5F85 SFTP \u64CD\u4F5C\u5B8C\u6210\u3002"),
+          h("div", { className: "xd-delete-progress", role: "status", "aria-live": "polite" }, h("strong", null, "\u5DF2\u5220\u9664 " + deletedCount + " \u9879"), h("span", null, "\u9009\u4E2D " + job.rootPaths.length + " \u9879\uFF0C\u5C1A\u4F59 " + remainingCount + " \u9879\u9876\u5C42\u76EE\u6807 \xB7 \u8FDB\u884C\u4E2D\u8BF7\u6C42 " + (task && task.stats && task.stats.active || 0) + (task && task.failedCount ? " \xB7 \u9519\u8BEF " + task.failedCount + " \u4E2A" : ""))),
+          cancelError ? h("div", { className: "xd-error-inline xd-dialog-error", role: "alert", style: { marginTop: "9px" } }, cancelError) : null
+        ),
+        h("footer", { className: "sd-dialog-foot xd-dialog-actions" }, h("span", { className: "xd-dialog-hint", style: { marginRight: "auto" } }, "\u53D6\u6D88\u53EA\u505C\u6B62\u540E\u7EED\u961F\u5217\uFF1B\u5DF2\u53D1\u51FA\u7684\u8BF7\u6C42\u548C\u5DF2\u5220\u9664\u5185\u5BB9\u4E0D\u4F1A\u56DE\u6EDA\u3002"), h("button", { type: "button", className: "sd-btn ghost xd-delete-cancel", disabled: !task || cancelBusy || Boolean(task.cancelRequested) || terminal, onClick: requestCancel }, terminal ? "\u6B63\u5728\u66F4\u65B0\u76EE\u5F55\u2026" : cancelBusy ? "\u6B63\u5728\u53D1\u9001\u53D6\u6D88\u2026" : task && task.cancelRequested ? "\u6B63\u5728\u53D6\u6D88\u2026" : "\u53D6\u6D88\u5220\u9664"))
+      );
+    } else {
+      body = h(
+        R.Fragment,
+        null,
+        h("div", { className: "sd-dialog-body xd-file-dialog-body" }, h("p", { className: "xd-dialog-error", role: "alert" }, error), h("p", { className: "xd-dialog-hint" }, "\u5DF2\u8BF7\u6C42\u91CD\u65B0\u8BFB\u53D6\u5F53\u524D\u76EE\u5F55\u3002\u8BF7\u5173\u95ED\u6B64\u63D0\u793A\u5E76\u6838\u5BF9\u8FDC\u7AEF\u9879\u76EE\uFF1B\u7CFB\u7EDF\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\uFF0C\u4E5F\u4E0D\u4F1A\u58F0\u79F0\u5220\u9664\u6210\u529F\u3002")),
+        h("footer", { className: "sd-dialog-foot xd-dialog-actions" }, h("button", { type: "button", className: "sd-btn primary xd-delete-dismiss-error", onClick: dismiss }, "\u5173\u95ED\u5E76\u6838\u5BF9\u76EE\u5F55"))
+      );
+    }
+    return h(
+      "div",
+      { className: "sd-overlay2 xd-dialog-overlay", "data-delete-phase": phase, onMouseDown: (event) => {
+        if (event.target === event.currentTarget) dismiss();
+      } },
+      h("div", { className: "sd-dialog small xd-file-dialog xd-delete-dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "xd-delete-title", "aria-describedby": phase === "confirm" ? "xd-delete-desc" : void 0, "aria-busy": phase === "running" ? "true" : void 0, onKeyDown: (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          dismiss();
+        }
+      } }, header, body)
+    );
+  }
+  function uploadResultNotice(task) {
+    const state = task && task.state;
+    const skipped = Number(task && task.skippedCount) || 0;
+    const failed = Array.from(task && task.failedItems || []);
+    const err = task && task.error;
+    if (state === "done" && failed.length === 0) {
+      let text = skipped > 0 ? "\u4E0A\u4F20\u5DF2\u5B8C\u6210\uFF1B\u5DF2\u8DF3\u8FC7 " + skipped + " \u4E2A\u540C\u540D\u6587\u4EF6\u5E76\u4FDD\u7559\u76EE\u6807\u65E7\u7248\uFF0C\u5176\u4F59\u9879\u76EE\u5DF2\u5199\u5165\u8FDC\u7AEF\u3002" : "\u4E0A\u4F20\u5DF2\u5B8C\u6210\uFF0C\u8FDC\u7AEF\u76EE\u5F55\u5DF2\u5237\u65B0\u3002";
+      if (task.conflictPolicy === "skip") text += " \u672C\u6B21\u91C7\u7528\u8DF3\u8FC7\u7B56\u7565\uFF1A\u540C\u540D\u6587\u4EF6\u4FDD\u7559\uFF0C\u76EE\u6807\u72EC\u6709\u5185\u5BB9\u4FDD\u7559\uFF1B\u540C\u540D\u6587\u4EF6\u5939\u4ECD\u5408\u5E76\u3002";
+      else if (task.conflictPolicy === "overwrite") text += " \u672C\u6B21\u91C7\u7528\u8986\u76D6\u7B56\u7565\uFF1A\u540C\u540D\u6587\u4EF6\u7531\u672C\u6B21\u5185\u5BB9\u66FF\u6362\uFF1B\u540C\u540D\u6587\u4EF6\u5939\u5408\u5E76\uFF0C\u76EE\u6807\u72EC\u6709\u5185\u5BB9\u4FDD\u7559\u3002";
+      return { status: "completed", title: "\u4E0A\u4F20\u5B8C\u6210", text };
+    }
+    if (state === "failed" || failed.length > 0) {
+      let detail = err ? (err.code ? err.code + " \xB7 " : "") + (err.message || "") : failed[0] && failed[0].message || "\u670D\u52A1\u5668\u672A\u5B8C\u6210\u4E0A\u4F20";
+      if (err && err.code === "CONFLICT_CONFIRMATION_REQUIRED") detail = "\u76EE\u6807\u5728\u4E0A\u4F20\u524D\u53D1\u751F\u53D8\u5316\uFF0C\u51FA\u73B0\u4E86\u65B0\u7684\u540C\u540D\u51B2\u7A81\uFF1B\u672C\u6B21\u672A\u8986\u76D6\u65B0\u76EE\u6807\u3002\u8BF7\u5230\u4F20\u8F93\u9875\u91CD\u8BD5\uFF0C\u5C4A\u65F6\u4F1A\u91CD\u65B0\u68C0\u67E5\u5E76\u786E\u8BA4\u5F53\u524D\u76EE\u6807";
+      return { status: "failed", title: "\u4E0A\u4F20\u5931\u8D25\u6216\u90E8\u5206\u5931\u8D25", text: "\u672C\u6B21\u4E0A\u4F20\u672A\u5B8C\u5168\u6210\u529F\uFF1A" + (skipped > 0 ? "\u8DF3\u8FC7 " + skipped + " \u4E2A\u540C\u540D\u6587\u4EF6\u5E76\u4FDD\u7559\u76EE\u6807\u65E7\u7248\uFF1B" : "") + (err && err.code === "CONFLICT_CONFIRMATION_REQUIRED" ? "" : "\u8BB0\u5F55\u5230 " + failed.length + " \u4E2A\u5931\u8D25\u9879\uFF1B") + detail + "\u3002\u5931\u8D25/\u7C7B\u578B\u4E0D\u7B26\u7684\u51B2\u7A81\u76EE\u6807\u4E0D\u4F1A\u88AB\u66FF\u6362\uFF0C\u5DF2\u53D1\u51FA\u7684\u5176\u4ED6\u5199\u5165\u4E0D\u4F1A\u81EA\u52A8\u56DE\u6EDA\uFF1B\u8BF7\u6838\u5BF9\u8FDC\u7AEF\u5185\u5BB9\u540E\u5728\u4F20\u8F93\u9875\u91CD\u8BD5\u3002" };
+    }
+    if (state === "cancelled") return { status: "cancelled", title: "\u4E0A\u4F20\u5DF2\u53D6\u6D88", text: "\u4E0A\u4F20\u4EFB\u52A1\u5DF2\u53D6\u6D88\uFF1B\u5DF2\u53D1\u51FA\u7684\u5206\u5757\u53EF\u80FD\u5DF2\u7ECF\u5199\u5165\uFF0C\u672A\u5B8C\u6210\u9879\u76EE\u4E0D\u4F1A\u5192\u5145\u6210\u529F\uFF0C\u5DF2\u5199\u5165\u5185\u5BB9\u4E0D\u4F1A\u56DE\u6EDA\u3002\u8BF7\u6838\u5BF9\u8FDC\u7AEF\u5185\u5BB9\u3002" };
+    return { status: "unknown", title: "\u4E0A\u4F20\u7ED3\u679C\u672A\u77E5", text: "\u672A\u80FD\u8BC6\u522B\u4F20\u8F93\u4EFB\u52A1\u7684\u6700\u7EC8\u72B6\u6001\uFF1B\u8BF7\u5230\u4F20\u8F93\u9875\u6838\u5BF9\uFF0C\u7CFB\u7EDF\u4E0D\u4F1A\u81EA\u52A8\u91CD\u590D\u63D0\u4EA4\u3002" };
+  }
+  function FilesTool({ h, R, api, sessionId, settings, notify }) {
     const controller = getFileBrowserController(api, sessionId);
-    const [snapshot, setSnapshot] = R.useState(() => controller ? controller.getSnapshot() : { status: "error", error: { code: "NOT_CONNECTED", message: "\u7F3A\u5C11 SSH \u4F1A\u8BDD" }, data: null, selectedNames: [], activeName: null, treeItems: [], inputPath: "", path: "" });
+    const [snapshot, setSnapshot] = R.useState(() => controller ? controller.getSnapshot() : { status: "error", error: { code: "NOT_CONNECTED", message: "\u7F3A\u5C11 SSH \u4F1A\u8BDD" }, data: null, selectedNames: [], activeName: null, treeItems: [], inputPath: "", path: "", sort: { key: "name", dir: "asc" }, locale: "zh", searchOpen: false, searchText: "", filter: "", visibleEntries: [] });
     const fileRef = R.useRef(null);
+    const uploadButtonRef = R.useRef(null);
+    const uploadRunRef = R.useRef(false);
+    const mountedRef = R.useRef(true);
     const [busy, setBusy] = R.useState("");
+    const [conflictRequest, setConflictRequest] = R.useState(null);
+    const [uploadNotice, setUploadNotice] = R.useState(null);
+    const [uploadProgress, setUploadProgress] = R.useState(null);
+    const [menu, setMenu] = R.useState(null);
+    const [entryDialog, setEntryDialog] = R.useState(null);
+    const [deleteJob, setDeleteJob] = R.useState(null);
+    const [deleteNotice, setDeleteNotice] = R.useState(null);
+    R.useEffect(() => {
+      mountedRef.current = true;
+      return () => {
+        mountedRef.current = false;
+      };
+    }, []);
+    const menuSeqRef = R.useRef(0);
+    const dialogSeqRef = R.useRef(0);
+    const deleteSeqRef = R.useRef(0);
+    const wrapRef = R.useRef(null);
+    const savedScrollRef = R.useRef({ path: null, top: 0 });
+    const searchBoxRef = R.useRef(null);
+    const searchInputRef = R.useRef(null);
+    const searchButtonRef = R.useRef(null);
+    const wasSearchOpenRef = R.useRef(false);
     R.useEffect(() => {
       if (!controller) return void 0;
       const unsubscribe = controller.subscribe(setSnapshot);
       controller.ensureLoaded();
       return unsubscribe;
     }, [controller]);
+    R.useEffect(() => {
+      if (!controller) return void 0;
+      const syncLocale = () => controller.setLocale(documentFileLocale());
+      syncLocale();
+      if (typeof MutationObserver !== "function" || typeof document === "undefined") return void 0;
+      const observer = new MutationObserver(syncLocale);
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+      return () => observer.disconnect();
+    }, [controller]);
+    R.useEffect(() => {
+      if (snapshot.searchOpen && !wasSearchOpenRef.current) {
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select?.();
+      }
+      wasSearchOpenRef.current = Boolean(snapshot.searchOpen);
+    }, [snapshot.searchOpen]);
+    R.useEffect(() => {
+      if (!controller || !snapshot.searchOpen) return void 0;
+      const onPointerDown = (event) => {
+        const box = searchBoxRef.current;
+        if (box && box.contains(event.target)) return;
+        controller.blurSearch();
+      };
+      document.addEventListener("pointerdown", onPointerDown, true);
+      return () => document.removeEventListener("pointerdown", onPointerDown, true);
+    }, [controller, snapshot.searchOpen, snapshot.searchText]);
+    const revealActiveRow = () => {
+      const wrap = wrapRef.current;
+      const activeName = snapshot.activeName;
+      if (!wrap || !activeName) return;
+      const row = Array.from(wrap.querySelectorAll("tbody tr")).find((item) => item.getAttribute("data-file-name") === activeName);
+      if (row && typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    R.useEffect(() => {
+      if (snapshot.status !== "ready") return;
+      const wrap = wrapRef.current;
+      if (!wrap) return;
+      const saved = savedScrollRef.current;
+      if (saved.path === snapshot.path && Number.isFinite(saved.top)) wrap.scrollTop = saved.top;
+      revealActiveRow();
+    }, [snapshot.status, snapshot.filter]);
+    R.useEffect(() => {
+      if (snapshot.status === "ready") revealActiveRow();
+    }, [snapshot.sort && snapshot.sort.key, snapshot.sort && snapshot.sort.dir]);
     if (!controller) return h("div", { className: "xd-tool xd-files" }, h("div", { className: "sd-banner error", role: "status" }, "\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1A\u7F3A\u5C11 SSH \u4F1A\u8BDD"));
     const loading = snapshot.status === "loading" || snapshot.status === "idle";
     const errorInfo = snapshot.error ? fileBrowserErrorMessage(snapshot.error) : null;
     const entries = snapshot.data && snapshot.data.entries || [];
+    const visibleEntries = snapshot.visibleEntries || [];
     const selectedEntries = controller.selectedEntries();
     const selectedEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
-    const canDownload = Boolean(selectedEntry && selectedEntry.type !== "directory");
-    const uploadFiles = async (fileList) => {
-      const files = Array.from(fileList || []);
-      if (!files.length || !snapshot.data) return;
-      setBusy("upload");
-      let queued = 0;
+    const canDownload = Boolean(selectedEntry && selectedEntry.type !== "directory" && selectedEntry.broken !== true);
+    const closeSearchAndFocus = () => {
+      controller.closeSearch();
+      setTimeout(() => searchButtonRef.current?.focus(), 0);
+    };
+    const onSearchKeyDown = (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        controller.submitSearch();
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeSearchAndFocus();
+      }
+    };
+    const finishUploadIssue = (title, text) => {
+      const notice = { status: "error", title, text };
+      if (mountedRef.current) {
+        setUploadNotice(notice);
+        notify(title + "\uFF1A" + text, "error");
+      }
+    };
+    const cancelUploadDecision = () => {
+      setConflictRequest(null);
+      notify("\u5DF2\u53D6\u6D88\u4E0A\u4F20\uFF1A\u6CA1\u6709\u6682\u5B58\u6216\u5199\u5165\u4EFB\u4F55\u5185\u5BB9\uFF0C\u4E5F\u6CA1\u6709\u52A0\u5165\u4F20\u8F93\u961F\u5217\u3002", "");
+      setTimeout(() => uploadButtonRef.current?.focus(), 0);
+    };
+    const runStagedUpload = async (request, policy) => {
+      if (!request || uploadRunRef.current) return;
+      uploadRunRef.current = true;
+      setConflictRequest(null);
+      setUploadNotice(null);
+      setUploadProgress(null);
+      setBusy("staging");
+      const files = request.files, dir = request.dir, manifest = request.manifest;
+      let stage = null, committed = false, commitAttempted = false, aborted = false;
       try {
+        const created = await api("/transfers/upload-stage", { method: "POST", body: { sessionId, remoteDir: dir, manifest, ...policy ? { conflictPolicy: policy } : {} } });
+        stage = created && created.stage;
+        if (!stage || !stage.id) throw Object.assign(new Error("\u670D\u52A1\u5668\u672A\u8FD4\u56DE\u4E0A\u4F20\u6682\u5B58\u6807\u8BC6"), { code: "STAGE_RESPONSE_INVALID" });
         for (const file of files) {
-          const existing = entries.find((entry) => entry.name === file.name && entry.type !== "directory");
-          if (existing && settings && settings["transfer.confirmOverwrite"] && !(confirmed && confirmed("\u8986\u76D6\u8FDC\u7AEF\u6587\u4EF6\uFF1F", "\u8FDC\u7AEF\u76EE\u5F55\u5DF2\u5B58\u5728\u540C\u540D\u6587\u4EF6\u300C" + file.name + "\u300D\u3002\u8986\u76D6\u540E\u65E7\u5185\u5BB9\u5C06\u88AB\u66FF\u6362\uFF1B\u53D6\u6D88\u5219\u8DF3\u8FC7\u6B64\u6587\u4EF6\u3002"))) continue;
-          const buffer = await file.arrayBuffer();
-          const bytes = new Uint8Array(buffer);
-          let binary = "";
-          for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
-          await api("/transfers/upload", { method: "POST", body: { sessionId, name: file.name, remoteDir: snapshot.data.path || ".", dataBase64: btoa(binary) } });
-          queued += 1;
+          await api("/transfers/upload-stage/file?stageId=" + encodeURIComponent(stage.id) + "&path=" + encodeURIComponent(file.name), { method: "PUT", rawBody: file, headers: { "Content-Type": "application/octet-stream" } });
         }
-        if (queued) {
-          notify("\u5DF2\u52A0\u5165\u4F20\u8F93\u961F\u5217\uFF1A" + queued + " \u4E2A\u4E0A\u4F20\u4EFB\u52A1\u3002\u53EF\u5728\u4F20\u8F93\u9875\u67E5\u770B\u8FDB\u5EA6\u3002", "");
-          setTimeout(() => {
-            if (queued) controller.refresh();
-          }, 1500);
+        if (mountedRef.current) setBusy("uploading");
+        commitAttempted = true;
+        const result = await api("/transfers/upload-stage/commit", { method: "POST", body: { stageId: stage.id, ...policy ? { conflictPolicy: policy } : {} } });
+        committed = true;
+        const transfer = result.transfer || Array.isArray(result.transfers) && result.transfers[0];
+        if (!transfer || !transfer.id) throw Object.assign(new Error("\u670D\u52A1\u5668\u672A\u8FD4\u56DE\u4F20\u8F93\u4EFB\u52A1"), { code: "TRANSFER_RESPONSE_INVALID" });
+        if (mountedRef.current) setUploadProgress(transfer);
+        notify(policy === "skip" ? "\u5DF2\u786E\u8BA4\u8DF3\u8FC7\u540C\u540D\u6587\u4EF6\uFF1B\u5176\u4F59\u53EF\u4F20\u8F93\u9879\u76EE\u5DF2\u52A0\u5165\u961F\u5217\u3002" : policy === "overwrite" ? "\u5DF2\u786E\u8BA4\u8986\u76D6\u540C\u540D\u6587\u4EF6\u5E76\u5408\u5E76\u6587\u4EF6\u5939\uFF1B\u4E0A\u4F20\u5DF2\u52A0\u5165\u961F\u5217\u3002" : "\u4E0A\u4F20\u5DF2\u52A0\u5165\u961F\u5217\uFF1B\u5C06\u6309\u5F53\u524D\u51B2\u7A81\u72B6\u6001\u6267\u884C\u3002", "");
+        let latest = transfer;
+        while (!TRANSFER_TERMINAL.has(latest.state)) {
+          await new Promise((resolve) => setTimeout(resolve, 80));
+          const listed = await api("/transfers/list");
+          latest = (listed.transfers || []).find((item) => item.id === transfer.id);
+          if (!latest) throw Object.assign(new Error("\u4F20\u8F93\u961F\u5217\u4E2D\u627E\u4E0D\u5230\u521A\u63D0\u4EA4\u7684\u4EFB\u52A1"), { code: "TRANSFER_NOT_FOUND" });
+          if (mountedRef.current) setUploadProgress(latest);
+        }
+        if (mountedRef.current) {
+          const notice = uploadResultNotice(latest);
+          setUploadNotice(notice);
+          if (notice.status === "failed") notify("\u4E0A\u4F20\u5931\u8D25\u6216\u90E8\u5206\u5931\u8D25\uFF1A" + notice.text, "error");
+        }
+        try {
+          await controller.refresh();
+        } catch {
         }
       } catch (err) {
-        notify("\u4E0A\u4F20\u672A\u52A0\u5165\u961F\u5217\uFF1A" + errorText(err), "error");
+        if (stage && !committed) {
+          try {
+            await api("/transfers/upload-stage/abort", { method: "POST", body: { stageId: stage.id } });
+            aborted = true;
+          } catch {
+          }
+        }
+        if (commitAttempted && !aborted) {
+          if (mountedRef.current) finishUploadIssue("\u4E0A\u4F20\u63D0\u4EA4\u7ED3\u679C\u672A\u77E5", "\u65E0\u6CD5\u786E\u8BA4\u63D0\u4EA4\u662F\u5426\u5DF2\u88AB\u670D\u52A1\u5668\u63A5\u53D7\uFF1A" + errorText(err) + "\u3002\u53EF\u80FD\u5DF2\u5728\u4F20\u8F93\u961F\u5217\u4E2D\uFF1B\u8BF7\u5230\u4F20\u8F93\u9875\u6838\u5BF9\uFF0C\u7CFB\u7EDF\u4E0D\u4F1A\u81EA\u52A8\u91CD\u590D\u63D0\u4EA4\u3002");
+        } else if (mountedRef.current) finishUploadIssue("\u4E0A\u4F20\u672A\u63D0\u4EA4", "\u4E0A\u4F20\u672A\u5B8C\u6210\uFF1A" + errorText(err) + "\u3002\u4F20\u8F93\u4EFB\u52A1\u672A\u63D0\u4EA4\uFF0C\u5DF2\u6E05\u7406\u672C\u6B21\u79C1\u6709\u6682\u5B58\uFF0C\u4E0D\u4FEE\u6539\u8FDC\u7AEF\u76EE\u6807\u3002");
       } finally {
-        setBusy("");
+        uploadRunRef.current = false;
+        if (mountedRef.current) {
+          setBusy("");
+          setUploadProgress(null);
+          setTimeout(() => uploadButtonRef.current?.focus(), 0);
+        }
         if (fileRef.current) fileRef.current.value = "";
       }
+    };
+    const uploadFiles = async (fileList) => {
+      const files = Array.from(fileList || []);
+      if (!files.length || !snapshot.data || uploadRunRef.current) return;
+      const dir = snapshot.data.path || ".";
+      const manifest = files.map((file) => ({ path: file.name, kind: "file", size: file.size }));
+      if (fileRef.current) fileRef.current.value = "";
+      uploadRunRef.current = true;
+      setBusy("checking");
+      setUploadNotice(null);
+      setUploadProgress(null);
+      let preview;
+      try {
+        preview = await api("/transfers/conflicts", { method: "POST", body: { sessionId, direction: "upload", remoteDir: dir, manifest } });
+      } catch (err) {
+        finishUploadIssue("\u4E0A\u4F20\u524D\u68C0\u67E5\u5931\u8D25", "\u672A\u80FD\u8BFB\u53D6\u5F53\u524D\u76EE\u6807\u4EE5\u68C0\u67E5\u51B2\u7A81\uFF1A" + errorText(err) + "\u3002\u672A\u53D1\u9001\u4EFB\u4F55\u6682\u5B58\u6216\u5199\u5165\u8BF7\u6C42\uFF0C\u4E5F\u672A\u52A0\u5165\u961F\u5217\u3002");
+        return;
+      } finally {
+        uploadRunRef.current = false;
+        if (mountedRef.current) {
+          setBusy("");
+          setTimeout(() => uploadButtonRef.current?.focus(), 0);
+        }
+      }
+      if (!mountedRef.current) return;
+      const conflicts = Array.from(preview && preview.conflicts || []);
+      const skipConfirmation = Boolean(settings && settings["transfer.confirmOverwrite"] === false);
+      if (preview && preview.hasConflicts && conflicts.length && !skipConfirmation) {
+        setConflictRequest({ files, dir, manifest, conflicts, direction: "upload" });
+        return;
+      }
+      await runStagedUpload({ files, dir, manifest }, skipConfirmation ? "overwrite" : void 0);
     };
     const downloadSelected = async () => {
       if (!canDownload) return;
@@ -1934,11 +2884,123 @@
         setBusy("");
       }
     };
+    const currentDir = () => {
+      const now = controller.getSnapshot();
+      return now.data && now.data.path || now.path || "/";
+    };
+    const closeMenu = (restoreFocus) => {
+      const trigger = menu && menu.trigger;
+      setMenu(null);
+      if (restoreFocus) setTimeout(() => {
+        if (trigger && trigger.isConnected) trigger.focus?.();
+      }, 0);
+    };
+    const openTableMenu = (event, entry) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const selectedBefore = controller.getSnapshot().selectedNames || [];
+      if (entry && !selectedBefore.includes(entry.name)) controller.clickEntry(entry);
+      const selected = controller.selectedEntries();
+      const items = [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }];
+      if (selected.length === 1) items.push({ id: "rename", label: "\u91CD\u547D\u540D" });
+      if (selected.length > 0) items.push({ id: "delete", label: "\u5220\u9664", danger: true });
+      setMenu({ key: ++menuSeqRef.current, kind: "table", x: event.clientX, y: event.clientY, items, trigger: event.currentTarget });
+    };
+    const openTreeMenu = (event, item) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const path = item.path;
+      const items = [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }];
+      if (path !== "/") items.push({ id: "rename", label: "\u91CD\u547D\u540D" }, { id: "delete", label: "\u5220\u9664", danger: true });
+      setMenu({ key: ++menuSeqRef.current, kind: "tree", targetPath: path, x: event.clientX, y: event.clientY, items, trigger: event.currentTarget });
+    };
+    const openCurrentDirMenu = (event) => {
+      if (event.defaultPrevented) return;
+      const target = event.target;
+      if (target && typeof target.closest === "function" && target.closest('tr[data-file-name],button,input,a,select,textarea,[role="dialog"],[role="alertdialog"]')) return;
+      const now = controller.getSnapshot();
+      if (now.status !== "ready" || !now.data || now.disconnected || loading) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setMenu({ key: ++menuSeqRef.current, kind: "table", items: [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
+    };
+    const openRenameForEntry = (entry) => {
+      const dir = currentDir();
+      setEntryDialog({ key: ++dialogSeqRef.current, mode: "rename", source: "table", dir, oldName: entry.name, type: entry.type || "file" });
+    };
+    const requestTableDelete = (selected, dir) => {
+      if (!selected.length) return;
+      setDeleteNotice(null);
+      setDeleteJob({ key: ++deleteSeqRef.current, source: "table", dir, names: selected.map((entry) => entry.name), rootPaths: selected.map((entry) => joinRemotePath(dir, entry.name)), includesDirectory: selected.some((entry) => entry.type === "directory"), includesSymlink: selected.some((entry) => entry.type === "symlink"), targets: selected.map((entry) => ({ name: entry.name, type: entry.type || "file" })) });
+    };
+    const handleMenuAction = (id) => {
+      const activeMenu = menu;
+      if (!activeMenu) return;
+      setMenu(null);
+      const dir = currentDir();
+      if (id === "create-directory" || id === "create-file") {
+        const targetDir = activeMenu.kind === "tree" ? activeMenu.targetPath : dir;
+        setEntryDialog({ key: ++dialogSeqRef.current, mode: id === "create-directory" ? "create-dir" : "create-file", source: activeMenu.kind, dir: targetDir });
+        return;
+      }
+      if (id === "rename") {
+        if (activeMenu.kind === "table") {
+          const selected = controller.selectedEntries();
+          if (selected.length === 1) openRenameForEntry(selected[0]);
+          return;
+        }
+        const targetPath = activeMenu.targetPath;
+        if (!targetPath || targetPath === "/") return;
+        setEntryDialog({ key: ++dialogSeqRef.current, mode: "rename", source: "tree", dir: remoteParent(targetPath), oldName: targetPath.slice(targetPath.lastIndexOf("/") + 1), type: "directory" });
+        return;
+      }
+      if (id === "delete") {
+        if (activeMenu.kind === "table") {
+          requestTableDelete(controller.selectedEntries(), dir);
+          return;
+        }
+        const targetPath = activeMenu.targetPath;
+        if (!targetPath || targetPath === "/") return;
+        const name = targetPath.slice(targetPath.lastIndexOf("/") + 1);
+        setDeleteNotice(null);
+        setDeleteJob({ key: ++deleteSeqRef.current, source: "tree", dir: remoteParent(targetPath), names: [name], rootPaths: [targetPath], includesDirectory: true, includesSymlink: false, targets: [{ name, type: "directory" }] });
+      }
+    };
+    const onTableKeyDown = (event) => {
+      if (event.defaultPrevented || menu || entryDialog || deleteJob) return;
+      const target = event.target;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+      if (event.key === "F2") {
+        if (selectedEntries.length === 1) {
+          event.preventDefault();
+          openRenameForEntry(selectedEntries[0]);
+        }
+        return;
+      }
+      if (event.key === "Delete" && !event.ctrlKey && !event.metaKey && !event.altKey || event.key === "Backspace" && event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (selectedEntries.length > 0) {
+          event.preventDefault();
+          requestTableDelete(selectedEntries, currentDir());
+        }
+      }
+    };
+    const onEntryDone = (message) => {
+      setEntryDialog(null);
+      if (message) notify(message, "");
+    };
+    const onDeleteClose = (notice) => {
+      setDeleteJob(null);
+      if (notice) setDeleteNotice(notice);
+    };
+    const onDeleteFinished = (notice) => {
+      setDeleteJob(null);
+      setDeleteNotice(notice);
+    };
     const onRowKeyDown = (event, entry, index) => {
-      const next = controller.keyboardMove(index, event.key, entries.length);
+      const next = controller.keyboardMove(index, event.key, visibleEntries.length);
       if (next !== null) {
         event.preventDefault();
-        const nextEntry = entries[next];
+        const nextEntry = visibleEntries[next];
         controller.selectNames([nextEntry.name], nextEntry.name);
         const row = event.currentTarget.parentElement?.querySelector('tr[data-file-index="' + next + '"]');
         row?.focus();
@@ -1955,7 +3017,10 @@
         else controller.clickEntry(entry);
       }
     };
-    const focusIndex = Math.max(0, entries.findIndex((entry) => entry.name === (snapshot.activeName || entries[0]?.name)));
+    const focusIndex = Math.max(0, visibleEntries.findIndex((entry) => entry.name === (snapshot.activeName || visibleEntries[0]?.name)));
+    const sortState = snapshot.sort || { key: "name", dir: "asc" };
+    const sortDir = sortState.dir === "desc" ? "desc" : "asc";
+    const countText = snapshot.status === "ready" ? snapshot.filter ? "\u5171 " + entries.length + " \u9879 \xB7 \u5339\u914D " + visibleEntries.length + " \u9879" : "\u5171 " + entries.length + " \u9879" : "";
     return h(
       "div",
       { className: "xd-tool xd-files" },
@@ -1965,49 +3030,82 @@
         h("button", { type: "button", className: "sd-btn ghost xd-files-up", onClick: () => controller.up(), disabled: !snapshot.path || loading, title: "\u8FD4\u56DE\u4E0A\u7EA7\u76EE\u5F55" }, "\u4E0A\u4E00\u7EA7"),
         h("button", { type: "button", className: "sd-btn ghost xd-files-refresh", onClick: () => controller.refresh(), disabled: loading }, loading ? "\u8F7D\u5165\u4E2D\u2026" : "\u5237\u65B0"),
         h(AddressBar, { h, R, controller, snapshot, settings }),
+        snapshot.searchOpen ? h(
+          "div",
+          { ref: searchBoxRef, className: "xd-file-search", role: "search", "aria-label": "\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D" },
+          h("input", { ref: searchInputRef, type: "text", className: "sd-input xd-file-search-input", "aria-label": "\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D", placeholder: "\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D\u2026", value: snapshot.searchText || "", spellCheck: false, autoComplete: "off", onChange: (event) => controller.setSearchText(event.target.value), onKeyDown: onSearchKeyDown, onBlur: (event) => {
+            const box = event.currentTarget.closest(".xd-file-search");
+            if (box && !box.contains(event.relatedTarget)) controller.blurSearch();
+          } }),
+          h("button", { type: "button", className: "sd-btn ghost xd-file-search-clear", "aria-label": "\u6E05\u7A7A\u7B5B\u9009\u5E76\u6536\u8D77\u641C\u7D22", title: "\u6E05\u7A7A\u7B5B\u9009\u5E76\u6536\u8D77\u641C\u7D22\uFF08Esc\uFF09", onClick: closeSearchAndFocus }, "\xD7")
+        ) : h("button", { ref: searchButtonRef, type: "button", className: "sd-btn ghost xd-files-search-toggle", "aria-label": "\u641C\u7D22\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D", title: "\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D", onClick: () => controller.openSearch() }, "\u641C\u7D22"),
         h("input", { ref: fileRef, type: "file", multiple: true, className: "xd-file-input", "aria-label": "\u9009\u62E9\u8981\u4E0A\u4F20\u7684\u672C\u673A\u6587\u4EF6", style: { display: "none" }, onChange: (event) => uploadFiles(event.target.files) }),
-        h("button", { type: "button", className: "sd-btn xd-files-upload", onClick: () => fileRef.current && fileRef.current.click(), disabled: busy === "upload" || loading || !snapshot.data }, busy === "upload" ? "\u8BFB\u53D6\u6587\u4EF6\u2026" : "\u4E0A\u4F20\u6587\u4EF6\u2026"),
-        h("button", { type: "button", className: "sd-btn primary xd-files-download", onClick: downloadSelected, disabled: !canDownload || busy === "download" }, "\u4E0B\u8F7D\u6240\u9009")
+        h("button", { ref: uploadButtonRef, type: "button", className: "sd-btn xd-files-upload", onClick: () => fileRef.current && fileRef.current.click(), disabled: ["checking", "staging", "uploading"].includes(busy) || loading || !snapshot.data || Boolean(conflictRequest), title: "\u5148\u53EA\u8BFB\u68C0\u67E5\u540C\u540D\u51B2\u7A81\uFF0C\u786E\u8BA4\u540E\u4EE5\u539F\u59CB\u6587\u4EF6\u6D41\u5199\u5165\u79C1\u6709\u6682\u5B58\uFF0C\u518D\u63D0\u4EA4\u4F20\u8F93\u961F\u5217" }, busy === "checking" ? "\u68C0\u67E5\u51B2\u7A81\u2026" : busy === "staging" ? "\u5199\u5165\u79C1\u6709\u6682\u5B58\u2026" : busy === "uploading" ? uploadProgress && uploadProgress.state === "queued" ? "\u7B49\u5F85\u4F20\u8F93\u961F\u5217\u2026" : uploadProgress && uploadProgress.state === "running" ? "\u4E0A\u4F20\u4E2D " + Math.min(100, Math.round((Number(uploadProgress.transferred) || 0) * 100 / Math.max(1, Number(uploadProgress.size) || 0))) + "%" : "\u63D0\u4EA4\u4F20\u8F93\u2026" : "\u4E0A\u4F20\u6587\u4EF6\u2026"),
+        h("button", { type: "button", className: "sd-btn primary xd-files-download", onClick: downloadSelected, disabled: !canDownload || busy === "download" || ["checking", "staging", "uploading"].includes(busy) || Boolean(conflictRequest) }, "\u4E0B\u8F7D\u6240\u9009")
       ),
       h(
         "div",
         { className: "xd-files-main" },
-        h(DirectoryTree, { h, controller, snapshot }),
+        h(DirectoryTree, { h, controller, snapshot, onTreeContextMenu: openTreeMenu }),
         h(
           "section",
-          { className: "xd-files-pane", "aria-label": "\u5F53\u524D\u4F1A\u8BDD\u6587\u4EF6" },
-          h("div", { className: "xd-files-current" }, h("strong", null, "\u5F53\u524D\u76EE\u5F55"), h("code", { "aria-label": "\u5F53\u524D\u8FDC\u7AEF\u76EE\u5F55" }, snapshot.path || "\u7B49\u5F85\u8FDC\u7AEF\u89E3\u6790\u2026"), h("span", { className: "xd-dim" }, snapshot.status === "ready" ? "\u5171 " + entries.length + " \u9879" : "")),
+          { className: "xd-files-pane", tabIndex: -1, "aria-label": "\u5F53\u524D\u4F1A\u8BDD\u6587\u4EF6", onContextMenu: openCurrentDirMenu },
+          h("div", { className: "xd-files-current" }, h("strong", null, "\u5F53\u524D\u76EE\u5F55"), h("code", { "aria-label": "\u5F53\u524D\u8FDC\u7AEF\u76EE\u5F55" }, snapshot.path || "\u7B49\u5F85\u8FDC\u7AEF\u89E3\u6790\u2026"), h("span", { className: "xd-dim", "aria-live": "polite" }, countText)),
+          deleteNotice ? h("div", { className: "xd-delete-notice", role: "status", "data-delete-status": deleteNotice.status }, h("div", { className: "xd-delete-notice-text" }, h("strong", null, deleteNotice.title + "\uFF1A"), h("span", null, deleteNotice.text), deleteNotice.detail ? h("span", null, " " + deleteNotice.detail) : null), h("button", { type: "button", className: "sd-btn ghost xd-delete-notice-close", "aria-label": "\u5173\u95ED\u5220\u9664\u7ED3\u679C\u63D0\u793A", onClick: () => setDeleteNotice(null) }, "\u5173\u95ED")) : null,
+          uploadNotice ? h("div", { className: "xd-transfer-notice", role: uploadNotice.status === "failed" || uploadNotice.status === "error" || uploadNotice.status === "uncertain" ? "alert" : "status", "data-transfer-status": uploadNotice.status }, h("div", { className: "xd-transfer-notice-text" }, h("strong", null, uploadNotice.title + "\uFF1A"), h("span", null, uploadNotice.text)), h("button", { type: "button", className: "sd-btn ghost xd-transfer-notice-close", "aria-label": "\u5173\u95ED\u4E0A\u4F20\u7ED3\u679C\u63D0\u793A", onClick: () => setUploadNotice(null) }, "\u5173\u95ED")) : null,
           errorInfo ? h("div", { className: "sd-banner error xd-files-error", role: "status", "data-error-code": snapshot.error.code }, h("strong", null, "\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1A" + errorInfo.title), h("div", null, errorInfo.message), errorInfo.detail ? h("div", { className: "xd-dim" }, errorInfo.detail) : null) : null,
           loading ? h("div", { className: "xd-files-state xd-files-loading", role: "status" }, "\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55\u2026\u65E7\u76EE\u5F55\u5185\u5BB9\u5DF2\u6E05\u9664\uFF0C\u7B49\u5F85 SFTP \u54CD\u5E94\u3002") : null,
           !loading && !errorInfo && snapshot.data && entries.length === 0 ? h("div", { className: "xd-files-state xd-files-empty", role: "status" }, "\u7A7A\u76EE\u5F55\uFF1A\u6B64\u76EE\u5F55\u4E0B\u6CA1\u6709\u6587\u4EF6\u6216\u5B50\u76EE\u5F55\u3002") : null,
-          !loading && !errorInfo && snapshot.data && entries.length > 0 ? h("div", { className: "xd-tablewrap xd-files-tablewrap" }, h(
+          !loading && !errorInfo && snapshot.data && entries.length > 0 && visibleEntries.length === 0 ? h(
+            "div",
+            { className: "xd-files-state xd-files-nomatch", role: "status", "data-filter": snapshot.filter },
+            h("strong", null, "\u6CA1\u6709\u5339\u914D\u7684\u6587\u4EF6\u6216\u6587\u4EF6\u5939"),
+            h("span", null, "\u5F53\u524D\u7B5B\u9009\uFF1A", h("code", null, snapshot.filter), "\u3002\u6309 Esc \u6216\u70B9 \xD7 \u6E05\u7A7A\u641C\u7D22\u5E76\u6536\u8D77\u3002")
+          ) : null,
+          !loading && !errorInfo && snapshot.data && visibleEntries.length > 0 ? h("div", { ref: wrapRef, className: "xd-tablewrap xd-files-tablewrap", onKeyDown: onTableKeyDown, onScroll: (event) => {
+            savedScrollRef.current = { path: snapshot.path, top: event.currentTarget.scrollTop };
+          } }, h(
             "table",
             { className: "xd-table xd-files-table", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u5185\u5BB9", "aria-multiselectable": "true" },
-            h("thead", null, h("tr", null, h("th", { scope: "col" }, "\u540D\u79F0"), h("th", { scope: "col" }, "\u5927\u5C0F"), h("th", { scope: "col" }, "\u6743\u9650"), h("th", { scope: "col" }, "\u4FEE\u6539\u65F6\u95F4"))),
-            h("tbody", null, entries.map((entry, index) => {
+            h("thead", null, h("tr", null, FILE_SORT_HEADERS.map(([key, label]) => {
+              const active = sortState.key === key;
+              const nextDirection = active && sortDir === "asc" ? "\u964D\u5E8F" : "\u5347\u5E8F";
+              return h(
+                "th",
+                { key, scope: "col", className: "xd-sort-col xd-sort-col-" + key, "aria-sort": active ? sortDir === "asc" ? "ascending" : "descending" : "none" },
+                h("button", { type: "button", className: "xd-sort-button" + (active ? " active" : ""), "data-sort-key": key, "aria-label": "\u6309" + label + "\u6392\u5E8F" + (active ? "\uFF08\u5F53\u524D" + (sortDir === "asc" ? "\u5347\u5E8F" : "\u964D\u5E8F") + "\uFF0C\u70B9\u51FB\u5207\u6362\u4E3A" + nextDirection + "\uFF09" : "\uFF0C\u70B9\u51FB\u5347\u5E8F"), title: "\u6309" + label + "\u6392\u5E8F\uFF0C\u70B9\u51FB\u5207\u6362\u4E3A" + nextDirection, onClick: () => controller.toggleSort(key) }, h("span", { className: "xd-sort-label" }, label), active ? h("span", { className: "xd-sort-arrow", "aria-hidden": "true" }, sortDir === "asc" ? "\u2191" : "\u2193") : null)
+              );
+            }))),
+            h("tbody", null, visibleEntries.map((entry, index) => {
               const selected = snapshot.selectedNames.includes(entry.name);
+              const broken = entry.broken === true;
               return h(
                 "tr",
-                { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, "data-file-name": entry.name, "data-file-index": index, "aria-selected": selected, className: selected ? "xd-selected" : "", onClick: (event) => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onDoubleClick: () => {
+                { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, "data-file-name": entry.name, "data-file-index": index, "data-file-type": entry.type || "file", "data-broken": broken ? "true" : void 0, "aria-selected": selected, className: (selected ? "xd-selected" : "") + (broken ? " xd-broken" : ""), onClick: (event) => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onContextMenu: (event) => openTableMenu(event, entry), onDoubleClick: () => {
                   if (entry.type === "directory") controller.navigate(joinRemotePath(snapshot.data.path, entry.name));
                 }, onKeyDown: (event) => onRowKeyDown(event, entry, index) },
-                h("td", null, h("button", { type: "button", className: "xd-filename", tabIndex: -1, title: entry.name, onClick: (event) => {
+                h("td", null, h("button", { type: "button", className: "xd-filename", tabIndex: -1, title: entry.name + (broken ? "\uFF08\u5931\u6548\u94FE\u63A5\uFF09" : ""), onClick: (event) => {
                   event.stopPropagation();
                   controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
                 }, onDoubleClick: (event) => {
                   event.stopPropagation();
                   if (entry.type === "directory") controller.navigate(joinRemotePath(snapshot.data.path, entry.name));
                 } }, entry.type === "directory" ? "\u{1F4C1} " : entry.type === "symlink" ? "\u{1F517} " : "\u{1F4C4} ", entry.name, entry.linkTarget ? " \u2192 " + entry.linkTarget : "")),
-                h("td", null, entry.type === "directory" ? "\u2014" : fmtBytes(entry.size)),
-                h("td", null, entry.permissions || "\u2014"),
-                h("td", null, entry.mtime ? new Date(entry.mtime).toLocaleString() : "\u2014")
+                h("td", { className: "xd-file-size" }, entry.type === "directory" || broken ? "\u2014" : fmtBytes(entry.size)),
+                h("td", { className: "xd-file-type" }, fileTypeLabel(entry, snapshot.locale)),
+                h("td", { className: "xd-file-mtime", title: entry.mtime ? String(entry.mtime) : void 0 }, formatFileMtime(entry.mtime)),
+                h("td", { className: "xd-file-perms" }, entry.permissions || "\u2014")
               );
             }))
           )) : null,
-          h("div", { className: "xd-hint" }, "\u4EC5\u6D4F\u89C8\u6B64 SSH \u4F1A\u8BDD\u7684 SFTP \u76EE\u5F55\uFF1B\u5207\u6362\u4F1A\u8BDD\u540E\u5404\u9875\u4FDD\u7559\u76EE\u5F55\u3002\u53CC\u51FB\u76EE\u5F55\u6216\u6309 Enter \u8FDB\u5165\uFF0CCtrl/\u2318 \u591A\u9009\uFF0CShift \u8FDE\u9009\u3002")
+          h("div", { className: "xd-hint" }, "\u4EC5\u64CD\u4F5C\u6B64 SSH \u4F1A\u8BDD\u7684 SFTP \u76EE\u5F55\uFF1B\u5207\u6362\u4F1A\u8BDD\u540E\u5404\u9875\u4FDD\u7559\u76EE\u5F55\u3002\u53F3\u952E\u9879\u76EE\u6216\u76EE\u5F55\u6811\u53EF\u65B0\u5EFA\u3001\u91CD\u547D\u540D\u3001\u5220\u9664\uFF08/ \u4E0D\u53EF\u6539\u540D\u6216\u5220\u9664\uFF09\u3002\u9009\u4E2D\u540E F2 \u91CD\u547D\u540D\uFF0CDelete\uFF08macOS \u2318\u232B\uFF09\u5220\u9664\u3002\u70B9\u5217\u5934\u6392\u5E8F\uFF0C\u641C\u7D22\u4EC5\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u4E14\u4E0D\u9012\u5F52\u3002\u53CC\u51FB\u76EE\u5F55\u6216\u6309 Enter \u8FDB\u5165\uFF0CCtrl/\u2318 \u591A\u9009\uFF0CShift \u8FDE\u9009\u3002")
         )
       ),
-      h("div", { className: "xd-hint xd-files-foot" }, "\u5F53\u524D\u76EE\u5F55\uFF1A" + (snapshot.data && snapshot.data.path || snapshot.path || "\u2014") + " \xB7 \u4E0A\u4F20/\u4E0B\u8F7D\u901A\u8FC7\u4F20\u8F93\u961F\u5217\u6267\u884C\uFF0C\u4E0D\u963B\u585E\u7EC8\u7AEF\u3002")
+      h("div", { className: "xd-hint xd-files-foot" }, "\u5F53\u524D\u76EE\u5F55\uFF1A" + (snapshot.data && snapshot.data.path || snapshot.path || "\u2014") + " \xB7 \u4E0A\u4F20/\u4E0B\u8F7D\u901A\u8FC7\u4F20\u8F93\u961F\u5217\u6267\u884C\uFF0C\u4E0D\u963B\u585E\u7EC8\u7AEF\u3002"),
+      menu ? h(FileContextMenu, { h, R, menu, onClose: closeMenu, onAction: handleMenuAction }) : null,
+      entryDialog ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: snapshot.data && snapshot.data.path || snapshot.path || "/", api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
+      deleteJob ? h(DeleteDialog, { key: deleteJob.key, h, R, job: deleteJob, api, sessionId, controller, onClose: onDeleteClose, onFinished: onDeleteFinished }) : null,
+      conflictRequest ? h(ConflictDialog, { h, R, conflicts: conflictRequest.conflicts, direction: "upload", remoteDir: conflictRequest.dir, retry: false, onChoose: (policy) => runStagedUpload(conflictRequest, policy), onCancel: cancelUploadDecision }) : null
     );
   }
 
@@ -2064,9 +3162,13 @@
     const percent = total > 0 ? Math.max(0, Math.min(100, Math.round(transferred * 100 / total))) : state === "done" ? 100 : 0;
     return { id: t.id || t.transferId, name: t.name || t.filename || (t.remotePath ? String(t.remotePath).split("/").pop() : "\u672A\u547D\u540D"), direction, state, total, transferred, percent, error: (t.error && typeof t.error === "object" ? (t.error.code ? t.error.code + " \xB7 " : "") + (t.error.message || "") : t.error) || t.errorMessage || "", sessionId: t.sessionId, remotePath: t.remotePath, raw: t };
   }
-  function TransfersTool({ h, R, api, sessionId }) {
+  function TransfersTool({ h, R, api, sessionId, notify }) {
     const [items, setItems] = R.useState([]);
     const [error, setError] = R.useState("");
+    const [conflict, setConflict] = R.useState(null);
+    const [retryBusyId, setRetryBusyId] = R.useState("");
+    const [actionError, setActionError] = R.useState("");
+    const retryLockRef = R.useRef(false);
     const load = R.useCallback(async () => {
       try {
         const res = await api("/transfers/list");
@@ -2097,19 +3199,58 @@
         setError(errorText2(err));
       }
     };
+    const conflictFromError = (id, err) => {
+      if (err && err.code === "CONFLICT_CONFIRMATION_REQUIRED" && err.details && Array.isArray(err.details.conflicts) && err.details.conflicts.length) {
+        const entry = items.find((item) => item.id === id);
+        const direction = err.details.direction || entry && entry.direction || "upload";
+        setConflict({ id, direction, remoteDir: entry && entry.remotePath || "", conflicts: err.details.conflicts });
+        return true;
+      }
+      return false;
+    };
     const retry = async (id) => {
+      if (retryLockRef.current) return;
+      retryLockRef.current = true;
+      setRetryBusyId(id);
+      setActionError("");
       try {
         await api("/transfers/retry", { method: "POST", body: { id } });
         await load();
       } catch (err) {
-        setError(errorText2(err));
+        if (!conflictFromError(id, err)) setActionError(err && err.code === "CONFLICT_CONFIRMATION_REQUIRED" ? "\u76EE\u6807\u5B58\u5728\u540C\u540D\u51B2\u7A81\uFF0C\u4F46\u670D\u52A1\u5668\u6CA1\u6709\u8FD4\u56DE\u53EF\u6838\u5BF9\u7684\u51B2\u7A81\u6E05\u5355\uFF1B\u672A\u91CD\u8BD5\u3002" : "\u672A\u80FD\u91CD\u65B0\u52A0\u5165\u961F\u5217\uFF1A" + errorText2(err));
+      } finally {
+        retryLockRef.current = false;
+        setRetryBusyId("");
       }
+    };
+    const chooseRetry = async (policy) => {
+      const request = conflict;
+      if (!request || retryLockRef.current) return;
+      retryLockRef.current = true;
+      setConflict(null);
+      setRetryBusyId(request.id);
+      setActionError("");
+      try {
+        await api("/transfers/retry", { method: "POST", body: { id: request.id, conflictPolicy: policy } });
+        if (typeof notify === "function") notify(policy === "skip" ? "\u5DF2\u786E\u8BA4\u8DF3\u8FC7\u540C\u540D\u6587\u4EF6\uFF1B\u6B63\u5728\u91CD\u8BD5\u961F\u5217\u4E2D\u7684\u4EFB\u52A1\u3002" : "\u5DF2\u786E\u8BA4\u8986\u76D6\u540C\u540D\u6587\u4EF6\u5E76\u5408\u5E76\u6587\u4EF6\u5939\uFF1B\u6B63\u5728\u91CD\u8BD5\u961F\u5217\u4E2D\u7684\u4EFB\u52A1\u3002", "");
+        await load();
+      } catch (err) {
+        if (!conflictFromError(request.id, err)) setActionError("\u672A\u80FD\u6309\u6240\u9009\u65B9\u5F0F\u91CD\u8BD5\uFF1A" + errorText2(err));
+      } finally {
+        retryLockRef.current = false;
+        setRetryBusyId("");
+      }
+    };
+    const cancelRetry = () => {
+      setConflict(null);
+      if (typeof notify === "function") notify("\u5DF2\u53D6\u6D88\u91CD\u8BD5\uFF1B\u6CA1\u6709\u6539\u52A8\u76EE\u6807\u9879\u76EE\uFF0C\u539F\u4EFB\u52A1\u4FDD\u6301\u539F\u72B6\u6001\u3002", "");
     };
     return h(
       "div",
       { className: "xd-tool xd-transfers" },
       h("div", { className: "xd-toolbar" }, h("span", { className: "xd-dim" }, "\u6392\u961F\u4E0E\u6D3B\u52A8\u4EFB\u52A1 " + items.filter((t) => ["queued", "running"].includes(t.state)).length + " \u4E2A\uFF0C\u5171 " + items.length + " \u4E2A\uFF1B\u5E76\u53D1\u6570\u7531\u9009\u9879\u4E2D\u5FC3\u201C\u5E76\u53D1\u4F20\u8F93\u6570\u201D\u5B9E\u65F6\u63A7\u5236\u3002"), h("button", { type: "button", className: "sd-btn ghost", onClick: load }, "\u5237\u65B0")),
       error ? h("div", { className: "sd-banner error", role: "status" }, "\u4F20\u8F93\u961F\u5217\u8BFB\u53D6\u5931\u8D25\uFF1A" + error) : null,
+      actionError ? h("div", { className: "sd-banner error xd-transfer-action-error", role: "alert" }, actionError) : null,
       h("div", { className: "xd-tablewrap" }, h(
         "table",
         { className: "xd-table", "aria-label": "\u4F20\u8F93\u961F\u5217" },
@@ -2120,10 +3261,11 @@
           h("td", null, t.direction === "download" ? "\u2193 \u4E0B\u8F7D" : "\u2191 \u4E0A\u4F20"),
           h("td", { className: "xd-name" }, t.name),
           h("td", null, stateLabel(t.state), t.error ? h("div", { className: "xd-error-inline", role: "status" }, t.error) : null),
-          h("td", null, h("progress", { max: 100, value: t.percent, "aria-label": t.name + " \u4F20\u8F93\u8FDB\u5EA6", style: { width: "90px", verticalAlign: "middle" } }), " " + t.percent + "%", t.total ? h("div", { className: "xd-dim" }, formatBytes(t.transferred) + " / " + formatBytes(t.total)) : null),
-          h("td", null, ["queued", "running"].includes(t.state) ? h("button", { type: "button", className: "sd-btn ghost", onClick: () => cancel(t.id) }, "\u53D6\u6D88") : null, t.state === "done" && t.direction === "download" ? h("a", { className: "sd-btn ghost", href: "/shelldock/api/transfers/download?id=" + encodeURIComponent(t.id), download: t.name }, "\u4FDD\u5B58\u5230\u672C\u673A") : null, t.state === "failed" || t.state === "cancelled" ? h("button", { type: "button", className: "sd-btn ghost", onClick: () => retry(t.id) }, "\u91CD\u8BD5") : null)
+          h("td", null, h("progress", { max: 100, value: t.percent, "aria-label": t.name + " \u4F20\u8F93\u8FDB\u5EA6", style: { width: "90px", verticalAlign: "middle" } }), " " + t.percent + "%", t.total ? h("div", { className: "xd-dim" }, formatBytes(t.transferred) + " / " + formatBytes(t.total)) : null, t.raw && t.raw.skippedCount ? h("div", { className: "xd-transfer-skipped" }, "\u8DF3\u8FC7 " + t.raw.skippedCount + " \u4E2A\u540C\u540D\u6587\u4EF6\uFF08\u4FDD\u7559\u65E7\u7248\uFF09") : null, t.raw && t.raw.failedCount ? h("div", { className: "xd-transfer-failed-count" }, "\u5931\u8D25 " + t.raw.failedCount + " \u9879") : null),
+          h("td", null, ["queued", "running"].includes(t.state) ? h("button", { type: "button", className: "sd-btn ghost", onClick: () => cancel(t.id) }, "\u53D6\u6D88") : null, t.state === "done" && t.direction === "download" ? h("a", { className: "sd-btn ghost", href: "/shelldock/api/transfers/download?id=" + encodeURIComponent(t.id), download: t.name }, "\u4FDD\u5B58\u5230\u672C\u673A") : null, t.state === "failed" || t.state === "cancelled" ? h("button", { type: "button", className: "sd-btn ghost xd-transfer-retry", title: "\u91CD\u65B0\u8BFB\u53D6\u5F53\u524D\u76EE\u6807\u540E\u518D\u786E\u8BA4\u5904\u7406\u65B9\u5F0F", disabled: Boolean(retryBusyId), onClick: () => retry(t.id) }, retryBusyId === t.id ? "\u68C0\u67E5\u76EE\u6807\u2026" : "\u91CD\u8BD5") : null)
         )))
-      ))
+      )),
+      conflict ? h(ConflictDialog, { h, R, conflicts: conflict.conflicts, direction: conflict.direction, remoteDir: conflict.remoteDir, retry: true, onChoose: chooseRetry, onCancel: cancelRetry }) : null
     );
   }
   function TunnelsTool({ h }) {
@@ -3231,7 +4373,7 @@
   var polish_default = '/* ShellDock \xB7 Tideglass interface finish.\r\n   Loaded after the Stage 01/02 sheets. All hooks are existing product DOM:\r\n   no remote assets, no markup ownership changes, no motion when the user opts out. */\r\n\r\n/* \u2500\u2500 01 \xB7 Atmosphere and type \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root {\r\n  --sd-bg: #061118;\r\n  --sd-panel: #0b1c26;\r\n  --sd-panel2: #102a35;\r\n  --sd-border: rgba(164, 224, 221, .145);\r\n  --sd-text: #e8f4f2;\r\n  --sd-muted: #8daab0;\r\n  --sd-accent: #64f0cf;\r\n  --sd-accent2: #7ad9ff;\r\n  --sd-danger: #ff8e9e;\r\n  --sd-warn: #ffc16b;\r\n  --sd-field: rgba(4, 17, 25, .74);\r\n  --sd-focus: #86f9e5;\r\n  background:\r\n    radial-gradient(ellipse 58% 48% at 8% -12%, rgba(29, 142, 134, .28), transparent 68%),\r\n    radial-gradient(ellipse 44% 50% at 97% 1%, rgba(71, 91, 168, .23), transparent 72%),\r\n    radial-gradient(ellipse 55% 48% at 55% 116%, rgba(21, 91, 114, .18), transparent 72%),\r\n    linear-gradient(154deg, #071820 0%, #061118 45%, #07151c 100%);\r\n  background-attachment: local;\r\n  color: var(--sd-text);\r\n  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", var(--dsh-font-family-text, sans-serif);\r\n  font-size: 14px;\r\n  line-height: 1.5;\r\n  text-rendering: optimizeLegibility;\r\n  -webkit-font-smoothing: antialiased;\r\n  scrollbar-width: thin;\r\n  scrollbar-color: rgba(111, 190, 184, .35) transparent;\r\n}\r\n.sd-root::before {\r\n  content: "";\r\n  position: absolute;\r\n  inset: 0;\r\n  z-index: 0;\r\n  pointer-events: none;\r\n  background-image:\r\n    linear-gradient(rgba(159, 224, 227, .068) 1px, transparent 1px),\r\n    linear-gradient(90deg, rgba(159, 224, 227, .068) 1px, transparent 1px);\r\n  background-size: 58px 58px;\r\n  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95), rgba(0, 0, 0, .38) 48%, transparent 89%);\r\n  mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95), rgba(0, 0, 0, .38) 48%, transparent 89%);\r\n}\r\n.sd-root::after {\r\n  content: "";\r\n  position: absolute;\r\n  z-index: 0;\r\n  pointer-events: none;\r\n  width: 76%;\r\n  height: 74%;\r\n  left: 12%;\r\n  top: -39%;\r\n  border-radius: 50%;\r\n  background: radial-gradient(closest-side, rgba(76, 230, 204, .145), rgba(92, 137, 226, .055) 48%, transparent 75%);\r\n  filter: blur(20px);\r\n  animation: sd-tide 19s ease-in-out infinite alternate;\r\n  will-change: transform, opacity;\r\n}\r\n.sd-shell { position: relative; z-index: 1; padding: 8px 10px 7px; gap: 7px; }\r\n.sd-root ::selection { color: #f5fffc; background: rgba(100, 240, 207, .27); }\r\n.sd-root :focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }\r\n.sd-root * { scrollbar-width: thin; scrollbar-color: rgba(111, 184, 182, .3) transparent; }\r\n.sd-root ::-webkit-scrollbar { width: 9px; height: 9px; }\r\n.sd-root ::-webkit-scrollbar-track { background: transparent; }\r\n.sd-root ::-webkit-scrollbar-thumb {\r\n  border: 2px solid transparent;\r\n  border-radius: 99px;\r\n  background: rgba(125, 187, 186, .3);\r\n  background-clip: padding-box;\r\n}\r\n.sd-root ::-webkit-scrollbar-thumb:hover { background: rgba(100, 240, 207, .5); background-clip: padding-box; }\r\n\r\n/* \u2500\u2500 02 \xB7 Masthead, jewel mark and status lamps \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-top { padding: 0 2px; gap: 12px 16px; align-items: center; }\r\n.sd-root .sd-brand { gap: 12px; }\r\n.sd-root .sd-mark {\r\n  position: relative;\r\n  width: 42px;\r\n  height: 42px;\r\n  border-radius: 13px;\r\n  color: #042c2a;\r\n  background:\r\n    radial-gradient(circle at 30% 18%, rgba(255, 255, 255, .7), transparent 36%),\r\n    linear-gradient(140deg, #9efcea 0%, #52e6ce 34%, #2fc9bd 61%, #288fb9 100%);\r\n  box-shadow: 0 11px 28px -9px rgba(100, 240, 207, .68), 0 2px 8px rgba(0, 20, 24, .5), inset 0 1px 0 rgba(255, 255, 255, .64), inset 0 -2px 5px rgba(5, 72, 68, .26);\r\n  transition: transform .32s cubic-bezier(.2, .8, .2, 1), box-shadow .32s ease;\r\n}\r\n.sd-root .sd-mark svg { position: relative; z-index: 1; width: 24px; height: 24px; filter: drop-shadow(0 1px 1px rgba(255, 255, 255, .42)); }\r\n.sd-root .sd-brand:hover .sd-mark { transform: translateY(-2px) rotate(-3deg); box-shadow: 0 15px 34px -8px rgba(100, 240, 207, .8), 0 3px 10px rgba(0, 20, 24, .5), inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 -2px 5px rgba(5, 72, 68, .22); }\r\n.sd-root .sd-title {\r\n  margin: 0;\r\n  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  font-size: 22px;\r\n  font-weight: 700;\r\n  line-height: 1.1;\r\n  letter-spacing: .06em;\r\n  color: #f0faf8;\r\n  white-space: nowrap;\r\n  text-shadow: 0 0 26px rgba(100, 240, 207, .18), 0 1px 0 rgba(0, 0, 0, .35);\r\n}\r\n.sd-root .sd-sub {\r\n  display: flex;\r\n  align-items: center;\r\n  gap: 7px;\r\n  margin-top: 4px;\r\n  color: #80bdbd;\r\n  font: 600 9.5px/1.35 "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;\r\n  letter-spacing: .165em;\r\n  white-space: nowrap;\r\n}\r\n.sd-root .sd-sub::before { content: ""; width: 17px; height: 1px; border-radius: 1px; background: linear-gradient(90deg, var(--sd-accent), rgba(100, 240, 207, 0)); box-shadow: 0 0 8px rgba(100, 240, 207, .5); }\r\n.sd-root .sd-actions { gap: 5px; justify-content: flex-end; align-items: center; }\r\n.sd-root .sd-badge, .sd-root .sd-pill {\r\n  display: inline-flex;\r\n  align-items: center;\r\n  gap: 6px;\r\n  padding: 4px 9px;\r\n  border: 1px solid rgba(163, 227, 222, .12);\r\n  border-radius: 999px;\r\n  color: #9ab6b9;\r\n  background: linear-gradient(180deg, rgba(173, 235, 227, .055), rgba(173, 235, 227, .015));\r\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);\r\n  font: 500 10.5px/1.25 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  letter-spacing: .045em;\r\n  white-space: nowrap;\r\n}\r\n.sd-root .sd-badge { height: 30px; padding: 0 11px; margin-right: 4px; color: #a9c8c7; background: rgba(7, 24, 34, .58); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 8px 20px -16px rgba(0, 0, 0, .8); backdrop-filter: blur(12px); }\r\n.sd-root .sd-zone-actions .sd-pill { color: #7fa9ad; background: rgba(4, 17, 25, .44); border-color: rgba(158, 220, 216, .09); box-shadow: none; }\r\n.sd-root .sd-dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: #6d8a8f; flex: none; transition: background .25s ease, box-shadow .25s ease; }\r\n.sd-root .sd-dot.ok { background: var(--sd-accent); box-shadow: 0 0 9px rgba(100, 240, 207, .7); animation: sd-breathe-mint 2.6s ease-in-out infinite; }\r\n.sd-root .sd-dot.warn { background: var(--sd-warn); box-shadow: 0 0 9px rgba(255, 193, 107, .38); animation: sd-breathe-amber 3.2s ease-in-out infinite; }\r\n.sd-root .sd-foot {\r\n  padding: 4px 4px 0;\r\n  gap: 6px 16px;\r\n  border-top: 1px solid rgba(160, 224, 221, .08);\r\n  color: #76969d;\r\n  font: 500 10px/1.45 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  letter-spacing: .035em;\r\n}\r\n.sd-root .sd-statusline { gap: 8px; }\r\n.sd-root .sd-foot .sd-pill { padding: 2px 8px; border-color: rgba(100, 240, 207, .14); background: rgba(100, 240, 207, .06); color: #8dd9cf; font-size: 9.5px; box-shadow: none; }\r\n\r\n/* \u2500\u2500 03 \xB7 Tactile controls and fields \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-btn {\r\n  min-height: 30px;\r\n  padding: 6px 12px;\r\n  gap: 6px;\r\n  border: 1px solid rgba(170, 228, 224, .16);\r\n  border-radius: 10px;\r\n  background: linear-gradient(180deg, rgba(26, 55, 67, .94), rgba(13, 36, 48, .94));\r\n  color: #d5e9e8;\r\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .055), 0 6px 16px -13px rgba(0, 0, 0, .9);\r\n  font: 500 12px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif);\r\n  letter-spacing: .015em;\r\n  transition: transform .17s cubic-bezier(.2, .8, .2, 1), background .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease;\r\n}\r\n.sd-root .sd-btn:hover:not(:disabled) { transform: translateY(-1px); border-color: rgba(121, 238, 222, .36); background: linear-gradient(180deg, rgba(29, 68, 78, .98), rgba(15, 43, 55, .98)); color: #f0fbf9; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 22px -13px rgba(0, 0, 0, .9), 0 0 18px -12px rgba(100, 240, 207, .65); }\r\n.sd-root .sd-btn:active:not(:disabled) { transform: translateY(0) scale(.985); }\r\n.sd-root .sd-btn.ghost { background: rgba(140, 214, 211, .025); border-color: rgba(164, 224, 221, .09); color: #a9c6c8; box-shadow: none; }\r\n.sd-root .sd-btn.ghost:hover:not(:disabled) { background: rgba(100, 240, 207, .085); border-color: rgba(100, 240, 207, .22); color: #e7fcf7; }\r\n.sd-root .sd-btn.primary {\r\n  border-color: rgba(184, 255, 241, .54);\r\n  background: linear-gradient(135deg, #73f3d8 0%, #4ee2ca 38%, #3dc5d6 100%);\r\n  color: #032b28;\r\n  font-weight: 650;\r\n  box-shadow: 0 9px 24px -11px rgba(73, 228, 204, .85), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(8, 92, 94, .18);\r\n  text-shadow: 0 1px 0 rgba(255, 255, 255, .18);\r\n}\r\n.sd-root .sd-btn.primary:hover:not(:disabled) { border-color: rgba(213, 255, 246, .8); background: linear-gradient(135deg, #8efae2 0%, #62edda 38%, #55d5e5 100%); color: #02201e; box-shadow: 0 12px 28px -10px rgba(73, 228, 204, .95), inset 0 1px 0 rgba(255, 255, 255, .58); }\r\n.sd-root .sd-btn.danger { border-color: rgba(255, 142, 158, .3); background: linear-gradient(180deg, rgba(74, 31, 43, .54), rgba(42, 20, 31, .58)); color: #ffb9c2; }\r\n.sd-root .sd-btn.danger:hover:not(:disabled) { border-color: rgba(255, 142, 158, .58); background: linear-gradient(180deg, rgba(104, 40, 55, .68), rgba(62, 24, 37, .68)); color: #ffe3e7; box-shadow: 0 10px 22px -14px rgba(255, 142, 158, .65); }\r\n.sd-root .sd-top .sd-actions > .sd-btn { min-height: 30px; padding: 5px 10px; border-color: transparent; background: transparent; color: #a4c2c5; font-size: 11.5px; box-shadow: none; }\r\n.sd-root .sd-top .sd-actions > .sd-btn:hover:not(:disabled), .sd-root .sd-top .sd-actions > .sd-btn[aria-expanded="true"] { border-color: rgba(100, 240, 207, .2); background: rgba(100, 240, 207, .08); color: #e9fdf8; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045); }\r\n.sd-root .sd-iconbtn { width: 28px; height: 28px; border-radius: 9px; color: #89aeb2; transition: color .18s ease, background .18s ease, border-color .18s ease, transform .18s ease; }\r\n.sd-root .sd-iconbtn:hover:not(:disabled) { transform: translateY(-1px); color: #e8fcf7; background: rgba(100, 240, 207, .09); border-color: rgba(100, 240, 207, .17); }\r\n\r\n.sd-root .sd-input, .sd-root .sd-select, .sd-root .sd-textarea, .sd-root .sd-command-input {\r\n  height: 34px;\r\n  padding: 7px 11px;\r\n  border: 1px solid rgba(155, 221, 218, .16);\r\n  border-radius: 10px;\r\n  background: linear-gradient(180deg, rgba(4, 17, 25, .82), rgba(7, 24, 33, .68));\r\n  color: #e2f3f0;\r\n  font-family: "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif);\r\n  font-size: 12.5px;\r\n  line-height: 1.45;\r\n  box-shadow: inset 0 2px 7px rgba(0, 0, 0, .2), 0 1px 0 rgba(255, 255, 255, .025);\r\n  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;\r\n}\r\n.sd-root .sd-textarea { height: auto; min-height: 68px; resize: vertical; }\r\n.sd-root .sd-select, .sd-root .sd-setting select { color-scheme: dark; }\r\n.sd-root .sd-select option, .sd-root .sd-setting select option { background: #0b202b; color: #e4f4f2; }\r\n.sd-root .sd-input::placeholder, .sd-root .sd-textarea::placeholder, .sd-root .sd-command-input::placeholder { color: #66868e; opacity: 1; }\r\n.sd-root .sd-input:hover:not(:disabled), .sd-root .sd-select:hover:not(:disabled), .sd-root .sd-textarea:hover:not(:disabled), .sd-root .sd-command-input:hover:not(:disabled) { border-color: rgba(141, 229, 221, .31); }\r\n.sd-root .sd-input:focus, .sd-root .sd-select:focus, .sd-root .sd-textarea:focus, .sd-root .sd-command-input:focus {\r\n  outline: 2px solid var(--sd-focus);\r\n  outline-offset: 2px;\r\n  border-color: rgba(100, 240, 207, .56);\r\n  background: rgba(4, 21, 29, .94);\r\n  box-shadow: 0 0 0 4px rgba(100, 240, 207, .09), inset 0 2px 7px rgba(0, 0, 0, .18);\r\n}\r\n.sd-root input[type="checkbox"], .sd-root input[type="radio"] { accent-color: #4de2cb; }\r\n.sd-root input[type="range"] { accent-color: var(--sd-accent); }\r\n.sd-root .sd-banner {\r\n  padding: 10px 14px;\r\n  gap: 9px;\r\n  border: 1px solid rgba(255, 193, 107, .25);\r\n  border-radius: 12px;\r\n  background: linear-gradient(90deg, rgba(255, 193, 107, .115), rgba(255, 193, 107, .035));\r\n  color: #ffe1a8;\r\n  box-shadow: inset 3px 0 0 rgba(255, 193, 107, .68), 0 10px 26px -24px rgba(255, 193, 107, .6);\r\n  font-size: 12px;\r\n  line-height: 1.6;\r\n}\r\n.sd-root .sd-banner.error { border-color: rgba(255, 142, 158, .3); background: linear-gradient(90deg, rgba(255, 142, 158, .113), rgba(255, 142, 158, .03)); color: #ffd0d6; box-shadow: inset 3px 0 0 rgba(255, 142, 158, .72); }\r\n.sd-root .sd-banner strong { color: #fff1cc; }\r\n\r\n/* \u2500\u2500 04 \xB7 Tideglass panels and headers \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n/* Stacked columns have no separator in flow. Keep both panes sized, even in reverse order. */\r\n.sd-root .sd-grid.stacked { display: flex; flex-direction: column; flex: none; gap: 8px; }\r\n.sd-root .sd-grid.stacked .sd-column { display: flex; flex-direction: column; gap: 8px; }\r\n.sd-root .stacked .sd-left > .sd-zone { min-height: 100px; }\r\n.sd-root .stacked .sd-left > .sd-zone:has(.sd-sessions-body) { height: clamp(260px, 32vh, 340px); }\r\n.sd-root .stacked .sd-right > .sd-zone { min-height: 300px; height: 45vh; }\r\n.sd-root .stacked .sd-right > .sd-terminal { height: var(--sd-terminal-height); }\r\n.sd-root .sd-zone > .sd-body { padding: 7px 9px; }\r\n.sd-root .sd-terminal > .sd-body, .sd-root .sd-zone > .sd-tools-body, .sd-root .sd-zone > .sd-sessions-body {\r\n  display: flex; flex-direction: column; padding: 0;\r\n}\r\n.sd-root .sd-zone-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\r\n.sd-root .sd-zone {\r\n  position: relative;\r\n  border: 1px solid rgba(160, 225, 220, .135);\r\n  border-radius: 18px;\r\n  background: linear-gradient(156deg, rgba(18, 43, 53, .82) 0%, rgba(9, 27, 37, .89) 50%, rgba(6, 21, 31, .92) 100%);\r\n  box-shadow: 0 24px 48px -32px rgba(0, 0, 0, .96), inset 0 1px 0 rgba(233, 255, 250, .06), inset 0 -1px 0 rgba(0, 0, 0, .22);\r\n  backdrop-filter: blur(18px) saturate(116%);\r\n  transition: border-color .24s ease, box-shadow .24s ease, background .24s ease;\r\n  animation: sd-panel-in .48s cubic-bezier(.2, .8, .2, 1) both;\r\n}\r\n.sd-root .sd-right .sd-zone { animation-delay: .055s; }\r\n.sd-root .sd-zone::before {\r\n  content: "";\r\n  position: absolute;\r\n  z-index: 2;\r\n  top: 0;\r\n  left: 23px;\r\n  right: 23px;\r\n  height: 1px;\r\n  pointer-events: none;\r\n  background: linear-gradient(90deg, transparent, rgba(187, 252, 240, .47) 28%, rgba(122, 217, 255, .27) 72%, transparent);\r\n}\r\n.sd-root .sd-zone:hover { border-color: rgba(156, 234, 223, .225); box-shadow: 0 27px 52px -31px rgba(0, 0, 0, .98), 0 0 38px -27px rgba(100, 240, 207, .32), inset 0 1px 0 rgba(233, 255, 250, .08); }\r\n/* showGrid=false keeps the original \u201Cplain canvas\u201D contract: no panel skin on rest or hover. */\r\n.sd-root[data-grid="false"] .sd-zone,\r\n.sd-root[data-grid="false"] .sd-zone:hover { border-color: transparent; background: transparent; box-shadow: none; backdrop-filter: none; }\r\n.sd-root[data-grid="false"] .sd-zone::before { display: none; }\r\n.sd-root .sd-zone-head {\r\n  min-height: 34px;\r\n  padding: 4px 9px;\r\n  gap: 6px;\r\n  border-bottom: 1px solid rgba(162, 224, 222, .085);\r\n  background: linear-gradient(180deg, rgba(255, 255, 255, .042), rgba(255, 255, 255, .006));\r\n}\r\n.sd-root .sd-zone-title { gap: 6px; color: #d8efec; font: 600 12.5px/1.3 "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif); letter-spacing: .045em; }\r\n.sd-root .sd-zone-title > svg {\r\n  width: 21px;\r\n  height: 21px;\r\n  padding: 3px;\r\n  flex: none;\r\n  opacity: 1;\r\n  border-radius: 7px;\r\n  color: #86f3df;\r\n  background: rgba(100, 240, 207, .075);\r\n  box-shadow: inset 0 0 0 1px rgba(100, 240, 207, .105);\r\n  filter: drop-shadow(0 0 7px rgba(100, 240, 207, .22));\r\n}\r\n.sd-root .sd-zone-actions { gap: 7px; flex-wrap: nowrap; }\r\n\r\n/* separators keep the same keyboard/drag hit areas; only the visual rail changes. */\r\n.sd-root .sd-split:before { background: rgba(118, 174, 179, .36); transition: background .18s ease, opacity .18s ease, transform .18s ease, box-shadow .18s ease; }\r\n.sd-root .sd-split.horizontal:before { width: 48px; height: 3px; border-radius: 99px; background: linear-gradient(90deg, rgba(100, 240, 207, .1), rgba(121, 221, 217, .57), rgba(122, 217, 255, .16)); box-shadow: 0 0 11px rgba(100, 240, 207, .12); }\r\n.sd-root .sd-split:hover:before, .sd-root .sd-split:focus-visible:before, .sd-root .sd-split[data-dragging="true"]:before { background: linear-gradient(90deg, rgba(100, 240, 207, .25), var(--sd-accent), rgba(122, 217, 255, .35)); box-shadow: 0 0 14px rgba(100, 240, 207, .45); }\r\n.sd-root .sd-split[data-dragging="true"] { background: rgba(100, 240, 207, .055); }\r\n.sd-root .sd-vsplit:before { left: 4px; width: 2px; border-radius: 99px; opacity: .6; background: linear-gradient(180deg, transparent, rgba(100, 240, 207, .36) 28%, rgba(122, 217, 255, .25) 72%, transparent); }\r\n.sd-root .sd-vsplit:hover:before, .sd-root .sd-vsplit:focus-visible:before, .sd-root .sd-vsplit[data-dragging="true"]:before { background: linear-gradient(180deg, rgba(100, 240, 207, .1), var(--sd-accent), rgba(122, 217, 255, .38)); opacity: 1; box-shadow: 0 0 12px rgba(100, 240, 207, .32); }\r\n.sd-root .sd-vsplit[data-dragging="true"] { background: rgba(100, 240, 207, .045); }\r\n\r\n/* \u2500\u2500 05 \xB7 Monitor \xB7 three warm instrument cells \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .xd-monitor { gap: 8px; }\r\n.sd-root .xd-monitor .xd-metrics { gap: 7px; }\r\n.sd-root .xd-monitor:not(.xd-compact) .xd-metrics { flex: none; }\r\n.sd-root .xd-monitor .sd-metric {\r\n  position: relative;\r\n  overflow: hidden;\r\n  padding: 9px 9px 8px;\r\n  border: 1px solid rgba(169, 230, 223, .095);\r\n  border-radius: 11px;\r\n  background: linear-gradient(155deg, rgba(173, 234, 225, .072), rgba(166, 221, 219, .014));\r\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);\r\n}\r\n.sd-root .xd-monitor .sd-metric::before { content: ""; position: absolute; left: 9px; right: 24%; top: 0; height: 1px; background: linear-gradient(90deg, rgba(100, 240, 207, .62), transparent); opacity: .8; }\r\n.sd-root .xd-monitor .xd-cpu-metric::before { background: linear-gradient(90deg, #64f0cf, transparent); }\r\n.sd-root .xd-monitor .xd-mem-metric::before { background: linear-gradient(90deg, #c4a8ff, transparent); }\r\n.sd-root .xd-monitor .xd-net-metric::before { background: linear-gradient(90deg, #ffc16b, transparent); }\r\n.sd-root .xd-monitor .sd-metric-label { margin-bottom: 4px; color: #84a8ad; font: 500 9.5px/1.2 "Bahnschrift", "Microsoft YaHei UI", sans-serif; letter-spacing: .075em; }\r\n.sd-root .xd-monitor .sd-metric-value { color: #a6faeb; font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif; font-size: 19px; font-weight: 700; line-height: 1.22; letter-spacing: .012em; text-shadow: 0 0 17px rgba(100, 240, 207, .19); }\r\n.sd-root .xd-monitor .xd-mem-metric .sd-metric-value { color: #d9c8ff; text-shadow: 0 0 17px rgba(196, 168, 255, .18); }\r\n.sd-root .xd-monitor .sd-metric-value small { margin-left: 2px; color: #86b1b0; font-size: 9.5px; font-weight: 500; opacity: .8; }\r\n.sd-root .xd-monitor .sd-metric-value.xd-netvalue { color: #ffe2ae; font-size: 11.5px; line-height: 1.45; font-weight: 600; letter-spacing: 0; text-shadow: none; }\r\n.sd-root .xd-monitor-id { color: #718f96; font-size: 10.5px; line-height: 1.45; letter-spacing: .015em; }\r\n/* WS-07 compact monitor: keep the three warm readouts, but return to a two-row instrument strip. */\r\n.sd-root .xd-monitor.xd-compact { gap: 2px; }\r\n.sd-root .xd-monitor.xd-compact .xd-metrics { gap: 0 10px; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric::before { display: none; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric-label { margin: 0; font-size: 9px; line-height: 13px; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric-value,\r\n.sd-root .xd-monitor.xd-compact .sd-metric-value.xd-netvalue { font-size: 10.5px; line-height: 13px; font-weight: 600; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric-value small { font-size: 8.5px; }\r\n.sd-root .xd-monitor.xd-compact .xd-monitor-id { font-size: 10.5px; line-height: 13px; }\r\n\r\n/* \u2500\u2500 06 \xB7 Session composer and hand-off rows \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-session-connect { gap: 6px; padding: 0 8px 7px; overflow: auto; }\r\n.sd-root .sd-session-top {\r\n  margin: 6px 8px;\r\n  padding: 3px 5px 3px 7px;\r\n  gap: 7px;\r\n  border: 1px solid rgba(160, 224, 220, .1);\r\n  border-radius: 10px;\r\n  background: linear-gradient(100deg, rgba(4, 17, 26, .53), rgba(18, 47, 57, .28));\r\n  color: #8cabb0;\r\n  font-size: 10.5px;\r\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025);\r\n}\r\n.sd-root .sd-session-top > span:first-child { color: #b0cdcc; font-weight: 500; letter-spacing: .055em; }\r\n.sd-root .sd-session-top > span[aria-live] { padding: 2px 7px; border: 1px solid rgba(122, 217, 255, .11); border-radius: 999px; background: rgba(122, 217, 255, .06); color: #86c6cf; font-size: 9.5px; line-height: 1.45; }\r\n.sd-root .sd-session-top .sd-btn { min-height: 24px; border: 1px solid rgba(100, 240, 207, .18); border-radius: 8px; background: rgba(100, 240, 207, .075); color: #8df3df; box-shadow: none; }\r\n.sd-root .sd-session-top .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .37); background: rgba(100, 240, 207, .14); color: #e2fff8; }\r\n.sd-root .sd-session-connect .sd-empty { position: relative; min-height: 58px; padding: 5px 3px; flex: none; align-items: flex-start; justify-content: center; gap: 3px; text-align: left; border-radius: 10px; }\r\n.sd-root .sd-session-connect .sd-empty > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 21px; height: 21px; color: #73e8d2; opacity: .75; filter: drop-shadow(0 0 7px rgba(100, 240, 207, .24)); }\r\n.sd-root .sd-session-connect .sd-empty strong { color: #c9e8e4; font-size: 11.5px; font-weight: 600; letter-spacing: .025em; }\r\n.sd-root .sd-session-connect .sd-empty > span { color: #789aa1; font-size: 10.5px; line-height: 1.55; }\r\n.sd-root .sd-quick { gap: 5px; min-height: 110px; }\r\n.sd-root .sd-session-connect .sd-quick-head { gap: 6px; align-items: center; }\r\n.sd-root .sd-quick-head input { flex: 1 1 100%; width: 100%; min-width: 0; height: 29px; padding: 0 8px; border-radius: 7px; }\r\n.sd-root .sd-session-connect .sd-quick-head .sd-btn { min-height: 27px; padding: 4px 8px; gap: 4px; border: 1px solid rgba(151, 222, 217, .13); border-radius: 8px; background: rgba(141, 219, 214, .045); color: #9ac5c6; font-size: 10.5px; font-weight: 500; letter-spacing: .015em; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035); }\r\n.sd-root .sd-session-connect .sd-quick-head .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .29); background: rgba(100, 240, 207, .1); color: #e7fff9; }\r\n.sd-root .sd-quick-list { gap: 2px; padding-right: 2px; }\r\n.sd-root .sd-quick-label {\r\n  display: flex;\r\n  align-items: center;\r\n  gap: 9px;\r\n  padding: 7px 4px 4px;\r\n  color: #759ca5;\r\n  font: 600 9px/1.5 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  letter-spacing: .115em;\r\n  text-transform: uppercase;\r\n}\r\n.sd-root .sd-quick-label::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(128, 214, 208, .17), transparent); }\r\n.sd-root .sd-row {\r\n  position: relative;\r\n  min-height: 32px;\r\n  gap: 8px;\r\n  padding: 5px 8px;\r\n  border: 1px solid transparent;\r\n  border-radius: 10px;\r\n  color: inherit;\r\n  background: rgba(151, 224, 215, .012);\r\n  transition: background .17s ease, border-color .17s ease, box-shadow .17s ease, color .17s ease;\r\n}\r\n.sd-root .sd-row:hover { background: rgba(132, 230, 216, .068); border-color: rgba(147, 230, 220, .125); }\r\n.sd-root .sd-row[data-selected="true"] { background-color: rgba(100, 240, 207, .06); background-image: linear-gradient(90deg, rgba(100, 240, 207, .13), rgba(122, 217, 255, .045)); border-color: rgba(100, 240, 207, .21); box-shadow: inset 2px 0 0 var(--sd-accent), inset 0 1px 0 rgba(255, 255, 255, .035); color: #f0fffb; }\r\n.sd-root .sd-row[data-selected="true"]:hover { background-color: rgba(100, 240, 207, .06); background-image: linear-gradient(90deg, rgba(100, 240, 207, .175), rgba(122, 217, 255, .065)); }\r\n.sd-root .sd-row:disabled { opacity: .46; }\r\n.sd-root .sd-row > [aria-hidden] { flex: none; width: 10px; color: #6bafb0; font-size: 10px; line-height: 1.4; text-align: center; }\r\n.sd-root .sd-row[data-kind="folder"] { color: #a5c5c6; }\r\n.sd-root .sd-row[data-kind="folder"] > [aria-hidden] { color: #ffca82; font-size: 11px; text-shadow: 0 0 10px rgba(255, 193, 107, .27); }\r\n.sd-root .sd-row[data-kind="folder"] .sd-row-meta { padding: 2px 6px; border: 1px solid rgba(255, 193, 107, .15); border-radius: 999px; background: rgba(255, 193, 107, .055); color: #d3ae7c; font-size: 9px; letter-spacing: .08em; line-height: 1.45; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"] { flex-wrap: wrap; align-items: center; row-gap: 0; min-height: 43px; padding-top: 5px; padding-bottom: 5px; column-gap: 7px; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"] > [aria-hidden] { align-self: flex-start; width: 9px; margin-top: 3px; color: var(--sd-accent); font-size: 11px; filter: drop-shadow(0 0 5px rgba(100, 240, 207, .36)); }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"] > .sd-row-main { flex: 1 1 0%; min-width: 0; color: #d1e8e6; font-size: 12.5px; font-weight: 600; line-height: 1.45; letter-spacing: .018em; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"] > .sd-row-meta { flex: 1 1 100%; padding-left: 16px; color: #789aa2; font: 400 10px/1.5 "Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-main { color: #f1fffb; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-meta { color: #95c5bf; }\r\n\r\n/* \u2500\u2500 07 \xB7 Terminal \xB7 calm glass, warm lamp, living caret \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-zone.sd-terminal {\r\n  container-type: inline-size;\r\n  border-color: rgba(123, 224, 214, .17);\r\n  background: linear-gradient(155deg, rgba(8, 30, 39, .975) 0%, rgba(5, 20, 29, .985) 56%, rgba(4, 17, 26, .99) 100%);\r\n  box-shadow: 0 26px 52px -31px rgba(0, 0, 0, .98), inset 0 1px 0 rgba(211, 255, 247, .07), 0 0 44px -32px rgba(100, 240, 207, .44);\r\n}\r\n.sd-root .sd-split-pane + .sd-split-pane { border-left: 1px solid var(--sd-border); }\r\n@container (max-width: 480px) {\r\n  .sd-root .sd-terminal-split { flex-direction: column; }\r\n  .sd-root .sd-split-pane + .sd-split-pane { border-left: 0; border-top: 1px solid var(--sd-border); }\r\n}\r\n.sd-root .sd-terminal .sd-zone-head { background: linear-gradient(180deg, rgba(138, 244, 224, .075), rgba(22, 62, 74, .16)); border-bottom-color: rgba(125, 220, 211, .12); }\r\n.sd-root .sd-terminal .sd-zone-title > svg { color: #82edf9; background: rgba(122, 217, 255, .08); box-shadow: inset 0 0 0 1px rgba(122, 217, 255, .13); filter: drop-shadow(0 0 8px rgba(122, 217, 255, .28)); }\r\n.sd-root .sd-screen:not(.xd-term-screen) {\r\n  position: relative;\r\n  isolation: isolate;\r\n  justify-content: center;\r\n  overflow: hidden;\r\n  padding: 14px 16px;\r\n  color: #aac8c9;\r\n  background:\r\n    radial-gradient(ellipse 68% 95% at 10% 2%, rgba(43, 176, 155, .11), transparent 64%),\r\n    radial-gradient(ellipse 55% 85% at 95% 100%, rgba(72, 122, 191, .095), transparent 67%),\r\n    linear-gradient(180deg, #071922 0%, #05131d 100%);\r\n}\r\n.sd-root .sd-screen:not(.xd-term-screen)::before {\r\n  content: "";\r\n  position: absolute;\r\n  inset: 0;\r\n  z-index: -1;\r\n  pointer-events: none;\r\n  background-image: linear-gradient(rgba(133, 225, 216, .065) 1px, transparent 1px), linear-gradient(90deg, rgba(133, 225, 216, .065) 1px, transparent 1px);\r\n  background-size: 34px 34px;\r\n  -webkit-mask-image: radial-gradient(ellipse 75% 100% at 12% 60%, #000, transparent 77%);\r\n  mask-image: radial-gradient(ellipse 75% 100% at 12% 60%, #000, transparent 77%);\r\n}\r\n.sd-root .sd-screen:not(.xd-term-screen)::after {\r\n  content: "";\r\n  position: absolute;\r\n  right: 9%;\r\n  top: 50%;\r\n  z-index: -1;\r\n  width: 240px;\r\n  height: 240px;\r\n  margin-top: -120px;\r\n  pointer-events: none;\r\n  border-radius: 50%;\r\n  border: 1px solid rgba(127, 231, 218, .15);\r\n  box-shadow: 0 0 0 28px rgba(100, 240, 207, .028), 0 0 0 58px rgba(102, 164, 231, .02), inset 0 0 44px rgba(100, 240, 207, .055);\r\n  animation: sd-orbit 26s linear infinite;\r\n}\r\n.sd-root .sd-screen-hint { position: relative; max-width: 680px; margin: auto 0; padding-left: 20px; color: #afcfce; font: 500 12.5px/1.9 "Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; letter-spacing: .015em; }\r\n.sd-root .sd-screen-hint::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 2px; border-radius: 2px; background: linear-gradient(180deg, var(--sd-accent), #69cbee 58%, transparent); box-shadow: 0 0 12px rgba(100, 240, 207, .45); }\r\n.sd-root .sd-screen-prompt { display: inline-block; margin-right: 6px; padding: 2px 9px 3px; border: 1px solid rgba(100, 240, 207, .16); border-radius: 7px; background: rgba(100, 240, 207, .08); color: #8ff8e3; font-weight: 600; letter-spacing: .025em; text-shadow: 0 0 12px rgba(100, 240, 207, .25); }\r\n\r\n.sd-root .xd-term-screen.sd-screen {\r\n  position: relative;\r\n  padding: 6px 9px;\r\n  color: #d4eae8;\r\n  background:\r\n    radial-gradient(ellipse 72% 64% at 10% -8%, rgba(45, 169, 153, .11), transparent 68%),\r\n    linear-gradient(180deg, #061620 0%, #04111a 100%);\r\n  scrollbar-color: rgba(111, 184, 182, .34) transparent;\r\n}\r\n.sd-root .xd-term-lines {\r\n  --xd-line-height: 18px;\r\n  position: relative; height: 100%; overflow: clip; white-space: pre;\r\n  font: 400 12.5px/var(--xd-line-height) "Cascadia Mono", Consolas, "Liberation Mono", monospace;\r\n  font-variant-ligatures: none; font-kerning: none; letter-spacing: 0; word-spacing: 0;\r\n}\r\n.sd-root .xd-term-probe { position: absolute; right: 100%; visibility: hidden; width: 100ch; height: var(--xd-line-height); }\r\n.sd-root .xd-term-line { height: var(--xd-line-height); }\r\n.sd-root .xd-term-cell { display: inline-block; vertical-align: top; text-align: center; }\r\n.sd-root .xd-term-anchor { position: absolute; width: 1ch; height: var(--xd-line-height); top: 0; left: 0; pointer-events: none; }\r\n.sd-root .xd-term-cursor { position: absolute; inset: 0; background: #7ef4dc; border-radius: 1px; opacity: .58; }\r\n.sd-root .xd-term-screen:focus-within .xd-term-cursor { animation: sd-caret 1.12s steps(1, end) infinite; }\r\n.sd-root [data-cursor-shape="bar"] .xd-term-cursor { width: 2px; opacity: 1; }\r\n.sd-root [data-cursor-shape="underline"] .xd-term-cursor { top: auto; height: 2px; opacity: 1; }\r\n.sd-root [data-cursor-shape="block"] .xd-term-cursor { background: rgba(126, 244, 220, .68); }\r\n.sd-root .xd-term-title { color: #e4f8f3; font: 600 17px/1.4 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .03em; }\r\n.sd-root .xd-term-placeholder { padding: 6px 8px; color: #9fbebf; font: 500 12px/1.9 "Cascadia Code", Consolas, "Microsoft YaHei UI", monospace; }\r\n.sd-root .xd-term-status { margin: 4px 8px 0; padding: 4px 8px; border: 1px solid rgba(255, 142, 158, .32); border-radius: 10px; background: linear-gradient(90deg, rgba(100, 33, 48, .58), rgba(57, 25, 37, .56)); color: #ffc3cb; font-size: 11.5px; line-height: 1.6; box-shadow: inset 2px 0 0 rgba(255, 142, 158, .72); }\r\n.sd-root .sd-command-bar {\r\n  gap: 5px;\r\n  padding: 4px 7px;\r\n  border-top: 1px solid rgba(139, 221, 214, .115);\r\n  background: linear-gradient(180deg, rgba(7, 23, 32, .86), rgba(4, 16, 24, .95));\r\n}\r\n.sd-root .sd-command-prompt { flex: none; color: #94f9e6; font: 700 13px/1 Consolas, monospace; cursor: text; }\r\n.sd-root .sd-command-input { height: 28px; padding: 0 8px; border-radius: 6px; font: 400 12.5px/1.4 "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; }\r\n.sd-root .sd-split-pane .sd-command-prompt { display: none; }\r\n.sd-root .xd-term-command .sd-btn { min-height: 28px; padding: 0 9px; border-radius: 6px; white-space: nowrap; border-color: rgba(174, 255, 239, .44); background: linear-gradient(135deg, #6af1d6, #45d0d1); color: #032925; font-weight: 650; box-shadow: 0 8px 20px -11px rgba(73, 228, 204, .84), inset 0 1px 0 rgba(255, 255, 255, .4); }\r\n.sd-root .xd-term-command .sd-btn:hover:not(:disabled) { border-color: rgba(210, 255, 246, .75); background: linear-gradient(135deg, #8afbe5, #60dfe1); color: #021e1c; }\r\n.sd-root .xd-term-command .sd-btn:disabled { opacity: .38; border-color: rgba(170, 228, 224, .16); background: linear-gradient(180deg, rgba(26, 55, 67, .86), rgba(13, 36, 48, .86)); color: #a4bfc1; box-shadow: none; }\r\n\r\n/* \u2500\u2500 08 \xB7 Tool bay and tab rail \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-tabs { gap: 2px; padding: 4px 7px; border-bottom: 1px solid rgba(160, 224, 221, .09); background: linear-gradient(180deg, rgba(255, 255, 255, .018), rgba(2, 14, 23, .27)); }\r\n.sd-root .sd-tab { top: 0; padding: 4px 9px; white-space: nowrap; border: 1px solid transparent; border-radius: 9px; color: #86a8ad; background: transparent; font: 500 11.5px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .02em; transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease; }\r\n.sd-root .sd-tab:hover { color: #dff5f2; background: rgba(144, 226, 218, .075); border-color: transparent; }\r\n.sd-root .sd-tab[aria-selected="true"] { color: #eafffa; background-color: rgba(100, 240, 207, .08); background-image: linear-gradient(135deg, rgba(100, 240, 207, .18), rgba(122, 217, 255, .095)); border-color: rgba(100, 240, 207, .25); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .075), 0 5px 16px -11px rgba(100, 240, 207, .75); font-weight: 600; }\r\n.sd-root .sd-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 26%; right: 26%; bottom: -1px; height: 2px; border-radius: 99px; background: linear-gradient(90deg, transparent, #7bf5df, transparent); box-shadow: 0 0 8px rgba(100, 240, 207, .52); }\r\n.sd-root #sd-tool-pane { padding: 0; background: radial-gradient(ellipse at 95% 0%, rgba(93, 163, 223, .045), transparent 48%); }\r\n.sd-root .xd-tool { gap: 6px; padding: 7px 9px; color: #c1dad9; font-size: 12px; line-height: 1.6; }\r\n.sd-root .xd-tool.xd-placeholder { justify-content: center; align-items: flex-start; gap: 5px; padding: 10px 14px; background: radial-gradient(ellipse 58% 85% at 8% 20%, rgba(100, 240, 207, .065), transparent 66%); }\r\n.sd-root .xd-tool.xd-placeholder::before { content: "\u276F_"; display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 6px; flex: none; border: 1px solid rgba(100, 240, 207, .22); border-radius: 14px; background: linear-gradient(145deg, rgba(100, 240, 207, .145), rgba(122, 217, 255, .045)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 14px 28px -19px rgba(100, 240, 207, .62); color: #8df4e0; font: 700 15px/1 "Cascadia Code", Consolas, monospace; letter-spacing: -.09em; text-indent: -.09em; text-shadow: 0 0 13px rgba(100, 240, 207, .3); }\r\n.sd-root .xd-tool.xd-placeholder strong { color: #def3f0; font: 600 13.5px/1.55 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }\r\n.sd-root .xd-tool.xd-placeholder p { max-width: 450px; color: #84a5ab; font-size: 11.5px; line-height: 1.85; }\r\n.sd-root .xd-toolbar { gap: 5px; }\r\n.sd-root .xd-dim, .sd-root .xd-hint { color: #7e9ca3; font-size: 10.5px; line-height: 1.65; }\r\n.sd-root .xd-quickcmd { padding: 3px 8px; border: 1px solid rgba(147, 214, 217, .075); border-radius: 6px; background: rgba(132, 203, 218, .055); color: #a8c9d2; font-family: "Cascadia Code", Consolas, monospace; }\r\n.sd-root .xd-result { max-height: 230px; padding: 9px 11px; border: 1px solid rgba(147, 220, 217, .12); border-radius: 11px; background: linear-gradient(155deg, rgba(3, 14, 22, .81), rgba(8, 24, 33, .62)); box-shadow: inset 0 1px 16px rgba(0, 0, 0, .17); }\r\n.sd-root .xd-result-head { margin-bottom: 7px; color: #91b9be; font-size: 10.5px; }\r\n.sd-root .xd-output { color: #c4dedd; font-size: 11px; line-height: 1.7; }\r\n.sd-root .xd-table { font-size: 11.5px; }\r\n.sd-root .xd-table th { padding: 5px 8px; border-bottom: 1px solid rgba(147, 219, 216, .12); background: rgba(8, 26, 36, .98); color: #86aeb3; font-size: 10.5px; font-weight: 600; letter-spacing: .045em; }\r\n.sd-root .xd-table td { padding: 5px 8px; border-bottom: 1px solid rgba(173, 231, 223, .065); }\r\n.sd-root .xd-table tbody tr:hover td { background: rgba(100, 240, 207, .055); }\r\n.sd-root .xd-table tr.xd-selected td { background: rgba(100, 240, 207, .105); }\r\n.sd-root .xd-filename { color: #a7eeed; transition: color .16s ease; }\r\n.sd-root .xd-filename:hover { color: var(--sd-accent); }\r\n.sd-root .xd-error-inline { color: #ffb0ba; }\r\n.sd-root .xd-error-inline::before, .sd-root .sd-error-text::before { content: "! "; font-weight: 700; }\r\n\r\n/* \u2500\u2500 09 \xB7 Dialogs: quiet glass, crisp hierarchy \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-overlay, .sd-root .sd-overlay2 {\r\n  background: radial-gradient(ellipse 48% 55% at 22% 3%, rgba(27, 109, 104, .27), transparent 68%), radial-gradient(ellipse 44% 55% at 96% 95%, rgba(69, 75, 153, .18), transparent 70%), rgba(2, 9, 15, .76);\r\n  backdrop-filter: blur(17px) saturate(110%);\r\n  animation: sd-fade .22s ease-out both;\r\n}\r\n.sd-root .sd-modal, .sd-root .sd-dialog {\r\n  border: 1px solid rgba(168, 233, 224, .21);\r\n  border-radius: 20px;\r\n  background: linear-gradient(155deg, rgba(16, 39, 49, .985) 0%, rgba(7, 24, 34, .992) 58%, rgba(6, 20, 31, .995) 100%);\r\n  color: #def2ef;\r\n  box-shadow: 0 34px 90px -13px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 255, 255, .035) inset, 0 0 58px -30px rgba(100, 240, 207, .47);\r\n  animation: sd-dialog-in .29s cubic-bezier(.2, .8, .2, 1) both;\r\n}\r\n.sd-root .sd-modal-head, .sd-root .sd-dialog-head {\r\n  padding: 16px 22px;\r\n  gap: 12px;\r\n  border-bottom: 1px solid rgba(160, 224, 221, .11);\r\n  background: linear-gradient(95deg, rgba(100, 240, 207, .065), rgba(100, 240, 207, .012) 45%, transparent);\r\n  color: #effbf8;\r\n  font: 600 16px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  letter-spacing: .035em;\r\n}\r\n.sd-root .sd-dialog-head > div:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 3px; background: linear-gradient(145deg, #a5ffed, #4dd9c7); box-shadow: 0 0 12px rgba(100, 240, 207, .62); vertical-align: 2px; }\r\n.sd-root .sd-modal-title { gap: 8px; color: #effbf8; font: 600 16px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }\r\n.sd-root .sd-dialog-head .sd-iconbtn { margin: -3px -5px -3px 0; }\r\n.sd-root .sd-modal-body:hover {} /* marker for the live region; no extra box */\r\n.sd-root .sd-dialog-body { padding: 18px 22px; }\r\n.sd-root .sd-modal-foot, .sd-root .sd-dialog-foot { padding: 13px 22px; gap: 10px; border-top: 1px solid rgba(160, 224, 221, .1); background: rgba(3, 14, 22, .52); }\r\n.sd-root .sd-modal-message { color: #85a5ab; font-size: 10.5px; line-height: 1.65; }\r\n.sd-root .sd-modal-message.error { color: #ffacb7; }\r\n.sd-root .sd-modal-message.ok { color: #88e6d5; }\r\n.sd-root .sd-dialog-foot { align-items: center; }\r\n.sd-root .sd-confirm-body { padding: 20px 22px; color: #b9d3d3; font-size: 12.5px; line-height: 1.8; }\r\n.sd-root .sd-confirm-count { color: #8df8e1; font-family: "Bahnschrift", "DIN Alternate", "Microsoft YaHei UI", sans-serif; font-size: 27px; font-weight: 700; margin-right: 5px; text-shadow: 0 0 18px rgba(100, 240, 207, .34); }\r\n\r\n/* Settings */\r\n.sd-root .sd-nav { gap: 4px; padding: 14px 10px; border-right: 1px solid rgba(160, 224, 221, .095); background: linear-gradient(180deg, rgba(3, 15, 24, .58), rgba(9, 30, 39, .22)); }\r\n.sd-root .sd-nav button { position: relative; padding: 9px 11px; border: 1px solid transparent; border-radius: 10px; color: #87a7ad; background: transparent; font-size: 12px; font-weight: 500; letter-spacing: .012em; transition: color .17s ease, background .17s ease, border-color .17s ease; }\r\n.sd-root .sd-nav button:hover { color: #d8f0ed; background: rgba(100, 240, 207, .065); }\r\n.sd-root .sd-nav button[aria-selected="true"] { border-color: rgba(100, 240, 207, .21); background-color: rgba(100, 240, 207, .07); background-image: linear-gradient(90deg, rgba(100, 240, 207, .155), rgba(100, 240, 207, .04)); color: #e9fff9; box-shadow: inset 2px 0 0 var(--sd-accent), inset 0 1px 0 rgba(255, 255, 255, .045); font-weight: 600; }\r\n.sd-root .sd-settings-pane { padding: 19px 24px 22px; background: radial-gradient(ellipse 52% 48% at 100% 0%, rgba(100, 240, 207, .045), transparent 70%); }\r\n.sd-root .sd-pane-title { margin: 0 0 5px; color: #e9faf6; font: 600 17px/1.45 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }\r\n.sd-root .sd-pane-sub { margin-bottom: 12px; color: #83a3a9; font-size: 11px; line-height: 1.75; }\r\n.sd-root .sd-setting { align-items: flex-start; gap: 24px; padding: 14px 0; border-bottom: 1px solid rgba(165, 226, 220, .075); }\r\n.sd-root .sd-setting-label { margin-bottom: 4px; color: #d3ece9; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }\r\n.sd-root .sd-setting-desc { max-width: 540px; color: #819fa6; font-size: 10.5px; line-height: 1.72; }\r\n.sd-root .sd-setting-control { padding-top: 2px; gap: 7px; }\r\n.sd-root .sd-setting select { min-width: 110px; height: 32px; padding: 5px 10px; border: 1px solid rgba(155, 221, 218, .18); border-radius: 9px; background: rgba(5, 19, 28, .78); color: #dcefef; font-size: 11.5px; transition: border-color .18s ease, box-shadow .18s ease; }\r\n.sd-root .sd-setting select:hover { border-color: rgba(141, 229, 221, .35); }\r\n.sd-root .sd-setting select:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; border-color: rgba(100, 240, 207, .52); }\r\n.sd-root .sd-switch { width: 40px; height: 22px; border: 1px solid rgba(155, 216, 217, .23); border-radius: 999px; background: rgba(5, 19, 28, .9); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .3); transition: background .22s ease, border-color .22s ease, box-shadow .22s ease; }\r\n.sd-root .sd-switch::before { top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #86a9ae; box-shadow: 0 1px 3px rgba(0, 0, 0, .47), inset 0 1px 0 rgba(255, 255, 255, .32); transition: transform .23s cubic-bezier(.3, 1.3, .5, 1), background .2s ease; }\r\n.sd-root .sd-switch:checked { border-color: rgba(157, 255, 236, .5); background: linear-gradient(135deg, #34cbb3, #5ce1cf); box-shadow: 0 0 17px -4px rgba(100, 240, 207, .57), inset 0 2px 4px rgba(6, 82, 76, .24); }\r\n.sd-root .sd-switch:checked::before { transform: translateX(18px); background: #f0fffb; box-shadow: 0 1px 4px rgba(1, 60, 55, .5); }\r\n.sd-root .sd-switch:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 3px; }\r\n.sd-root .sd-apply-tag { padding: 3px 6px; border: 1px solid rgba(145, 215, 213, .19); border-radius: 999px; background: rgba(145, 215, 213, .05); color: #96b8bc; font-size: 9px; letter-spacing: .025em; }\r\n.sd-root .sd-apply-tag.deferred { border-color: rgba(255, 193, 107, .22); background: rgba(255, 193, 107, .07); color: #efca8f; }\r\n\r\n/* Connection manager, editors, import and storage contents */\r\n.sd-root .sd-manager-toolbar { gap: 7px; padding: 11px 15px; border-bottom: 1px solid rgba(160, 224, 221, .1); background: rgba(3, 15, 24, .32); }\r\n.sd-root .sd-manager-toolbar .sd-btn { padding: 6px 10px; }\r\n.sd-root .sd-manager-toolbar label { color: #93b0b4; font-size: 10.5px !important; gap: 5px !important; letter-spacing: .015em; }\r\n.sd-root .sd-manager-toolbar .sd-input { max-width: 238px; height: 32px; }\r\n.sd-root .sd-tree-pane { gap: 3px; padding: 11px 9px; border-right: 1px solid rgba(160, 224, 221, .095); background: linear-gradient(180deg, rgba(3, 15, 24, .43), rgba(7, 25, 35, .22)); }\r\n.sd-root .sd-tree-pane .sd-row { min-height: 34px; }\r\n.sd-root .sd-table th { background: rgba(8, 25, 36, .98); }\r\n.sd-root .sd-table td { padding: 8px 10px; border-bottom: 1px solid rgba(164, 224, 221, .065); }\r\n.sd-root .sd-table th .sd-th-btn { padding: 9px 11px; color: #8aacb1; font-size: 10.5px; font-weight: 600; letter-spacing: .055em; }\r\n.sd-root .sd-table tbody tr[data-kind="folder"] td { color: #d7b988; }\r\n.sd-root .sd-table tr:hover td { background: rgba(100, 240, 207, .045); }\r\n.sd-root .sd-table tr[data-selected="true"] td { background: linear-gradient(90deg, rgba(100, 240, 207, .15), rgba(122, 217, 255, .055)); }\r\n.sd-root .sd-col-resizer { width: 9px; }\r\n.sd-root .sd-col-resizer::after { content: ""; position: absolute; right: 0; top: 22%; bottom: 22%; width: 1px; background: rgba(155, 225, 221, .13); transition: background .16s ease, box-shadow .16s ease; }\r\n.sd-root .sd-col-resizer:hover::after { background: var(--sd-accent); box-shadow: 0 0 8px rgba(100, 240, 207, .48); }\r\n.sd-root .sd-name-cell button { color: #cfeeed; }\r\n.sd-root .sd-menu { min-width: 178px; padding: 6px; border: 1px solid rgba(167, 229, 224, .21); border-radius: 13px; background: linear-gradient(155deg, rgba(18, 44, 54, .995), rgba(6, 23, 33, .997)); box-shadow: 0 22px 60px -12px rgba(0, 0, 0, .9), 0 0 25px -18px rgba(100, 240, 207, .45); animation: sd-menu-in .16s ease-out both; }\r\n.sd-root .sd-menu button { padding: 8px 11px; border-radius: 8px; color: #bad5d5; font-size: 11.5px; transition: background .14s ease, color .14s ease; }\r\n.sd-root .sd-menu button:hover:not(:disabled), .sd-root .sd-menu button:focus-visible { background: rgba(100, 240, 207, .105); color: #ecfff9; }\r\n.sd-root .sd-menu hr { border-top-color: rgba(165, 224, 221, .12); margin: 5px 3px; }\r\n.sd-root .sd-editor-tabs { gap: 6px; margin-bottom: 14px; }\r\n.sd-root .sd-editor-tabs button { padding: 6px 11px; border: 1px solid rgba(152, 221, 217, .12); border-radius: 9px; background: rgba(151, 219, 215, .035); color: #92b2b6; font-size: 11.5px; transition: color .18s ease, background .18s ease, border-color .18s ease; }\r\n.sd-root .sd-editor-tabs button:hover { color: #e1f9f5; background: rgba(100, 240, 207, .075); }\r\n.sd-root .sd-editor-tabs button[aria-selected="true"] { border-color: rgba(100, 240, 207, .26); background: linear-gradient(135deg, rgba(100, 240, 207, .17), rgba(122, 217, 255, .08)); color: #e9fff9; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }\r\n.sd-root .sd-form-grid { gap: 12px 16px; }\r\n.sd-root .sd-field { gap: 5px; color: #a5c4c5; font-size: 11.5px; font-weight: 500; letter-spacing: .018em; }\r\n.sd-root .sd-field small { color: #7d9ca3; font-size: 10px; font-weight: 400; line-height: 1.65; }\r\n.sd-root .sd-field [aria-invalid="true"] { border-color: rgba(255, 142, 158, .65); box-shadow: 0 0 0 3px rgba(255, 142, 158, .07); }\r\n.sd-root .sd-fp { margin: 6px 0; padding: 9px 11px; border: 1px solid rgba(149, 218, 216, .095); border-radius: 9px; background: rgba(2, 13, 21, .55); color: #a8d2d0; font-size: 11px; line-height: 1.65; }\r\n.sd-root .sd-warn { margin: 10px 0; padding: 10px 12px; border-left: 3px solid rgba(255, 193, 107, .87); border-radius: 10px; background: linear-gradient(90deg, rgba(255, 193, 107, .1), rgba(255, 193, 107, .02)); color: #f4d8a3; line-height: 1.7; }\r\n.sd-root .sd-error-text { color: #ffb0ba; font-size: 11.5px; line-height: 1.65; }\r\n.sd-root .sd-ok-text { color: #8ee9d5; font-size: 11.5px; line-height: 1.65; }\r\n.sd-root .sd-saved-pill { border: 1px solid rgba(100, 240, 207, .15); background: rgba(100, 240, 207, .085); color: #91e6d5; }\r\n.sd-root .sd-storage-body > .xd-tool.xd-storage { background: linear-gradient(155deg, rgba(11, 31, 42, .84), rgba(6, 22, 32, .94)); color: #c6dfdd; }\r\n.sd-root .sd-key-help, .sd-root .sd-layout-pop { border: 1px solid rgba(162, 230, 224, .19); border-radius: 15px; background: linear-gradient(155deg, rgba(17, 43, 53, .992), rgba(6, 23, 33, .996)); color: #b8d2d3; box-shadow: 0 24px 58px -12px rgba(0, 0, 0, .86), 0 0 30px -18px rgba(100, 240, 207, .42); backdrop-filter: blur(18px); animation: sd-menu-in .19s ease-out both; }\r\n.sd-root .sd-layout-field { color: #94b4b7; font-size: 11px; line-height: 1.5; }\r\n.sd-root .sd-layout-field output { color: #93eedf; font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-variant-numeric: tabular-nums; }\r\n.sd-root .sd-layout-field input[type="range"] { accent-color: #5ce6cf; }\r\n.sd-root .sd-layout-actions { color: #88a8ad !important; }\r\n.sd-root .sd-toast { right: 18px; bottom: 17px; max-width: min(460px, calc(100% - 32px)); padding: 11px 16px; border: 1px solid rgba(100, 240, 207, .34); border-radius: 12px; background: linear-gradient(145deg, rgba(17, 50, 55, .98), rgba(6, 26, 36, .985)); color: #dcfff7; box-shadow: 0 20px 46px -12px rgba(0, 0, 0, .86), 0 0 29px -15px rgba(100, 240, 207, .62), inset 0 1px 0 rgba(255, 255, 255, .065); backdrop-filter: blur(16px); font-size: 12px; font-weight: 500; line-height: 1.55; animation: sd-toast-in .27s cubic-bezier(.2, .9, .25, 1.1) both; }\r\n.sd-root .sd-toast.error { border-color: rgba(255, 142, 158, .53); background: linear-gradient(145deg, rgba(70, 31, 44, .98), rgba(34, 18, 29, .985)); color: #ffd6dc; box-shadow: 0 20px 46px -12px rgba(0, 0, 0, .86), 0 16px 31px -17px rgba(255, 142, 158, .55); }\r\n\r\n/* \u2500\u2500 10 \xB7 Motion: ambient, purposeful, all opt-out safe \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n@keyframes sd-tide {\r\n  0% { transform: translate3d(-2%, -1%, 0) scale(.96); opacity: .58; }\r\n  55% { transform: translate3d(2%, 2%, 0) scale(1.03); opacity: .88; }\r\n  100% { transform: translate3d(5%, 5%, 0) scale(1.09); opacity: 1; }\r\n}\r\n@keyframes sd-breathe-mint {\r\n  0%, 100% { box-shadow: 0 0 8px rgba(100, 240, 207, .68), 0 0 0 0 rgba(100, 240, 207, .35); }\r\n  50% { box-shadow: 0 0 13px rgba(100, 240, 207, .92), 0 0 0 4px rgba(100, 240, 207, 0); }\r\n}\r\n@keyframes sd-breathe-amber {\r\n  0%, 100% { box-shadow: 0 0 7px rgba(255, 193, 107, .3); opacity: .82; }\r\n  50% { box-shadow: 0 0 11px rgba(255, 193, 107, .55); opacity: 1; }\r\n}\r\n@keyframes sd-panel-in {\r\n  from { opacity: 0; transform: translateY(7px) scale(.996); }\r\n  to { opacity: 1; transform: translateY(0) scale(1); }\r\n}\r\n@keyframes sd-fade {\r\n  from { opacity: 0; backdrop-filter: blur(3px); }\r\n  to { opacity: 1; backdrop-filter: blur(17px) saturate(110%); }\r\n}\r\n@keyframes sd-dialog-in {\r\n  from { opacity: 0; transform: translateY(12px) scale(.985); }\r\n  to { opacity: 1; transform: translateY(0) scale(1); }\r\n}\r\n@keyframes sd-menu-in {\r\n  from { opacity: 0; transform: translateY(-4px) scale(.987); }\r\n  to { opacity: 1; transform: translateY(0) scale(1); }\r\n}\r\n@keyframes sd-toast-in {\r\n  from { opacity: 0; transform: translateY(9px) scale(.97); }\r\n  to { opacity: 1; transform: translateY(0) scale(1); }\r\n}\r\n@keyframes sd-orbit {\r\n  from { transform: rotate(0deg) scale(1); }\r\n  50% { transform: rotate(180deg) scale(1.045); }\r\n  to { transform: rotate(360deg) scale(1); }\r\n}\r\n@keyframes sd-caret {\r\n  0%, 48% { opacity: .94; }\r\n  49%, 100% { opacity: .24; }\r\n}\r\n\r\n/* \u2500\u2500 11 \xB7 Fit the smaller windows without sacrificing type \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n@media (max-width: 900px) {\r\n  .sd-root .sd-shell { padding: 7px 8px; gap: 6px; }\r\n  .sd-root .sd-top { padding: 1px 2px 2px; gap: 9px 10px; }\r\n  .sd-root .sd-mark { width: 38px; height: 38px; border-radius: 12px; }\r\n  .sd-root .sd-title { font-size: 20px; }\r\n  .sd-root .sd-sub { font-size: 8.5px; letter-spacing: .125em; }\r\n  .sd-root .sd-badge { height: 28px; padding: 0 9px; font-size: 10px; }\r\n  .sd-root .sd-top .sd-actions > .sd-btn { min-height: 28px; padding: 4px 8px; font-size: 10.5px; }\r\n  .sd-root .sd-modal-head, .sd-root .sd-dialog-head { padding: 14px 17px; }\r\n  .sd-root .sd-dialog-body { padding: 15px 17px; }\r\n  .sd-root .sd-modal-foot, .sd-root .sd-dialog-foot { padding: 11px 17px; }\r\n  .sd-root .sd-settings-pane { padding: 16px 18px; }\r\n  .sd-root .sd-manager-toolbar { padding: 9px 11px; }\r\n}\r\n@media (max-width: 640px) {\r\n  .sd-root .sd-shell { padding: 6px; }\r\n  .sd-root .sd-brand { align-items: flex-start; gap: 8px; min-width: 0; }\r\n  .sd-root .sd-brand > div:last-child { min-width: 0; }\r\n  .sd-root .sd-mark { width: 32px; height: 32px; border-radius: 10px; }\r\n  .sd-root .sd-mark svg { width: 20px; height: 20px; }\r\n  .sd-root .sd-title { font-size: 17px; line-height: 1.18; letter-spacing: .025em; white-space: normal; overflow-wrap: anywhere; }\r\n  .sd-root .sd-sub { margin-top: 3px; font-size: 8.5px; line-height: 1.5; letter-spacing: .06em; white-space: normal; }\r\n  .sd-root .sd-sub::before { display: none; }\r\n  .sd-root .sd-top { align-items: flex-start; }\r\n  .sd-root .sd-actions { flex: 1 1 100%; justify-content: flex-start; gap: 4px; }\r\n  .sd-root .sd-badge { margin-right: 1px; }\r\n  .sd-root .sd-top .sd-actions > .sd-btn { padding: 4px 7px; }\r\n  .sd-root .sd-zone { border-radius: 15px; }\r\n  .sd-root .sd-zone-title { font-size: 12px; letter-spacing: .025em; }\r\n  .sd-root .sd-zone-actions .sd-pill { display: none; }\r\n  .sd-root .sd-screen:not(.xd-term-screen) { padding: 10px 12px; }\r\n  .sd-root .sd-screen:not(.xd-term-screen)::after { width: 170px; height: 170px; margin-top: -85px; right: -20px; opacity: .8; }\r\n  .sd-root .sd-screen-hint { padding-left: 15px; font-size: 11.5px; line-height: 1.8; }\r\n  .sd-root .sd-foot { padding: 6px 3px 0; font-size: 9.5px; gap: 5px 10px; }\r\n  .sd-root .sd-modal, .sd-root .sd-dialog { border-radius: 17px; }\r\n  .sd-root .sd-modal-main { grid-template-rows: auto minmax(0, 1fr); align-content: normal; }\r\n  .sd-root .sd-dialog-head { font-size: 15px; }\r\n  .sd-root .sd-setting { gap: 14px; padding: 12px 0; }\r\n  .sd-root .sd-x-tool, .sd-root .xd-tool { padding: 6px 7px; }\r\n}\r\n/* The in-product preference covers decorative pseudo-elements too (not only real elements). */\r\n.sd-root[data-reduce-motion="true"]::before, .sd-root[data-reduce-motion="true"]::after, .sd-root[data-reduce-motion="true"] *::before, .sd-root[data-reduce-motion="true"] *::after { animation: none !important; transition: none !important; }\r\n@media (prefers-reduced-motion: reduce) {\r\n  .sd-root::before, .sd-root::after, .sd-root .sd-screen:not(.xd-term-screen)::before, .sd-root .sd-screen:not(.xd-term-screen)::after, .sd-root .sd-zone::before, .sd-root .xd-monitor .sd-metric::before, .sd-root .sd-zone, .sd-root .sd-dot, .sd-root .sd-dialog, .sd-root .sd-modal, .sd-root .sd-overlay, .sd-root .sd-overlay2, .sd-root .sd-menu, .sd-root .sd-toast, .sd-root .xd-term-cursor, .sd-root .sd-screen:not(.xd-term-screen)::after { animation: none !important; }\r\n  .sd-root *, .sd-root *::before, .sd-root *::after { transition-duration: .001ms !important; }\r\n}\r\n\r\n\r\n/* Shared editor geometry. Checkboxes must never inherit full-width text-field sizing. */\r\n.sd-root .sd-dialog input:is([type=checkbox],[type=radio]) { flex:none; width:15px; height:15px; padding:0; margin:0; accent-color:var(--sd-accent); }\r\n.sd-root .sd-form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }\r\n.sd-root .sd-dialog :is(.sd-field, .sd-field label, .sd-form-grid > *) { min-width:0; overflow-wrap:anywhere; }\r\n.sd-root .sd-form-grid > .wide { grid-column:1/-1; }\r\n.sd-root .sd-exec-options { border:1px solid var(--sd-border); border-radius:12px; padding:14px 16px; }\r\n.sd-root .sd-exec-toggle { display:flex; align-items:center; gap:9px; width:fit-content; color:var(--sd-text); font-size:14px; font-weight:600; cursor:pointer; }\r\n.sd-root #sd-exec-help { margin:8px 0 0 24px; color:var(--sd-muted); font-size:12px; line-height:1.7; }\r\n.sd-root #sd-exec-help p { margin:4px 0 0; }\r\n.sd-root .sd-dialog-foot { flex-wrap:wrap; }\r\n.sd-root .sd-dialog.sd-manager { position:relative; width:min(1180px,100%); min-width:0; max-height:100%; }\r\n.sd-root .sd-manager .sd-menu { position:absolute; max-height:calc(100% - 8px); overflow:auto; }\r\n.sd-root .sd-manager-toolbar { flex:none; max-height:36vh; overflow:auto; gap:9px 16px; }\r\n.sd-root .sd-manager-toolbar > div { display:flex; align-items:center; gap:7px; flex-wrap:wrap; min-width:0; }\r\n.sd-root .sd-manager-toolbar .sd-manager-filters { gap:12px; }\r\n.sd-root .sd-manager-toolbar label { white-space:nowrap; cursor:pointer; min-height:30px; }\r\n.sd-root .sd-manager-toolbar .sd-btn { white-space:nowrap; min-height:32px; }\r\n.sd-root .sd-manager-toolbar .sd-manager-search { flex:1 0 min(245px,100%); flex-wrap:nowrap; justify-content:flex-end; }\r\n.sd-root .sd-manager-search .sd-input { min-width:0; max-width:none; flex:1; }\r\n.sd-root .sd-manager-main { grid-template-columns:clamp(135px,16vw,190px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }\r\n.sd-root .sd-manager .sd-table { width:100%; min-width:600px; }\r\n.sd-root .sd-manager col:nth-child(1) { width:23%; }\r\n.sd-root .sd-manager col:nth-child(2) { width:25%; }\r\n.sd-root .sd-manager col:nth-child(3) { width:10%; }\r\n.sd-root .sd-manager col:nth-child(4) { width:17%; }\r\n.sd-root .sd-table th .sd-th-btn { display:block; padding-inline:10px; font-size:12px; }\r\n.sd-root .sd-table .sd-name-cell button { min-width:0; font:inherit; }\r\n.sd-root .sd-search-path { max-width:50%; overflow:hidden; text-overflow:ellipsis; }\r\n.sd-root .sd-table tr[aria-selected] { scroll-margin-top:40px; }\r\n.sd-root .sd-tree-pane .sd-row { flex:none; }\r\n@media (max-width:800px) {\r\n  .sd-root .sd-overlay2 { padding:10px; }\r\n  .sd-root .sd-manager-main { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }\r\n  .sd-root .sd-tree-pane { flex-direction:row; border:0; border-bottom:1px solid var(--sd-border); }\r\n  .sd-root .sd-tree-pane .sd-row { width:auto; max-width:60vw; white-space:nowrap; }\r\n}\r\n@media (max-width:560px) {\r\n  .sd-root .sd-form-grid { grid-template-columns:minmax(0,1fr); }\r\n  .sd-root .sd-dialog-foot .sd-btn { white-space:normal; }\r\n  .sd-root .sd-manager-toolbar { max-height:32vh; }\r\n  .sd-root #sd-exec-help { margin-left:0; }\r\n}\r\n\r\n/* Session tabs and reconnect actions */\r\n.sd-integer-control { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }\r\n.sd-integer-control input { width:110px; background:#07111a; color:var(--sd-text,#d8e8ef); border:1px solid var(--sd-border,#1c3040); border-radius:8px; padding:7px 9px; font:inherit; }\r\n.sd-integer-control input[aria-invalid=true] { border-color:#e78274; outline-color:#e78274; }\r\n.sd-range-hint { font-size:11px; color:var(--sd-muted,#8ca6b5); }\r\n.sd-session-connect .sd-tabs-list { position:relative; display:flex; flex-direction:column; gap:4px; flex:0 0 auto; min-height:44px; max-height:clamp(80px,42%,340px); overflow-y:auto; overscroll-behavior:contain; padding:2px 4px 4px 2px; scrollbar-gutter:stable }\r\n.sd-tabs-list .sd-session-tab { position:relative; display:flex; flex:none; align-items:center; gap:4px; width:100%; min-height:36px; padding:2px 3px 2px 1px; border:1px solid var(--sd-border,#2a4051); border-radius:7px; background:#ffffff05; color:var(--sd-text); white-space:normal; font-size:11px; cursor:default; user-select:none }\r\n.sd-tabs-list .sd-session-tab:hover { border-color:#48657d; background:#ffffff0b }\r\n.sd-tabs-list .sd-session-tab.sd-tab-selected { background:rgba(108,199,255,.14); border-color:var(--sd-accent,#6cc7ff); box-shadow:inset 3px 0 var(--sd-accent,#6cc7ff) }\r\n.sd-tabs-list .sd-session-tab-main { display:flex; align-items:center; gap:6px; flex:1 1 auto; min-width:0; background:transparent; border:0; color:inherit; text-align:left; padding:6px 2px; font:inherit; cursor:pointer; border-radius:4px }\r\n.sd-tabs-list .sd-session-tab-main:focus-visible { outline:2px solid var(--sd-accent,#6cc7ff); outline-offset:1px }\r\n.sd-tabs-list .sd-drag-handle { flex:none; color:var(--sd-muted); font-size:11px; letter-spacing:-3px; padding:0 1px; cursor:grab }\r\n.sd-tabs-list .sd-tab-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; font-weight:600 }\r\n.sd-tabs-list .sd-state-label { flex:none; font-size:10px; line-height:1.3; white-space:nowrap }\r\n.sd-tabs-list .sd-state-dot { display:inline-block; flex:none; width:8px; height:8px; border-radius:50%; background:#8395a4; box-shadow:0 0 0 1px #ffffff20 }\r\n.sd-tabs-list .sd-state-connected { background:#3ddc97; box-shadow:0 0 5px #3ddc9790 }\r\n.sd-tabs-list .sd-state-connecting { background:#ffd166; box-shadow:0 0 5px #ffd16680 }\r\n.sd-tabs-list .sd-state-failed { background:#ff6b6b; box-shadow:0 0 5px #ff6b6b90 }\r\n.sd-tabs-list .sd-state-disconnected { background:#9fb3c8 }\r\n.sd-tabs-list .sd-state-empty { background:transparent; border:1px solid #8395a4; box-sizing:border-box }\r\n.sd-tabs-list .sd-tab-status-failed .sd-state-label { color:#ff9b9b }\r\n.sd-tabs-list .sd-tab-status-disconnected .sd-state-label { color:#b9c9d7 }\r\n.sd-tabs-list .sd-tab-status-connected .sd-state-label { color:#7ee7b6 }\r\n.sd-tabs-list .sd-tab-status-connecting .sd-state-label { color:#ffd78a }\r\n.sd-tabs-list .sd-tab-dragging { opacity:.42 }\r\n.sd-tabs-list .sd-drop-before::before,.sd-tabs-list .sd-drop-after::after { content:""; position:absolute; left:2px; right:2px; height:3px; border-radius:3px; background:var(--sd-accent,#6cc7ff); box-shadow:0 0 8px #6cc7ff90; z-index:2; pointer-events:none }\r\n.sd-tabs-list .sd-drop-before::before { top:-3px }\r\n.sd-tabs-list .sd-drop-after::after { bottom:-3px }\r\n.sd-tabs-list.sd-tab-auto-scrolling { scrollbar-color:var(--sd-accent) transparent }\r\n.sd-tabs-list .sd-unread { flex:none; color:var(--sd-accent); font-size:9px }\r\n.sd-tab-menu { display:flex; flex-direction:column; width:min(210px,96vw); max-height:calc(100vh - 12px); overflow:auto; padding:5px; border:1px solid #49667f; border-radius:9px; background:#102131; color:#e2edf5; box-shadow:0 12px 32px #000b; font-size:12px }\r\n.sd-tab-menu button { appearance:none; border:0; border-radius:5px; background:transparent; color:inherit; text-align:left; padding:7px 10px; font:inherit; cursor:pointer }\r\n.sd-tab-menu button:hover:not(:disabled),.sd-tab-menu button:focus-visible { background:#24445e; outline:1px solid #6cc7ff }\r\n.sd-tab-menu button:disabled { opacity:.42; cursor:default }\r\n.xd-term-status { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }\r\n';
 
   // src/client/file-browser.css
-  var file_browser_default = '/* Stage 04.1 FILE-01: session-scoped SFTP dual-pane browsing and address bar. */\n.xd-files.xd-tool { height:100%; min-height:0; overflow:hidden; }\n.xd-files .xd-files-toolbar { align-items:center; gap:5px; }\n.xd-files .xd-files-toolbar .sd-btn { min-height:28px; padding:2px 8px; white-space:nowrap; }\n.xd-files .xd-pathform { flex:1 1 230px; min-width:150px; }\n.xd-files .xd-path-input { min-width:80px; }\n.xd-files .sd-address { position:relative; display:flex; align-items:center; gap:4px; flex:1 1 230px; min-width:130px; max-width:100%; height:30px; padding:1px 2px 1px 7px; border:1px solid var(--sd-border,#29394d); border-radius:7px; background:var(--sd-field,#101b24); }\n.xd-files .sd-breadcrumb-list { display:flex; align-items:center; flex:1 1 auto; min-width:0; gap:1px; overflow:visible; white-space:nowrap; }\n.xd-files .sd-crumb-sep { flex:none; color:var(--sd-muted,#8ca6b5); font-size:10px; opacity:.62; }\n.xd-files .sd-crumb, .xd-files .sd-crumb-overflow { flex:none; min-width:24px; max-width:150px; min-height:24px; padding:1px 6px; border:1px solid transparent; border-radius:5px; color:#a7d9df; background:transparent; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.xd-files .sd-crumb:hover, .xd-files .sd-crumb-overflow:hover { color:#e9fffb; border-color:var(--sd-border,#29394d); background:#ffffff0b; }\n.xd-files .sd-crumb.current { color:#9bf5e2; background:#24bfa818; border-color:#24bfa83a; }\n.xd-files .sd-address-edit { flex:none; width:26px; height:24px; padding:0; border:1px solid transparent; border-radius:5px; color:var(--sd-muted,#8ca6b5); background:transparent; line-height:1; }\n.xd-files .sd-address-edit:hover { color:var(--sd-accent,#24bfa8); border-color:var(--sd-border,#29394d); background:#ffffff0b; }\n.xd-files .sd-address-breadcrumb { cursor:text; }\n.xd-files .sd-path-edit { flex:1 1 230px; min-width:170px; }\n.xd-files .sd-crumb-menu { position:absolute; z-index:25; top:calc(100% + 4px); left:0; display:flex; flex-direction:column; min-width:170px; max-width:min(380px,80vw); max-height:240px; padding:4px; overflow:auto; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 12px 28px #0008; }\n.xd-files .sd-crumb-menu [role=menuitem] { display:block; width:100%; padding:5px 8px; border:0; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }\n.xd-files .sd-crumb-menu [role=menuitem]:hover, .xd-files .sd-crumb-menu [role=menuitem]:focus-visible { background:#24bfa821; outline:1px solid #24bfa866; }\n.xd-files .xd-files-main { display:flex; flex:1 1 auto; min-height:0; min-width:0; gap:7px; overflow:hidden; }\n.xd-files .xd-dir-pane { display:flex; flex-direction:column; flex:0 1 184px; min-width:112px; min-height:0; padding:5px 0; border:1px solid var(--sd-border,#29394d); border-radius:9px; background:#07111a55; overflow:hidden; }\n.xd-files .xd-dir-head { display:flex; justify-content:space-between; flex:none; padding:1px 8px 5px; border-bottom:1px solid #ffffff0d; color:#bed8df; font-size:11px; }\n.xd-files .xd-tree { flex:1 1 auto; min-height:0; margin:0; padding:4px 0; overflow:auto; list-style:none; }\n.xd-files .xd-tree-row { display:flex; align-items:center; gap:1px; min-width:max-content; padding-right:6px; border-left:2px solid transparent; }\n.xd-files .xd-tree-row.current { border-left-color:var(--sd-accent,#24bfa8); background:#24bfa815; }\n.xd-files .xd-tree-toggle { display:grid; place-items:center; flex:none; width:19px; height:23px; padding:0; border:0; border-radius:4px; color:var(--sd-muted,#8ca6b5); background:transparent; font:600 12px/1 monospace; }\n.xd-files .xd-tree-toggle:hover:not(:disabled) { color:var(--sd-accent,#24bfa8); background:#ffffff0c; }\n.xd-files .xd-tree-name { min-width:0; max-width:170px; padding:2px 3px; border:0; border-radius:4px; color:#b9d9df; background:transparent; text-align:left; font:500 11.5px/1.55 "Microsoft YaHei UI",sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.xd-files .xd-tree-row.current .xd-tree-name { color:#e4fffa; font-weight:650; }\n.xd-files .xd-tree-name:hover { color:#f1fffd; }\n.xd-files .xd-tree-status { flex:none; padding:4px 7px; border-top:1px solid #ffffff0b; }\n.xd-files .xd-files-pane { display:flex; flex-direction:column; flex:1 1 auto; min-width:0; min-height:0; gap:5px; overflow:hidden; }\n.xd-files .xd-files-current { display:flex; align-items:baseline; flex:none; flex-wrap:wrap; gap:6px; min-height:25px; }\n.xd-files .xd-files-current code { min-width:0; max-width:100%; color:#9cebdc; font:500 11.5px/1.6 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }\n.xd-files .xd-files-error { display:block; flex:none; margin:0; }\n.xd-files .xd-files-error > * + * { margin-top:3px; }\n.xd-files .xd-files-state { display:grid; place-items:center; flex:1 1 auto; min-height:100px; padding:16px; border:1px dashed var(--sd-border,#29394d); border-radius:9px; color:var(--sd-muted,#8ca6b5); text-align:center; background:#07111a33; }\n.xd-files .xd-files-tablewrap { flex:1 1 auto; min-height:80px; }\n.xd-files .xd-files-table td, .xd-files .xd-files-table th { white-space:nowrap; }\n.xd-files .xd-files-table td:first-child { white-space:normal; overflow-wrap:anywhere; }\n.xd-files .xd-files-table tr:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }\n.xd-files .xd-files-table tr[aria-selected=true] .xd-filename { color:#e2fffa; }\n.xd-files .xd-files-foot { flex:none; }\n@media (max-width:620px) {\n  .xd-files .xd-files-main { gap:4px; }\n  .xd-files .xd-dir-pane { flex-basis:118px; min-width:92px; }\n  .xd-files .xd-tree-name { max-width:98px; }\n  .xd-files .xd-crumb { max-width:100px; }\n  .xd-files .xd-files-current { gap:3px; }\n}\n';
+  var file_browser_default = '/* Stage 04.1 FILE-01 and Stage 04.2 FILE-02: session-scoped SFTP dual-pane browsing, address bar, sorting and filtering. */\r\n.xd-files.xd-tool { height:100%; min-height:0; overflow:hidden; }\r\n.xd-files .xd-files-toolbar { align-items:center; gap:5px; }\r\n.xd-files .xd-files-toolbar .sd-btn { min-height:28px; padding:2px 8px; white-space:nowrap; }\r\n.xd-files .xd-pathform { flex:1 1 230px; min-width:150px; }\r\n.xd-files .xd-path-input { min-width:80px; }\r\n.xd-files .sd-address { position:relative; display:flex; align-items:center; gap:4px; flex:1 1 230px; min-width:130px; max-width:100%; height:30px; padding:1px 2px 1px 7px; border:1px solid var(--sd-border,#29394d); border-radius:7px; background:var(--sd-field,#101b24); }\r\n.xd-files .sd-breadcrumb-list { display:flex; align-items:center; flex:1 1 auto; min-width:0; gap:1px; overflow:visible; white-space:nowrap; }\r\n.xd-files .sd-crumb-sep { flex:none; color:var(--sd-muted,#8ca6b5); font-size:10px; opacity:.62; }\r\n.xd-files .sd-crumb, .xd-files .sd-crumb-overflow { flex:none; min-width:24px; max-width:150px; min-height:24px; padding:1px 6px; border:1px solid transparent; border-radius:5px; color:#a7d9df; background:transparent; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\r\n.xd-files .sd-crumb:hover, .xd-files .sd-crumb-overflow:hover { color:#e9fffb; border-color:var(--sd-border,#29394d); background:#ffffff0b; }\r\n.xd-files .sd-crumb.current { color:#9bf5e2; background:#24bfa818; border-color:#24bfa83a; }\r\n.xd-files .sd-address-edit { flex:none; width:26px; height:24px; padding:0; border:1px solid transparent; border-radius:5px; color:var(--sd-muted,#8ca6b5); background:transparent; line-height:1; }\r\n.xd-files .sd-address-edit:hover { color:var(--sd-accent,#24bfa8); border-color:var(--sd-border,#29394d); background:#ffffff0b; }\r\n.xd-files .sd-address-breadcrumb { cursor:text; }\r\n.xd-files .sd-path-edit { flex:1 1 230px; min-width:170px; }\r\n.xd-files .sd-crumb-menu { position:absolute; z-index:25; top:calc(100% + 4px); left:0; display:flex; flex-direction:column; min-width:170px; max-width:min(380px,80vw); max-height:240px; padding:4px; overflow:auto; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 12px 28px #0008; }\r\n.xd-files .sd-crumb-menu [role=menuitem] { display:block; width:100%; padding:5px 8px; border:0; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }\r\n.xd-files .sd-crumb-menu [role=menuitem]:hover, .xd-files .sd-crumb-menu [role=menuitem]:focus-visible { background:#24bfa821; outline:1px solid #24bfa866; }\r\n.xd-files .xd-files-main { display:flex; flex:1 1 auto; min-height:0; min-width:0; gap:7px; overflow:hidden; }\r\n.xd-files .xd-dir-pane { display:flex; flex-direction:column; flex:0 1 184px; min-width:112px; min-height:0; padding:5px 0; border:1px solid var(--sd-border,#29394d); border-radius:9px; background:#07111a55; overflow:hidden; }\r\n.xd-files .xd-dir-head { display:flex; justify-content:space-between; flex:none; padding:1px 8px 5px; border-bottom:1px solid #ffffff0d; color:#bed8df; font-size:11px; }\r\n.xd-files .xd-tree { flex:1 1 auto; min-height:0; margin:0; padding:4px 0; overflow:auto; list-style:none; }\r\n.xd-files .xd-tree-row { display:flex; align-items:center; gap:1px; min-width:max-content; padding-right:6px; border-left:2px solid transparent; }\r\n.xd-files .xd-tree-row.current { border-left-color:var(--sd-accent,#24bfa8); background:#24bfa815; }\r\n.xd-files .xd-tree-toggle { display:grid; place-items:center; flex:none; width:19px; height:23px; padding:0; border:0; border-radius:4px; color:var(--sd-muted,#8ca6b5); background:transparent; font:600 12px/1 monospace; }\r\n.xd-files .xd-tree-toggle:hover:not(:disabled) { color:var(--sd-accent,#24bfa8); background:#ffffff0c; }\r\n.xd-files .xd-tree-name { min-width:0; max-width:170px; padding:2px 3px; border:0; border-radius:4px; color:#b9d9df; background:transparent; text-align:left; font:500 11.5px/1.55 "Microsoft YaHei UI",sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\r\n.xd-files .xd-tree-row.current .xd-tree-name { color:#e4fffa; font-weight:650; }\r\n.xd-files .xd-tree-name:hover { color:#f1fffd; }\r\n.xd-files .xd-tree-status { flex:none; padding:4px 7px; border-top:1px solid #ffffff0b; }\r\n.xd-files .xd-files-pane { display:flex; flex-direction:column; flex:1 1 auto; min-width:0; min-height:0; gap:5px; overflow:hidden; }\r\n.xd-files .xd-files-current { display:flex; align-items:baseline; flex:none; flex-wrap:wrap; gap:6px; min-height:25px; }\r\n.xd-files .xd-files-current code { min-width:0; max-width:100%; color:#9cebdc; font:500 11.5px/1.6 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }\r\n.xd-files .xd-files-error { display:block; flex:none; margin:0; }\r\n.xd-files .xd-files-error > * + * { margin-top:3px; }\r\n.xd-files .xd-files-state { display:grid; place-items:center; flex:1 1 auto; min-height:100px; padding:16px; border:1px dashed var(--sd-border,#29394d); border-radius:9px; color:var(--sd-muted,#8ca6b5); text-align:center; background:#07111a33; }\r\n.xd-files .xd-files-tablewrap { flex:1 1 auto; min-height:80px; }\r\n.xd-files .xd-files-table td, .xd-files .xd-files-table th { white-space:nowrap; }\r\n.xd-files .xd-files-table td:first-child { white-space:normal; overflow-wrap:anywhere; }\r\n.xd-files .xd-files-table tr:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }\r\n.xd-files .xd-files-table tr[aria-selected=true] .xd-filename { color:#e2fffa; }\r\n.xd-files .xd-file-search { display:flex; align-items:center; gap:2px; flex:0 1 204px; min-width:148px; }\r\n.xd-files .xd-file-search-input { flex:1 1 0; width:auto; min-width:90px; height:30px; padding:2px 8px; }\r\n.xd-files .xd-file-search-clear { flex:none; min-width:26px; padding:0 5px; font-size:16px; line-height:1; }\r\n.xd-files .xd-files-table thead th { padding:0; letter-spacing:normal; }\r\n.xd-files .xd-sort-button { display:inline-flex; align-items:center; gap:3px; width:100%; min-height:28px; padding:5px 8px; border:0; border-radius:0; color:inherit; background:transparent; font:inherit; letter-spacing:inherit; white-space:nowrap; cursor:pointer; }\r\n.xd-files .xd-sort-button:hover { color:#dcfffa; background:#ffffff0a; }\r\n.xd-files .xd-sort-button.active { color:#adf5e9; }\r\n.xd-files .xd-sort-button:focus-visible { outline:2px solid var(--sd-focus,#86f9e5); outline-offset:-2px; }\r\n.xd-files .xd-sort-arrow { color:var(--sd-accent,#64f0cf); font-size:11px; line-height:1; }\r\n.xd-files .xd-file-size, .xd-files .xd-file-perms, .xd-files .xd-file-mtime { font-variant-numeric:tabular-nums; }\r\n.xd-files .xd-file-type { color:#9fc6cc; }\r\n.xd-files .xd-files-table tr[data-broken=true] .xd-filename, .xd-files .xd-files-table tr[data-broken=true] .xd-file-type { color:var(--sd-danger,#ff8e9e); }\r\n.xd-files .xd-files-nomatch { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; color:#a8c5cb; }\r\n.xd-files .xd-files-nomatch strong { color:#d7ecee; font-size:13px; }\r\n.xd-files .xd-files-nomatch code { max-width:100%; padding:1px 5px; border-radius:4px; color:#a9f7ea; background:#ffffff0d; white-space:pre-wrap; overflow-wrap:anywhere; }\r\n.xd-files .xd-files-foot { flex:none; }\r\n.xd-files .xd-context-menu { position:fixed; z-index:10150; display:flex; flex-direction:column; gap:2px; min-width:188px; max-width:min(280px,calc(100vw - 8px)); padding:5px; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 14px 34px #000a, 0 0 0 1px #ffffff0a inset; }\r\n.xd-files .xd-context-item { display:block; width:100%; padding:6px 9px; border:1px solid transparent; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Microsoft YaHei UI",sans-serif; white-space:nowrap; }\r\n.xd-files .xd-context-item:hover, .xd-files .xd-context-item:focus-visible { background:#24bfa821; border-color:#24bfa866; outline:none; color:#effffb; }\r\n.xd-files .xd-context-item.danger { color:#ffabb5; }\r\n.xd-files .xd-context-item.danger:hover, .xd-files .xd-context-item.danger:focus-visible { background:#ff8e9e18; border-color:#ff8e9e55; color:#ffd0d6; }\r\n.xd-files .xd-delete-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }\r\n.xd-files .xd-delete-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }\r\n.xd-files .xd-delete-notice-text strong { color:#dffdf6; font-weight:650; }\r\n.xd-files .xd-delete-notice[data-delete-status=cancelled] { border-left-color:#f0b965; background:#261f12cc; }\r\n.xd-files .xd-delete-notice[data-delete-status=failed], .xd-files .xd-delete-notice[data-delete-status=uncertain] { border-left-color:#ff8e9e; background:#2a151bd9; }\r\n.xd-files .xd-delete-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }\r\n.xd-files .xd-dialog-overlay { z-index:10060; padding:16px; }\r\n.xd-files .xd-file-dialog { width:min(500px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }\r\n.xd-files .xd-file-dialog .sd-dialog-body { flex:1 1 auto; min-height:0; overflow:auto; }\r\n.xd-files .xd-file-dialog .sd-dialog-head { padding:14px 19px; }\r\n.xd-files .xd-file-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; flex-wrap:wrap; }\r\n.xd-files .xd-dialog-desc { margin:0 0 12px; color:#c6dcdd; font-size:12px; line-height:1.75; overflow-wrap:anywhere; }\r\n.xd-files .xd-dialog-field { display:flex; flex-direction:column; gap:6px; color:#a9cacf; font-size:11.5px; }\r\n.xd-files .xd-dialog-hint { margin:9px 0 0; color:#829da7; font-size:10.5px; line-height:1.7; }\r\n.xd-files .xd-dialog-error { display:block; margin-top:9px; color:#ffb0ba; font-size:11.5px; line-height:1.65; overflow-wrap:anywhere; }\r\n.xd-files .xd-dialog-targets { margin:0 0 12px; padding:7px 10px 7px 26px; max-height:150px; overflow:auto; border:1px solid #88b9c529; border-radius:8px; background:#07111a80; color:#d8eeee; font-size:12px; line-height:1.8; }\r\n.xd-files .xd-dialog-targets li { overflow-wrap:anywhere; }\r\n.xd-files .xd-dialog-danger { margin:9px 0 0; color:#ffb7c0; font-size:12px; line-height:1.7; }\r\n.xd-files .xd-dialog-symlink { margin:9px 0 0; color:#f0cc91; font-size:12px; line-height:1.7; }\r\n.xd-files .xd-dialog-actions { justify-content:flex-end; }\r\n.xd-files .xd-dialog-foot .xd-dialog-hint { margin:0; max-width:220px; min-width:0; text-align:left; }\r\n.xd-files .xd-delete-progress { display:flex; flex-direction:column; gap:6px; margin-top:4px; padding:10px 12px; border:1px solid #72dacb38; border-radius:8px; background:#0a2029c9; font-size:11.5px; line-height:1.65; }\r\n.xd-files .xd-delete-progress strong { color:#aef9e9; font-size:14px; font-variant-numeric:tabular-nums; }\r\n.xd-files .xd-delete-progress span { color:#abc7cc; overflow-wrap:anywhere; }\r\n@media (max-width:620px) {\r\n  .xd-files .xd-files-main { gap:4px; }\r\n  .xd-files .xd-dir-pane { flex-basis:118px; min-width:92px; }\r\n  .xd-files .xd-tree-name { max-width:98px; }\r\n  .xd-files .xd-crumb { max-width:100px; }\r\n  .xd-files .xd-files-current { gap:3px; }\r\n  .xd-files .xd-file-search { flex-basis:150px; min-width:124px; }\r\n  .xd-files .xd-file-dialog .sd-dialog-head { padding:12px 14px; }\r\n  .xd-files .xd-file-dialog .sd-dialog-body { padding:13px 14px; }\r\n  .xd-files .xd-file-dialog .sd-dialog-foot { padding:10px 14px; }\r\n  .xd-files .xd-dialog-foot .xd-dialog-hint { max-width:none; flex-basis:100%; }\r\n}\r\n\r\n/* FILE-14 conflict decision: shared by the file uploader and the transfers retry page. */\r\n.xd-conflict-overlay { z-index:10200; padding:16px; }\r\n.xd-transfer-conflict-dialog { width:min(640px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }\r\n.xd-transfer-conflict-dialog .sd-dialog-head { padding:14px 19px; }\r\n.xd-transfer-conflict-dialog .sd-dialog-body { padding:14px 19px; }\r\n.xd-transfer-conflict-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; flex-wrap:wrap; }\r\n.xd-conflict-close { flex:none; }\r\n.xd-conflict-dialog .xd-dialog-desc { color:#d0e4e6; font-size:12px; line-height:1.75; }\r\n.xd-conflict-summary { margin:0 0 9px; color:#b9ebdf; font-size:12px; line-height:1.65; overflow-wrap:anywhere; }\r\n.xd-conflict-list { display:flex; flex-direction:column; gap:6px; margin:0; padding:0; max-height:220px; overflow:auto; list-style:none; }\r\n.xd-conflict-list li { padding:8px 10px; border:1px solid #83b9c52e; border-left:3px solid #8ba9b3; border-radius:7px; background:#07131fc9; color:#c6d9de; font-size:11.5px; line-height:1.65; }\r\n.xd-conflict-list li[data-conflict-action=replace] { border-left-color:#f0b965; }\r\n.xd-conflict-list li[data-conflict-action=merge] { border-left-color:#64d8cc; }\r\n.xd-conflict-list li[data-conflict-action=mismatch] { border-left-color:#ff8e9e; background:#26151bd9; }\r\n.xd-conflict-item-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px 10px; }\r\n.xd-conflict-path { min-width:0; color:#e4f5f5; font:600 11.5px/1.6 "Cascadia Mono",Consolas,monospace; overflow-wrap:anywhere; }\r\n.xd-conflict-badge { flex:none; padding:1px 6px; border:1px solid #ffffff20; border-radius:4px; color:#d2e6e7; font-size:10.5px; }\r\n.xd-conflict-badge-replace { color:#ffe0a9; border-color:#f0b96555; background:#f0b96514; }\r\n.xd-conflict-badge-merge { color:#b1f6e9; border-color:#64d8cc55; background:#64d8cc14; }\r\n.xd-conflict-badge-mismatch { color:#ffc0c7; border-color:#ff8e9e66; background:#ff8e9e14; }\r\n.xd-conflict-kinds { margin-top:4px; color:#a9d2da; font-size:11px; }\r\n.xd-conflict-impact { margin-top:2px; color:#bad0d4; }\r\n.xd-conflict-dialog .xd-conflict-matrix { margin-top:11px; padding-left:8px; border-left:2px solid #3f8f9b66; color:#a8c3ca; }\r\n.xd-files .xd-transfer-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }\r\n.xd-files .xd-transfer-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }\r\n.xd-files .xd-transfer-notice-text strong { color:#dffdf6; font-weight:650; }\r\n.xd-files .xd-transfer-notice[data-transfer-status=failed], .xd-files .xd-transfer-notice[data-transfer-status=error], .xd-files .xd-transfer-notice[data-transfer-status=uncertain] { border-left-color:#ff8e9e; background:#2a151bd9; }\r\n.xd-files .xd-transfer-notice[data-transfer-status=cancelled] { border-left-color:#f0b965; background:#261f12cc; }\r\n.xd-files .xd-transfer-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }\r\n.xd-transfers .xd-transfer-skipped { color:#ffe0a9; font-size:11px; }\r\n.xd-transfers .xd-transfer-failed-count { color:#ffb0ba; font-size:11px; }\r\n@media (max-width:620px) {\r\n  .xd-transfer-conflict-dialog .sd-dialog-head { padding:12px 14px; }\r\n  .xd-transfer-conflict-dialog .sd-dialog-body { padding:13px 14px; }\r\n  .xd-transfer-conflict-dialog .sd-dialog-foot { padding:10px 14px; }\r\n}\r\n';
 
   // src/client/ext.js
   var ToolsPane2 = ToolsPane;
@@ -3295,7 +4437,7 @@
         { key: "terminal.rightClickPaste", group: "terminal", label: "右键粘贴", defaultValue: true, type: "boolean", apply: "immediate" },
         { key: "terminal.keepaliveSeconds", group: "terminal", label: "保活间隔（秒）", defaultValue: 30, type: "integer", min: 0, max: 3600, apply: "next-connection" },
         { key: "transfer.confirmOverwrite", group: "transfer", label: "覆盖前确认", defaultValue: true, type: "boolean", apply: "immediate" },
-        { key: "transfer.concurrent", group: "transfer", label: "并发传输数", defaultValue: 2, type: "enum-number", choices: [1, 2, 4], apply: "immediate" },
+        { key: "transfer.concurrent", group: "transfer", label: "并发传输数", defaultValue: 2, type: "enum-number", choices: [1, 2, 3, 4], apply: "immediate" },
         { key: "monitor.refreshMs", group: "monitor", label: "监控刷新周期", defaultValue: 2000, type: "enum-number", choices: [1000, 2000, 5000], apply: "immediate" },
       ];
       const DEFAULT_SETTINGS = Object.freeze(Object.fromEntries(SETTINGS_META.map(item => [item.key, item.defaultValue])));
@@ -3370,9 +4512,15 @@
 
       async function api(path, options = {}) {
         let response;
+        const rawBody = Object.hasOwn(options, "rawBody");
+        const jsonBody = !rawBody && options.body !== undefined;
+        const headers = { ...(jsonBody ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) };
         try {
-          response = await fetch(API_BASE + path, { method: options.method || "GET", credentials: "same-origin", cache: "no-store", headers: options.body === undefined ? undefined : { "Content-Type": "application/json" }, body: options.body === undefined ? undefined : JSON.stringify(options.body), signal: options.signal });
-        } catch (error) { throw Object.assign(new Error("无法连接 ShellDock 本地服务，请确认插件宿主已加载"), { code: "NETWORK_ERROR" }); }
+          response = await fetch(API_BASE + path, { method: options.method || "GET", credentials: "same-origin", cache: "no-store", headers: Object.keys(headers).length ? headers : undefined, body: rawBody ? options.rawBody : jsonBody ? JSON.stringify(options.body) : undefined, signal: options.signal });
+        } catch (error) {
+          if (error && error.name === "AbortError") throw error;
+          throw Object.assign(new Error("无法连接 ShellDock 本地服务，请确认插件宿主已加载"), { code: "NETWORK_ERROR" });
+        }
         let data = null; try { data = await response.json(); } catch { /* non-JSON gateway error */ }
         if (!response.ok || !data || data.ok === false) { const info = data && data.error ? data.error : {}; throw Object.assign(new Error(info.message || "本地服务返回错误（HTTP " + response.status + "）"), { code: info.code || "HTTP_" + response.status, status: response.status, details: info.details }); }
         return data;
@@ -3419,7 +4567,7 @@
 .sd-layout-pop{border:1px solid var(--sd-border);background:var(--sd-panel2);border-radius:11px;padding:12px;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));box-shadow:0 10px 30px #0005}.sd-layout-field{font-size:11px;color:var(--sd-muted);display:grid;gap:5px}.sd-layout-field input[type="range"]{accent-color:var(--sd-accent);width:100%}.sd-layout-field output{color:var(--sd-text);font-variant-numeric:tabular-nums}.sd-layout-actions{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .sd-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:10.5px;color:var(--sd-muted)}.sd-statusline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sd-overlay{position:fixed;inset:0;z-index:120;background:#030912b8;backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:24px;animation:sd-fade .14s ease-out}.sd-modal{width:min(880px,100%);height:min(640px,90vh);background:var(--sd-panel);border:1px solid #38516a;border-radius:16px;box-shadow:0 28px 80px #000a,0 0 0 1px #ffffff0a inset;display:flex;flex-direction:column;overflow:hidden}.sd-modal.small{width:min(460px,100%);height:auto}.sd-modal-head{padding:14px 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--sd-border);flex:none;gap:10px}.sd-modal-title{font-size:15px;font-weight:660;display:flex;align-items:center;gap:8px}.sd-modal-main{display:grid;grid-template-columns:180px minmax(0,1fr);flex:1;min-height:0}.sd-nav{background:#09121d66;border-right:1px solid var(--sd-border);padding:12px 9px;display:flex;flex-direction:column;gap:3px;overflow:auto}.sd-nav button{border:1px solid transparent;background:transparent;color:var(--sd-muted);text-align:left;border-radius:8px;padding:8px 10px;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px}.sd-nav button:hover{color:var(--sd-text);background:#ffffff07}.sd-nav button[aria-selected="true"]{color:#c7fff5;background:#24bfa818;border-color:#2e6965;font-weight:600}.sd-settings-pane{padding:16px 20px;overflow:auto;min-width:0}.sd-pane-title{margin:0 0 4px;font-size:15px}.sd-pane-sub{color:var(--sd-muted);font-size:11px;margin-bottom:15px;line-height:1.6}.sd-setting{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:12px 0;border-bottom:1px solid #ffffff0c}.sd-setting-info{min-width:0}.sd-setting-label{font-size:12.5px;font-weight:560;margin-bottom:4px}.sd-setting-desc{font-size:10.5px;color:var(--sd-muted);line-height:1.6}.sd-setting-control{flex:none;display:flex;align-items:center;gap:7px}.sd-setting select{background:#0b1724;color:var(--sd-text);border:1px solid #38516a;border-radius:7px;padding:5px 8px;min-width:104px;font-size:12px}.sd-switch{appearance:none;width:36px;height:20px;border-radius:20px;border:1px solid #3f596e;background:#1a2a3a;position:relative;cursor:pointer;transition:background .18s;flex:none}.sd-switch:before{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:#9eb2c5;top:2px;left:2px;transition:transform .18s,background .18s}.sd-switch:checked{background:#168d83;border-color:#24bfa8}.sd-switch:checked:before{transform:translateX(16px);background:#effffb}.sd-apply-tag{font-size:9px;padding:2px 5px;border-radius:4px;border:1px solid #3b4e62;color:#a9bbce;white-space:nowrap}.sd-apply-tag.deferred{color:#f4cc8e;border-color:#665334;background:#f0b9650c}.sd-modal-foot{padding:11px 18px;border-top:1px solid var(--sd-border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;background:#09131e60}.sd-modal-message{font-size:11px;line-height:1.5;color:var(--sd-muted);min-width:0}.sd-modal-message.error{color:var(--sd-danger)}.sd-modal-message.ok{color:#8de2d2}.sd-modal-actions{display:flex;gap:8px;flex:none;flex-wrap:wrap}.sd-confirm-body{padding:18px;font-size:12.5px;line-height:1.75;color:#c4d2e0}.sd-confirm-count{font-size:26px;font-weight:700;color:var(--sd-accent);margin-right:5px}
-.sd-toast{position:absolute;right:16px;bottom:14px;z-index:30;max-width:min(420px,calc(100% - 32px));padding:9px 12px;border-radius:9px;background:#172838;border:1px solid #3b6170;color:#d7f4f0;font-size:11.5px;box-shadow:0 8px 24px #0006}.sd-toast.error{border-color:#7e3b47;color:#ffc2c8;background:#2b1820}
+.sd-toast{position:absolute;right:16px;bottom:14px;z-index:30;max-width:min(420px,calc(100% - 32px));padding:9px 12px;border-radius:9px;background:#172838;border:1px solid #3b6170;color:#d7f4f0;font-size:11.5px;box-shadow:0 8px 24px #0006;pointer-events:none}.sd-toast.error{border-color:#7e3b47;color:#ffc2c8;background:#2b1820}
 @keyframes sd-fade{from{opacity:0}to{opacity:1}}
 @media(max-width:640px){.sd-shell{padding:10px}.sd-modal-main{grid-template-columns:1fr}.sd-nav{flex-direction:row;overflow-x:auto;border-right:none;border-bottom:1px solid var(--sd-border);padding:8px}.sd-nav button{white-space:nowrap}.sd-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.sd-metrics .sd-metric{padding:7px}.sd-modal{height:94vh}.sd-overlay{padding:10px}.sd-setting{gap:10px}.sd-pane-title{font-size:14px}}
 @media(prefers-reduced-motion:reduce){.sd-overlay{animation:none}}
