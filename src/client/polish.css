@@ -753,6 +753,7 @@
 .sd-integer-control { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .sd-integer-control input { width:110px; background:#07111a; color:var(--sd-text,#d8e8ef); border:1px solid var(--sd-border,#1c3040); border-radius:8px; padding:7px 9px; font:inherit; }
 .sd-integer-control input[aria-invalid=true] { border-color:#e78274; outline-color:#e78274; }
+.sd-setting .sd-string-setting { width: min(280px, 38vw); min-width: 180px; background:#07111a; color:var(--sd-text,#d8e8ef); border:1px solid var(--sd-border,#1c3040); border-radius:8px; padding:7px 9px; font:inherit; font-size:12px; }
 .sd-range-hint { font-size:11px; color:var(--sd-muted,#8ca6b5); }
 .sd-session-connect .sd-tabs-list { position:relative; display:flex; flex-direction:column; gap:4px; flex:0 0 auto; min-height:44px; max-height:clamp(80px,42%,340px); overflow-y:auto; overscroll-behavior:contain; padding:2px 4px 4px 2px; scrollbar-gutter:stable }
 .sd-tabs-list .sd-session-tab { position:relative; display:flex; flex:none; align-items:center; gap:4px; width:100%; min-height:36px; padding:2px 3px 2px 1px; border:1px solid var(--sd-border,#2a4051); border-radius:7px; background:#ffffff05; color:var(--sd-text); white-space:normal; font-size:11px; cursor:default; user-select:none }

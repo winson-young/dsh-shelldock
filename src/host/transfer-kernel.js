@@ -410,15 +410,18 @@ async function copyIntoFreshFile(source, target) {
   catch (error) { try { await fsp.unlink(target) } catch { /* target may not have been created */ }; throw error }
 }
 
-async function publishLocalFile({ source, target, overwrite, tag, index }) {
-  if (!overwrite) { await copyIntoFreshFile(source, target); return }
+async function publishLocalFile({ source, target, overwrite, tag, index, hooks }) {
+  const checkpoint = () => hooks?.checkpoint?.()
+  if (!overwrite) { await checkpoint(); await copyIntoFreshFile(source, target); return }
   const parent = path.dirname(target)
   const publishTemp = path.join(parent, '.shelldock-' + tag + '-' + index + '.part')
   const backup = path.join(parent, '.shelldock-' + tag + '-' + index + '.bak')
-  await fsp.copyFile(source, publishTemp, fs.constants.COPYFILE_EXCL)
   try {
+    // A local full-disk/permission failure may leave a partial publish temp; clean it up on every path.
+    await fsp.copyFile(source, publishTemp, fs.constants.COPYFILE_EXCL)
+    await checkpoint()
     await fsp.rename(target, backup)
-    try { await fsp.rename(publishTemp, target) }
+    try { await checkpoint(); await fsp.rename(publishTemp, target) }
     catch (error) {
       try { await fsp.rename(backup, target) } catch { /* keep original failure */ }
       try { await fsp.unlink(publishTemp) } catch { /* ignore */ }
@@ -454,6 +457,9 @@ async function downloadOneFile({ sftp, remotePath, size: expectedSize, tempPath,
       await hooks.onBytes(count)
     }
     if (known && position !== expectedSize) throw kernelError('TRANSFER_SIZE_MISMATCH', '下载字节数与源文件大小不一致：期望 ' + expectedSize + '，读取 ' + position)
+    // The final remote READ/local write can be in flight when cancel arrives.
+    // Never let its completed hidden copy become a visible download afterward.
+    await hooks.checkpoint()
     await closeHandleQuietly(sftp, handle); handle = null
     await local.close(); local = null
     complete = true
@@ -530,11 +536,13 @@ export async function downloadManifest({ sftp, manifest: rawManifest, remotePath
           overwrite = true
         }
         await downloadOneFile({ sftp, remotePath: remote, size: item.size, tempPath: workFile, hooks })
+        await hooks.checkpoint()
         await beforePublish?.(workFile)
-        await publishLocalFile({ source: workFile, target, overwrite, tag, index: localIndex })
+        await publishLocalFile({ source: workFile, target, overwrite, tag, index: localIndex, hooks })
         try { await fsp.unlink(workFile) } catch { /* ignore */ }
       } else {
         await downloadOneFile({ sftp, remotePath: remote, size: item.size, tempPath: workFile, hooks })
+        await hooks.checkpoint()
         await beforePublish?.(workFile)
       }
       items.push({ path: item.path, kind: 'file', status: 'done' })

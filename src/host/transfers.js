@@ -63,13 +63,22 @@ function cleanseLocalDestination(value) {
     throw transferError(400, 'INVALID_DESTINATION', 'destinationDir must be an absolute local directory')
   }
   let real
-  try { real = fs.realpathSync(value) } catch { throw transferError(400, 'INVALID_DESTINATION', 'The local destination directory does not exist') }
+  try { real = fs.realpathSync(value) } catch (error) { if (error?.code === 'ENOENT') return path.resolve(value); throw transferError(400, 'INVALID_DESTINATION', '本机下载目录不可用：' + (error?.message || '无法访问')) }
   if (!fs.statSync(real).isDirectory()) throw transferError(400, 'INVALID_DESTINATION', 'The local destination is not a directory')
   return real
 }
 
+function configuredDownloadDirectory(raw) {
+  const text = typeof raw === 'string' ? raw.trim() : ''
+  if (!text) return path.join(os.homedir(), 'Downloads')
+  const expanded = text === '~' ? os.homedir() : text.startsWith('~/') || text.startsWith('~\\') ? path.join(os.homedir(), text.slice(2)) : text
+  return path.resolve(expanded)
+}
+
 function normalizeKernelError(error, fallbackMessage = 'Transfer failed') {
   if (error && Number.isInteger(error.status)) return error
+  if (error?.code === 'ENOSPC' || error?.code === 'EDQUOT') return transferError(507, 'LOCAL_DISK_FULL', '本机磁盘空间不足，下载未完成：' + (error.message || fallbackMessage))
+  if (error?.code === 'EACCES' || error?.code === 'EPERM') return transferError(403, 'LOCAL_PERMISSION_DENIED', '没有权限在本机目标保存：' + (error.message || fallbackMessage))
   if (typeof error?.code === 'number') {
     const mapped = { 2: 'SFTP_NOT_FOUND', 3: 'SFTP_PERMISSION_DENIED', 4: 'SFTP_FILE_OPERATION_FAILED', 6: 'SFTP_CONNECTION_LOST', 7: 'SFTP_CONNECTION_LOST' }[error.code] || 'SFTP_FAILED'
     return transferError(mapped === 'SFTP_NOT_FOUND' ? 404 : ['SFTP_PERMISSION_DENIED', 'SFTP_CONNECTION_LOST'].includes(mapped) ? 403 : 502, mapped, error.message || fallbackMessage)
@@ -109,6 +118,32 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   let seq = 0
   let active = 0
   let disposed = false
+  let downloadPreferences = { directory: '', askDownloadLocation: false }
+
+  function resolveConnection(rec) {
+    if (rec.ownerKey && typeof connections.getTransferConnection === 'function') {
+      const current = connections.getTransferConnection(rec.ownerKey)
+      if (current?.client && !current.client.destroyed) return current
+      return null
+    }
+    const client = connections.getSessionClient(rec.sessionId)
+    return client && !client.destroyed ? { sessionId: rec.sessionId, client } : null
+  }
+  function ownerOf(sessionId) { try { return typeof connections.getTransferOwner === 'function' ? connections.getTransferOwner(sessionId) : null } catch { return null } }
+  function noteRate(rec, final = false) {
+    const at = Number(clock())
+    if (!Number.isFinite(at)) return
+    if (!rec.rate) rec.rate = { at, bytes: rec.transferred }
+    const dt = at - rec.rate.at
+    if (dt < 0) { rec.rate = { at, bytes: rec.transferred }; return }
+    if (dt === 0 || dt < 200 && !final) return
+    const delta = Math.max(0, rec.transferred - rec.rate.bytes)
+    const instantaneous = delta * 1000 / dt
+    rec.bytesPerSecond = rec.bytesPerSecond == null ? instantaneous : rec.bytesPerSecond * 0.55 + instantaneous * 0.45
+    rec.rate = { at, bytes: rec.transferred }
+    if (final && rec.transferred === 0) rec.bytesPerSecond = 0
+    rec.etaSeconds = rec.bytesPerSecond > 0 && rec.size > rec.transferred ? Math.ceil((rec.size - rec.transferred) / rec.bytesPerSecond) : final ? 0 : null
+  }
 
   function snapshot(rec) {
     const out = {
@@ -121,7 +156,13 @@ export function createTransferService({ connections, logger = null, tempDir, clo
       skippedCount: (rec.skippedPaths || []).length,
       failedItems: clone(rec.failedItems || []), failedCount: (rec.failedItems || []).length,
       items: clone(rec.items || []),
+      connected: Boolean(resolveConnection(rec)),
+      progress: rec.size > 0 ? Math.min(1, rec.transferred / rec.size) : null,
+      bytesPerSecond: rec.state === 'running' || rec.state === 'done' ? rec.bytesPerSecond ?? null : null,
+      etaSeconds: rec.state === 'running' || rec.state === 'done' ? rec.etaSeconds ?? null : null,
     }
+    if ((rec.state === 'failed' || rec.state === 'cancelled') && !out.connected) out.retryBlockedReason = '所属连接已断开，请先在原标签重新连接再重试。'
+    if (rec.direction === 'download' && rec.state === 'done' && rec.localPath) out.localPath = rec.localPath
     if (rec.error) out.error = { code: rec.error.code, message: rec.error.message, ...(rec.error.details !== undefined ? { details: clone(rec.error.details) } : {}) }
     if (rec.direction === 'download' && rec.destinationDir) out.destinationDir = rec.destinationDir
     if (rec.itemKind) out.itemKind = rec.itemKind
@@ -175,6 +216,12 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     rec.skippedPaths = outcome.skippedPaths || []
     if (!rec.size) rec.size = outcome.totalBytes || rec.transferred
     rec.transferred = rec.size
+    noteRate(rec, true)
+    rec.etaSeconds = 0
+    if (rec.direction === 'download' && rec.destinationDir && rec.manifest) {
+      const roots = manifestRoots(rec.manifest)
+      rec.localPath = roots.length === 1 ? localJoin(rec.destinationDir, roots[0].path) : rec.destinationDir
+    }
     rec.plan = { plannedFiles: outcome.plannedFiles || 0, totalBytes: rec.size, skippedCount: rec.skippedPaths.length, conflictCount: (outcome.conflicts || []).length }
     detachSftp(rec, false)
     if (rec.direction === 'download' && rec.destinationDir && rec.workRoot) { removeTreeQuiet(rec.workRoot); rec.workRoot = null }
@@ -185,6 +232,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     rec.settled = true
     rec.state = 'failed'
     rec.finishedAt = now(clock)
+    rec.etaSeconds = null
     const normalized = normalizeKernelError(raw)
     rec.error = { code: typeof normalized.code === 'string' ? normalized.code : 'TRANSFER_FAILED', message: normalized.message || 'Transfer failed', ...(normalized.details !== undefined ? { details: normalized.details } : {}) }
     detachSftp(rec, true)
@@ -193,7 +241,8 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   }
 
   function createRecord(fields) {
-    const rec = { id: crypto.randomUUID(), createdAt: now(clock), state: 'queued', size: 0, transferred: 0, chunks: 0, _seq: ++seq, settled: false, ...fields }
+    const ownerKey = fields.sessionId ? ownerOf(fields.sessionId) : null
+    const rec = { id: crypto.randomUUID(), createdAt: now(clock), state: 'queued', size: 0, transferred: 0, chunks: 0, _seq: ++seq, settled: false, ownerKey, bytesPerSecond: null, etaSeconds: null, ...fields }
     records.push(rec)
     return rec
   }
@@ -205,6 +254,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
       next.state = 'running'
       next.startedAt = now(clock)
       next.settled = false
+      next.rate = { at: Number(clock()), bytes: 0 }; next.bytesPerSecond = null; next.etaSeconds = null
       active += 1
       emit(next)
       void runRecord(next).catch(error => {
@@ -215,8 +265,10 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   }
 
   async function acquireSftp(rec) {
-    const client = connections.getSessionClient(rec.sessionId)
-    if (!client || client.destroyed) throw transferError(409, 'NOT_CONNECTED', 'Session is not connected')
+    const live = resolveConnection(rec)
+    if (!live) throw transferError(409, 'NOT_CONNECTED', rec.ownerKey ? '所属标签的连接已断开；请重新连接后再试' : 'Session is not connected')
+    const { client } = live
+    rec.sessionId = live.sessionId
     const sftp = await new Promise((resolve, reject) => {
       try { client.sftp((error, channel) => error ? reject(error) : resolve(channel)) } catch (error) { reject(error) }
     })
@@ -257,6 +309,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
           if (rec.settled || !Number.isFinite(count) || count <= 0) return
           rec.transferred += count
           rec.chunks = (rec.chunks || 0) + 1
+          noteRate(rec)
           emit(rec)
         },
       }
@@ -274,6 +327,14 @@ export function createTransferService({ connections, logger = null, tempDir, clo
         const workRoot = path.join(rootDir, 'download-' + rec.id + (rec.destinationDir ? '-stage' : ''))
         rec.workRoot = workRoot
         fs.mkdirSync(workRoot, { recursive: true, mode: 0o700 })
+        if (rec.destinationDir) {
+          try {
+            fs.mkdirSync(rec.destinationDir, { recursive: true, mode: 0o700 })
+            const real = fs.realpathSync(rec.destinationDir)
+            if (!fs.statSync(real).isDirectory()) throw Object.assign(new Error('本机下载目标不是目录'), { code: 'ENOTDIR' })
+            rec.destinationDir = real
+          } catch (error) { throw transferError(403, 'LOCAL_DESTINATION_FAILED', '无法创建或访问本机下载目录「' + rec.destinationDir + '」：' + (error?.message || error)) }
+        }
         outcome = await downloadManifest({
           sftp, manifest, remotePath: rec.remotePath, workRoot,
           destinationDir: rec.destinationDir, policy: rec.conflictPolicy, hooks,
@@ -282,7 +343,11 @@ export function createTransferService({ connections, logger = null, tempDir, clo
       }
       if (rec.settled) return
       rec.items = outcome.items || []
-      rec.failedItems = outcome.failedItems || []
+      // Surface the same localized failure codes in per-item details as in the task error.
+      rec.failedItems = (outcome.failedItems || []).map(item => {
+        const mapped = normalizeKernelError(Object.assign(new Error(item.message || 'Transfer failed'), { code: item.code || 'TRANSFER_FAILED' }))
+        return { path: item.path, code: typeof mapped.code === 'string' ? mapped.code : 'TRANSFER_FAILED', message: mapped.message || item.message || 'Transfer failed' }
+      })
       if (rec.failedItems.length) {
         const first = rec.failedItems[0]
         finishFailure(rec, Object.assign(new Error(first.message || 'Transfer failed'), { code: first.code || 'TRANSFER_FAILED', details: { failedItems: rec.failedItems } }))
@@ -298,7 +363,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   }
 
   // ---- Transfer history / queue controls ---------------------------------
-  function list() { return records.map(snapshot) }
+  function list() { return records.map(rec => snapshot(rec)).sort((a, b) => (findRecord(a.id)?._seq || 0) - (findRecord(b.id)?._seq || 0)) }
   function get(id) {
     const rec = findRecord(id)
     if (!rec) throw transferError(404, 'TRANSFER_NOT_FOUND', 'Transfer not found')
@@ -319,6 +384,18 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     return concurrency
   }
   function getConcurrency() { return concurrency }
+  function setDownloadPreferences(input = {}) {
+    if (input.directory !== undefined) { if (typeof input.directory !== 'string' || input.directory.length > 1024 || input.directory.includes('\0')) throw transferError(400, 'INVALID_DOWNLOAD_DIRECTORY', '默认下载目录必须是文本路径'); downloadPreferences.directory = input.directory }
+    if (input.askDownloadLocation !== undefined) { if (typeof input.askDownloadLocation !== 'boolean') throw transferError(400, 'INVALID_DOWNLOAD_PREFERENCE', '每次询问保存位置必须是布尔值'); downloadPreferences.askDownloadLocation = input.askDownloadLocation }
+    return getDownloadPreferences()
+  }
+  function getDownloadPreferences() { return { directory: configuredDownloadDirectory(downloadPreferences.directory), configured: downloadPreferences.directory, askDownloadLocation: downloadPreferences.askDownloadLocation } }
+  function localTarget(id) {
+    const rec = findRecord(id)
+    if (!rec || rec.direction !== 'download') throw transferError(404, 'LOCAL_TARGET_NOT_FOUND', '下载项目不存在')
+    if (rec.state !== 'done' || !rec.localPath) throw transferError(409, 'LOCAL_TARGET_NOT_READY', '下载尚未完成，没有可打开或定位的本机项目')
+    try { const target = fs.realpathSync(rec.localPath); return { path: target, kind: fs.statSync(target).isDirectory() ? 'directory' : 'file', name: rec.name } } catch { throw transferError(404, 'LOCAL_TARGET_MISSING', '本机下载项目已被移动或删除：' + rec.localPath) }
+  }
   function cancel(id) {
     const rec = findRecord(id)
     if (!rec || rec.state !== 'queued' && rec.state !== 'running') return { cancelled: false }
@@ -326,6 +403,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     rec.settled = true
     rec.state = 'cancelled'
     rec.finishedAt = now(clock)
+    rec.etaSeconds = null
     // An active upload stops cooperatively after the SFTP WRITE already in flight.
     // Keeping that channel open until the runner unwinds lets the kernel checkpoint
     // before the next chunk, close its handle and unlink the private temp part.
@@ -346,6 +424,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
       rec.state = 'cancelled'
       rec.reason = reason || 'cancelled'
       rec.finishedAt = now(clock)
+      rec.etaSeconds = null
       if (rec.sftp) detachSftp(rec, true)
       cleanupDownload(rec)
       emit(rec)
@@ -493,8 +572,10 @@ export function createTransferService({ connections, logger = null, tempDir, clo
 
   // ---- Conflicts are always discovered against the live target -----------
   async function openPreviewSftp(rec) {
-    const client = connections.getSessionClient(rec.sessionId)
-    if (!client || client.destroyed) throw transferError(409, 'NOT_CONNECTED', 'Session is not connected')
+    const live = resolveConnection(rec)
+    if (!live) throw transferError(409, 'NOT_CONNECTED', 'Session is not connected')
+    rec.sessionId = live.sessionId
+    const client = live.client
     return new Promise((resolve, reject) => {
       try { client.sftp((error, channel) => error ? reject(normalizeKernelError(error)) : resolve(channel)) } catch (error) { reject(normalizeKernelError(error)) }
     })
@@ -537,6 +618,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     const rec = findRecord(id)
     if (!rec) throw transferError(404, 'TRANSFER_NOT_FOUND', 'Transfer not found')
     if (rec.state !== 'failed' && rec.state !== 'cancelled') throw transferError(409, 'TRANSFER_NOT_RETRYABLE', 'Only failed or cancelled transfers can be retried')
+    if (!resolveConnection(rec)) throw transferError(409, 'NOT_CONNECTED', rec.ownerKey ? '所属标签的连接已断开；请重新连接后再重试' : 'Session is not connected')
     let policy
     try { policy = validatePolicy(options && typeof options === 'object' ? (options.conflictPolicy ?? options.policy) : undefined) } catch (error) { throw normalizeKernelError(error) }
     try {
@@ -557,8 +639,10 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     }
     rec.state = 'queued'; rec.settled = false; rec.cancelled = false; rec.startedAt = undefined; rec.finishedAt = undefined; rec.error = undefined
     rec.transferred = 0; rec.chunks = 0; rec.size = rec.direction === 'upload' ? manifestBytes(rec.manifest) : 0
+    rec.bytesPerSecond = null; rec.etaSeconds = null; rec.rate = null
     rec.skippedPaths = []; rec.failedItems = []; rec.items = []; rec.plan = null
-    if (policy !== undefined) rec.conflictPolicy = policy
+    // A retry is a fresh decision: never carry an older overwrite/skip policy into it.
+    rec.conflictPolicy = policy
     rec._seq = ++seq
     emit(rec)
     pump()
@@ -577,7 +661,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   }
 
   return {
-    list, get, downloadPath, setConcurrency, getConcurrency, cancel, cancelSession, subscribe,
+    list, get, downloadPath, localTarget, setConcurrency, getConcurrency, setDownloadPreferences, getDownloadPreferences, cancel, cancelSession, subscribe,
     retry, dispose, createUploadStage, getUploadStage, writeStageFile, abortUploadStage, commitUploadStage,
     previewConflicts, enqueueUpload, enqueueDownload,
   }

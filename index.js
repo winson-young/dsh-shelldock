@@ -23,6 +23,7 @@ export function apply(ctx) {
       terminal = createTerminalService({ connections, logger: ctx.logger })
       transfers = createTransferService({ connections, logger: ctx.logger })
       try { transfers.setConcurrency(store.settingsSnapshot().values['transfer.concurrent']) } catch {}
+      try { const values = store.settingsSnapshot().values; transfers.setDownloadPreferences({ directory: values['transfer.downloadDirectory'], askDownloadLocation: values['transfer.askDownloadLocation'] }) } catch {}
       monitor = createMonitorService({ connections, logger: ctx.logger })
       const handler = createApiHandler({ store, connections, terminal, transfers, monitor, logger: ctx.logger })
       try { disposeRoute = ctx.webServer.register({ kind: 'prefix', path: SHELLDOCK_API_PREFIX, auth: 'required', handler }) }

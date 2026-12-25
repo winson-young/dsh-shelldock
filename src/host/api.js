@@ -42,7 +42,7 @@ function decodeArchiveBase64(raw) {
   return Buffer.from(raw, 'base64')
 }
 
-export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger = null, connections = null, getCredentials = null, terminal = null, transfers = null, monitor = null }) {
+export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger = null, connections = null, getCredentials = null, terminal = null, transfers = null, monitor = null, openLocal = undefined }) {
   const catalog = connections || createConnectionService({ store, getCredentials })
   const listeners = new Set(); let eventSequence = 0
   const pendingExec = new Set()
@@ -97,16 +97,16 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
           const found = store.readArchive(id, rawVersion === null ? undefined : Number(rawVersion)); return send(res, 200, { ok: true, id: found.id, version: found.version, sha256: found.sha256, state: found.state, dataBase64: found.data.toString('base64') })
         }
         if (await handleStorageApi({ req, res, route, url, method: req.method, send, readJson, logger, store })) return
-        if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec })) return
+        if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec, ...(openLocal ? { openLocal } : {}) })) return
         return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: '未知的 ShellDock 接口' } })
       }
       if (req.method === 'PUT') {
         // The only write accepted by PUT is the raw octet-stream upload staging endpoint; never expose POST handlers to PUT.
-        if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec })) return
+        if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec, ...(openLocal ? { openLocal } : {}) })) return
         return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅传输暂存文件接口支持 PUT' } })
       }
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅支持 GET 与 POST' } })
-      if (route === '/settings') { const body = await readJson(req, MAX_JSON); if (!isRevision(body.baseRevision)) return send(res, 400, { ok: false, error: { code: 'INVALID_REVISION', message: 'baseRevision 必须是非负整数' } }); const saved = store.saveSettings(body.values, body.baseRevision); if (transfers && typeof transfers.setConcurrency === 'function') { try { transfers.setConcurrency(saved.values['transfer.concurrent']) } catch {} } return send(res, 200, { ok: true, settings: saved }) }
+      if (route === '/settings') { const body = await readJson(req, MAX_JSON); if (!isRevision(body.baseRevision)) return send(res, 400, { ok: false, error: { code: 'INVALID_REVISION', message: 'baseRevision 必须是非负整数' } }); const saved = store.saveSettings(body.values, body.baseRevision); if (transfers && typeof transfers.setConcurrency === 'function') { try { transfers.setConcurrency(saved.values['transfer.concurrent']) } catch {} } if (transfers && typeof transfers.setDownloadPreferences === 'function') { try { transfers.setDownloadPreferences({ directory: saved.values['transfer.downloadDirectory'], askDownloadLocation: saved.values['transfer.askDownloadLocation'] }) } catch {} } return send(res, 200, { ok: true, settings: saved }) }
       if (route === '/layout') { const body = await readJson(req, MAX_JSON); if (!isRevision(body.baseRevision)) return send(res, 400, { ok: false, error: { code: 'INVALID_REVISION', message: 'baseRevision 必须是非负整数' } }); return send(res, 200, { ok: true, layout: store.saveLayout(body.layout, body.baseRevision) }) }
       if (route === '/archive') { const body = await readJson(req, Math.ceil(maxArchiveBytes * 4 / 3) + 65536); const data = decodeArchiveBase64(body.dataBase64); if (data.length > maxArchiveBytes) return send(res, 413, { ok: false, error: { code: 'ARCHIVE_TOO_LARGE', message: '存档正文超过上限' } }); return send(res, 201, { ok: true, archive: store.storeArchive({ id: body.id, kind: body.kind, title: body.title, data, state: body.state }) }) }
       if (route === '/archive/prune') { const body = await readJson(req, MAX_JSON); if (body.id !== undefined && (typeof body.id !== 'string' || !body.id)) return send(res, 400, { ok: false, error: { code: 'INVALID_ARCHIVE', message: 'id 必须是非空字符串或省略' } }); const result = store.pruneSyncedArchives(body.id); let compact = null, maintenanceError = null; try { compact = store.compact() } catch (error) { maintenanceError = { code: 'COMPACT_FAILED', message: '清理已提交，但空间回收未完成；稍后可重试' }; logger?.warn?.(`shelldock compact: ${error?.stack || error}`) } return send(res, 200, { ok: true, result, compact, ...(maintenanceError ? { maintenanceError } : {}) }) }
@@ -128,7 +128,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
         if (!catalog.onSessionEvent && result.disconnected) clearSession(body.sessionId)
         return send(res, 200, { ok: true, ...result })
       }
-      if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec })) return
+      if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec, ...(openLocal ? { openLocal } : {}) })) return
       if (await handleStorageApi({ req, res, route, url, method: req.method, send, readJson, logger, store })) return
       return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: '未知的 ShellDock 接口' } })
     } catch (error) { const info = errorInfo(error); if (info.status >= 500) logger?.warn?.(`shelldock api: ${error?.stack || error}`); send(res, info.status, { ok: false, error: { code: info.code, message: info.message, ...(info.details ? { details: info.details } : {}) } }) }

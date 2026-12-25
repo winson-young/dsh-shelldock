@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { openLocalTarget } from './local-open.js'
 
 export const MAX_TRANSFER_BYTES = 32 * 1024 * 1024
 export const SFTP_DELETE_CONCURRENCY = 16
@@ -553,7 +554,7 @@ async function readDownload(transfers, id, res) {
   })
 }
 
-export async function handleRemoteApi({ req, res, route, url, method, send, readJson, logger, connections, terminal, transfers, monitor, pendingExec }) {
+export async function handleRemoteApi({ req, res, route, url, method, send, readJson, logger, connections, terminal, transfers, monitor, pendingExec, openLocal = openLocalTarget }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
   // Live transfer conflict discovery, raw streaming staging and retry are method-specific operations, not GET reads.
   // Keep this dispatch before the GET/POST branches so PUT /transfers/upload-stage/file reaches the raw-body handler.
@@ -640,6 +641,10 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
     if (route === '/transfers/list') {
       if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
       return send(res, 200, { ok: true, transfers: transfers.list() }), true
+    }
+    if (route === '/transfers/preferences') {
+      if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
+      return send(res, 200, { ok: true, preferences: transfers.getDownloadPreferences() }), true
     }
     if (route === '/transfers/download') {
       if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
@@ -761,8 +766,23 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       const body = await readJson(req, 16 * 1024)
       const args = { sessionId: body.sessionId, remotePath: body.remotePath }
       if (body.name !== undefined && body.name !== null) args.name = body.name
+      if (body.destinationDir !== undefined) args.destinationDir = body.destinationDir
+      if (body.conflictPolicy !== undefined) args.conflictPolicy = body.conflictPolicy
+      else if (body.policy !== undefined) args.policy = body.policy
+      if (body.requiresPolicy === false) args.requiresPolicy = false
       const transfer = transfers.enqueueDownload(args)
       return send(res, 200, { ok: true, transfer }), true
+    }
+    if (route === '/transfers/local-open') {
+      if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
+      const body = await readJson(req, 16 * 1024)
+      const id = body.id || body.transferId
+      const action = body.action || 'open'
+      if (typeof id !== 'string' || !id) throw fail(400, 'INVALID_TRANSFER_ID', '缺少传输 id')
+      if (!['open', 'reveal'].includes(action)) throw fail(400, 'INVALID_OPEN_ACTION', '仅支持打开或定位已完成的下载')
+      const target = transfers.localTarget(id)
+      const launched = await openLocal(target.path, action)
+      return send(res, 200, { ok: true, launched: true, action, target }), true
     }
     if (route === '/transfers/cancel') {
       if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')

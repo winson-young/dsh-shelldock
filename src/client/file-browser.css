@@ -154,3 +154,27 @@
   .xd-transfer-conflict-dialog .sd-dialog-body { padding:13px 14px; }
   .xd-transfer-conflict-dialog .sd-dialog-foot { padding:10px 14px; }
 }
+
+/* FILE-13 directory picker and save destination controls. */
+.xd-files .xd-files-download-to { flex:none; white-space:nowrap; }
+.xd-directory-overlay { z-index:10200; padding:16px; }
+.xd-directory-dialog { width:min(620px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }
+.xd-directory-body { display:flex; flex-direction:column; gap:8px; min-height:0; overflow:auto; padding:14px 19px; }
+.xd-directory-dialog .sd-dialog-head { padding:14px 19px; }
+.xd-directory-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; }
+.xd-directory-path { display:flex; gap:6px; align-items:center; }
+.xd-directory-input { flex:1 1 auto; min-width:0; font-family:'Cascadia Mono',Consolas,monospace; font-size:12px; }
+.xd-directory-current { margin:0; color:#b9ebdf; font-size:11.5px; line-height:1.65; overflow-wrap:anywhere; }
+.xd-directory-list { max-height:min(42vh,300px); overflow:auto; border:1px solid #83b9c544; border-radius:7px; padding:4px; background:#07131fcc; }
+.xd-directory-entry, .xd-directory-file { display:flex; width:100%; text-align:left; align-items:center; gap:6px; padding:7px 8px; border:1px solid transparent; border-radius:6px; background:transparent; color:#d4ebeb; font-size:12px; overflow-wrap:anywhere; }
+.xd-directory-entry { cursor:pointer; }
+.xd-directory-entry:hover:not(:disabled), .xd-directory-entry:focus-visible { background:#12313d; border-color:#64d8cc66; outline:none; }
+.xd-directory-file { color:#89a8ae; }
+.xd-directory-empty { padding:12px; color:#abc7cc; font-size:12px; }
+@media (max-width:620px) {
+  .xd-directory-dialog .sd-dialog-head { padding:12px 14px; }
+  .xd-directory-body { padding:12px 14px; }
+  .xd-directory-dialog .sd-dialog-foot { padding:10px 14px; }
+  .xd-directory-path { flex-wrap:wrap; }
+  .xd-directory-input { flex-basis:100%; order:-1; }
+}

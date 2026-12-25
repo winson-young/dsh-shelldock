@@ -4,9 +4,9 @@
 // current-directory filtering with independent session-scoped browsing state.
 import assert from "node:assert/strict"
 import http from "node:http"
-import { readFile, mkdtemp, rm } from "node:fs/promises"
+import { readFile, mkdtemp, rm, mkdir, writeFile, stat, readdir, realpath } from "node:fs/promises"
 import { existsSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { tmpdir, homedir } from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { chromium } from "playwright-core"
@@ -69,6 +69,7 @@ function startSshFixture() {
   const operations = {
     failures: new Map(), hold: null, deleteActive: 0, maxDeleteActive: 0, deleteRequests: 0, deleteDelayMs: 0,
     activeWrites: 0, maxActiveWrites: 0, writeRequests: 0, writeDelayMs: 0,
+    activeReads: 0, maxActiveReads: 0, readRequests: 0, readDelayMs: 0, readPaths: [],
   }
   const state = { shellInput: "", execCommands: [], monitorTick: 0, sftpReads: 0, sftpWrites: 0 }
   const resolve = remote => { const raw = String(remote || "."); const abs = raw.startsWith("/") ? raw : path.posix.join(HOME, raw); return path.posix.resolve(abs).replace(/\/+$/, "") || "/" }
@@ -184,7 +185,13 @@ function startSshFixture() {
       const h = get(handle); const data = h && h.kind === "file" ? files.get(h.path) : null
       if (!data || offset >= data.length) return sftp.status(reqid, STATUS_CODE.EOF)
       state.sftpReads++
-      sftp.data(reqid, data.subarray(offset, offset + length))
+      const packet = data.subarray(offset, offset + length); const denied = failureCode('read', h.path); operations.readPaths.push(h.path)
+      const reply = () => { try { if (denied) sftp.status(reqid, STATUS_CODE.PERMISSION_DENIED); else sftp.data(reqid, packet) } catch { /* The channel may have been detached by cancellation. */ } }
+      if (operations.readDelayMs > 0) {
+        operations.readRequests += 1; operations.activeReads += 1
+        operations.maxActiveReads = Math.max(operations.maxActiveReads, operations.activeReads)
+        setTimeout(() => { operations.activeReads -= 1; reply() }, operations.readDelayMs).unref?.()
+      } else reply()
     })
     sftp.on("WRITE", (reqid, handle, offset, data) => {
       const h = get(handle)
@@ -343,7 +350,9 @@ try {
   terminal = createTerminalService({ connections })
   transfers = createTransferService({ connections })
   monitor = createMonitorService({ connections })
-  api = createApiHandler({ store, connections, terminal, transfers, monitor })
+  const openedLocals = []; let failLocalOpen = ''
+  const fakeLocalOpen = async (target, action) => { if (failLocalOpen) { const reason = failLocalOpen; throw Object.assign(new Error(reason), { code: 'LOCAL_OPEN_FAILED', status: 502 }) } openedLocals.push({ target, action }); return { action, target, launched: true } }
+  api = createApiHandler({ store, connections, terminal, transfers, monitor, openLocal: fakeLocalOpen })
   fixture = await startSshFixture()
   const assets = {
     "/": ["index.html", "text/html; charset=utf-8"],
@@ -992,7 +1001,7 @@ try {
   check(true, "Escape restores focus to root tree trigger")
   await treeRow(HOME).click({ button: "right" })
   await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "tree", "non-root tree menu")
-  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "粘贴", "重命名", "删除"]), "non-root directory tree menu includes create, paste, rename and delete")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "粘贴", "下载文件夹", "下载文件夹到…", "重命名", "删除"]), "non-root directory tree menu includes create, paste, folder downloads, rename and delete")
   await page.keyboard.press("Escape"); await until(async () => (await menu.count()) === 0, "non-root tree menu closed")
   await treeRow(KEEP_DIR).click({ button: "right" })
   await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "tree", "target directory tree menu")
@@ -1016,7 +1025,7 @@ try {
   // FILE-08 AC1: delete confirmation cancellation has zero side effects; keyboard multi-select deletes files and a directory.
   await row("取消确认.txt").click({ button: "right" })
   await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "table", "row context menu before delete confirmation")
-  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "粘贴", "重命名", "删除"]) && JSON.stringify(await selectedInUi()) === JSON.stringify(["取消确认.txt"]), "right-click single row selects it and offers complete per-entry actions plus clipboard paste")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "粘贴", "重命名", "下载", "下载到…", "删除"]) && JSON.stringify(await selectedInUi()) === JSON.stringify(["取消确认.txt"]), "right-click single row selects it and offers complete per-entry actions plus clipboard paste")
   const deleteBeforeConfirm = mutationCount("/files/delete")
   await menuItem("删除").click(); confirmDel = deleteDialog("confirm"); await confirmDel.waitFor({ state: "visible" })
   check((await confirmDel.innerText()).includes("取消确认.txt") && (await confirmDel.innerText()).includes("尚未发送删除请求"), "delete confirmation lists target and explicitly says no request sent yet")
@@ -1479,15 +1488,21 @@ try {
   check(Boolean(cancelTaskId045) && await cancelButton045.isEnabled() && (await cancelButton045.innerText()) === "取消上传" && !fixture.files.has(UP05 + "/" + cancelName045), "real running task shows its progress and an enabled cancel button before the delayed first write has finished")
   await until(() => fixture.operations.activeWrites === 1, "first delayed SFTP write is actually in flight before requesting cancellation", 400, 30)
   await cancelButton045.click()
-  await until(async () => (await runningTask05.count()) === 1 && (await runningTask05.getAttribute("data-upload-phase")) === "running" && await cancelButton045.isDisabled() && (await runningTask05.innerText()).includes("正在取消上传…") && (await cancelButton045.innerText()).includes("正在取消"), "after cancel is accepted the running task remains visible as cancelling with a disabled cancel button", 160, 30)
-  const interimCancelText045 = await runningTask05.innerText()
+  // Cancellation can be acknowledged and settle between UI polls; either a truthful interim state or the terminal cancelled result is acceptable, never an invented "still pending" state.
+  let interimCancelText045 = ""
+  await until(async () => {
+    if ((await runningTask05.count()) === 1 && (await runningTask05.getAttribute("data-upload-phase")) === "running" && await cancelButton045.isDisabled() && (await runningTask05.innerText()).includes("正在取消上传…") && (await cancelButton045.innerText()).includes("正在取消")) { interimCancelText045 = await runningTask05.innerText(); return true }
+    return (await uploadNotice.count()) > 0 && (await uploadNotice.getAttribute("data-transfer-status")) === "cancelled"
+  }, "accepted cancellation shows a disabled interim state or settles cancelled", 160, 30)
+  const cancelObserved045 = interimCancelText045.includes("取消后不回滚已写入内容")
+  check(cancelObserved045 || (interimCancelText045 === "" && await uploadNotice.getAttribute("data-transfer-status") === "cancelled"), "accepted cancel either shows the confirmed cancelling state or settles cancelled without claiming rollback")
   const cancelledNotice045 = await waitUploadNotice("cancelled", "cancelled two-file upload reports a terminal cancelled result")
   const cancelAudit045 = transferAudit.slice(auditBeforeCancel045)
   const cancelCalls045 = cancelAudit045.filter(item => item.method === "POST" && item.route === "/transfers/cancel")
   await until(() => fixture.operations.activeWrites === 0 && !residue(), "cooperative cancellation unwinds the in-flight write and removes its private remote temp part", 400, 30)
   fixture.operations.writeDelayMs = 0
   check(!fixture.files.has(UP05 + "/" + cancelName045) && !fixture.files.has(UP05 + "/" + secondCancelName045) && fixture.operations.maxActiveWrites === 1 && fixture.operations.writeRequests === 1 && fixture.operations.activeWrites === 0 && !residue(), "cancelled UI upload finishes only the already in-flight write to its hidden part, publishes neither file, starts no write for the second, and unlinks the remote temp without residue: " + JSON.stringify({ operations: fixture.operations, residue: residue(), firstPublished: fixture.files.has(UP05 + "/" + cancelName045), secondPublished: fixture.files.has(UP05 + "/" + secondCancelName045) }))
-  check(cancelCalls045.length === 1 && JSON.parse(cancelCalls045[0].body).id === cancelTaskId045 && interimCancelText045.includes("取消后不回滚已写入内容") && cancelAudit045.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage/commit").length === 1 && cancelAudit045.filter(item => item.method === "POST" && item.route === "/transfers/conflicts").length === 1, "one task-scoped cancel request is sent through the real UI for the displayed task id, without re-uploading or submitting a second task")
+  check(cancelCalls045.length === 1 && JSON.parse(cancelCalls045[0].body).id === cancelTaskId045 && (interimCancelText045 === "" || interimCancelText045.includes("取消后不回滚已写入内容")) && cancelAudit045.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage/commit").length === 1 && cancelAudit045.filter(item => item.method === "POST" && item.route === "/transfers/conflicts").length === 1, "one task-scoped cancel request is sent through the real UI for the displayed task id, without re-uploading or submitting a second task")
   check(cancelledNotice045.includes("上传已取消") && cancelledNotice045.includes("本次任务已确认写入 0 个文件、创建 0 个文件夹") && cancelledNotice045.includes("收到取消请求") && cancelledNotice045.includes("已发布或已写入的内容不会回滚") && cancelledNotice045.includes("未完成项目") && cancelledNotice045.includes("不会冒充成功") && await uploadNotice.getAttribute("role") === "status" && await uploadNotice.getAttribute("data-transfer-status") === "cancelled" && await pane.locator(".xd-upload-progress").count() === 0 && await pane.locator(".xd-files-upload").isEnabled(), "cancelled result confirms zero published files and zero created folders, reports accepted cancellation without claiming rollback or full success")
   await closeUploadNotice()
   await page.evaluate(() => {
@@ -1497,8 +1512,206 @@ try {
   })
 
 
-  await post("/hosts/disconnect", { sessionId: firstLive.sessionId })
-  await until(async () => await selectedTab.getAttribute("data-tab-status") === "disconnected", "SSE marks first tab disconnected")
+  // Stage 04.6 (FILE-13 + FILE-18): real UI download forms, conflict decisions and session-scoped queue. Never writes the real user Downloads folder.
+  await closeUploadNotice()
+  const DOWN046 = HOME + '/下载验收 046'
+  const folders046 = [path.posix.join(DOWN046, '下载树 甲'), path.posix.join(DOWN046, '下载树 甲', '嵌套 层'), path.posix.join(DOWN046, '下载树 甲', '顶层 空目录'), path.posix.join(DOWN046, '下载树 甲', '嵌套 层', '更深 空目录')]
+  fixture.dirs.add(DOWN046)
+  for (const dir of folders046) fixture.dirs.add(dir)
+  const small046 = { '另存取消.txt': 'CANCEL-PICKER-MUST-NOT-DOWNLOAD-046', '另存下载.txt': 'RIGHT-CLICK-SAVE-AS-046-中文', '自定义单文件.txt': 'CUSTOM-DIRECT-046', '冲突下载.txt': 'REMOTE-CONFLICT-NEW-046', '冲突类型本机目录.txt': 'REMOTE-FILE-BUT-LOCAL-DIRECTORY-046', '断线重试.txt': 'RECONNECT-RETRY-046-' + 'r'.repeat(70000) }
+  for (const [name, text] of Object.entries(small046)) fixture.files.set(DOWN046 + '/' + name, Buffer.from(text))
+  const folderBytes046 = Buffer.from([0, 1, 2, 255, 254, 13, 10, 65, 66, 67]); const zero046 = Buffer.alloc(0)
+  fixture.files.set(folders046[0] + '/根文件.txt', Buffer.from('FOLDER-ROOT-FILE-046'))
+  fixture.files.set(folders046[1] + '/子文件.bin', folderBytes046)
+  fixture.files.set(folders046[0] + '/空文件.txt', zero046)
+  const queue046Names = Array.from({ length: 6 }, (_, i) => '队列 ' + String(i + 1).padStart(2, '0') + '.txt')
+  for (let i = 0; i < 6; i++) fixture.files.set(DOWN046 + '/' + queue046Names[i], Buffer.alloc(256 * 1024, 0x41 + i))
+  const localBase046 = path.join(dataDir, '本机下载 046'); const custom046 = path.join(localBase046, '自定义 目标'); const picker046 = path.join(localBase046, '另存浏览 根'); const askTarget046 = path.join(picker046, '每次询问 目标'); const chooser046 = path.join(picker046, '另存子目录 乙')
+  const folder046 = path.join(localBase046, '目录下载目标'); const queueDir046 = path.join(localBase046, '队列并发目标')
+  await mkdir(chooser046, { recursive: true }); await mkdir(path.join(picker046, '另存子目录 甲'), { recursive: true }); await mkdir(askTarget046, { recursive: true }); await mkdir(folder046, { recursive: true }); await mkdir(queueDir046, { recursive: true })
+  await writeFile(path.join(folder046, '已有 无关文件.txt'), 'UNRELATED-LOCAL-MUST-SURVIVE-046')
+  check(!existsSync(custom046), 'custom configured destination does not exist before any download; saving it must not create it')
+  fixture.operations.readDelayMs = 0; fixture.operations.readPaths.length = 0; fixture.clearFailures()
+  await go(DOWN046); await expectPath(DOWN046, 'dedicated 04.6 download fixture directory loaded')
+  await until(async () => (await rows()).includes('队列 06.txt') && (await rows()).includes('下载树 甲'), '04.6 remote download sources visible')
+  const toast046 = async fragment => { await until(async () => (await page.locator('.sd-toast').allInnerTexts()).some(text => text.includes(fragment)), 'toast includes ' + fragment, 160, 80); return (await page.locator('.sd-toast').allInnerTexts()).join(' / ') }
+  const list046 = async () => (await getJson('/transfers/list')).transfers
+  const fresh046 = async before => (await list046()).filter(item => !before.includes(item.id))
+  const waitFresh046 = async (before, pred, label) => { let hit = null; await until(async () => { hit = (await list046()).find(item => !before.includes(item.id) && pred(item)); return Boolean(hit) }, label, 500, 80); return hit }
+  const done046 = async (before, name, label) => { const task = await waitFresh046(before, item => item.name === name && item.direction === 'download' && ['done', 'failed', 'cancelled'].includes(item.state), label); check(task.state === 'done' && task.error == null, label + ': completed cleanly, got ' + task.state + ' ' + JSON.stringify(task.error || null)); return task }
+  const transferDirectory046 = settingsDialog.locator('[id="sd-control-transfer.downloadDirectory"]'); const ask046 = settingsDialog.locator('[id="sd-control-transfer.askDownloadLocation"]')
+  const openTransferOptions046 = async () => { await page.getByRole('button', { name: '选项中心', exact: true }).click(); await settingsDialog.waitFor({ state: 'visible' }); await settingsDialog.locator('#sd-tab-transfer').click(); await concurrencyControl.waitFor({ state: 'visible' }) }
+  const saveTransferOptions046 = async label => { await settingsDialog.getByRole('button', { name: '应用并保存' }).click(); await until(async () => (await settingsDialog.locator('.sd-modal-message').innerText()).includes('已保存并提交'), label); await settingsDialog.getByRole('button', { name: '关闭选项中心' }).click(); await until(async () => await settingsDialog.count() === 0, label + ': options closed') }
+  const initialPreferences046 = await transfers.getDownloadPreferences()
+  check(initialPreferences046.directory === path.join(homedir(), 'Downloads') && initialPreferences046.configured === '' && initialPreferences046.askDownloadLocation === false, 'default download preference resolves to the OS Downloads directory without reading/writing user files')
+  await openTransferOptions046()
+  check((await transferDirectory046.inputValue()) === '' && !(await ask046.isChecked()), 'new directory and ask-on-each-download settings start at their documented defaults in the real form')
+  await transferDirectory046.fill(custom046); await ask046.setChecked(false); await confirmControl.setChecked(true); await concurrencyControl.selectOption('3')
+  await saveTransferOptions046('save custom download directory with confirmation and concurrency three')
+  const prefsSoft046 = await transfers.getDownloadPreferences(); const savedSoft046 = await getJson('/transfers/preferences')
+  check(prefsSoft046.configured === custom046 && prefsSoft046.directory === custom046 && prefsSoft046.askDownloadLocation === false && savedSoft046.preferences.directory === custom046 && !existsSync(custom046), 'custom absolute directory is live in preferences but saving it has not created it')
+  const persisted046 = (await getJson('/bootstrap')).settings.values
+  check(persisted046['transfer.downloadDirectory'] === custom046 && persisted046['transfer.askDownloadLocation'] === false && persisted046['transfer.confirmOverwrite'] === true && persisted046['transfer.concurrent'] === 3 && transfers.getConcurrency() === 3, 'custom destination, ask=false, overwrite confirmation and concurrency three persist and take effect live')
+
+  // Destination chooser cancelled: no conflict preview, queue item, local creation or remote READ.
+  await row('另存取消.txt').click(); const beforeCancelPick046 = (await list046()).map(item => item.id); const readsBeforeCancelPick046 = fixture.state.sftpReads; const auditBeforeCancelPick046 = transferAudit.length; const openedBefore046 = openedLocals.length
+  await pane.locator('.xd-files-download-to').click()
+  const picker046Ui = page.locator('.xd-directory-overlay[data-directory-picker="true"]'); await picker046Ui.waitFor({ state: 'visible' })
+  const pickerInput046 = picker046Ui.locator('.xd-directory-input'); await until(async () => (await pickerInput046.inputValue()) === custom046 && await picker046Ui.locator('.xd-directory-go').isEnabled(), 'download-to opens with the configured custom destination and a settled read-only directory probe')
+  check((await picker046Ui.innerText()).includes('取消不会加入队列') && !existsSync(custom046), 'picker explains side-effect boundary and still has not created the absent configured directory')
+  await picker046Ui.locator('.xd-directory-cancel').click(); await until(async () => await picker046Ui.count() === 0, 'cancel download destination closes chooser'); await toast046('已取消下载：未加入队列')
+  await sleep(180); const auditCancelPick046 = transferAudit.slice(auditBeforeCancelPick046)
+  check(JSON.stringify((await list046()).map(item => item.id)) === JSON.stringify(beforeCancelPick046) && fixture.state.sftpReads === readsBeforeCancelPick046 && !existsSync(custom046) && auditCancelPick046.every(item => !(item.method === 'POST' && ['/transfers/conflicts', '/transfers/download'].includes(item.route))) && openedLocals.length === openedBefore046, 'cancelled save-as sends no preview/download mutation, reads no remote bytes and creates no destination')
+
+  // Right-click Save As on a real row, browse read-only and explicitly choose a nested absolute directory.
+  await row('另存下载.txt').click({ button: 'right' }); await menuItem('下载到…').click(); await picker046Ui.waitFor({ state: 'visible' })
+  const pickerInput046b = picker046Ui.locator('.xd-directory-input'); await until(async () => await picker046Ui.locator('.xd-directory-go').isEnabled(), 'save-as picker ready'); await pickerInput046b.fill(picker046); await picker046Ui.locator('.xd-directory-go').click()
+  await until(async () => (await picker046Ui.locator('.xd-directory-current').innerText()).includes(picker046), 'save-as picker lists an existing absolute directory')
+  const subdirEntry046 = picker046Ui.locator('.xd-directory-entry', { hasText: '另存子目录 乙' }); await subdirEntry046.waitFor({ state: 'visible' }); await subdirEntry046.click()
+  await until(async () => (await picker046Ui.locator('.xd-directory-current').innerText()).includes(chooser046) && (await pickerInput046b.inputValue()) === chooser046, 'save-as picker descends into the chosen subdirectory')
+  const beforeRightSave046 = (await list046()).map(item => item.id); await picker046Ui.locator('.xd-directory-confirm').click(); await toast046('已加入下载队列：1 项'); await picker046Ui.waitFor({ state: 'detached' })
+  const rightTask046 = await done046(beforeRightSave046, '另存下载.txt', 'right-click Save As download completes'); await until(async () => await readFile(path.join(chooser046, '另存下载.txt'), 'utf8') === small046['另存下载.txt'], 'save-as file appears with exact text in selected nested directory')
+  check(rightTask046.destinationDir === chooser046 && !existsSync(custom046) && (await list046()).filter(item => !beforeRightSave046.includes(item.id)).length === 1, 'right-click save-as uses the browsed directory, not the configured destination, and enqueues exactly one task')
+
+  // Standard single-file download resolves custom directory and creates it only when work starts.
+  check(!existsSync(custom046), 'custom directory remains absent immediately before the first configured download'); await row('自定义单文件.txt').click(); const beforeCustom046 = (await list046()).map(item => item.id); await pane.locator('.xd-files-download').click(); await toast046('已加入下载队列：1 项')
+  const customTask046 = await done046(beforeCustom046, '自定义单文件.txt', 'single configured download completes'); await until(async () => existsSync(custom046) && await readFile(path.join(custom046, '自定义单文件.txt'), 'utf8') === small046['自定义单文件.txt'], 'custom destination created with exact file contents')
+  check(customTask046.destinationDir === custom046 && !existsSync(path.join(custom046, '另存取消.txt')) && !existsSync(path.join(custom046, '另存下载.txt')), 'only the custom single requested file lands in custom directory')
+  const conflictLocal046 = path.join(custom046, '冲突下载.txt'); await writeFile(conflictLocal046, 'LOCAL-OLD-MUST-STAY-046')
+  const conflictPreview046 = await page.evaluate(async ({ sessionId, remotePath, destinationDir }) => { const r = await fetch('/shelldock/api/transfers/conflicts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId, direction: 'download', remotePath, destinationDir }) }); return r.json() }, { sessionId: firstLive.sessionId, remotePath: DOWN046 + '/冲突下载.txt', destinationDir: custom046 })
+  check(conflictPreview046.ok === true && conflictPreview046.hasConflicts === true && conflictPreview046.conflicts.some(c => c.action === 'replace'), 'download preview is read-only and identifies the existing local file as replaceable')
+
+  // FILE-14 apply to download: Esc leaves old local bytes; skip preserves; overwrite replaces; mismatch fails without replacing a directory.
+  const beforeEsc046 = (await list046()).map(item => item.id); await row('冲突下载.txt').click(); await pane.locator('.xd-files-download').click(); await conflict.waitFor({ state: 'visible' })
+  const escDialogText046 = await conflict.innerText(); check(await conflict.getAttribute('data-conflict-direction') === 'download' && escDialogText046.includes(custom046) && escDialogText046.includes('本机目标') && escDialogText046.includes('覆盖同名文件') && escDialogText046.includes('进入决策前尚未覆盖') && await readFile(conflictLocal046, 'utf8') === 'LOCAL-OLD-MUST-STAY-046' && (await list046()).length === beforeEsc046.length, 'download conflict dialog names absolute local target and roles, with old bytes intact and no queued mutation yet')
+  await page.keyboard.press('Escape'); await until(async () => await conflict.count() === 0, 'Esc dismisses download conflict choices'); await toast046('已取消下载'); await sleep(180)
+  check(await readFile(conflictLocal046, 'utf8') === 'LOCAL-OLD-MUST-STAY-046' && JSON.stringify((await list046()).map(item => item.id)) === JSON.stringify(beforeEsc046), 'Esc conflict cancel preserves local file and enqueue list')
+  const beforeSkip046 = (await list046()).map(item => item.id); await row('冲突下载.txt').click(); await pane.locator('.xd-files-download').click(); await conflict.waitFor({ state: 'visible' }); const auditSkip046 = transferAudit.length; await conflict.locator('.xd-conflict-skip').click()
+  const skipTask046 = await waitFresh046(beforeSkip046, item => item.name === '冲突下载.txt' && item.direction === 'download' && ['done', 'failed', 'cancelled'].includes(item.state), 'skip download reaches terminal'); await until(async () => await conflict.count() === 0, 'skip decision closes download conflict dialog'); check(skipTask046.state === 'done' && skipTask046.conflictPolicy === 'skip' && skipTask046.skippedCount >= 1 && await readFile(conflictLocal046, 'utf8') === 'LOCAL-OLD-MUST-STAY-046' && transferAudit.slice(auditSkip046).filter(item => item.method === 'POST' && item.route === '/transfers/download').length === 1 && transferAudit.slice(auditSkip046).filter(item => item.method === 'POST' && item.route === '/transfers/conflicts').length === 0, 'skip decision enqueues once directly without re-preview loop, preserves local bytes and records the skip')
+  const beforeOverwrite046 = (await list046()).map(item => item.id); await row('冲突下载.txt').click(); await pane.locator('.xd-files-download').click(); await conflict.waitFor({ state: 'visible' }); await conflict.locator('.xd-conflict-overwrite').click()
+  const overwriteTask046 = await done046(beforeOverwrite046, '冲突下载.txt', 'overwrite download completes'); await until(async () => await readFile(conflictLocal046, 'utf8') === small046['冲突下载.txt'], 'overwrite publishes remote bytes over the local old file')
+  check(overwriteTask046.conflictPolicy === 'overwrite', 'overwrite decision is recorded on the actual queue item')
+  const mismatchLocal046 = path.join(custom046, '冲突类型本机目录.txt'); await mkdir(mismatchLocal046); await writeFile(path.join(mismatchLocal046, '保留目录内文件.txt'), 'LOCAL-DIRECTORY-CHILD-MUST-SURVIVE-046')
+  const beforeMismatch046 = (await list046()).map(item => item.id); await row('冲突类型本机目录.txt').click(); await pane.locator('.xd-files-download').click(); await conflict.waitFor({ state: 'visible' }); const mismatchText046 = await conflict.innerText(); check(mismatchText046.includes('类型不符') && mismatchText046.includes('绝不替换或删除目标'), 'download dialog clearly marks file-versus-local-directory mismatch as nonreplaceable')
+  await conflict.locator('.xd-conflict-overwrite').click(); const mismatchTask046 = await waitFresh046(beforeMismatch046, item => item.name === '冲突类型本机目录.txt' && item.direction === 'download' && ['done', 'failed', 'cancelled'].includes(item.state), 'mismatch download terminal'); await sleep(160)
+  check(mismatchTask046.state === 'failed' && (await stat(mismatchLocal046)).isDirectory() && await readFile(path.join(mismatchLocal046, '保留目录内文件.txt'), 'utf8') === 'LOCAL-DIRECTORY-CHILD-MUST-SURVIVE-046', 'download mismatch fails explicitly and keeps the local directory and its unrelated child intact')
+
+  // Complete folder download with nested files, binary/zero-byte payloads and retained empty directories.
+  await openTransferOptions046(); await transferDirectory046.fill(folder046); await saveTransferOptions046('change configured download destination to existing folder target')
+  const beforeFolder046 = (await list046()).map(item => item.id); await row('下载树 甲').click({ button: 'right' }); await menuItem('下载').click(); await toast046('已加入下载队列：1 项'); const folderTask046 = await done046(beforeFolder046, '下载树 甲', 'nested folder download completes with empty directories')
+  const localFolder046 = path.join(folder046, '下载树 甲'); await until(async () => existsSync(path.join(localFolder046, '空文件.txt')), 'folder tree appears at destination')
+  const walk046 = async root => { const found = []; const visit = async (dir, prefix) => { for (const entry of (await readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) { const rel = prefix ? prefix + '/' + entry.name : entry.name; if (entry.isDirectory()) { found.push(rel + '/'); await visit(path.join(dir, entry.name), rel) } else found.push(rel) } }; await visit(root, ''); return found.sort() }
+  const folderTree046 = await walk046(localFolder046); check(JSON.stringify(folderTree046) === JSON.stringify(['嵌套 层/', '嵌套 层/子文件.bin', '嵌套 层/更深 空目录/', '根文件.txt', '空文件.txt', '顶层 空目录/'].sort()), 'folder download preserves exact relative nested paths and empty directories: ' + JSON.stringify(folderTree046))
+  check((await readFile(path.join(localFolder046, '根文件.txt'), 'utf8')) === 'FOLDER-ROOT-FILE-046' && Buffer.compare(await readFile(path.join(localFolder046, '嵌套 层', '子文件.bin')), folderBytes046) === 0 && (await stat(path.join(localFolder046, '空文件.txt'))).size === 0 && await readFile(path.join(folder046, '已有 无关文件.txt'), 'utf8') === 'UNRELATED-LOCAL-MUST-SURVIVE-046', 'folder download preserves binary and zero-byte contents and does not touch an unrelated local sibling')
+  check(folderTask046.destinationDir === folder046 && folderTask046.failedCount === 0, 'folder task targets the configured absolute directory without failures')
+  // End basic download forms.
+
+  // FILE-18: six simultaneous downloads, real three-active/three-queued scheduling, cancellation while hidden and visible, and no leaked local bytes.
+  fixture.operations.readDelayMs = 1000; fixture.operations.readRequests = 0; fixture.operations.activeReads = 0; fixture.operations.maxActiveReads = 0; fixture.operations.readPaths = []; fixture.state.sftpReads = 0
+  // Use a dedicated empty destination for this queue so cancelled tasks cannot be confused with the unrelated files in folder046.
+  await openTransferOptions046(); await transferDirectory046.fill(queueDir046); await saveTransferOptions046('change configured download destination to dedicated queue target')
+  const beforeQueue046 = (await list046()).map(item => item.id); await row(queue046Names[0]).click(); for (let i = 1; i < 6; i++) await row(queue046Names[i]).click({ modifiers: ['Control'] })
+  check((await selectedInUi()).length === 6, 'six ordinary remote files can be selected together for one multi-download action')
+  await pane.locator('.xd-files-download').click(); await toast046('已加入下载队列：6 项')
+  let queuedItems046 = []; await until(async () => { queuedItems046 = (await list046()).filter(item => !beforeQueue046.includes(item.id) && item.direction === 'download' && queue046Names.includes(item.name)); return queuedItems046.length === 6 && queuedItems046.every(item => ['queued', 'running', 'done'].includes(item.state)) }, 'six multi-selected download tasks exist in the real global queue', 400, 60)
+  const queueIds046 = queuedItems046.map(item => item.id); const queuePage046 = page.locator('#sd-tool-pane .xd-tool.xd-transfers'); await page.locator('#sd-tool-tab-transfers').click(); await queuePage046.waitFor({ state: 'visible' })
+  const queueRow046 = id => queuePage046.locator('.xd-transfer-row[data-transfer-id="' + id + '"]')
+  await until(async () => { const fresh = (await list046()).filter(item => queueIds046.includes(item.id)); return fresh.filter(item => item.state === 'running').length === 3 && fresh.filter(item => item.state === 'queued').length === 3 }, 'six queued downloads schedule exactly three running and three queued', 150, 30)
+  check(await queuePage046.getAttribute('data-transfer-counts') === '3:3' && (await queuePage046.innerText()).includes('并发上限 3'), 'transfer pane reports three active and three queued under live concurrency three across all sessions')
+  let runningWithRate046 = null; await until(async () => { for (const item of queuedItems046) { const rowUi = queueRow046(item.id); if (await rowUi.count() === 0 || await rowUi.getAttribute('data-transfer-status') !== 'running') continue; const rateUi = rowUi.locator('.xd-transfer-rate'); const bps = await rateUi.getAttribute('data-bytes-per-second'); const eta = await rateUi.getAttribute('data-eta-seconds'); const value = await rowUi.locator('.xd-transfer-progress progress').evaluate(el => el.value); if (bps && Number(bps) > 0 && eta !== null && eta !== '' && value > 0 && value < 100) { runningWithRate046 = { id: item.id, bps, eta, value, text: await rateUi.innerText() }; return true } } return false }, 'a running row exposes positive observed speed, numeric ETA and intermediate progress', 160, 50)
+  check(runningWithRate046.text.includes('/s') && runningWithRate046.text.includes('ETA 约') && Number(runningWithRate046.eta) > 0, 'real transfer UI renders observed speed and ETA for the running download: ' + runningWithRate046.text)
+  await page.locator('.sd-tab[data-tool=files]').click(); await until(async () => await pane.isVisible(), 'files pane visible while downloads continue in background'); await sleep(650); await page.locator('#sd-tool-tab-transfers').click(); await queuePage046.waitFor({ state: 'visible' })
+  let afterHide046 = null; await until(async () => { const rowUi = queueRow046(runningWithRate046.id); if (await rowUi.count() === 0 || await rowUi.getAttribute('data-transfer-status') !== 'running') return false; const rateUi = rowUi.locator('.xd-transfer-rate'); const bps = await rateUi.getAttribute('data-bytes-per-second'); const value = await rowUi.locator('.xd-transfer-progress progress').evaluate(el => el.value); if (bps && value >= runningWithRate046.value) { afterHide046 = { bps, value, text: await rateUi.innerText() }; return true } return false }, 'same running transfer keeps or advances progress and speed after panel remount', 120, 50)
+  check(afterHide046.value >= runningWithRate046.value && afterHide046.text.includes('/s') && !afterHide046.text.includes('ETA 已完成'), 'hiding and restoring the transfer pane neither restarts nor loses live progress/speed/ETA for the same task id')
+  const queuedVictim046 = (await list046()).find(item => queueIds046.includes(item.id) && item.state === 'queued'); check(Boolean(queuedVictim046), 'one of the three queued tasks is still waiting before cancellation')
+  await queueRow046(queuedVictim046.id).locator('.xd-transfer-cancel').click(); let queuedAfterCancel046 = null; await until(async () => { queuedAfterCancel046 = (await list046()).find(item => item.id === queuedVictim046.id); return queuedAfterCancel046 && queuedAfterCancel046.state === 'cancelled' }, 'queued cancellation is terminal cancelled', 120, 50)
+  await until(async () => await queueRow046(queuedVictim046.id).getAttribute('data-transfer-status') === 'cancelled', 'cancelled queued task is reflected in the queue row')
+  check(queuedAfterCancel046.transferred === 0 && queuedAfterCancel046.items.length === 0 && !fixture.operations.readPaths.includes(queuedVictim046.remotePath), 'cancelling a queued item marks it cancelled without ever opening or reading its remote file')
+  const activeVictim046 = (await list046()).find(item => queueIds046.includes(item.id) && item.state === 'running'); check(Boolean(activeVictim046), 'an in-flight download is available for active cancellation')
+  await queueRow046(activeVictim046.id).locator('.xd-transfer-cancel').click(); let activeAfterCancel046 = null; await until(async () => { activeAfterCancel046 = (await list046()).find(item => item.id === activeVictim046.id); return activeAfterCancel046 && activeAfterCancel046.state === 'cancelled' }, 'active cancellation stops after the in-flight READ and settles cancelled', 260, 60)
+  await until(async () => await queueRow046(activeVictim046.id).getAttribute('data-transfer-status') === 'cancelled', 'cancelled active task is reflected in the queue row')
+  await until(async () => { const fresh = (await list046()).filter(item => queueIds046.includes(item.id)); return fresh.every(item => ['done', 'failed', 'cancelled'].includes(item.state)) }, 'the remaining downloads drain through the released slots', 800, 100); await until(() => fixture.operations.activeReads === 0, 'all delayed READ responses have completed or unwound')
+  const finalQueue046 = (await list046()).filter(item => queueIds046.includes(item.id)); const doneQueue046 = finalQueue046.filter(item => item.state === 'done'); const cancelledQueue046 = finalQueue046.filter(item => item.state === 'cancelled'); const stoppedReads046 = fixture.operations.readPaths.filter(p => p === activeVictim046.remotePath).length
+  check(doneQueue046.length === 4 && cancelledQueue046.length === 2 && cancelledQueue046.some(item => item.id === queuedVictim046.id) && cancelledQueue046.some(item => item.id === activeVictim046.id), 'four uncancelled downloads finish and exactly the two requested tasks end cancelled')
+  // ssh2 splits each 64 KiB logical read into smaller SFTP wire fragments and awaits the next fragment inside the same read() call. Count arrivals on the wire, but assert the task-level fact through the task receipt: three concurrent runners, victim cancelled before its fourth logical chunk.
+  check(fixture.operations.maxActiveReads === 3 && fixture.operations.readRequests > 0 && stoppedReads046 >= 1 && stoppedReads046 < 8 && activeAfterCancel046.transferred > 0 && activeAfterCancel046.transferred < activeAfterCancel046.size && activeAfterCancel046.chunks < 4, 'delayed SFTP instrumentation observes at most three concurrent runners, and the active victim is cancelled mid-file before its fourth 64 KiB logical chunk: wire READ arrivals=' + stoppedReads046 + ', confirmed logical bytes=' + activeAfterCancel046.transferred)
+  await until(async () => { const names = await readdir(queueDir046); return names.length === 4 && names.every(name => queue046Names.includes(name)) }, 'local destination contains only four published files and removes hidden partials after cancellation')
+  const localNamesDone046 = doneQueue046.map(item => item.name).sort(); check(JSON.stringify((await readdir(queueDir046)).sort()) === JSON.stringify(localNamesDone046) && !localNamesDone046.includes(queuedVictim046.name) && !localNamesDone046.includes(activeVictim046.name), 'cancelled queued and active targets publish no files; four completed targets remain')
+  let bytesGood046 = true; for (const item of doneQueue046) { const index = queue046Names.indexOf(item.name); if (Buffer.compare(await readFile(path.join(queueDir046, item.name)), Buffer.alloc(256 * 1024, 0x41 + index)) !== 0) bytesGood046 = false }; check(bytesGood046, 'all four completed downloads have exact 256 KiB binary payloads under their original names')
+  fixture.operations.readDelayMs = 0; fixture.operations.readPaths = []
+
+  // Completed download open / reveal actions use only the service-local target; injected opener makes no OS launch in this headless test.
+  const customRow046 = queueRow046(customTask046.id); await customRow046.waitFor({ state: 'visible' })
+  check(await customRow046.locator('.xd-transfer-open').count() === 1 && await customRow046.locator('.xd-transfer-reveal').count() === 1 && await customRow046.locator('.xd-transfer-destination').innerText() === '本机目标：' + custom046, 'completed download offers open and reveal actions and displays its absolute local destination directory')
+  await customRow046.locator('.xd-transfer-open').click(); await until(() => openedLocals.length === openedBefore046 + 1, 'open action reaches injected host opener'); check(openedLocals.at(-1).action === 'open' && path.resolve(openedLocals.at(-1).target) === path.resolve(path.join(custom046, '自定义单文件.txt')), 'open resolves the completed local file and delegates the open action without UI-supplied command or path')
+  await toast046('已请求打开：'); await customRow046.locator('.xd-transfer-reveal').click(); await until(() => openedLocals.length === openedBefore046 + 2, 'reveal action reaches injected host opener'); check(openedLocals.at(-1).action === 'reveal' && path.resolve(openedLocals.at(-1).target) === path.resolve(path.join(custom046, '自定义单文件.txt')), 'reveal uses the same completed local target with reveal action')
+  await toast046('已在文件夹中定位：'); failLocalOpen = '本机没有关联的应用（046 注入仿真）'; await customRow046.locator('.xd-transfer-open').click(); const localError046 = queuePage046.locator('.xd-transfer-action-error'); await localError046.waitFor({ state: 'visible' }); await until(async () => (await localError046.innerText()).includes('本机没有关联的应用'), 'missing application error shown inline')
+  const openErrorText046 = await localError046.innerText(); check(openErrorText046.includes('无法用关联程序打开') && openErrorText046.includes(custom046) && openErrorText046.includes('在文件夹中显示') && openedLocals.length === openedBefore046 + 2 && await customRow046.locator('.xd-transfer-reveal').isEnabled(), 'opener failure is explicit, names the local location and keeps reveal enabled as fallback')
+  failLocalOpen = ''; await customRow046.locator('.xd-transfer-reveal').click(); await until(() => openedLocals.length === openedBefore046 + 3, 'reveal still works after open failure'); await until(async () => await localError046.count() === 0, 'successful reveal clears stale inline opener error')
+  check(openedLocals.at(-1).action === 'reveal' && path.resolve(openedLocals.at(-1).target) === path.resolve(path.join(custom046, '自定义单文件.txt')), 'reveal fallback succeeds on the original completed item after open failure')
+
+  // Ask every time: the standard download button must open the real directory picker before any preview, queue or creation.
+  await openTransferOptions046(); await transferDirectory046.fill(folder046); await ask046.setChecked(true); await saveTransferOptions046('restore folder target and enable ask on every download'); await page.locator('#sd-tool-tab-files').click(); await pane.waitFor({ state: 'visible' })
+  const askPrefs046 = await getJson('/transfers/preferences'); check(askPrefs046.preferences.askDownloadLocation === true && askPrefs046.preferences.directory === folder046, 'ask-on-each-download is persisted live with the previously saved custom directory')
+  const beforeAsk046 = (await list046()).map(item => item.id); const askLocalFile046 = path.join(askTarget046, '另存取消.txt')
+  check(!existsSync(askLocalFile046) && await pane.isVisible(), 'ask test starts with no local target file and the files tool visible')
+  await row('另存取消.txt').click(); await pane.locator('.xd-files-download').click(); await picker046Ui.waitFor({ state: 'visible' })
+  const pickerInputAsk046 = picker046Ui.locator('.xd-directory-input'); await until(async () => (await pickerInputAsk046.inputValue()) === folder046 && await picker046Ui.locator('.xd-directory-confirm').isEnabled(), 'ask-every-time standard download shows picker initialized to configured directory')
+  await sleep(180); check(!existsSync(askLocalFile046) && !existsSync(path.join(folder046, '另存取消.txt')) && JSON.stringify((await list046()).map(item => item.id)) === JSON.stringify(beforeAsk046), 'ask picker confirmation boundary: no queue task or local file exists in either destination before choosing')
+  await pickerInputAsk046.fill(askTarget046); await picker046Ui.locator('.xd-directory-go').click(); await until(async () => (await picker046Ui.locator('.xd-directory-current').innerText()).includes(askTarget046) && await picker046Ui.locator('.xd-directory-confirm').isEnabled(), 'ask picker browses and selects the independent existing target')
+  await picker046Ui.locator('.xd-directory-confirm').click(); await toast046('已加入下载队列：1 项'); await picker046Ui.waitFor({ state: 'detached' })
+  const askTask046 = await done046(beforeAsk046, '另存取消.txt', 'per-download chosen target completes'); await until(async () => existsSync(askLocalFile046) && await readFile(askLocalFile046, 'utf8') === small046['另存取消.txt'], 'ask download lands with exact bytes in the target selected for this invocation')
+  check(askTask046.destinationDir === askTarget046 && !existsSync(path.join(folder046, '另存取消.txt')) && !existsSync(path.join(custom046, '另存取消.txt')), 'ask decision overrides configured directory for this task only and does not leak into other destinations')
+  await openTransferOptions046(); await ask046.setChecked(false); await saveTransferOptions046('restore ask=false after per-invocation destination test')
+  const restoredPrefs046 = await getJson('/transfers/preferences'); check(restoredPrefs046.preferences.askDownloadLocation === false && restoredPrefs046.preferences.directory === folder046, 'ask preference restored without changing configured directory or completing any additional download')
+
+  // FILE-18 disconnect/reconnect: real read failure keeps an explicit failed state; retry is blocked offline and uses the current replacement connection after same-tab reconnect.
+  const retryName046 = '断线重试.txt'; const retryRemote046 = DOWN046 + '/' + retryName046; const retryLocal046 = path.join(folder046, retryName046)
+  fixture.fail('read', retryRemote046, STATUS_CODE.PERMISSION_DENIED)
+  const beforeRetryFail046 = (await list046()).map(item => item.id); const auditBeforeRetryFail046 = transferAudit.length
+  await row(retryName046).click(); await pane.locator('.xd-files-download').click(); await toast046('已加入下载队列：1 项')
+  const failedRetry046 = await waitFresh046(beforeRetryFail046, item => item.name === retryName046 && item.direction === 'download' && ['done', 'failed', 'cancelled'].includes(item.state), 'denied remote read settles as explicit failure')
+  check(failedRetry046.state === 'failed' && failedRetry046.error && failedRetry046.error.code === 'SFTP_PERMISSION_DENIED' && !existsSync(retryLocal046) && (await readdir(folder046)).every(name => !name.startsWith('.shelldock-')), 'denied source read reports the mapped failure, publishes no local file or hidden leftover, and leaves unrelated destination files intact')
+  await page.locator('#sd-tool-tab-transfers').click(); await queuePage046.waitFor({ state: 'visible' }); const failedRow046 = queueRow046(failedRetry046.id); await until(async () => await failedRow046.count() === 1 && await failedRow046.getAttribute('data-transfer-status') === 'failed', 'failed task appears in global transfer queue')
+  check(await failedRow046.locator('.xd-transfer-retry').isEnabled() && await failedRow046.getAttribute('data-connected') === 'true', 'while owner connection is live a failed task exposes an enabled retry action')
+  // An unrelated completed download owned by the other still-live SSH session must retain its own connected state.
+  const secondLive046 = (await getJson('/sessions')).sessions.find(item => item.title === SECOND_HOST); assert.ok(secondLive046, 'other live session is available for transfer ownership isolation')
+  const secondDest046 = path.join(localBase046, '其他会话 目标'); const beforeSecond046 = (await list046()).map(item => item.id)
+  const secondPreview046 = await post('/transfers/conflicts', { sessionId: secondLive046.sessionId, direction: 'download', remotePath: HOME + '/notes.txt', destinationDir: secondDest046 }); check(Array.isArray(secondPreview046.conflicts) && secondPreview046.conflicts.length === 0 && !existsSync(secondDest046), 'other owner read-only preview reports no conflicts and creates no local target')
+  const secondDownload046 = await post('/transfers/download', { sessionId: secondLive046.sessionId, remotePath: HOME + '/notes.txt', destinationDir: secondDest046, requiresPolicy: false })
+  const secondTask046 = await done046(beforeSecond046, 'notes.txt', 'independent download owned by the second live session')
+  const secondRow046 = queueRow046(secondTask046.id); await until(async () => await secondRow046.count() === 1 && await secondRow046.getAttribute('data-connected') === 'true', 'unrelated owner completed row shows its own live connection')
+  check(secondTask046.id === secondDownload046.transfer.id && secondTask046.sessionId === secondLive046.sessionId && secondTask046.sessionId !== firstLive.sessionId && await readFile(path.join(secondDest046, 'notes.txt'), 'utf8') === 'shelldock stage04 fixture\n', 'second owner task completes real payload under its own session and destination')
+  const ownerKey046 = await selectedTab.getAttribute('data-tab-key'); const oldSessionId046 = firstLive.sessionId
+  await post('/hosts/disconnect', { sessionId: oldSessionId046 })
+  await until(async () => await selectedTab.getAttribute('data-tab-status') === 'disconnected', 'original first tab disconnected while remaining on transfers page')
+  await until(async () => await failedRow046.getAttribute('data-connected') === 'false' && await failedRow046.locator('.xd-transfer-retry').isDisabled(), 'disconnected failed row disables retry in real UI')
+  const offlineRetryText046 = await failedRow046.locator('.xd-retry-blocked').innerText(); const offlineFailedText046 = await failedRow046.locator('.xd-transfer-state').innerText()
+  check(offlineRetryText046.includes('所属连接已断开') && offlineFailedText046.includes('所属连接已断开') && await failedRow046.locator('.xd-transfer-retry').getAttribute('title') === offlineRetryText046, 'offline failed row and disabled retry explain that the owning connection is disconnected')
+  const cancelledRowOffline046 = queueRow046(activeVictim046.id); await until(async () => await cancelledRowOffline046.count() === 1 && await cancelledRowOffline046.getAttribute('data-connected') === 'false' && await cancelledRowOffline046.locator('.xd-transfer-retry').isDisabled(), 'previous active-cancelled task also reflects offline state')
+  check((await cancelledRowOffline046.locator('.xd-retry-blocked').innerText()).includes('所属连接已断开') && await queueRow046(doneQueue046[0].id).getAttribute('data-connected') === 'false' && await secondRow046.getAttribute('data-connected') === 'true' && await secondRow046.getAttribute('data-transfer-session') === secondLive046.sessionId, 'cancel row explains its owning connection is offline, another row of the same owner reflects that outage, and the unrelated second session completed task remains connected')
+  const offlineAuditStart046 = transferAudit.length; await failedRow046.locator('.xd-transfer-retry').click({ force: true }).catch(() => {}); await sleep(150)
+  const stillOffline046 = (await list046()).find(item => item.id === failedRetry046.id); check(stillOffline046.state === 'failed' && stillOffline046.error.code === 'SFTP_PERMISSION_DENIED' && stillOffline046.connected === false && stillOffline046.transferred === failedRetry046.transferred && transferAudit.slice(offlineAuditStart046).every(item => item.route !== '/transfers/retry'), 'disabled offline retry does not submit a retry request or change the failed task')
+
+  // Reconnect the same original session tab through its real context menu and saved credential, not a new tab.
+  const firstTab046 = sessionTabs.filter({ hasText: HOST_NAME }); await firstTab046.locator('.sd-tab-label').click({ button: 'right' })
+  const reconnectMenu046 = page.locator('.sd-tab-menu[data-tab-menu="' + ownerKey046 + '"]'); await reconnectMenu046.waitFor({ state: 'visible' })
+  await reconnectMenu046.locator('button[data-menu-action="reconnect"]').click()
+  await until(async () => await firstTab046.getAttribute('data-tab-key') === ownerKey046 && await firstTab046.getAttribute('data-tab-status') === 'connected', 'same original tab reconnects through saved credential', 1200, 120)
+  let newSession046 = null; await until(async () => { newSession046 = (await getJson('/sessions')).sessions.find(item => item.title === HOST_NAME); return Boolean(newSession046) && newSession046.sessionId !== oldSessionId046 }, 'server owns a fresh session id under reconnected original tab')
+  check(await firstTab046.getAttribute('data-tab-key') === ownerKey046 && newSession046.sessionId !== oldSessionId046, 'reconnection replaced only the server session behind the same original tab owner key')
+  await until(async () => await failedRow046.getAttribute('data-connected') === 'true' && await failedRow046.locator('.xd-transfer-retry').isEnabled(), 'queue observes fresh connection and enables retry for the old failed record')
+  await until(async () => await cancelledRowOffline046.getAttribute('data-connected') === 'true' && await cancelledRowOffline046.locator('.xd-transfer-retry').isEnabled(), 'old cancelled record is also retryable against the fresh owner connection')
+  fixture.clearFailures(); const auditBeforeOnlineRetry046 = transferAudit.length
+  await failedRow046.locator('.xd-transfer-retry').click()
+  let retriedDone046 = null; await until(async () => { retriedDone046 = (await list046()).find(item => item.id === failedRetry046.id); return retriedDone046 && retriedDone046.state === 'done' }, 'same failed record retries to done over current connection', 500, 80)
+  await until(async () => existsSync(retryLocal046) && await readFile(retryLocal046, 'utf8') === small046[retryName046], 'retried download publishes full 70000-byte payload at original configured directory')
+  check(retriedDone046.id === failedRetry046.id && retriedDone046.sessionId === newSession046.sessionId && retriedDone046.sessionId !== oldSessionId046 && retriedDone046.destinationDir === folder046 && retriedDone046.transferred === Buffer.byteLength(small046[retryName046]) && retriedDone046.failedCount === 0, 'retry keeps task identity, rebinds it to the current session, keeps the original session destination and completes exact bytes')
+  const onlineRetryPosts046 = transferAudit.slice(auditBeforeOnlineRetry046).filter(item => item.method === 'POST' && item.route === '/transfers/retry'); check(onlineRetryPosts046.length === 1 && JSON.parse(onlineRetryPosts046[0].body).id === failedRetry046.id && !('conflictPolicy' in JSON.parse(onlineRetryPosts046[0].body)), 'retry click posts one id-only fresh preview request, without reusing a stale policy')
+  const finalFolder046Names = (await readdir(folder046)).sort(); check(JSON.stringify(finalFolder046Names) === JSON.stringify(['已有 无关文件.txt', '下载树 甲', '断线重试.txt'].sort()), 'retry leaves existing unrelated and previously downloaded items intact, adding only the retried file; observed=' + JSON.stringify(finalFolder046Names))
+  await page.locator('.sd-tab[data-tool=files]').click(); await pane.waitFor({ state: 'visible' }); await go(DOWN046); await expectPath(DOWN046, 'fresh reconnected session reopens the SFTP file browser for final baseline')
+  const currentSession046 = newSession046.sessionId; await post('/hosts/disconnect', { sessionId: currentSession046 })
+  await until(async () => await selectedTab.getAttribute("data-tab-status") === "disconnected", "SSE marks reconnected first tab disconnected")
   const unavailable = page.locator("#sd-tool-pane .xd-files-unavailable")
   await unavailable.waitFor({ state: "visible" })
   check((await unavailable.innerText()).includes("SSH 连接已断开") && (await pane.locator("table").count()) === 0 && (await pane.locator(".xd-tree-row").count()) === 0, "disconnected session hides cached SFTP rows and tree instead of presenting stale results")

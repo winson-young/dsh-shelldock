@@ -21,6 +21,8 @@ const rows = [
   ['terminal.keepaliveSeconds', 'terminal', '保活间隔（秒）', 30, ['integer', 0, 3600], 'next-connection'],
   ['transfer.confirmOverwrite', 'transfer', '覆盖前确认', true, 'boolean', 'immediate'],
   ['transfer.concurrent', 'transfer', '并发传输数', 2, ['enum-number', [1, 2, 3, 4]], 'immediate'],
+  ['transfer.downloadDirectory', 'transfer', '默认下载目录', '', 'string', 'immediate'],
+  ['transfer.askDownloadLocation', 'transfer', '每次下载时询问保存位置', false, 'boolean', 'immediate'],
   ['monitor.refreshMs', 'monitor', '监控刷新周期', 2000, ['enum-number', [1000, 2000, 5000]], 'immediate'],
 ]
 
@@ -52,7 +54,7 @@ export function validateSettingsPatch(input, current = DEFAULT_SETTINGS) {
       : item.type === 'enum' ? item.choices.includes(value)
       : item.type === 'enum-number' ? typeof value === 'number' && item.choices.includes(value)
       : item.type === 'integer' ? Number.isInteger(value) && value >= item.min && value <= item.max
-      : typeof value === 'string'
+      : typeof value === 'string' && value.length <= 1024 && !value.includes('\0')
     if (!valid) throw new SettingsValidationError('INVALID_VALUE', `设置值无效：${key}`, key)
     next[key] = value
   }

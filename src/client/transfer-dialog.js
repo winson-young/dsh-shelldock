@@ -27,7 +27,8 @@ export function conflictImpactText(action) {
   return '此项冲突类型未知，不会把它当作可安全覆盖的项目。';
 }
 
-export function ConflictDialog({ h, R, conflicts, direction = 'upload', remoteDir = '', retry = false, onChoose, onCancel }) {
+export function ConflictDialog({ h, R, conflicts, direction = 'upload', remoteDir = '', destinationDir = '', retry = false, onChoose, onCancel }) {
+  // The live preview owns these paths. Older retry snapshots may only carry a direction; an absent destination is never invented here.
   const items = Array.from(conflicts || []); const counts = summarizeConflicts(items); const upload = direction !== 'download';
   const dialogRef = R.useRef(null); const primaryRef = R.useRef(null); const chosenRef = R.useRef(false);
   const cancelRef = R.useRef(onCancel); cancelRef.current = onCancel; const chooseRef = R.useRef(onChoose); chooseRef.current = onChoose;
@@ -48,11 +49,11 @@ export function ConflictDialog({ h, R, conflicts, direction = 'upload', remoteDi
   if (!items.length) return null;
   const choose = policy => { if (chosenRef.current) return; chosenRef.current = true; chooseRef.current?.(policy); };
   const cancel = () => { if (chosenRef.current) return; chosenRef.current = true; cancelRef.current?.(); };
-  const location = upload ? (remoteDir ? '远端目录「' + remoteDir + '」' : '远端目标目录') : '下载目标位置';
+  const location = upload ? (remoteDir ? '远端目录「' + remoteDir + '」' : '远端目标目录') : (destinationDir ? '本机目录「' + destinationDir + '」' : '下载目标位置');
   const sourceRole = upload ? '本次上传来源' : '远端来源'; const targetRole = upload ? '远端目标' : '本机目标';
   const description = retry
     ? '重试前已重新读取当前目标，以下是最新的冲突。选择后才开始重试；取消不会修改目标，也不会重启原任务。'
-    : location + '已有与本次上传同名的项目。进入决策前尚未覆盖、合并或跳过任何目标，也尚未写入上传内容。';
+    : location + '已有与本次' + (upload ? '上传' : '下载') + '同名的项目。进入决策前尚未覆盖、合并或跳过任何目标，也尚未写入' + (upload ? '上传' : '下载') + '内容。';
   return h('div', { className: 'sd-overlay2 xd-dialog-overlay xd-conflict-overlay', 'data-conflict-direction': direction, 'data-conflict-retry': retry ? 'true' : 'false', onMouseDown: event => { if (event.target === event.currentTarget) cancel(); } },
     h('div', { ref: dialogRef, className: 'sd-dialog small xd-file-dialog xd-transfer-conflict-dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'xd-conflict-title', 'aria-describedby': 'xd-conflict-desc', onKeyDown: event => event.stopPropagation() },
       h('header', { className: 'sd-dialog-head' }, h('div', null, h('span', { id: 'xd-conflict-title' }, retry ? '重试前再次检查：发现同名冲突' : '发现同名项目：选择处理方式')), h('button', { type: 'button', className: 'sd-iconbtn xd-conflict-close', 'aria-label': '取消并关闭冲突决策', onClick: cancel }, '✕')),
