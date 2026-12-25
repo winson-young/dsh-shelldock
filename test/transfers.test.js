@@ -153,9 +153,25 @@ test('04.4 upload cancel stops before another chunk and preserves the existing t
   const sftp = new MemorySftp().dir('/dst').put('/dst/big.bin', 'ORIGINAL'); const payload = Buffer.alloc(TRANSFER_CHUNK_BYTES * 4 + 11, 0x5a)
   const { service } = setup(t, sftp); const { queued } = await stageUpload(service, [{ path: 'big.bin', data: payload }, { path: 'later.txt', data: 'LATER' }], 'overwrite'); let cancelled = false
   const off = service.subscribe(item => { if (item.id === queued[0].id && item.state === 'running' && item.chunks >= 1 && !cancelled) { cancelled = true; service.cancel(item.id) } })
-  const done = await settle(service, queued[0].id); off(); assert.equal(done.state, 'cancelled'); assert.ok(done.chunks >= 1 && done.chunks < 5); assert.equal(sftp.value('/dst/big.bin').toString(), 'ORIGINAL'); assert.equal(sftp.value('/dst/later.txt'), undefined); assert.equal([...sftp.nodes.keys()].some(key => key.endsWith('.part') && key === '/dst/big.bin'), false)
+  const done = await settle(service, queued[0].id); off(); assert.equal(done.state, 'cancelled'); assert.ok(done.chunks >= 1 && done.chunks < 5); assert.equal(sftp.value('/dst/big.bin').toString(), 'ORIGINAL'); assert.equal(sftp.value('/dst/later.txt'), undefined); await until(() => sftp.ended && ![...sftp.nodes.keys()].some(key => key.includes('.shelldock-')), 'the cancelled runner unlinks its private temp and releases the channel'); assert.equal([...sftp.nodes.keys()].some(key => key.includes('.shelldock-')), false, 'the private remote temp part is unlinked before the cancelled runner releases its channel'); assert.equal(sftp.ended, true)
 })
 
+test('04.5 cancel during the only in-flight chunk of an overwrite never publishes or replaces the target', async t => {
+  const sftp = new MemorySftp().dir('/dst').put('/dst/small.bin', 'ORIGINAL'); const { service } = setup(t, sftp); const originalCall = sftp.call.bind(sftp); let held = false; let finishWrite = null
+  sftp.call = (method, args, cb, channelState) => {
+    if (method === 'write' && !held && typeof args[0] === 'string' && args[0].startsWith('w')) {
+      held = true; originalCall(method, args, (error, count) => { finishWrite = () => cb(error, count) }, channelState); return
+    }
+    return originalCall(method, args, cb, channelState)
+  }
+  const { queued } = await stageUpload(service, [{ path: 'small.bin', data: 'REPLACEMENT-STILL-ONE-CHUNK' }], 'overwrite'); const id = queued[0].id
+  await until(() => typeof finishWrite === 'function', 'the only chunk write is applied to the hidden temp but its SFTP response is still in flight')
+  assert.equal(service.get(id).state, 'running'); assert.equal(service.get(id).chunks, 0); assert.ok([...sftp.nodes.keys()].some(key => key.includes('.shelldock-')), 'before cancel, bytes exist only in the hidden temp')
+  assert.deepEqual(service.cancel(id), { cancelled: true }); assert.equal(service.get(id).state, 'cancelled'); finishWrite()
+  const done = await settle(service, id); assert.equal(done.state, 'cancelled'); assert.equal(done.transferred, 0); assert.equal(done.chunks, 0); assert.equal(sftp.value('/dst/small.bin').toString(), 'ORIGINAL', 'no overwrite publication after cancellation')
+  await until(() => sftp.ended && ![...sftp.nodes.keys()].some(key => key.includes('.shelldock-')), 'the cancelled runner unlinks its hidden temp and closes the channel after the in-flight WRITE completes')
+  assert.equal([...sftp.nodes.keys()].some(key => key.includes('.shelldock-')), false, 'the hidden temp is unlinked when the in-flight WRITE completes')
+})
 test('04.4 retry rechecks live targets: stale overwrite is not reused after a failure; skip then preserves the newly changed target', async t => {
   const sftp = new MemorySftp().dir('/dst').put('/dst/a.txt', 'ORIGINAL').fail('open', '/.never', 2)
   // Fail only the first remote temp-channel write, not the target lstat.
@@ -225,4 +241,20 @@ test('04.4 staging API guards manifest paths, byte counts, duplicates and incomp
 
 test('04.4 public snapshots and listener payloads are defensive copies; terminated transfers ignore later cancellation', async t => {
   const { service } = setup(t); const events = []; service.subscribe(item => events.push(item)); const queued = service.enqueueUpload({ sessionId: 'S1', name: 'a.txt', data: Buffer.from('abc'), remoteDir: '/dst' }); const done = await settle(service, queued.id); assert.equal(done.state, 'done'); done.skippedPaths.push('tamper'); done.failedItems.push({ path: 'tamper' }); assert.deepEqual(service.get(done.id).skippedPaths, []); assert.equal(service.get(done.id).failedItems.length, 0); assert.deepEqual(service.cancel(done.id), { cancelled: false }); assert.ok(events.some(item => item.state === 'done')); const bad = service.subscribe(() => { throw new Error('bad listener') }); await new Promise(resolve => queueMicrotask(resolve)); bad(); assert.equal(service.get(done.id).state, 'done')
+})
+
+test('04.5 upload live item receipts survive cancellation, count only published work and remain defensive snapshots', async t => {
+  const sftp = new MemorySftp().dir('/dst'); const { service } = setup(t, sftp); const manifest = [{ path: 'folder', kind: 'directory' }, { path: 'folder/first.txt', kind: 'file', size: 8 }, { path: 'folder/second.bin', kind: 'file', size: 200000 }]
+  const stage = service.createUploadStage({ sessionId: 'S1', remoteDir: '/dst', manifest }); await service.writeStageFile(stage.id, 'folder/first.txt', Readable.from(Buffer.from('12345678'))); await service.writeStageFile(stage.id, 'folder/second.bin', Readable.from(Buffer.alloc(200000, 0x5a)))
+  const queued = service.commitUploadStage(stage.id)[0]; assert.ok(queued.id); let cancelResult = null; const itemEvents = []
+  const off = service.subscribe(item => { if (item.id !== queued.id) return; itemEvents.push(item); if (item.state === 'running' && !cancelResult && item.items.some(entry => entry.path === 'folder/first.txt' && entry.status === 'done')) cancelResult = service.cancel(item.id) })
+  const done = await settle(service, queued.id); off(); assert.deepEqual(cancelResult, { cancelled: true }); assert.equal(done.state, 'cancelled'); assert.equal(done.transferred, 8); assert.equal(done.size, 200008, 'planned bytes remain visible while only published bytes are counted as transferred')
+  assert.deepEqual(done.items.map(item => [item.path, item.kind, item.status]), [['folder', 'directory', 'created'], ['folder/first.txt', 'file', 'done']]); assert.equal(sftp.value('/dst/folder/first.txt').toString(), '12345678'); assert.equal(sftp.nodes.has('/dst/folder/second.bin'), false)
+  assert.ok(itemEvents.some(item => item.state === 'running' && item.items.length === 1 && item.transferred === 0)); assert.ok(itemEvents.some(item => item.state === 'cancelled' && item.items.length === 2)); done.items.push({ path: 'tamper' }); assert.equal(service.get(done.id).items.length, 2)
+})
+
+test('04.5 upload directory receipts distinguish newly created folders from merged existing folders', async t => {
+  const sftp = new MemorySftp().dir('/dst').dir('/dst/parent').dir('/dst/parent/existing'); const { service } = setup(t, sftp); const manifest = [{ path: 'parent', kind: 'directory' }, { path: 'parent/existing', kind: 'directory' }, { path: 'parent/new-empty', kind: 'directory' }, { path: 'parent/existing/a.txt', kind: 'file', size: 1 }]
+  const stage = service.createUploadStage({ sessionId: 'S1', remoteDir: '/dst', manifest }); await service.writeStageFile(stage.id, 'parent/existing/a.txt', Readable.from('A')); const queued = service.commitUploadStage(stage.id, { conflictPolicy: 'overwrite' })[0]; const done = await settle(service, queued.id)
+  assert.equal(done.state, 'done', JSON.stringify(done.error || done)); assert.deepEqual(done.items.map(item => [item.path, item.kind, item.status]), [['parent', 'directory', 'merged'], ['parent/existing', 'directory', 'merged'], ['parent/new-empty', 'directory', 'created'], ['parent/existing/a.txt', 'file', 'done']]); assert.equal(sftp.value('/dst/parent/existing/a.txt').toString(), 'A')
 })

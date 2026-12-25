@@ -874,7 +874,7 @@ try {
     await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "table", label + " table context menu")
   }
   await blankTableMenu("blank table")
-  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件"]), "blank table context menu offers only create directory and create file")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "粘贴"]), "blank table context menu offers create directory, create file and clipboard paste only")
   await menuItem("新建文件夹").click()
   let dialog = entryDialog("create-dir")
   await dialog.waitFor({ state: "visible" })
@@ -900,7 +900,7 @@ try {
   await pane.locator(".xd-files-empty").waitFor({ state: "visible" })
   await pane.locator(".xd-files-empty").click({ button: "right" })
   await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "table", "empty directory context menu")
-  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件"]), "right-click empty directory offers create actions using current directory")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "粘贴"]), "right-click empty directory offers create actions and clipboard paste using current directory")
   await menuItem("新建文件").click(); dialog = entryDialog("create-file"); await dialog.waitFor({ state: "visible" })
   nameInput = dialog.locator('input[aria-label="名称"]'); submitButton = dialog.locator('.xd-dialog-submit')
   check((await dialog.locator('#xd-entry-dialog-title').innerText()) === "新建文件", "empty-directory menu opens labeled create-file dialog")
@@ -986,13 +986,13 @@ try {
   await until(async () => (await treeRow(EMPTY_DELETE).count()) === 1, "empty fixture child appears in tree")
   await treeRow("/").click({ button: "right" })
   await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "tree", "root tree menu")
-  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件"]), "root directory tree menu offers only create actions, no rename or delete")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "粘贴"]), "root directory tree menu offers create and paste actions, no rename or delete")
   await page.keyboard.press("Escape"); await until(async () => (await menu.count()) === 0, "root tree menu closed by Escape")
   await until(async () => (await page.evaluate(() => document.activeElement?.getAttribute("data-tree-path"))) === "/", "Escape restores focus to root tree trigger")
   check(true, "Escape restores focus to root tree trigger")
   await treeRow(HOME).click({ button: "right" })
   await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "tree", "non-root tree menu")
-  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "重命名", "删除"]), "non-root directory tree menu includes create, rename and delete")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "粘贴", "重命名", "删除"]), "non-root directory tree menu includes create, paste, rename and delete")
   await page.keyboard.press("Escape"); await until(async () => (await menu.count()) === 0, "non-root tree menu closed")
   await treeRow(KEEP_DIR).click({ button: "right" })
   await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "tree", "target directory tree menu")
@@ -1016,7 +1016,7 @@ try {
   // FILE-08 AC1: delete confirmation cancellation has zero side effects; keyboard multi-select deletes files and a directory.
   await row("取消确认.txt").click({ button: "right" })
   await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "table", "row context menu before delete confirmation")
-  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "重命名", "删除"]) && JSON.stringify(await selectedInUi()) === JSON.stringify(["取消确认.txt"]), "right-click single row selects it and offers complete per-entry actions")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "粘贴", "重命名", "删除"]) && JSON.stringify(await selectedInUi()) === JSON.stringify(["取消确认.txt"]), "right-click single row selects it and offers complete per-entry actions plus clipboard paste")
   const deleteBeforeConfirm = mutationCount("/files/delete")
   await menuItem("删除").click(); confirmDel = deleteDialog("confirm"); await confirmDel.waitFor({ state: "visible" })
   check((await confirmDel.innerText()).includes("取消确认.txt") && (await confirmDel.innerText()).includes("尚未发送删除请求"), "delete confirmation lists target and explicitly says no request sent yet")
@@ -1288,6 +1288,213 @@ try {
   check(raisedQueued.every(entry => fixture.files.get(UPLOAD_DIR + "/" + entry.name)?.toString() === entry.text) && !residue(), "all eight raised-concurrency tasks finish with exact bytes and no temporary residue")
   check(audited("POST", "/transfers/upload").length === 0 && fixture.state.sftpWrites === 31 && audited("POST", "/transfers/upload-stage/commit").length === 6, "all 04.4 transfers used the chunked kernel: thirty-one actual SFTP WRITEs across six browser-submitted jobs and fourteen independent HTTP tasks, zero legacy base64 upload requests")
   fixture.operations.writeDelayMs = 0
+
+  // Stage 04.5 (FILE-12): the complete upload entry points in production Chrome. Every actual remote write
+  // below still passes through the already-audited private-stage + raw PUT + commit path.
+  await closeUploadNotice()
+  const UP05 = HOME + "/上传文件验收 045"
+  const UP05_TREE_TARGET = UP05 + "/树落点 目录"
+  const UP05_KEEP_DIR = UP05 + "/远端已有 文件夹"
+  const UP05_KEEP_TEXT = "远端已有文件夹中的原文件，必须保留。\n"
+  const UP05_UNTOUCHED_TEXT = "UNSELECTED-REMOTE-SIBLING-045"
+  const UP05_OUTSIDE_TEXT = "OUTSIDE-SELECTED-FOLDER-045"
+  fixture.dirs.add(UP05); fixture.dirs.add(UP05_TREE_TARGET); fixture.dirs.add(UP05_KEEP_DIR)
+  fixture.dirs.add(HOME + "/未选择同级目录 045")
+  fixture.files.set(UP05_KEEP_DIR + "/远端已有.txt", Buffer.from(UP05_KEEP_TEXT))
+  fixture.files.set(UP05 + "/未选择-保留.txt", Buffer.from(UP05_UNTOUCHED_TEXT))
+  fixture.files.set(HOME + "/未选择同级目录 045/外部保留.txt", Buffer.from(UP05_OUTSIDE_TEXT))
+  fixture.operations.writeDelayMs = 0; fixture.clearFailures()
+  await go(UP05)
+  await expectPath(UP05, "dedicated 04.5 upload directory loaded")
+  await until(async () => (await rows()).includes("未选择-保留.txt") && (await rows()).includes("远端已有 文件夹"), "04.5 baseline remote rows visible")
+  const tree05 = remotePath => pane.locator('.xd-tree-row[data-tree-path="' + remotePath + '"]')
+  const uploadActivity05 = pane.locator(".xd-upload-progress")
+  const folderButton05 = pane.locator(".xd-files-upload-folder")
+  await until(async () => await tree05(UP05).count() === 1, "upload directory is represented in the directory tree")
+  await page.evaluate(() => { window.__stage045OriginalPicker = window.showDirectoryPicker })
+  const origin05 = new URL(page.url()).origin
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: origin05 })
+
+  // Real file chooser dismissed with an empty selection: no preview/stage/transfer request, no stale state.
+  fixture.resetWriteStats()
+  const auditBeforeChooserCancel = transferAudit.length; const writesBeforeChooserCancel = fixture.state.sftpWrites; const filesBeforeChooserCancel = [...fixture.files.keys()].sort().join("\n")
+  const [cancelChooser05] = await Promise.all([page.waitForEvent("filechooser"), pane.locator(".xd-files-upload").click()])
+  await cancelChooser05.setFiles([])
+  await sleep(180)
+  check(transferAudit.length === auditBeforeChooserCancel && fixture.state.sftpWrites === writesBeforeChooserCancel && [...fixture.files.keys()].sort().join("\n") === filesBeforeChooserCancel && await pane.locator(".xd-upload-progress").count() === 0 && await uploadNotice.count() === 0 && await pane.locator(".xd-file-input").inputValue() === "", "empty file-chooser selection sends no conflict preview, staging or write request and leaves no progress/result state or selected file behind")
+
+  // Real Playwright filechooser on the production input: one non-ASCII name with whitespace, raw streaming.
+  const real045Name = "真实选择-中文 空行.txt"
+  const real045Text = "第一行：通过真实文件选择器上传 045。\n第二行：保留原始字节与换行。\n"
+  const auditBeforeReal045 = transferAudit.length
+  await chooseLocalFiles([{ name: real045Name, text: real045Text }])
+  const real045Notice = await waitUploadNotice("completed", "file chosen in the real browser chooser completes its staged upload")
+  const real045Audit = transferAudit.slice(auditBeforeReal045)
+  const real045Puts = real045Audit.filter(item => item.method === "PUT" && item.route === "/transfers/upload-stage/file")
+  check(fixture.files.get(UP05 + "/" + real045Name)?.toString() === real045Text && fixture.state.sftpWrites - writesBeforeChooserCancel === 1 && !residue(), "real chooser upload writes the exact UTF-8/newline bytes to the current remote directory and leaves no private staging residue")
+  check(real045Notice.includes("上传已完成") && real045Notice.includes("本次任务已确认写入 1 个文件、创建 0 个文件夹") && await uploadNotice.getAttribute("role") === "status" && real045Audit.filter(item => item.method === "POST" && item.route === "/transfers/conflicts").length === 1 && real045Audit.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage").length === 1 && real045Puts.length === 1 && real045Puts[0].contentType.startsWith("application/octet-stream") && real045Audit.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage/commit").length === 1 && audited("POST", "/transfers/upload").length === 0, "file chooser uses the modern read-only conflict preview, private stage, raw octet-stream PUT and one commit, then reports an honest completed result")
+  await closeUploadNotice()
+
+  // Chromium DataTransfer with real File objects; drag/drop events are synthesized in DOM, not OS drag-and-drop.
+  const dropAt05 = (selector, entries, phase) => page.locator(selector).evaluate((target, payload) => {
+    let dt = window.__stage045DragData
+    if (payload.phase === "over") { dt = new DataTransfer(); for (const entry of payload.entries) dt.items.add(new File([entry.text], entry.name, { type: "application/octet-stream" })); window.__stage045DragData = dt }
+    const rect = target.getBoundingClientRect()
+    const event = new DragEvent(payload.phase === "over" ? "dragover" : "drop", { bubbles: true, cancelable: true, clientX: rect.left + 6, clientY: rect.top + 6, dataTransfer: dt })
+    const dispatched = target.dispatchEvent(event)
+    return { dispatched, defaultPrevented: event.defaultPrevented, types: Array.from(dt.types) }
+  }, { entries, phase })
+  const tableDropName = "表区落点-中文.txt"; const tableDropText = "拖放到文件表的原始文件流 045\n"
+  const auditBeforeTableDrop = transferAudit.length
+  const tableOver = await dropAt05("section.xd-files-pane", [{ name: tableDropName, text: tableDropText }], "over")
+  check(tableOver.defaultPrevented && tableOver.types.includes("Files"), "dragging a File over the file pane is accepted as a copy candidate")
+  await until(async () => await pane.evaluate(el => el.classList.contains("xd-upload-dragging")), "drag-over marks upload root active")
+  check(await pane.locator("section.xd-files-pane").getAttribute("data-drop-target") === "true" && await pane.locator("section.xd-files-pane").evaluate(el => el.classList.contains("xd-drop-target")) && await tree05(UP05_TREE_TARGET).getAttribute("data-drop-target") !== "true" && await uploadActivity05.count() === 0, "drag-over highlights the current directory target without marking another directory-tree target or starting an upload")
+  const tableDrop = await dropAt05("section.xd-files-pane", [], "drop")
+  const tableDropNotice = await waitUploadNotice("completed", "dropping File objects over the file pane uploads through raw staging")
+  const tableDropAudit = transferAudit.slice(auditBeforeTableDrop)
+  check(tableDrop.defaultPrevented && fixture.files.get(UP05 + "/" + tableDropName)?.toString() === tableDropText && tableDropNotice.includes("本次任务已确认写入 1 个文件、创建 0 个文件夹") && tableDropAudit.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage/commit").length === 1 && tableDropAudit.filter(item => item.method === "PUT" && item.route === "/transfers/upload-stage/file" && item.contentType.startsWith("application/octet-stream")).length === 1 && !residue(), "file-pane drop streams the dropped file into the current directory, not the tree target, and clears staging residue")
+  check(await pane.locator(".xd-upload-progress").count() === 0 && await pane.evaluate(el => !el.classList.contains("xd-upload-dragging")) && await pane.locator("section.xd-files-pane").getAttribute("data-drop-target") === null, "successful drop clears drag highlight and in-progress UI, leaving only the result notice")
+  await closeUploadNotice()
+
+  // Drop specifically on an expanded directory-tree node; the destination must be that node, not the current table dir.
+  if (await tree05(UP05).getAttribute("aria-expanded") !== "true") await tree05(UP05).locator(".xd-tree-toggle").click()
+  await until(async () => await tree05(UP05_TREE_TARGET).count() === 1, "tree exposes the explicit nested upload destination")
+  const treeDropName = "树落点-中文.txt"; const treeDropText = "拖放到目录树种指定子目录 045\n"
+  const auditBeforeTreeDrop = transferAudit.length
+  const treeSelector05 = '.xd-tree-row[data-tree-path="' + UP05_TREE_TARGET + '"]'
+  const treeOver = await dropAt05(treeSelector05, [{ name: treeDropName, text: treeDropText }], "over")
+  check(treeOver.defaultPrevented && await pane.evaluate(el => el.classList.contains("xd-upload-dragging")), "dragging over a directory-tree row accepts the file and keeps the upload root active")
+  await until(async () => await tree05(UP05_TREE_TARGET).getAttribute("data-drop-target") === "true", "tree drop target carries its own data-drop-target state")
+  check(await tree05(UP05_TREE_TARGET).evaluate(el => el.classList.contains("xd-drop-target")) && await pane.locator("section.xd-files-pane").getAttribute("data-drop-target") !== "true" && await uploadNotice.count() === 0, "tree drag-over marks only the tree directory and does not start the upload yet")
+  await dropAt05(treeSelector05, [], "drop")
+  const treeDropNotice = await waitUploadNotice("completed", "dropping onto a tree node uploads to that directory")
+  const treeDropAudit = transferAudit.slice(auditBeforeTreeDrop)
+  check(fixture.files.get(UP05_TREE_TARGET + "/" + treeDropName)?.toString() === treeDropText && !fixture.files.has(UP05 + "/" + treeDropName) && treeDropNotice.includes("本次任务已确认写入 1 个文件、创建 0 个文件夹") && treeDropAudit.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage/commit").length === 1 && !residue(), "tree-targeted drop writes only the selected target directory, leaves the current directory free of that file, and completes with exact bytes")
+  await closeUploadNotice()
+  if (await tree05(UP05).getAttribute("aria-expanded") !== "true") await tree05(UP05).locator(".xd-tree-toggle").click()
+  await until(async () => await tree05(UP05_TREE_TARGET).count() === 1, "tree target remains reachable after its directory refresh")
+
+  // Real OS clipboard (granted loopback permission): produce PNG bytes, press actual Ctrl+V outside an input.
+  const clipboardPng045 = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas"); canvas.width = 12; canvas.height = 10
+    const ctx = canvas.getContext("2d"); ctx.fillStyle = "#123456"; ctx.fillRect(0, 0, 7, 10); ctx.fillStyle = "#fedcba"; ctx.fillRect(7, 0, 5, 10)
+    const png = await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG clipboard blob failed")), "image/png"))
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })])
+    return Array.from(new Uint8Array(await png.arrayBuffer()))
+  })
+  const clipboardReadBytes045 = await page.evaluate(async () => {
+    const items = await navigator.clipboard.read(); const item = items.find(entry => Array.from(entry.types).includes("image/png")); const blob = await item.getType("image/png")
+    return { name: blob.name || "", bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) }
+  })
+  const clipboardBuffer045 = Buffer.from(clipboardReadBytes045.bytes)
+  check(clipboardPng045.slice(0, 8).join(",") === "137,80,78,71,13,10,26,10" && clipboardBuffer045.length > 0 && clipboardBuffer045.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), "loopback clipboard contains an image/png with a valid PNG signature for the paste upload test")
+  await pane.locator(".xd-files-current strong").click()
+  check(await page.evaluate(() => !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName) && !document.activeElement?.isContentEditable), "focus is outside text-editing controls before the real Ctrl+V paste upload")
+  const auditBeforePasteKey = transferAudit.length
+  await page.keyboard.press("Control+V")
+  const pasteKeyNotice = await waitUploadNotice("completed", "real Ctrl+V pastes and uploads the clipboard PNG")
+  const pasteKeyAudit = transferAudit.slice(auditBeforePasteKey)
+  const pastedPng = fixture.files.get(UP05 + "/image.png")
+  check(pastedPng && Buffer.compare(pastedPng, clipboardBuffer045) === 0 && pasteKeyNotice.includes("本次任务已确认写入 1 个文件、创建 0 个文件夹") && pasteKeyAudit.filter(item => item.method === "POST" && item.route === "/transfers/conflicts").length === 1 && pasteKeyAudit.filter(item => item.method === "PUT" && item.route === "/transfers/upload-stage/file" && item.contentType.startsWith("application/octet-stream")).length === 1 && pasteKeyAudit.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage/commit").length === 1 && !residue(), "real Ctrl+V transfers the clipboard PNG through raw private staging and preserves its exact bytes at the remote destination")
+  await closeUploadNotice()
+
+  // Context-menu clipboard.read() path, targeting a directory-tree node rather than the current directory.
+  await tree05(UP05_TREE_TARGET).click({ button: "right", position: { x: 12, y: 10 } })
+  const treeMenu05 = pane.locator('.xd-context-menu[data-context-kind="tree"]')
+  await treeMenu05.waitFor({ state: "visible" })
+  check(await treeMenu05.getByRole("menuitem", { name: "粘贴" }).isEnabled(), "tree context menu offers clipboard paste when upload is idle")
+  const auditBeforeMenuPaste = transferAudit.length
+  await treeMenu05.getByRole("menuitem", { name: "粘贴" }).click()
+  const menuPasteNotice = await waitUploadNotice("completed", "tree context-menu paste reads the clipboard and uploads")
+  const menuPasteAudit = transferAudit.slice(auditBeforeMenuPaste)
+  const menuPasted = fixture.files.get(UP05_TREE_TARGET + "/剪贴板文件-1.png")
+  check(menuPasted && Buffer.compare(menuPasted, clipboardBuffer045) === 0 && !fixture.files.has(UP05 + "/剪贴板文件-1.png") && menuPasteNotice.includes("本次任务已确认写入 1 个文件、创建 0 个文件夹") && menuPasteAudit.filter(item => item.method === "POST" && item.route === "/transfers/conflicts").length === 1 && menuPasteAudit.filter(item => item.method === "PUT" && item.route === "/transfers/upload-stage/file" && item.contentType.startsWith("application/octet-stream")).length === 1 && menuPasteAudit.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage/commit").length === 1 && !residue(), "tree paste names the unnamed binary clipboard file, writes only to the tree target with the original PNG bytes, and uses raw staging")
+  await closeUploadNotice()
+  fixture.files.delete(UP05 + "/image.png")
+
+  // Native directory-picker handle contract simulated in the page (not a claim to automate the OS folder dialog).
+  // Includes explicit empty folders, a nested 150123-byte binary, UTF-8 text and a 0-byte file.
+  const folder045 = { root: "上传树 045", child: "子目录 甲", deep: "深层 级", nestedEmpty: "二级 空目录", empty: "空目录 甲", rootTextName: "根-中文 文件.txt", rootText: "根目录 UTF-8 文本：雪与树。\n", contentName: "说明-中文 文件.txt", contentText: "第一级文件夹中的说明🌲\n第二行保留。\n", zeroName: "零字节.txt", bigName: "数据-深层.bin", bigLength: 150123 }
+  const big045 = Buffer.alloc(folder045.bigLength); for (let i = 0; i < big045.length; i++) big045[i] = (i * 31 + 7) % 256
+  await page.evaluate(spec => {
+    const encoder = new TextEncoder()
+    const bigBytes = new Uint8Array(spec.bigLength); for (let i = 0; i < bigBytes.length; i++) bigBytes[i] = (i * 31 + 7) % 256
+    const fileNode = (name, bytes) => ({ kind: "file", name, async getFile() { return new File([bytes], name, { type: "application/octet-stream" }) } })
+    const dirNode = (name, children) => ({ kind: "directory", name, async *values() { for (const child of children) yield child } })
+    const root = dirNode(spec.root, [
+      dirNode(spec.child, [dirNode(spec.deep, [fileNode(spec.bigName, bigBytes)]), dirNode(spec.nestedEmpty, []), fileNode(spec.contentName, encoder.encode(spec.contentText))]),
+      dirNode(spec.empty, []), fileNode(spec.rootTextName, encoder.encode(spec.rootText)), fileNode(spec.zeroName, new Uint8Array(0)),
+    ])
+    Object.defineProperty(window, "showDirectoryPicker", { configurable: true, writable: true, value: async options => { window.__stage045PickerOptions = options; window.__stage045PickerCalls = (window.__stage045PickerCalls || 0) + 1; return root } })
+  }, folder045)
+  fixture.resetWriteStats()
+  const auditBeforeFolder = transferAudit.length
+  await folderButton05.click()
+  const folderNotice = await waitUploadNotice("completed", "selected directory handle uploads multi-level folders and files")
+  const folderAudit = transferAudit.slice(auditBeforeFolder)
+  const pickerOptions045 = await page.evaluate(() => ({ options: window.__stage045PickerOptions, calls: window.__stage045PickerCalls, restored: window.__stage045OriginalPicker !== undefined }))
+  const folderRoot05 = UP05 + "/" + folder045.root; const folderChild05 = folderRoot05 + "/" + folder045.child; const folderDeep05 = folderChild05 + "/" + folder045.deep
+  check(pickerOptions045.options?.mode === "read" && pickerOptions045.calls === 1, "upload-folder opens the directory picker once in read mode so it cannot modify the local source")
+  check([folderRoot05, folderChild05, folderDeep05, folderChild05 + "/" + folder045.nestedEmpty, folderRoot05 + "/" + folder045.empty].every(dir => fixture.dirs.has(dir)), "recursive folder upload preserves every selected directory, including both explicit empty nested and empty siblings")
+  check(Buffer.compare(fixture.files.get(folderDeep05 + "/" + folder045.bigName), big045) === 0 && fixture.files.get(folderChild05 + "/" + folder045.contentName)?.toString() === folder045.contentText && fixture.files.get(folderRoot05 + "/" + folder045.rootTextName)?.toString() === folder045.rootText && fixture.files.get(folderRoot05 + "/" + folder045.zeroName)?.length === 0, "recursive folder upload preserves the large binary, UTF-8 text, relative paths and a zero-byte file exactly")
+  check(folderNotice.includes("上传已完成") && folderNotice.includes("本次任务已确认写入 4 个文件、创建 5 个文件夹") && folderAudit.filter(item => item.method === "POST" && item.route === "/transfers/conflicts").length === 1 && folderAudit.filter(item => item.method === "PUT" && item.route === "/transfers/upload-stage/file" && item.contentType.startsWith("application/octet-stream")).length === 4 && folderAudit.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage/commit").length === 1 && audited("POST", "/transfers/upload").length === 0 && !residue(), "folder handle uploads four files via four raw PUTs, creates five directories and one transfer, with no legacy base64 upload or temp residue")
+  check(fixture.files.get(UP05_KEEP_DIR + "/远端已有.txt")?.toString() === UP05_KEEP_TEXT && fixture.files.get(folderRoot05 + "/" + folder045.zeroName)?.length === 0 && fixture.files.get(UP05 + "/未选择-保留.txt")?.toString() === UP05_UNTOUCHED_TEXT && fixture.files.get(HOME + "/未选择同级目录 045/外部保留.txt")?.toString() === UP05_OUTSIDE_TEXT, "folder upload leaves existing remote directories, unrelated selected-parent content and files outside the chosen handle untouched")
+  await closeUploadNotice()
+
+  // A source handle whose getFile fails: stop before any preview/stage/transfer request and show a visible error.
+  await page.evaluate(() => {
+    const brokenRoot = { kind: "directory", name: "读取失败目录 045", async *values() { yield { kind: "file", name: "无法读取.txt", async getFile() { throw new DOMException("仿真不可读", "NotReadableError") } } } }
+    Object.defineProperty(window, "showDirectoryPicker", { configurable: true, writable: true, value: async () => brokenRoot })
+  })
+  const auditBeforeUnreadable = transferAudit.length; const writesBeforeUnreadable = fixture.state.sftpWrites
+  await folderButton05.click()
+  const unreadableNotice = await waitUploadNotice("error", "unreadable directory-handle file surfaces an upload source error")
+  check(unreadableNotice.includes("无法读取上传源") && unreadableNotice.includes("读取失败目录 045/无法读取.txt") && unreadableNotice.includes("未发送任何内容") && unreadableNotice.includes("仿真不可读") && await uploadNotice.getAttribute("role") === "alert", "unreadable selected file names the failing relative path, keeps an alert visible and states truthfully that nothing was sent")
+  check(transferAudit.length === auditBeforeUnreadable && fixture.state.sftpWrites === writesBeforeUnreadable && !fixture.dirs.has(UP05 + "/读取失败目录 045") && await uploadActivity05.count() === 0 && await pane.locator(".xd-files-upload").isEnabled() && !residue(), "failed source read issues no preview/stage/write request, creates no remote folder and unlocks uploads without stale progress")
+  await closeUploadNotice()
+
+  // SFTP rename rejection for the first file in a sibling batch: first fails visibly, second still completes.
+  const deniedName045 = "权限拒绝-中文.txt"; const deniedTarget045 = UP05 + "/" + deniedName045
+  const deniedText045 = "MUST-NOT-EXIST-ON-REMOTE-045"; const siblingName045 = "权限继续-中文.txt"; const siblingText045 = "SIBLING-WRITTEN-045-" + "s".repeat(120)
+  fixture.fail("rename", deniedTarget045)
+  const auditBeforePartial045 = transferAudit.length
+  await chooseLocalFiles([{ name: deniedName045, text: deniedText045 }, { name: siblingName045, text: siblingText045 }])
+  const partialNotice045 = await waitUploadNotice("failed", "one permission-denied file reports a partial upload failure")
+  const partialAudit045 = transferAudit.slice(auditBeforePartial045)
+  const failedRow045 = uploadNotice.locator('.xd-upload-failures li[data-upload-failure-path="' + deniedTarget045 + '"]')
+  check(!fixture.files.has(deniedTarget045) && fixture.files.get(UP05 + "/" + siblingName045)?.toString() === siblingText045 && !residue(), "first file's rename rejection leaves no target or temp part, while the second sibling is still written with exact bytes")
+  check(partialNotice045.includes("上传失败或部分失败") && partialNotice045.includes("本次任务已确认写入 1 个文件、创建 0 个文件夹") && partialNotice045.includes("记录到 1 个失败项") && partialNotice045.includes("SFTP_PERMISSION_DENIED") && await uploadNotice.getAttribute("role") === "alert" && await failedRow045.count() === 1 && (await failedRow045.innerText()).includes(deniedTarget045) && (await failedRow045.locator(".xd-upload-failure-code").innerText()) === "SFTP_PERMISSION_DENIED" && partialAudit045.filter(item => item.method === "POST" && item.route === "/transfers/conflicts").length === 1 && partialAudit045.filter(item => item.method === "PUT" && item.route === "/transfers/upload-stage/file" && item.contentType.startsWith("application/octet-stream")).length === 2 && partialAudit045.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage/commit").length === 1, "partial failure alert counts one confirmed write and one failed item, exposes the path and SFTP_PERMISSION_DENIED, and does not claim full success")
+  await closeUploadNotice(); fixture.clearFailures()
+
+  // Real UI cancel of an accepted task: delayed SFTP write keeps the first file in flight long enough to cancel.
+  const cancelName045 = "取消首项-中文.txt"; const cancelText045 = "FIRST-CANCELLED-UPLOAD-045-" + "a".repeat(80); const secondCancelName045 = "取消次项-中文.txt"; const secondCancelText045 = "SECOND-MUST-NOT-BE-WRITTEN-045-" + "b".repeat(80)
+  fixture.resetWriteStats(); fixture.operations.writeDelayMs = 1100
+  const auditBeforeCancel045 = transferAudit.length
+  await chooseLocalFiles([{ name: cancelName045, text: cancelText045 }, { name: secondCancelName045, text: secondCancelText045 }])
+  const runningTask05 = pane.locator('.xd-upload-progress[data-upload-task][data-upload-phase="running"]')
+  await runningTask05.waitFor({ state: "visible", timeout: 12000 })
+  const cancelTaskId045 = await runningTask05.getAttribute("data-upload-task")
+  const cancelButton045 = runningTask05.locator(".xd-upload-cancel")
+  check(Boolean(cancelTaskId045) && await cancelButton045.isEnabled() && (await cancelButton045.innerText()) === "取消上传" && !fixture.files.has(UP05 + "/" + cancelName045), "real running task shows its progress and an enabled cancel button before the delayed first write has finished")
+  await until(() => fixture.operations.activeWrites === 1, "first delayed SFTP write is actually in flight before requesting cancellation", 400, 30)
+  await cancelButton045.click()
+  await until(async () => (await runningTask05.count()) === 1 && (await runningTask05.getAttribute("data-upload-phase")) === "running" && await cancelButton045.isDisabled() && (await runningTask05.innerText()).includes("正在取消上传…") && (await cancelButton045.innerText()).includes("正在取消"), "after cancel is accepted the running task remains visible as cancelling with a disabled cancel button", 160, 30)
+  const interimCancelText045 = await runningTask05.innerText()
+  const cancelledNotice045 = await waitUploadNotice("cancelled", "cancelled two-file upload reports a terminal cancelled result")
+  const cancelAudit045 = transferAudit.slice(auditBeforeCancel045)
+  const cancelCalls045 = cancelAudit045.filter(item => item.method === "POST" && item.route === "/transfers/cancel")
+  await until(() => fixture.operations.activeWrites === 0 && !residue(), "cooperative cancellation unwinds the in-flight write and removes its private remote temp part", 400, 30)
+  fixture.operations.writeDelayMs = 0
+  check(!fixture.files.has(UP05 + "/" + cancelName045) && !fixture.files.has(UP05 + "/" + secondCancelName045) && fixture.operations.maxActiveWrites === 1 && fixture.operations.writeRequests === 1 && fixture.operations.activeWrites === 0 && !residue(), "cancelled UI upload finishes only the already in-flight write to its hidden part, publishes neither file, starts no write for the second, and unlinks the remote temp without residue: " + JSON.stringify({ operations: fixture.operations, residue: residue(), firstPublished: fixture.files.has(UP05 + "/" + cancelName045), secondPublished: fixture.files.has(UP05 + "/" + secondCancelName045) }))
+  check(cancelCalls045.length === 1 && JSON.parse(cancelCalls045[0].body).id === cancelTaskId045 && interimCancelText045.includes("取消后不回滚已写入内容") && cancelAudit045.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage/commit").length === 1 && cancelAudit045.filter(item => item.method === "POST" && item.route === "/transfers/conflicts").length === 1, "one task-scoped cancel request is sent through the real UI for the displayed task id, without re-uploading or submitting a second task")
+  check(cancelledNotice045.includes("上传已取消") && cancelledNotice045.includes("本次任务已确认写入 0 个文件、创建 0 个文件夹") && cancelledNotice045.includes("收到取消请求") && cancelledNotice045.includes("已发布或已写入的内容不会回滚") && cancelledNotice045.includes("未完成项目") && cancelledNotice045.includes("不会冒充成功") && await uploadNotice.getAttribute("role") === "status" && await uploadNotice.getAttribute("data-transfer-status") === "cancelled" && await pane.locator(".xd-upload-progress").count() === 0 && await pane.locator(".xd-files-upload").isEnabled(), "cancelled result confirms zero published files and zero created folders, reports accepted cancellation without claiming rollback or full success")
+  await closeUploadNotice()
+  await page.evaluate(() => {
+    if (window.__stage045OriginalPicker === undefined) delete window.showDirectoryPicker
+    else Object.defineProperty(window, "showDirectoryPicker", { configurable: true, writable: true, value: window.__stage045OriginalPicker })
+    delete window.__stage045OriginalPicker; delete window.__stage045PickerOptions; delete window.__stage045PickerCalls; delete window.__stage045DragData
+  })
 
 
   await post("/hosts/disconnect", { sessionId: firstLive.sessionId })

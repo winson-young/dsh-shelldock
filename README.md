@@ -2,7 +2,7 @@
 
 为 DeepSeek Harness（DSH）打造的 SSH 工作台插件。
 
- > **当前状态（2026-12-25）：Stage 01–03 已按约定范围完成，合计 81/81；Stage 04.1–04.4 已交付，FILE-01、FILE-02、FILE-06、FILE-08、FILE-14 各 3/3 原始 AC，Stage 04 修订范围累计 15/30；其余 Stage 04 批次尚未交付，下一批为 04.5。** Stage 01 为 24/24（含用户补验），Stage 02 为 39/39，[Stage 03 · 走进终端](docs/stage03-status.md) 为 18/18（源码与隔离验证），[Stage 04.1–04.4 · SFTP 文件管理、冲突决策与流式内核](docs/stage04-status.md) 为 15/15（五项各 3/3 原始 AC，按分批口径完成源码、自动化与联合隔离真实 Chrome 验收；非全仓 421 条成品签收）。04.4 仅交付冲突确认、失败重试重检、64 KiB 流式传输内核与并发设置及基础上传接线，完整上传、下载与队列收口仍属 04.5–04.6。原始 82 条中 SET-05/3 按约定不交付；全套历史 Chrome 套件未在本批重跑，专项计数不是全量结果。最新 Node 结果见[运行验证](#运行验证)。
+ > **当前状态（2026-12-25）：Stage 01–03 已按约定范围完成，合计 81/81；Stage 04.1–04.5 已交付，FILE-01、FILE-02、FILE-06、FILE-08、FILE-14、FILE-12 各 3/3 原始 AC，Stage 04 修订范围累计 18/30；其余 Stage 04 批次尚未交付，下一批为 04.6。** Stage 01 为 24/24（含用户补验），Stage 02 为 39/39，[Stage 03 · 走进终端](docs/stage03-status.md) 为 18/18（源码与隔离验证），[Stage 04.1–04.5 · SFTP 文件管理、冲突决策与完整上传](docs/stage04-status.md) 为 18/18（六项各 3/3 原始 AC，按分批口径完成源码、自动化与联合隔离真实 Chrome 专项验收；非全仓 421 条成品签收）。04.4 交付冲突确认、失败重试重检、64 KiB 流式传输内核与并发设置；04.5 交付单文件/文件夹上传完整交互、进度、取消与失败现场。下载完整形态、持久全局队列与外部编辑仍未交付。原始 82 条中 SET-05/3 按约定不交付；全套历史 Chrome 套件未在本批重跑，本专项计数不是全量结果。最新验证结果见[运行验证](#运行验证)。
  >
  > **Tideglass 界面整改。** [polish.css](src/client/polish.css) 通过 [ext.js](src/client/ext.js) 接入构建，保留原控件、键盘、焦点、拖拽与业务行为：墨海/薄荷/琥珀的统一视觉、玻璃内高光、三色监控、两行主机卡、有层次的终端与工具页、克制的入场/状态动效及减少动效旁路。修复两处真实布局错误：设置弹窗的 `nav`/`main`/`footer` 错误嵌套导致内容列被压窄；连接管理器的文件夹行错误拼接了渲染对象，显示 `[object Object]生产环境`，同时把名称也设为 `aria-hidden`。现显示「▸ 生产环境」，只有折叠符号隐藏于辅助技术，并已加入真实 Chrome 回归。最终截图均为隔离数据演示，不是用户真实桌面截屏。
  >
@@ -22,8 +22,8 @@
 | 键盘与可访问性 | 页头提供 `布局与尺寸`、`键盘帮助`、`选项中心`、`存储管理` 可聚焦入口；选项/存储管理弹窗拦截焦点、Esc 关闭并归还焦点；状态点具可访问名称；深/浅色焦点环与字段对比度在隔离 Chrome 实测达标。终端内普通 `Tab` 仍发补全给 Shell，`F6` 只离开键盘捕获并聚焦命令输入框，不发送输入。 |
 | 会话标签 | 启动默认一个空白页，不计入会话数。支持拖动排序、临时重命名、复制、断开、重连和关闭。断开后末屏只读，重连保留名称但建立新 Shell。[SSH 保活](src/host/keepalive.js) 逐跳独立，默认 30 秒，可设 0–3600 秒（0 关闭），连续三轮超时主动断开。 |
 | 交互终端 | [terminal.js](src/host/terminal.js)、[terminal-view.js](src/client/terminal-view.js)、[terminal-core.js](src/client/terminal-core.js)：真实 SSH PTY、输入/输出流、自适应尺寸、滚动、ANSI 颜色与控制序列、命令栏；编码与块/竖线/下划线光标形状只应用到下一个新终端，当前终端不重建；在连接关闭时回收。 |
-| 远端文件管理（04.1–04.4） | [file-browser.js](src/client/file-browser.js)、[file-browser.css](src/client/file-browser.css)、[transfer-dialog.js](src/client/transfer-dialog.js)、[api-remote.js](src/host/api-remote.js)：按会话隔离的双栏 SFTP 浏览与地址栏、五列排序、中文/英文类型标签、当前目录非递归筛选；表/空目录/目录树右键新建文件与文件夹、F2 或菜单重命名，以及确认后普通 SFTP 递归删除、进度、取消未发请求与部分失败通知。目录链接只删链接自身；删除调度每连接最多 16 个活动请求。04.4 增加上传前逐项冲突说明、覆盖/跳过/取消决策及失败重试的实时重检；完整上传/下载交互与外置编辑仍待后续批次。详见 [04.1–04.4 证据与边界](docs/stage04-status.md)。 |
-| SFTP 与传输 | [transfers.js](src/host/transfers.js)、[transfer-kernel.js](src/host/transfer-kernel.js)、[tools.js](src/client/tools.js)：上传与下载执行改为统一 64 KiB 流式分块内核，临时部件完成后发布，不再调用 `fastPut` / `fastGet`；旧 HTTP 适配只转到同一内核。覆盖替换同类同名文件，跳过保留旧文件，同名目录合并且保留目标专有内容，类型不符明确失败不替换；失败重试重新预检当前目标。队列可选 1/2/3/4 个并发、默认 2，保存即时生效，限制的是独立任务；单条多文件任务内按项顺序流式写。工具页保留队列读取、取消、带冲突重检的重试、跳过/失败计数及完成下载的保存入口；关闭确认会统计并停止目标会话的排队/运行传输，不影响其它会话。04.4 是传输内核与基础上传接线，不宣称 04.5/04.6 的完整上传、下载与持久全局队列。 |
+| 远端文件管理（04.1–04.5） | [file-browser.js](src/client/file-browser.js)、[upload-source.js](src/client/upload-source.js)、[file-browser.css](src/client/file-browser.css)、[transfer-dialog.js](src/client/transfer-dialog.js)、[api-remote.js](src/host/api-remote.js)：按会话隔离的双栏 SFTP 浏览与地址栏、五列排序、中文/英文类型标签、当前目录非递归筛选；表/空目录/目录树右键新建文件与文件夹、F2 或菜单重命名，以及确认后普通 SFTP 递归删除、进度、取消未发请求与部分失败通知。目录链接只删链接自身；删除调度每连接最多 16 个活动请求。04.4 增加上传前逐项冲突说明、覆盖/跳过/取消决策及失败重试的实时重检。04.5 接入原生文件选择、拖放、剪贴板与只读目录句柄递归上传，保留显式空目录及所选相对范围，展示私有暂存/原始分块/已接受任务进度，支持协作取消、部分失败明细与不误报的终态提示；文件夹句柄不可用时回退到 `webkitdirectory` 枚举。完整下载交互、持久全局队列与外置编辑仍待后续批次。详见 [04.1–04.5 证据与边界](docs/stage04-status.md)。 |
+| SFTP 与传输 | [transfers.js](src/host/transfers.js)、[transfer-kernel.js](src/host/transfer-kernel.js)、[tools.js](src/client/tools.js)：上传与下载执行改为统一 64 KiB 流式分块内核，临时部件完成后发布，不再调用 `fastPut` / `fastGet`；旧 HTTP 适配只转到同一内核。覆盖替换同类同名文件，跳过保留旧文件，同名目录合并且保留目标专有内容，类型不符明确失败不替换；失败重试重新预检当前目标。队列可选 1/2/3/4 个并发、默认 2，保存即时生效，限制的是独立任务；单条多文件任务内按项顺序流式写。工具页保留队列读取、取消、带冲突重检的重试、跳过/失败计数及完成下载的保存入口；关闭确认会统计并停止目标会话的排队/运行传输，不影响其它会话。04.5 已将完整上传交互接入该内核：上传选择取消零传输，分块写入隐藏临时件并在关闭/发布前检查协作取消，取消不会误发布目标；权限拒绝等失败逐项展示，提交结果未知不冒充成功。下载完整形态与持久全局队列仍属 04.6，不因 04.5 上传交付而计入。 |
 | 监控与诊断 | [monitor.js](src/host/monitor.js)、[monitor-view.js](src/client/monitor-view.js)、[api-remote.js](src/host/api-remote.js)：**exec 默认开启**，保留旧主机明确保存的关闭值。可在「连接编辑器 → exec 通道」按主机关闭，新建连接或重连生效。关闭不影响终端、SFTP 和保活。启用后提供真实 Linux /proc 采集的 CPU、内存、网络；远端进程、连接与快捷命令；非 Linux/不可用有降级提示。 |
 | 存储管理 | [storage.js](src/host/storage.js)、storage-legacy/storage-secrets/sync-crypto、[api-storage.js](src/host/api-storage.js)、[storage-view.js](src/client/storage-view.js)：SQLite WAL/FULL、版本迁移、VACUUM INTO 备份/校验/恢复、旧档导入台账与清理重试、配额查询/设置与淘汰、秘密扫描/审计导出、整体密文信封。页头「存储管理」打开独立对话框，不增加工具页；真实浏览器已验证键盘进入/退出；在重启后的真实 desktop 中由界面实际创建备份、校验所选备份且整体完整性通过（blobs 3 / backups 1）；恢复、旧档清理、真实长时间配额压力与掉电仍不宣称全签收。 |
 
@@ -35,8 +35,8 @@
 npm ci
 npm run build:client      # 重建客户端后再验证
 npm run check             # 源码、构建产物与回归脚本语法检查
-npm test                  # 214 项全部通过：后端/HTTP/SSE/真实 SSH/终端/SFTP流式内核与冲突/监控/存储管理与恢复故障注入
-node test/browser/verify-stage04-file-browser.mjs # 04.1–04.4 联合专项隔离真实 Chrome：185 项检查通过（独立运行）
+npm test                  # 222 项全部通过：后端/HTTP/SSE/真实 SSH/终端/SFTP流式内核与冲突/上传采集/监控/存储管理与恢复故障注入
+node test/browser/verify-stage04-file-browser.mjs # 04.1–04.5 联合专项隔离真实 Chrome：213 项检查通过（独立运行）
 npm run test:browser      # 全量浏览器命令；第九轮历史结果 254 PASS / 4 SKIP，不是本轮专项计数
 ```
 

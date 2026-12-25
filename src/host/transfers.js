@@ -248,6 +248,11 @@ export function createTransferService({ connections, logger = null, tempDir, clo
           rec.size = Math.max(0, rec.size - Math.max(0, size || 0))
           if (!rec.skippedPaths.includes(skippedPath)) rec.skippedPaths.push(skippedPath)
         },
+        onItem(item) {
+          if (rec.settled) return
+          rec.items.push({ ...item })
+          emit(rec)
+        },
         onBytes(count) {
           if (rec.settled || !Number.isFinite(count) || count <= 0) return
           rec.transferred += count
@@ -284,6 +289,11 @@ export function createTransferService({ connections, logger = null, tempDir, clo
       } else finishSuccess(rec, outcome)
     } catch (error) {
       if (!rec.settled) finishFailure(rec, error)
+    } finally {
+      // Normally finishSuccess/finishFailure already detached it. A cooperatively
+      // cancelled upload still owns its channel while the in-flight write and temp
+      // cleanup finish; close it gracefully only after the runner has unwound.
+      if (rec.sftp) detachSftp(rec, false)
     }
   }
 
@@ -316,7 +326,12 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     rec.settled = true
     rec.state = 'cancelled'
     rec.finishedAt = now(clock)
-    if (rec.sftp) detachSftp(rec, true)
+    // An active upload stops cooperatively after the SFTP WRITE already in flight.
+    // Keeping that channel open until the runner unwinds lets the kernel checkpoint
+    // before the next chunk, close its handle and unlink the private temp part.
+    // Destroying it here would strand that hidden part on the server. Downloads and
+    // queued jobs have no upload handle to clean and keep the immediate detach.
+    if (rec.sftp && rec.direction !== 'upload') detachSftp(rec, true)
     cleanupDownload(rec)
     emit(rec)
     pump()

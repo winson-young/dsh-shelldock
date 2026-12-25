@@ -1523,6 +1523,218 @@
     );
   }
 
+  // src/client/upload-source.js
+  var MIME_EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg", "application/pdf": "pdf" };
+  var errorText = (error) => String(error && error.message || error || "\u672A\u77E5\u9519\u8BEF");
+  function createUploadSource() {
+    return { manifest: [], files: [], roots: [], directories: [], seen: /* @__PURE__ */ new Set(), totalBytes: 0 };
+  }
+  function sourcePath(parent, name) {
+    return parent ? parent + "/" + name : String(name || "");
+  }
+  function ensureSourceDirectory(ctx, value) {
+    const path = String(value || "");
+    if (!path || ctx.seen.has(path)) return;
+    const parts = path.split("/");
+    let current = "";
+    for (const part of parts) {
+      current = sourcePath(current, part);
+      if (ctx.seen.has(current)) continue;
+      ctx.seen.add(current);
+      ctx.directories.push(current);
+      ctx.manifest.push({ path: current, kind: "directory" });
+    }
+  }
+  function addSourceFile(ctx, path, file) {
+    if (!path || ctx.seen.has(path)) {
+      const error = new Error("\u6240\u9009\u5185\u5BB9\u5305\u542B\u91CD\u590D\u7684\u4E0A\u4F20\u8DEF\u5F84\u300C" + path + "\u300D\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002");
+      error.code = "SOURCE_DUPLICATE_PATH";
+      throw error;
+    }
+    if (!file || typeof file.size !== "number" || !Number.isFinite(file.size) || file.size < 0 || typeof file.stream !== "function") {
+      const error = new Error("\u65E0\u6CD5\u8BFB\u53D6\u300C" + path + "\u300D\u7684\u6587\u4EF6\u4FE1\u606F\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002");
+      error.code = "SOURCE_INVALID_FILE";
+      throw error;
+    }
+    const slash = path.lastIndexOf("/");
+    if (slash > 0) ensureSourceDirectory(ctx, path.slice(0, slash));
+    ctx.seen.add(path);
+    ctx.files.push({ path, file, size: file.size, lastModified: file.lastModified || 0 });
+    ctx.manifest.push({ path, kind: "file", size: file.size });
+    ctx.totalBytes += file.size;
+  }
+  function finishUploadSource(ctx, source) {
+    ctx.manifest.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+    const manifest = Object.freeze(ctx.manifest.map((item) => Object.freeze({ ...item })));
+    const files = Object.freeze(ctx.files.map((item) => Object.freeze({ ...item })));
+    const roots = Object.freeze([...ctx.roots]), directories = Object.freeze([...ctx.directories]);
+    return Object.freeze({ manifest, files, roots, directories, fileCount: files.length, directoryCount: directories.length, totalBytes: ctx.totalBytes, source });
+  }
+  async function collectSelectedFiles(fileList) {
+    const ctx = createUploadSource();
+    for (const file of Array.from(fileList || [])) {
+      const path = String(file.webkitRelativePath || file.name || "");
+      if (!ctx.roots.includes(path.split("/")[0])) ctx.roots.push(path.split("/")[0]);
+      addSourceFile(ctx, path, file);
+    }
+    return ctx.manifest.length ? finishUploadSource(ctx, "selection") : null;
+  }
+  async function collectDirectoryHandle(handle) {
+    const ctx = createUploadSource();
+    async function walk(current, parent) {
+      const path = sourcePath(parent, current.name);
+      if (!parent && !ctx.roots.includes(path)) ctx.roots.push(path);
+      if (current.kind === "directory") {
+        ensureSourceDirectory(ctx, path);
+        try {
+          for await (const child of current.values()) await walk(child, path);
+        } catch (cause) {
+          const error = new Error("\u65E0\u6CD5\u5B8C\u6574\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u5939\u300C" + path + "\u300D\uFF1A" + errorText(cause) + "\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002");
+          error.code = "SOURCE_READ_FAILED";
+          error.cause = cause;
+          throw error;
+        }
+      } else if (current.kind === "file") {
+        try {
+          addSourceFile(ctx, path, await current.getFile());
+        } catch (cause) {
+          if (cause.code === "SOURCE_DUPLICATE_PATH" || cause.code === "SOURCE_INVALID_FILE") throw cause;
+          const error = new Error("\u65E0\u6CD5\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u300C" + path + "\u300D\uFF1A" + errorText(cause) + "\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002");
+          error.code = "SOURCE_READ_FAILED";
+          error.cause = cause;
+          throw error;
+        }
+      }
+    }
+    if (!handle || handle.kind !== "directory") {
+      const error = new Error("\u6240\u9009\u6587\u4EF6\u5939\u5165\u53E3\u65E0\u6548\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002");
+      error.code = "SOURCE_INVALID_DIRECTORY";
+      throw error;
+    }
+    await walk(handle, "");
+    return finishUploadSource(ctx, "directory-handle");
+  }
+  function readDirectoryBatch(reader) {
+    return new Promise((resolve, reject) => {
+      try {
+        reader.readEntries(resolve, reject);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+  function readFileEntry(entry) {
+    return new Promise((resolve, reject) => {
+      try {
+        entry.file(resolve, reject);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+  async function collectEntriesInto(ctx, roots) {
+    async function walk(entry, parent) {
+      const name = String(entry && entry.name || "");
+      const path = sourcePath(parent, name);
+      if (!parent && name && !ctx.roots.includes(name)) ctx.roots.push(name);
+      if (entry.isDirectory) {
+        ensureSourceDirectory(ctx, path);
+        try {
+          const reader = entry.createReader();
+          while (true) {
+            const batch = await readDirectoryBatch(reader);
+            const children = Array.from(batch || []);
+            if (!children.length) break;
+            for (const child of children) await walk(child, path);
+          }
+        } catch (cause) {
+          const error = new Error("\u65E0\u6CD5\u5B8C\u6574\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u5939\u300C" + path + "\u300D\uFF1A" + errorText(cause) + "\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002");
+          error.code = "SOURCE_READ_FAILED";
+          error.cause = cause;
+          throw error;
+        }
+      } else if (entry.isFile) {
+        try {
+          addSourceFile(ctx, path, await readFileEntry(entry));
+        } catch (cause) {
+          if (cause.code === "SOURCE_DUPLICATE_PATH" || cause.code === "SOURCE_INVALID_FILE") throw cause;
+          const error = new Error("\u65E0\u6CD5\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u300C" + path + "\u300D\uFF1A" + errorText(cause) + "\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002");
+          error.code = "SOURCE_READ_FAILED";
+          error.cause = cause;
+          throw error;
+        }
+      } else {
+        const error = new Error("\u6240\u9009\u5185\u5BB9\u4E2D\u7684\u300C" + path + "\u300D\u65E2\u4E0D\u662F\u6587\u4EF6\u4E5F\u4E0D\u662F\u6587\u4EF6\u5939\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002");
+        error.code = "SOURCE_UNSUPPORTED_ENTRY";
+        throw error;
+      }
+    }
+    for (const root of roots || []) await walk(root, "");
+  }
+  async function collectDataTransfer(dataTransfer) {
+    if (!dataTransfer) return null;
+    const roots = [];
+    const plain = [];
+    for (const item of Array.from(dataTransfer.items || [])) {
+      if (item.kind !== "file") continue;
+      let entry = null;
+      try {
+        entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+      } catch {
+      }
+      if (entry) roots.push(entry);
+      else {
+        try {
+          const file = item.getAsFile();
+          if (file) plain.push(file);
+        } catch {
+        }
+      }
+    }
+    if (roots.length) {
+      const ctx = createUploadSource();
+      await collectEntriesInto(ctx, roots);
+      for (const file of plain) addSourceFile(ctx, file.name, file);
+      return finishUploadSource(ctx, "drop-or-paste");
+    }
+    const files = Array.from(dataTransfer.files || []);
+    if (files.length) return collectSelectedFiles(files);
+    if (plain.length) return collectSelectedFiles(plain);
+    return null;
+  }
+  async function collectClipboardItems(items) {
+    const files = [];
+    let binary = 0;
+    for (const item of Array.from(items || [])) {
+      const types = Array.from(item.types || []);
+      const type = types.find((value) => !value.startsWith("text/") && value !== "text/uri-list");
+      if (!type || typeof item.getType !== "function") continue;
+      binary += 1;
+      let blob;
+      try {
+        blob = await item.getType(type);
+      } catch (cause) {
+        const error = new Error("\u6D4F\u89C8\u5668\u65E0\u6CD5\u8BFB\u53D6\u526A\u8D34\u677F\u4E2D\u7684\u6587\u4EF6\u5185\u5BB9\uFF1A" + errorText(cause));
+        error.code = "CLIPBOARD_READ_FAILED";
+        throw error;
+      }
+      if (!blob || typeof blob.size !== "number") continue;
+      if (blob instanceof File || blob.name) {
+        files.push(blob);
+        continue;
+      }
+      const subtype = type.split("/")[1] || "bin";
+      const extension = MIME_EXTENSIONS[type] || subtype.replace(/[^a-z0-9.+-]/gi, "") || "bin";
+      files.push(new File([blob], "\u526A\u8D34\u677F\u6587\u4EF6-" + binary + "." + extension, { type }));
+    }
+    if (!files.length) {
+      const error = new Error("\u6D4F\u89C8\u5668\u6CA1\u6709\u63D0\u4F9B\u53EF\u4E0A\u4F20\u7684\u6587\u4EF6\u3002\u8BF7\u5148\u5728\u6587\u4EF6\u8D44\u6E90\u7BA1\u7406\u5668\u4E2D\u590D\u5236\u6587\u4EF6\uFF0C\u518D\u56DE\u5230\u6B64\u76EE\u5F55\u7C98\u8D34\uFF1B\u7EAF\u6587\u672C\u4E0D\u4F1A\u4F5C\u4E3A\u6587\u4EF6\u4E0A\u4F20\u3002");
+      error.code = "CLIPBOARD_NO_FILES";
+      throw error;
+    }
+    return collectSelectedFiles(files);
+  }
+
   // src/client/file-browser.js
   function remoteParent(path) {
     const value = String(path || "/");
@@ -2042,6 +2254,26 @@
       if (loaded.has(parent)) await reloadTreeDirectory(parent);
       return Boolean(active && !disposed);
     }
+    async function afterUpload({ dir, roots = [] } = {}) {
+      if (!active || disposed) return false;
+      const target = String(dir || state.path || "/");
+      const names = Array.from(new Set((Array.isArray(roots) ? roots : []).map(String).filter((name) => name && !name.includes("/"))));
+      if (target === state.path) {
+        if (!names.length) return refresh();
+        if (state.searchOpen && state.searchText !== state.filter) await applyMutationResult(names[0]);
+        else await navigate(state.path, { preserveSearch: true, preserveSelection: false, revealName: names[0] });
+        if (!active || disposed || state.status !== "ready") return false;
+        const visible = names.filter((name) => state.visibleEntries.some((entry) => entry.name === name));
+        if (!visible.length) {
+          await applyMutationResult(names[0]);
+          return state.selectedNames.length > 0;
+        }
+        selectNames(visible, visible[0]);
+        return true;
+      }
+      if (loaded.has(target)) await reloadTreeDirectory(target);
+      return Boolean(active && !disposed);
+    }
     async function afterRename({ dir, oldName, newName } = {}) {
       if (!active || disposed || !dir || !oldName || !newName) return false;
       const parent = String(dir);
@@ -2156,6 +2388,7 @@
       blurSearch,
       applyMutationResult,
       afterCreate,
+      afterUpload,
       afterRename,
       afterDelete,
       clickEntry,
@@ -2176,7 +2409,7 @@
     };
     return controller;
   }
-  function errorText(error) {
+  function errorText2(error) {
     return error && error.message || String(error);
   }
   function fmtBytes(n) {
@@ -2310,14 +2543,14 @@
       h("button", { type: "button", className: "sd-address-edit", "aria-label": "\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84", title: "\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84", onClick: beginEdit }, "\u270E")
     );
   }
-  function DirectoryTree({ h, controller, snapshot, onTreeContextMenu }) {
+  function DirectoryTree({ h, controller, snapshot, onTreeContextMenu, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop }) {
     return h(
       "aside",
       { className: "xd-dir-pane", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u6811" },
       h("div", { className: "xd-dir-head" }, h("strong", null, "\u76EE\u5F55"), h("span", { className: "xd-dim" }, " / ")),
       h("ul", { className: "xd-tree", role: "tree", "aria-label": "\u8FDC\u7AEF\u76EE\u5F55\u6811" }, snapshot.treeItems.map((item) => h(
         "li",
-        { key: item.path, role: "treeitem", tabIndex: -1, "aria-level": item.depth + 1, "aria-expanded": item.expanded, "aria-selected": item.current, className: "xd-tree-row" + (item.current ? " current" : ""), "data-tree-path": item.path, style: { paddingLeft: 5 + item.depth * 13 + "px" }, onContextMenu: (event) => onTreeContextMenu && onTreeContextMenu(event, item) },
+        { key: item.path, role: "treeitem", tabIndex: -1, "aria-level": item.depth + 1, "aria-expanded": item.expanded, "aria-selected": item.current, className: "xd-tree-row" + (item.current ? " current" : "") + (dragTarget === item.path ? " xd-drop-target" : ""), "data-tree-path": item.path, "data-drop-target": dragTarget === item.path ? "true" : void 0, style: { paddingLeft: 5 + item.depth * 13 + "px" }, onContextMenu: (event) => onTreeContextMenu && onTreeContextMenu(event, item), onDragOver: (event) => onTreeDragOver && onTreeDragOver(event, item), onDragLeave: (event) => onTreeDragLeave && onTreeDragLeave(event, item), onDrop: (event) => onTreeDrop && onTreeDrop(event, item) },
         h("button", { type: "button", className: "xd-tree-toggle", "aria-label": (item.expanded ? "\u6298\u53E0\u76EE\u5F55 " : "\u5C55\u5F00\u76EE\u5F55 ") + item.path, disabled: !item.canExpand && !item.loading, title: item.loading ? "\u6B63\u5728\u8BFB\u53D6\u2026" : item.expanded ? "\u6298\u53E0" : "\u5C55\u5F00", onClick: () => controller.toggleTree(item.path) }, item.loading ? "\u2026" : item.canExpand ? item.expanded ? "\u25BE" : "\u25B8" : "\xB7"),
         h("button", { type: "button", className: "xd-tree-name", title: item.path, "aria-current": item.current ? "location" : void 0, onClick: () => controller.navigate(item.path) }, item.label)
       ))),
@@ -2358,12 +2591,10 @@
       const onScroll = () => closeRef.current?.(false);
       document.addEventListener("pointerdown", onPointer, true);
       document.addEventListener("keydown", onKey, true);
-      window.addEventListener("scroll", onScroll, true);
       window.addEventListener("resize", onScroll);
       return () => {
         document.removeEventListener("pointerdown", onPointer, true);
         document.removeEventListener("keydown", onKey, true);
-        window.removeEventListener("scroll", onScroll, true);
         window.removeEventListener("resize", onScroll);
       };
     }, [menu.key]);
@@ -2388,7 +2619,7 @@
     };
     return h(
       "div",
-      { ref, className: "xd-context-menu", role: "menu", "aria-label": menu.kind === "tree" ? "\u76EE\u5F55\u6811\u64CD\u4F5C" : "\u9009\u4E2D\u9879\u76EE\u64CD\u4F5C", "data-context-kind": menu.kind, style: { left: left + "px", top: top + "px" }, onContextMenu: (event) => event.preventDefault(), onKeyDown: move },
+      { ref, className: "xd-context-menu", role: "menu", "aria-label": menu.kind === "tree" ? "\u76EE\u5F55\u6811\u64CD\u4F5C" : menu.kind === "upload" ? "\u4E0A\u4F20\u64CD\u4F5C" : "\u5F53\u524D\u76EE\u5F55\u64CD\u4F5C", "data-context-kind": menu.kind, style: { left: left + "px", top: top + "px" }, onContextMenu: (event) => event.preventDefault(), onKeyDown: move },
       menu.items.map((item) => h("button", { key: item.id, type: "button", role: "menuitem", className: "xd-context-item" + (item.danger ? " danger" : ""), disabled: Boolean(item.disabled), onClick: () => onAction(item.id) }, item.label))
     );
   }
@@ -2446,7 +2677,7 @@
       } catch (err) {
         if (!mounted.current) return;
         setBusy(false);
-        setError(errorText(err));
+        setError(errorText2(err));
         setTimeout(() => {
           if (mounted.current) inputRef.current?.focus();
         }, 0);
@@ -2542,7 +2773,7 @@
         onFinished(deleteResultNotice(job, latest));
       } catch (err) {
         if (!mounted.current || runRef.current !== run) return;
-        setError("\u65E0\u6CD5\u786E\u8BA4\u5220\u9664\u4EFB\u52A1\u7684\u6700\u7EC8\u72B6\u6001\uFF1A" + errorText(err) + "\u3002");
+        setError("\u65E0\u6CD5\u786E\u8BA4\u5220\u9664\u4EFB\u52A1\u7684\u6700\u7EC8\u72B6\u6001\uFF1A" + errorText2(err) + "\u3002");
         setPhase("error");
         try {
           await controller.refresh();
@@ -2560,7 +2791,7 @@
       } catch (err) {
         if (!mounted.current) return;
         setPhase("confirm");
-        setError("\u5220\u9664\u8BF7\u6C42\u672A\u88AB\u670D\u52A1\u5668\u63A5\u53D7\uFF1A" + errorText(err));
+        setError("\u5220\u9664\u8BF7\u6C42\u672A\u88AB\u670D\u52A1\u5668\u63A5\u53D7\uFF1A" + errorText2(err));
         return;
       }
       if (!mounted.current) return;
@@ -2582,7 +2813,7 @@
         if (!mounted.current) return;
         if (response && response.task) setTask(response.task);
       } catch (err) {
-        if (mounted.current) setCancelError("\u53D6\u6D88\u8BF7\u6C42\u672A\u9001\u8FBE\uFF1A" + errorText(err) + "\uFF1B\u5220\u9664\u53EF\u80FD\u4ECD\u5728\u7EE7\u7EED\u3002");
+        if (mounted.current) setCancelError("\u53D6\u6D88\u8BF7\u6C42\u672A\u9001\u8FBE\uFF1A" + errorText2(err) + "\uFF1B\u5220\u9664\u53EF\u80FD\u4ECD\u5728\u7EE7\u7EED\u3002");
       } finally {
         if (mounted.current) setCancelBusy(false);
       }
@@ -2646,35 +2877,58 @@
     );
   }
   function uploadResultNotice(task) {
-    const state = task && task.state;
-    const skipped = Number(task && task.skippedCount) || 0;
-    const failed = Array.from(task && task.failedItems || []);
-    const err = task && task.error;
-    if (state === "done" && failed.length === 0) {
+    const raw = task || {};
+    const state = raw.state;
+    const items = Array.from(raw.items || []);
+    const skipped = Math.max(Number(raw.skippedCount) || 0, items.filter((item) => item && item.status === "skipped").length);
+    const failed = Array.from(raw.failedItems || []);
+    const err = raw.error;
+    const failureRoot = raw.direction === "upload" && typeof raw.remotePath === "string" && raw.remotePath.startsWith("/") ? raw.remotePath : "";
+    const failures = failed.map((item) => {
+      const rawPath = item && item.path !== void 0 && item.path !== null ? String(item.path) : "";
+      const path = rawPath && failureRoot && !rawPath.startsWith("/") ? joinRemotePath(failureRoot, rawPath) : rawPath || "\u672A\u547D\u540D\u9879\u76EE";
+      return { path, code: String(item && item.code || "TRANSFER_FAILED"), message: String(item && item.message || "\u4F20\u8F93\u5931\u8D25") };
+    });
+    const doneFiles = items.filter((item) => item && item.kind === "file" && item.status === "done").length;
+    const createdDirs = items.filter((item) => item && item.kind === "directory" && item.status === "created").length;
+    const mergedDirs = items.filter((item) => item && item.kind === "directory" && item.status === "merged").length;
+    const countText = "\u672C\u6B21\u4EFB\u52A1\u5DF2\u786E\u8BA4\u5199\u5165 " + doneFiles + " \u4E2A\u6587\u4EF6\u3001\u521B\u5EFA " + createdDirs + " \u4E2A\u6587\u4EF6\u5939" + (mergedDirs ? "\u3001\u6CBF\u7528 " + mergedDirs + " \u4E2A\u5DF2\u6709\u6587\u4EF6\u5939" : "") + "\uFF1B";
+    if (state === "done" && failures.length === 0) {
       let text = skipped > 0 ? "\u4E0A\u4F20\u5DF2\u5B8C\u6210\uFF1B\u5DF2\u8DF3\u8FC7 " + skipped + " \u4E2A\u540C\u540D\u6587\u4EF6\u5E76\u4FDD\u7559\u76EE\u6807\u65E7\u7248\uFF0C\u5176\u4F59\u9879\u76EE\u5DF2\u5199\u5165\u8FDC\u7AEF\u3002" : "\u4E0A\u4F20\u5DF2\u5B8C\u6210\uFF0C\u8FDC\u7AEF\u76EE\u5F55\u5DF2\u5237\u65B0\u3002";
-      if (task.conflictPolicy === "skip") text += " \u672C\u6B21\u91C7\u7528\u8DF3\u8FC7\u7B56\u7565\uFF1A\u540C\u540D\u6587\u4EF6\u4FDD\u7559\uFF0C\u76EE\u6807\u72EC\u6709\u5185\u5BB9\u4FDD\u7559\uFF1B\u540C\u540D\u6587\u4EF6\u5939\u4ECD\u5408\u5E76\u3002";
-      else if (task.conflictPolicy === "overwrite") text += " \u672C\u6B21\u91C7\u7528\u8986\u76D6\u7B56\u7565\uFF1A\u540C\u540D\u6587\u4EF6\u7531\u672C\u6B21\u5185\u5BB9\u66FF\u6362\uFF1B\u540C\u540D\u6587\u4EF6\u5939\u5408\u5E76\uFF0C\u76EE\u6807\u72EC\u6709\u5185\u5BB9\u4FDD\u7559\u3002";
-      return { status: "completed", title: "\u4E0A\u4F20\u5B8C\u6210", text };
+      if (raw.conflictPolicy === "skip") text += " \u672C\u6B21\u91C7\u7528\u8DF3\u8FC7\u7B56\u7565\uFF1A\u540C\u540D\u6587\u4EF6\u4FDD\u7559\uFF0C\u76EE\u6807\u72EC\u6709\u5185\u5BB9\u4FDD\u7559\uFF1B\u540C\u540D\u6587\u4EF6\u5939\u4ECD\u5408\u5E76\u3002";
+      else if (raw.conflictPolicy === "overwrite") text += " \u672C\u6B21\u91C7\u7528\u8986\u76D6\u7B56\u7565\uFF1A\u540C\u540D\u6587\u4EF6\u7531\u672C\u6B21\u5185\u5BB9\u66FF\u6362\uFF1B\u540C\u540D\u6587\u4EF6\u5939\u5408\u5E76\uFF0C\u76EE\u6807\u72EC\u6709\u5185\u5BB9\u4FDD\u7559\u3002";
+      return { status: "completed", title: "\u4E0A\u4F20\u5B8C\u6210", text: countText + text, failures };
     }
-    if (state === "failed" || failed.length > 0) {
-      let detail = err ? (err.code ? err.code + " \xB7 " : "") + (err.message || "") : failed[0] && failed[0].message || "\u670D\u52A1\u5668\u672A\u5B8C\u6210\u4E0A\u4F20";
+    if (state === "failed" || failures.length > 0) {
+      let detail = err ? (err.code ? err.code + " \xB7 " : "") + (err.message || "") : failures[0] && failures[0].code + " \xB7 " + failures[0].message || "\u670D\u52A1\u5668\u672A\u5B8C\u6210\u4E0A\u4F20";
       if (err && err.code === "CONFLICT_CONFIRMATION_REQUIRED") detail = "\u76EE\u6807\u5728\u4E0A\u4F20\u524D\u53D1\u751F\u53D8\u5316\uFF0C\u51FA\u73B0\u4E86\u65B0\u7684\u540C\u540D\u51B2\u7A81\uFF1B\u672C\u6B21\u672A\u8986\u76D6\u65B0\u76EE\u6807\u3002\u8BF7\u5230\u4F20\u8F93\u9875\u91CD\u8BD5\uFF0C\u5C4A\u65F6\u4F1A\u91CD\u65B0\u68C0\u67E5\u5E76\u786E\u8BA4\u5F53\u524D\u76EE\u6807";
-      return { status: "failed", title: "\u4E0A\u4F20\u5931\u8D25\u6216\u90E8\u5206\u5931\u8D25", text: "\u672C\u6B21\u4E0A\u4F20\u672A\u5B8C\u5168\u6210\u529F\uFF1A" + (skipped > 0 ? "\u8DF3\u8FC7 " + skipped + " \u4E2A\u540C\u540D\u6587\u4EF6\u5E76\u4FDD\u7559\u76EE\u6807\u65E7\u7248\uFF1B" : "") + (err && err.code === "CONFLICT_CONFIRMATION_REQUIRED" ? "" : "\u8BB0\u5F55\u5230 " + failed.length + " \u4E2A\u5931\u8D25\u9879\uFF1B") + detail + "\u3002\u5931\u8D25/\u7C7B\u578B\u4E0D\u7B26\u7684\u51B2\u7A81\u76EE\u6807\u4E0D\u4F1A\u88AB\u66FF\u6362\uFF0C\u5DF2\u53D1\u51FA\u7684\u5176\u4ED6\u5199\u5165\u4E0D\u4F1A\u81EA\u52A8\u56DE\u6EDA\uFF1B\u8BF7\u6838\u5BF9\u8FDC\u7AEF\u5185\u5BB9\u540E\u5728\u4F20\u8F93\u9875\u91CD\u8BD5\u3002" };
+      return { status: "failed", title: "\u4E0A\u4F20\u5931\u8D25\u6216\u90E8\u5206\u5931\u8D25", text: countText + "\u672C\u6B21\u4E0A\u4F20\u672A\u5B8C\u5168\u6210\u529F\uFF1A" + (skipped > 0 ? "\u8DF3\u8FC7 " + skipped + " \u4E2A\u540C\u540D\u6587\u4EF6\u5E76\u4FDD\u7559\u76EE\u6807\u65E7\u7248\uFF1B" : "") + (err && err.code === "CONFLICT_CONFIRMATION_REQUIRED" ? "" : "\u8BB0\u5F55\u5230 " + failures.length + " \u4E2A\u5931\u8D25\u9879\uFF1B") + detail + "\u3002\u5931\u8D25/\u7C7B\u578B\u4E0D\u7B26\u7684\u51B2\u7A81\u76EE\u6807\u4E0D\u4F1A\u88AB\u66FF\u6362\uFF0C\u5DF2\u53D1\u51FA\u7684\u5176\u4ED6\u5199\u5165\u4E0D\u4F1A\u81EA\u52A8\u56DE\u6EDA\uFF1B\u8BF7\u6838\u5BF9\u8FDC\u7AEF\u5185\u5BB9\u540E\u5728\u4F20\u8F93\u9875\u91CD\u8BD5\u3002", failures };
     }
-    if (state === "cancelled") return { status: "cancelled", title: "\u4E0A\u4F20\u5DF2\u53D6\u6D88", text: "\u4E0A\u4F20\u4EFB\u52A1\u5DF2\u53D6\u6D88\uFF1B\u5DF2\u53D1\u51FA\u7684\u5206\u5757\u53EF\u80FD\u5DF2\u7ECF\u5199\u5165\uFF0C\u672A\u5B8C\u6210\u9879\u76EE\u4E0D\u4F1A\u5192\u5145\u6210\u529F\uFF0C\u5DF2\u5199\u5165\u5185\u5BB9\u4E0D\u4F1A\u56DE\u6EDA\u3002\u8BF7\u6838\u5BF9\u8FDC\u7AEF\u5185\u5BB9\u3002" };
-    return { status: "unknown", title: "\u4E0A\u4F20\u7ED3\u679C\u672A\u77E5", text: "\u672A\u80FD\u8BC6\u522B\u4F20\u8F93\u4EFB\u52A1\u7684\u6700\u7EC8\u72B6\u6001\uFF1B\u8BF7\u5230\u4F20\u8F93\u9875\u6838\u5BF9\uFF0C\u7CFB\u7EDF\u4E0D\u4F1A\u81EA\u52A8\u91CD\u590D\u63D0\u4EA4\u3002" };
+    if (state === "cancelled") {
+      const recorded = Number(raw.transferred) || 0;
+      const planned = Number(raw.size) || 0;
+      return { status: "cancelled", title: "\u4E0A\u4F20\u5DF2\u53D6\u6D88", text: countText + (skipped > 0 ? "\u8DF3\u8FC7 " + skipped + " \u4E2A\u540C\u540D\u6587\u4EF6\u5E76\u4FDD\u7559\u76EE\u6807\u65E7\u7248\uFF1B" : "") + "\u4EFB\u52A1\u5728\u5B8C\u6210\u524D\u6536\u5230\u53D6\u6D88\u8BF7\u6C42\uFF0C\u5DF2\u8BB0\u5F55\u63A5\u6536 " + recorded + (planned ? " / " + planned : "") + " \u5B57\u8282\u3002\u5DF2\u53D1\u5E03\u6216\u5DF2\u5199\u5165\u7684\u5185\u5BB9\u4E0D\u4F1A\u56DE\u6EDA\uFF1B\u672A\u5B8C\u6210\u9879\u76EE\u53EF\u80FD\u53EA\u5199\u5165\u4E34\u65F6\u5206\u5757\u6216\u5C1A\u672A\u5F00\u59CB\uFF0C\u4E0D\u4F1A\u5192\u5145\u6210\u529F\u3002\u8BF7\u6838\u5BF9\u8FDC\u7AEF\u5185\u5BB9\u3002", failures };
+    }
+    return { status: "unknown", title: "\u4E0A\u4F20\u7ED3\u679C\u672A\u77E5", text: "\u672A\u80FD\u8BC6\u522B\u4F20\u8F93\u4EFB\u52A1\u7684\u6700\u7EC8\u72B6\u6001\uFF1B\u8BF7\u5230\u4F20\u8F93\u9875\u6838\u5BF9\uFF0C\u7CFB\u7EDF\u4E0D\u4F1A\u81EA\u52A8\u91CD\u590D\u63D0\u4EA4\u3002", failures };
   }
   function FilesTool({ h, R, api, sessionId, settings, notify }) {
     const controller = getFileBrowserController(api, sessionId);
     const [snapshot, setSnapshot] = R.useState(() => controller ? controller.getSnapshot() : { status: "error", error: { code: "NOT_CONNECTED", message: "\u7F3A\u5C11 SSH \u4F1A\u8BDD" }, data: null, selectedNames: [], activeName: null, treeItems: [], inputPath: "", path: "", sort: { key: "name", dir: "asc" }, locale: "zh", searchOpen: false, searchText: "", filter: "", visibleEntries: [] });
     const fileRef = R.useRef(null);
+    const folderRef = R.useRef(null);
     const uploadButtonRef = R.useRef(null);
     const uploadRunRef = R.useRef(false);
+    const uploadOpRef = R.useRef(null);
     const mountedRef = R.useRef(true);
+    const pasteHandlerRef = R.useRef(null);
     const [busy, setBusy] = R.useState("");
     const [conflictRequest, setConflictRequest] = R.useState(null);
     const [uploadNotice, setUploadNotice] = R.useState(null);
     const [uploadProgress, setUploadProgress] = R.useState(null);
+    const [uploadActivity, setUploadActivity] = R.useState(null);
+    const [dragTarget, setDragTarget] = R.useState(null);
+    const [cancelBusy, setCancelBusy] = R.useState(false);
+    const [uploadCancelError, setUploadCancelError] = R.useState("");
     const [menu, setMenu] = R.useState(null);
     const [entryDialog, setEntryDialog] = R.useState(null);
     const [deleteJob, setDeleteJob] = R.useState(null);
@@ -2684,6 +2938,14 @@
       return () => {
         mountedRef.current = false;
       };
+    }, []);
+    R.useEffect(() => {
+      if (typeof document === "undefined") return void 0;
+      const onPaste = (event) => {
+        if (pasteHandlerRef.current) pasteHandlerRef.current(event);
+      };
+      document.addEventListener("paste", onPaste);
+      return () => document.removeEventListener("paste", onPaste);
     }, []);
     const menuSeqRef = R.useRef(0);
     const dialogSeqRef = R.useRef(0);
@@ -2773,50 +3035,118 @@
         notify(title + "\uFF1A" + text, "error");
       }
     };
-    const cancelUploadDecision = () => {
-      setConflictRequest(null);
-      notify("\u5DF2\u53D6\u6D88\u4E0A\u4F20\uFF1A\u6CA1\u6709\u6682\u5B58\u6216\u5199\u5165\u4EFB\u4F55\u5185\u5BB9\uFF0C\u4E5F\u6CA1\u6709\u52A0\u5165\u4F20\u8F93\u961F\u5217\u3002", "");
-      setTimeout(() => uploadButtonRef.current?.focus(), 0);
+    const releaseUpload = () => {
+      uploadRunRef.current = false;
+      uploadOpRef.current = null;
+      if (fileRef.current) fileRef.current.value = "";
+      if (folderRef.current) folderRef.current.value = "";
+      if (mountedRef.current) {
+        setBusy("");
+        setUploadActivity(null);
+        setCancelBusy(false);
+        setDragTarget(null);
+        setTimeout(() => uploadButtonRef.current?.focus(), 0);
+      }
+    };
+    const cancelLocalUpload = () => {
+      const op = uploadOpRef.current;
+      if (!op || op.cancelRequested || op.phase === "committing" || op.phase === "accepted") return;
+      op.cancelRequested = true;
+      setCancelBusy(true);
+      op.activity = { ...op.activity, phase: "cancelling" };
+      if (mountedRef.current) setUploadActivity({ ...op.activity });
+      try {
+        op.controller.abort();
+      } catch {
+      }
+    };
+    const cancelQueuedUpload = async () => {
+      const id = uploadOpRef.current && uploadOpRef.current.taskId || uploadProgress && uploadProgress.id;
+      const current = uploadProgress;
+      if (!id || !current || !["queued", "running"].includes(current.state) || current.cancelRequested || cancelBusy) return;
+      setCancelBusy(true);
+      setUploadCancelError("");
+      try {
+        await api("/transfers/cancel", { method: "POST", body: { id } });
+        if (mountedRef.current) setUploadProgress((prev) => prev && prev.id === id ? { ...prev, cancelRequested: true } : prev);
+      } catch (err) {
+        if (mountedRef.current) setUploadCancelError("\u53D6\u6D88\u8BF7\u6C42\u672A\u9001\u8FBE\uFF1A" + errorText2(err) + "\uFF1B\u4EFB\u52A1\u53EF\u80FD\u4ECD\u5728\u7EE7\u7EED\u3002");
+      } finally {
+        if (mountedRef.current) setCancelBusy(false);
+      }
     };
     const runStagedUpload = async (request, policy) => {
-      if (!request || uploadRunRef.current) return;
-      uploadRunRef.current = true;
+      if (!request || !Array.isArray(request.files)) {
+        releaseUpload();
+        return;
+      }
+      const files = request.files, dir = request.dir, manifest = request.manifest;
+      const roots = Array.from(/* @__PURE__ */ new Set([...request.roots || [], ...request.source && request.source.roots || []]));
+      const op = { controller: new AbortController(), cancelRequested: false, stageId: null, phase: "creating", taskId: null, path: "", activity: { phase: "creating", index: 0, total: files.length, path: "", sentBytes: 0, totalBytes: Number(request.source && request.source.totalBytes) || 0 } };
+      uploadOpRef.current = op;
       setConflictRequest(null);
       setUploadNotice(null);
       setUploadProgress(null);
+      setUploadCancelError("");
+      setCancelBusy(false);
       setBusy("staging");
-      const files = request.files, dir = request.dir, manifest = request.manifest;
-      let stage = null, committed = false, commitAttempted = false, aborted = false;
+      setUploadActivity({ ...op.activity });
+      const syncActivity = (patch) => {
+        op.activity = { ...op.activity, ...patch };
+        if (mountedRef.current) setUploadActivity({ ...op.activity });
+      };
+      let stage = null, committed = false, commitAttempted = false, aborted = false, abortError = null;
       try {
         const created = await api("/transfers/upload-stage", { method: "POST", body: { sessionId, remoteDir: dir, manifest, ...policy ? { conflictPolicy: policy } : {} } });
         stage = created && created.stage;
         if (!stage || !stage.id) throw Object.assign(new Error("\u670D\u52A1\u5668\u672A\u8FD4\u56DE\u4E0A\u4F20\u6682\u5B58\u6807\u8BC6"), { code: "STAGE_RESPONSE_INVALID" });
-        for (const file of files) {
-          await api("/transfers/upload-stage/file?stageId=" + encodeURIComponent(stage.id) + "&path=" + encodeURIComponent(file.name), { method: "PUT", rawBody: file, headers: { "Content-Type": "application/octet-stream" } });
+        op.stageId = stage.id;
+        if (op.cancelRequested) throw Object.assign(new Error("\u4E0A\u4F20\u5DF2\u5728\u63D0\u4EA4\u524D\u53D6\u6D88"), { code: "LOCAL_UPLOAD_CANCELLED" });
+        for (let index = 0; index < files.length; index += 1) {
+          const file = files[index];
+          if (op.cancelRequested) throw Object.assign(new Error("\u4E0A\u4F20\u5DF2\u5728\u63D0\u4EA4\u524D\u53D6\u6D88"), { code: "LOCAL_UPLOAD_CANCELLED" });
+          op.path = file.path;
+          syncActivity({ phase: "writing", index: index + 1, path: file.path });
+          await api("/transfers/upload-stage/file?stageId=" + encodeURIComponent(stage.id) + "&path=" + encodeURIComponent(file.path), { method: "PUT", rawBody: file.file, headers: { "Content-Type": "application/octet-stream" }, signal: op.controller.signal });
+          syncActivity({ sentBytes: op.activity.sentBytes + Number(file.size || 0) });
         }
+        if (op.cancelRequested) throw Object.assign(new Error("\u4E0A\u4F20\u5DF2\u5728\u63D0\u4EA4\u524D\u53D6\u6D88"), { code: "LOCAL_UPLOAD_CANCELLED" });
+        op.phase = "committing";
+        syncActivity({ phase: "committing", path: "" });
         if (mountedRef.current) setBusy("uploading");
         commitAttempted = true;
         const result = await api("/transfers/upload-stage/commit", { method: "POST", body: { stageId: stage.id, ...policy ? { conflictPolicy: policy } : {} } });
         committed = true;
-        const transfer = result.transfer || Array.isArray(result.transfers) && result.transfers[0];
+        op.phase = "accepted";
+        op.activity = { ...op.activity, phase: "accepted" };
+        const transfer = result && (result.transfer || Array.isArray(result.transfers) && result.transfers[0]);
         if (!transfer || !transfer.id) throw Object.assign(new Error("\u670D\u52A1\u5668\u672A\u8FD4\u56DE\u4F20\u8F93\u4EFB\u52A1"), { code: "TRANSFER_RESPONSE_INVALID" });
-        if (mountedRef.current) setUploadProgress(transfer);
-        notify(policy === "skip" ? "\u5DF2\u786E\u8BA4\u8DF3\u8FC7\u540C\u540D\u6587\u4EF6\uFF1B\u5176\u4F59\u53EF\u4F20\u8F93\u9879\u76EE\u5DF2\u52A0\u5165\u961F\u5217\u3002" : policy === "overwrite" ? "\u5DF2\u786E\u8BA4\u8986\u76D6\u540C\u540D\u6587\u4EF6\u5E76\u5408\u5E76\u6587\u4EF6\u5939\uFF1B\u4E0A\u4F20\u5DF2\u52A0\u5165\u961F\u5217\u3002" : "\u4E0A\u4F20\u5DF2\u52A0\u5165\u961F\u5217\uFF1B\u5C06\u6309\u5F53\u524D\u51B2\u7A81\u72B6\u6001\u6267\u884C\u3002", "");
+        op.taskId = transfer.id;
+        if (mountedRef.current) {
+          setUploadActivity({ ...op.activity });
+          setUploadProgress(transfer);
+        }
+        try {
+          notify(policy === "skip" ? "\u5DF2\u786E\u8BA4\u8DF3\u8FC7\u540C\u540D\u6587\u4EF6\uFF1B\u5176\u4F59\u53EF\u4F20\u8F93\u9879\u76EE\u5DF2\u52A0\u5165\u961F\u5217\u3002" : policy === "overwrite" ? "\u5DF2\u786E\u8BA4\u8986\u76D6\u540C\u540D\u6587\u4EF6\u5E76\u5408\u5E76\u6587\u4EF6\u5939\uFF1B\u4E0A\u4F20\u5DF2\u52A0\u5165\u961F\u5217\u3002" : "\u4E0A\u4F20\u5DF2\u52A0\u5165\u961F\u5217\uFF1B\u5C06\u6309\u5F53\u524D\u51B2\u7A81\u72B6\u6001\u6267\u884C\u3002", "");
+        } catch {
+        }
         let latest = transfer;
         while (!TRANSFER_TERMINAL.has(latest.state)) {
           await new Promise((resolve) => setTimeout(resolve, 80));
           const listed = await api("/transfers/list");
-          latest = (listed.transfers || []).find((item) => item.id === transfer.id);
-          if (!latest) throw Object.assign(new Error("\u4F20\u8F93\u961F\u5217\u4E2D\u627E\u4E0D\u5230\u521A\u63D0\u4EA4\u7684\u4EFB\u52A1"), { code: "TRANSFER_NOT_FOUND" });
-          if (mountedRef.current) setUploadProgress(latest);
+          const next = (listed.transfers || []).find((item) => item.id === transfer.id);
+          if (!next) throw Object.assign(new Error("\u4F20\u8F93\u961F\u5217\u4E2D\u627E\u4E0D\u5230\u521A\u63D0\u4EA4\u7684\u4EFB\u52A1"), { code: "TRANSFER_NOT_FOUND" });
+          latest = next;
+          if (mountedRef.current) setUploadProgress((prev) => ({ ...latest, cancelRequested: Boolean(latest.cancelRequested || prev && prev.id === latest.id && prev.cancelRequested) }));
         }
         if (mountedRef.current) {
           const notice = uploadResultNotice(latest);
           setUploadNotice(notice);
           if (notice.status === "failed") notify("\u4E0A\u4F20\u5931\u8D25\u6216\u90E8\u5206\u5931\u8D25\uFF1A" + notice.text, "error");
+          else if (notice.status === "cancelled") notify("\u4E0A\u4F20\u5DF2\u53D6\u6D88\uFF1A" + notice.text, "");
         }
         try {
-          await controller.refresh();
+          await controller.afterUpload({ dir, roots });
         } catch {
         }
       } catch (err) {
@@ -2824,53 +3154,128 @@
           try {
             await api("/transfers/upload-stage/abort", { method: "POST", body: { stageId: stage.id } });
             aborted = true;
-          } catch {
+          } catch (cleanupError) {
+            abortError = cleanupError;
           }
         }
-        if (commitAttempted && !aborted) {
-          if (mountedRef.current) finishUploadIssue("\u4E0A\u4F20\u63D0\u4EA4\u7ED3\u679C\u672A\u77E5", "\u65E0\u6CD5\u786E\u8BA4\u63D0\u4EA4\u662F\u5426\u5DF2\u88AB\u670D\u52A1\u5668\u63A5\u53D7\uFF1A" + errorText(err) + "\u3002\u53EF\u80FD\u5DF2\u5728\u4F20\u8F93\u961F\u5217\u4E2D\uFF1B\u8BF7\u5230\u4F20\u8F93\u9875\u6838\u5BF9\uFF0C\u7CFB\u7EDF\u4E0D\u4F1A\u81EA\u52A8\u91CD\u590D\u63D0\u4EA4\u3002");
-        } else if (mountedRef.current) finishUploadIssue("\u4E0A\u4F20\u672A\u63D0\u4EA4", "\u4E0A\u4F20\u672A\u5B8C\u6210\uFF1A" + errorText(err) + "\u3002\u4F20\u8F93\u4EFB\u52A1\u672A\u63D0\u4EA4\uFF0C\u5DF2\u6E05\u7406\u672C\u6B21\u79C1\u6709\u6682\u5B58\uFF0C\u4E0D\u4FEE\u6539\u8FDC\u7AEF\u76EE\u6807\u3002");
-      } finally {
-        uploadRunRef.current = false;
-        if (mountedRef.current) {
-          setBusy("");
-          setUploadProgress(null);
-          setTimeout(() => uploadButtonRef.current?.focus(), 0);
+        if (!mountedRef.current) return;
+        if (commitAttempted || committed) {
+          if (aborted) finishUploadIssue("\u4E0A\u4F20\u672A\u63D0\u4EA4", "\u670D\u52A1\u5668\u5DF2\u786E\u8BA4\u672C\u6B21\u6682\u5B58\u672A\u63D0\u4EA4\uFF0C\u4F20\u8F93\u4EFB\u52A1\u672A\u5165\u961F\uFF0C\u4E5F\u672A\u4FEE\u6539\u8FDC\u7AEF\u76EE\u6807\u3002\u63D0\u4EA4\u65F6\u672A\u80FD\u5B8C\u6210\uFF1A" + errorText2(err) + "\u3002");
+          else {
+            finishUploadIssue("\u4E0A\u4F20\u63D0\u4EA4\u7ED3\u679C\u672A\u77E5", "\u65E0\u6CD5\u786E\u8BA4\u63D0\u4EA4\u662F\u5426\u5DF2\u88AB\u670D\u52A1\u5668\u63A5\u53D7\uFF1A" + errorText2(err) + "\u3002\u53EF\u80FD\u5DF2\u5728\u4F20\u8F93\u961F\u5217\u4E2D\uFF1B\u8BF7\u5230\u4F20\u8F93\u9875\u6838\u5BF9\uFF0C\u7CFB\u7EDF\u4E0D\u4F1A\u81EA\u52A8\u91CD\u590D\u63D0\u4EA4\u3002");
+            void controller.refresh();
+          }
+        } else if (op.cancelRequested && (aborted || err && err.code === "LOCAL_UPLOAD_CANCELLED" && !stage)) {
+          const notice = { status: "cancelled", title: "\u4E0A\u4F20\u5DF2\u53D6\u6D88", text: "\u672C\u6B21\u4E0A\u4F20\u5DF2\u53D6\u6D88\uFF0C\u6CA1\u6709\u63D0\u4EA4\u4F20\u8F93\u4EFB\u52A1\uFF0C\u4E5F\u6CA1\u6709\u4FEE\u6539\u8FDC\u7AEF\u76EE\u6807\u3002", failures: [] };
+          if (aborted) notice.text = "\u672C\u6B21\u79C1\u6709\u6682\u5B58\u5DF2\u4E22\u5F03\uFF1B\u6CA1\u6709\u63D0\u4EA4\u4F20\u8F93\u4EFB\u52A1\uFF0C\u4E5F\u6CA1\u6709\u4FEE\u6539\u8FDC\u7AEF\u76EE\u6807\u3002";
+          setUploadNotice(notice);
+          notify("\u4E0A\u4F20\u5DF2\u53D6\u6D88\uFF1A" + notice.text, "");
+        } else if (op.cancelRequested) {
+          finishUploadIssue("\u4E0A\u4F20\u53D6\u6D88\uFF0C\u6682\u5B58\u6E05\u7406\u672A\u786E\u8BA4", "\u5DF2\u505C\u6B62\u8BFB\u53D6\u672C\u673A\u6587\u4EF6\uFF0C\u4F46\u670D\u52A1\u5668\u672A\u786E\u8BA4\u6E05\u7406\u672C\u6B21\u79C1\u6709\u6682\u5B58" + (abortError ? "\uFF1A" + errorText2(abortError) : "") + "\u3002\u4F20\u8F93\u4EFB\u52A1\u672A\u63D0\u4EA4\uFF0C\u8FDC\u7AEF\u76EE\u6807\u672A\u4FEE\u6539\uFF1B\u8BF7\u6838\u5BF9\u670D\u52A1\u72B6\u6001\u540E\u518D\u8BD5\u3002");
+        } else if (aborted) {
+          finishUploadIssue("\u65E0\u6CD5\u5B8C\u6574\u8BFB\u53D6\u672C\u673A\u6587\u4EF6\uFF0C\u4E0A\u4F20\u672A\u63D0\u4EA4", (op.path ? "\u8BFB\u53D6\u6216\u53D1\u9001\u300C" + op.path + "\u300D\u5931\u8D25\uFF1A" : "\u4E0A\u4F20\u6682\u5B58\u5931\u8D25\uFF1A") + errorText2(err) + "\u3002\u6587\u4EF6\u53EF\u80FD\u4E0D\u53EF\u8BFB\u3001\u5DF2\u79FB\u52A8\u3001\u53D1\u751F\u53D8\u5316\uFF0C\u6216\u672C\u673A\u8FDE\u63A5\u4E2D\u65AD\u3002\u670D\u52A1\u5668\u5DF2\u6E05\u7406\u672C\u6B21\u6682\u5B58\uFF0C\u672A\u63D0\u4EA4\u4F20\u8F93\u4EFB\u52A1\uFF0C\u672A\u4FEE\u6539\u8FDC\u7AEF\u76EE\u6807\u3002");
+        } else {
+          finishUploadIssue("\u4E0A\u4F20\u672A\u5B8C\u6210\uFF0C\u6682\u5B58\u6E05\u7406\u672A\u786E\u8BA4", (op.path ? "\u8BFB\u53D6\u6216\u53D1\u9001\u300C" + op.path + "\u300D\u5931\u8D25\uFF1A" : "\u4E0A\u4F20\u6682\u5B58\u5931\u8D25\uFF1A") + errorText2(err) + (abortError ? "\uFF1B\u6E05\u7406\u4E5F\u5931\u8D25\uFF1A" + errorText2(abortError) : "") + "\u3002\u4F20\u8F93\u4EFB\u52A1\u672A\u63D0\u4EA4\uFF0C\u8FDC\u7AEF\u76EE\u6807\u672A\u4FEE\u6539\uFF1B\u672C\u6B21\u6682\u5B58\u53EF\u80FD\u4ECD\u7559\u5728\u79C1\u6709\u76EE\u5F55\uFF0C\u8BF7\u6838\u5BF9\u670D\u52A1\u72B6\u6001\u540E\u518D\u8BD5\u3002");
         }
-        if (fileRef.current) fileRef.current.value = "";
+      } finally {
+        if (uploadOpRef.current === op) uploadOpRef.current = null;
+        releaseUpload();
       }
     };
-    const uploadFiles = async (fileList) => {
-      const files = Array.from(fileList || []);
-      if (!files.length || !snapshot.data || uploadRunRef.current) return;
-      const dir = snapshot.data.path || ".";
-      const manifest = files.map((file) => ({ path: file.name, kind: "file", size: file.size }));
-      if (fileRef.current) fileRef.current.value = "";
+    const beginUpload = async (targetDir, collect) => {
+      if (uploadRunRef.current) return;
+      const now = controller.getSnapshot();
+      if (now.status !== "ready" || !now.data || now.disconnected) return;
+      const dir = targetDir || now.data.path || ".";
       uploadRunRef.current = true;
-      setBusy("checking");
+      let keepLock = false, handedOff = false;
+      setBusy("reading");
       setUploadNotice(null);
       setUploadProgress(null);
-      let preview;
+      setUploadCancelError("");
+      setUploadActivity(null);
       try {
-        preview = await api("/transfers/conflicts", { method: "POST", body: { sessionId, direction: "upload", remoteDir: dir, manifest } });
-      } catch (err) {
-        finishUploadIssue("\u4E0A\u4F20\u524D\u68C0\u67E5\u5931\u8D25", "\u672A\u80FD\u8BFB\u53D6\u5F53\u524D\u76EE\u6807\u4EE5\u68C0\u67E5\u51B2\u7A81\uFF1A" + errorText(err) + "\u3002\u672A\u53D1\u9001\u4EFB\u4F55\u6682\u5B58\u6216\u5199\u5165\u8BF7\u6C42\uFF0C\u4E5F\u672A\u52A0\u5165\u961F\u5217\u3002");
-        return;
-      } finally {
-        uploadRunRef.current = false;
-        if (mountedRef.current) {
-          setBusy("");
-          setTimeout(() => uploadButtonRef.current?.focus(), 0);
+        let source;
+        try {
+          source = await collect();
+        } catch (err) {
+          if (err && (err.name === "AbortError" || err.code === "SOURCE_PICK_CANCELLED")) return;
+          if (mountedRef.current) finishUploadIssue("\u65E0\u6CD5\u8BFB\u53D6\u4E0A\u4F20\u6E90", errorText2(err));
+          return;
         }
+        if (!mountedRef.current || !source || !Array.isArray(source.manifest) || !source.manifest.length) return;
+        const manifest = source.manifest;
+        if (mountedRef.current) setBusy("checking");
+        let preview;
+        try {
+          preview = await api("/transfers/conflicts", { method: "POST", body: { sessionId, direction: "upload", remoteDir: dir, manifest } });
+        } catch (err) {
+          if (mountedRef.current) finishUploadIssue("\u4E0A\u4F20\u524D\u68C0\u67E5\u5931\u8D25", "\u672A\u80FD\u8BFB\u53D6\u5F53\u524D\u76EE\u6807\u4EE5\u68C0\u67E5\u51B2\u7A81\uFF1A" + errorText2(err) + "\u3002\u672A\u53D1\u9001\u4EFB\u4F55\u6682\u5B58\u6216\u5199\u5165\u8BF7\u6C42\uFF0C\u4E5F\u672A\u52A0\u5165\u961F\u5217\u3002");
+          return;
+        }
+        if (!mountedRef.current) return;
+        const conflicts = Array.from(preview && preview.conflicts || []);
+        const skipConfirmation = Boolean(settings && settings["transfer.confirmOverwrite"] === false);
+        if (preview && preview.hasConflicts && conflicts.length && !skipConfirmation) {
+          setConflictRequest({ source, files: source.files, roots: source.roots, dir, manifest, conflicts, direction: "upload" });
+          setBusy("");
+          keepLock = true;
+          return;
+        }
+        handedOff = true;
+        await runStagedUpload({ source, files: source.files, roots: source.roots, dir, manifest }, skipConfirmation ? "overwrite" : void 0);
+      } finally {
+        if (!keepLock && !handedOff) releaseUpload();
       }
-      if (!mountedRef.current) return;
-      const conflicts = Array.from(preview && preview.conflicts || []);
-      const skipConfirmation = Boolean(settings && settings["transfer.confirmOverwrite"] === false);
-      if (preview && preview.hasConflicts && conflicts.length && !skipConfirmation) {
-        setConflictRequest({ files, dir, manifest, conflicts, direction: "upload" });
+    };
+    const cancelUploadDecision = () => {
+      uploadRunRef.current = false;
+      uploadOpRef.current = null;
+      setConflictRequest(null);
+      setBusy("");
+      setUploadActivity(null);
+      setCancelBusy(false);
+      notify("\u5DF2\u53D6\u6D88\u4E0A\u4F20\uFF1A\u6CA1\u6709\u6682\u5B58\u6216\u5199\u5165\u4EFB\u4F55\u5185\u5BB9\uFF0C\u4E5F\u6CA1\u6709\u52A0\u5165\u4F20\u8F93\u961F\u5217\u3002", "");
+      setTimeout(() => uploadButtonRef.current?.focus(), 0);
+    };
+    const uploadFiles = (fileList) => {
+      const selected = fileList;
+      return beginUpload(null, () => collectSelectedFiles(selected));
+    };
+    const chooseUploadFiles = () => {
+      if (!uploadUnavailable() && fileRef.current) fileRef.current.click();
+    };
+    const chooseUploadFolder = () => {
+      if (uploadUnavailable()) return;
+      if (typeof window !== "undefined" && typeof window.showDirectoryPicker === "function") {
+        void beginUpload(null, async () => {
+          let handle;
+          try {
+            handle = await window.showDirectoryPicker({ mode: "read" });
+          } catch (error) {
+            if (error && error.name === "AbortError") return null;
+            throw error;
+          }
+          return collectDirectoryHandle(handle);
+        });
+      } else if (folderRef.current) folderRef.current.click();
+    };
+    const pasteUpload = (targetDir) => {
+      if (uploadUnavailable()) return;
+      const clipboard = typeof navigator !== "undefined" && navigator.clipboard;
+      if (!clipboard || typeof clipboard.read !== "function") {
+        finishUploadIssue("\u65E0\u6CD5\u8BFB\u53D6\u526A\u8D34\u677F\u4E2D\u7684\u6587\u4EF6", "\u5F53\u524D\u6D4F\u89C8\u5668\u4E0D\u63D0\u4F9B\u8BFB\u53D6\u526A\u8D34\u677F\u6587\u4EF6\u7684\u63A5\u53E3\u3002\u8BF7\u590D\u5236\u6587\u4EF6\u540E\uFF0C\u5728\u6587\u4EF6\u8868\u6309 Ctrl+V \u6216\u7528\u4E0A\u4F20\u6309\u94AE\u9009\u62E9\u6587\u4EF6\u3002");
         return;
       }
-      await runStagedUpload({ files, dir, manifest }, skipConfirmation ? "overwrite" : void 0);
+      return beginUpload(targetDir || null, async () => {
+        let items;
+        try {
+          items = await clipboard.read();
+        } catch (cause) {
+          throw Object.assign(new Error("\u6D4F\u89C8\u5668\u672A\u5141\u8BB8\u8BFB\u53D6\u526A\u8D34\u677F\u6587\u4EF6\uFF08" + errorText2(cause) + "\uFF09\u3002\u8BF7\u5141\u8BB8\u526A\u8D34\u677F\u8BBF\u95EE\uFF0C\u6216\u590D\u5236\u6587\u4EF6\u540E\u5728\u6587\u4EF6\u8868\u6309 Ctrl+V\u3002"), { code: "CLIPBOARD_READ_FAILED", cause });
+        }
+        return collectClipboardItems(items);
+      });
     };
     const downloadSelected = async () => {
       if (!canDownload) return;
@@ -2879,7 +3284,7 @@
         await api("/transfers/download", { method: "POST", body: { sessionId, remotePath: joinRemotePath(snapshot.data.path || ".", selectedEntry.name), name: selectedEntry.name } });
         notify("\u5DF2\u52A0\u5165\u4E0B\u8F7D\u961F\u5217\uFF1A" + selectedEntry.name + "\u3002\u5B8C\u6210\u540E\u5728\u4F20\u8F93\u9875\u4FDD\u5B58\u5230\u672C\u673A\u3002", "");
       } catch (err) {
-        notify("\u4E0B\u8F7D\u672A\u52A0\u5165\u961F\u5217\uFF1A" + errorText(err), "error");
+        notify("\u4E0B\u8F7D\u672A\u52A0\u5165\u961F\u5217\uFF1A" + errorText2(err), "error");
       } finally {
         setBusy("");
       }
@@ -2895,13 +3300,53 @@
         if (trigger && trigger.isConnected) trigger.focus?.();
       }, 0);
     };
+    const uploadUnavailable = () => Boolean(uploadRunRef.current || ["reading", "checking", "staging", "uploading"].includes(busy) || loading || !snapshot.data || snapshot.disconnected || conflictRequest || entryDialog || deleteJob);
+    const hasFilePayload = (event) => {
+      const dt = event && event.dataTransfer;
+      return Boolean(dt && Array.from(dt.types || []).includes("Files"));
+    };
+    const acceptDrag = (event, path) => {
+      if (!hasFilePayload(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (uploadUnavailable()) {
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+        setDragTarget(null);
+        return;
+      }
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      setDragTarget((previous) => previous === path ? previous : path);
+    };
+    const leaveDrag = (event, path) => {
+      if (event.currentTarget.contains(event.relatedTarget)) return;
+      setDragTarget((previous) => path === void 0 || previous === path ? null : previous);
+    };
+    const dropUpload = (event, targetDir) => {
+      if (!hasFilePayload(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const dt = event.dataTransfer;
+      setDragTarget(null);
+      if (uploadUnavailable()) return;
+      void beginUpload(targetDir || null, () => collectDataTransfer(dt));
+    };
+    pasteHandlerRef.current = (event) => {
+      if (!event || event.defaultPrevented || menu || entryDialog || deleteJob || conflictRequest) return;
+      const target = event.target;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable) || target && typeof target.closest === "function" && target.closest('[role="dialog"],[role="alertdialog"]')) return;
+      const dt = event.clipboardData;
+      if (!dt || !Array.from(dt.types || []).includes("Files") && !(dt.files && dt.files.length)) return;
+      event.preventDefault();
+      if (uploadUnavailable()) return;
+      void beginUpload(null, () => collectDataTransfer(dt));
+    };
     const openTableMenu = (event, entry) => {
       event.preventDefault();
       event.stopPropagation();
       const selectedBefore = controller.getSnapshot().selectedNames || [];
       if (entry && !selectedBefore.includes(entry.name)) controller.clickEntry(entry);
       const selected = controller.selectedEntries();
-      const items = [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }];
+      const items = [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }, { id: "paste", label: "\u7C98\u8D34", disabled: uploadUnavailable() }];
       if (selected.length === 1) items.push({ id: "rename", label: "\u91CD\u547D\u540D" });
       if (selected.length > 0) items.push({ id: "delete", label: "\u5220\u9664", danger: true });
       setMenu({ key: ++menuSeqRef.current, kind: "table", x: event.clientX, y: event.clientY, items, trigger: event.currentTarget });
@@ -2910,7 +3355,7 @@
       event.preventDefault();
       event.stopPropagation();
       const path = item.path;
-      const items = [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }];
+      const items = [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }, { id: "paste", label: "\u7C98\u8D34", disabled: uploadUnavailable() }];
       if (path !== "/") items.push({ id: "rename", label: "\u91CD\u547D\u540D" }, { id: "delete", label: "\u5220\u9664", danger: true });
       setMenu({ key: ++menuSeqRef.current, kind: "tree", targetPath: path, x: event.clientX, y: event.clientY, items, trigger: event.currentTarget });
     };
@@ -2922,7 +3367,13 @@
       if (now.status !== "ready" || !now.data || now.disconnected || loading) return;
       event.preventDefault();
       event.stopPropagation();
-      setMenu({ key: ++menuSeqRef.current, kind: "table", items: [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
+      setMenu({ key: ++menuSeqRef.current, kind: "table", items: [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }, { id: "paste", label: "\u7C98\u8D34", disabled: uploadUnavailable() }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
+    };
+    const openUploadMenu = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const unavailable = uploadUnavailable();
+      setMenu({ key: ++menuSeqRef.current, kind: "upload", items: [{ id: "upload-files", label: "\u4E0A\u4F20\u6587\u4EF6\u2026", disabled: unavailable }, { id: "upload-folder", label: "\u4E0A\u4F20\u6587\u4EF6\u5939\u2026", disabled: unavailable }, { id: "paste", label: "\u7C98\u8D34", disabled: unavailable }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
     };
     const openRenameForEntry = (entry) => {
       const dir = currentDir();
@@ -2938,6 +3389,18 @@
       if (!activeMenu) return;
       setMenu(null);
       const dir = currentDir();
+      if (id === "upload-files") {
+        chooseUploadFiles();
+        return;
+      }
+      if (id === "upload-folder") {
+        chooseUploadFolder();
+        return;
+      }
+      if (id === "paste") {
+        void pasteUpload(activeMenu.kind === "tree" ? activeMenu.targetPath : null);
+        return;
+      }
       if (id === "create-directory" || id === "create-file") {
         const targetDir = activeMenu.kind === "tree" ? activeMenu.targetPath : dir;
         setEntryDialog({ key: ++dialogSeqRef.current, mode: id === "create-directory" ? "create-dir" : "create-file", source: activeMenu.kind, dir: targetDir });
@@ -3021,9 +3484,19 @@
     const sortState = snapshot.sort || { key: "name", dir: "asc" };
     const sortDir = sortState.dir === "desc" ? "desc" : "asc";
     const countText = snapshot.status === "ready" ? snapshot.filter ? "\u5171 " + entries.length + " \u9879 \xB7 \u5339\u914D " + visibleEntries.length + " \u9879" : "\u5171 " + entries.length + " \u9879" : "";
+    const localActivity = uploadActivity && uploadActivity.phase !== "accepted" ? uploadActivity : null;
+    const taskActive = busy === "uploading" && uploadProgress && ["queued", "running"].includes(uploadProgress.state) ? uploadProgress : null;
+    const taskItems = taskActive ? Array.isArray(taskActive.items) ? taskActive.items : [] : [];
+    const taskDone = taskItems.filter((item) => item.kind === "file" && item.status === "done").length;
+    const taskCreated = taskItems.filter((item) => item.kind === "directory" && item.status === "created").length;
+    const taskMerged = taskItems.filter((item) => item.kind === "directory" && item.status === "merged").length;
+    const taskSize = Math.max(0, Number(taskActive && taskActive.size) || 0), taskBytes = Math.max(0, Number(taskActive && taskActive.transferred) || 0);
+    const taskPercent = taskActive ? taskActive.state === "running" && taskSize === 0 ? 100 : Math.min(100, Math.round(taskBytes * 100 / Math.max(1, taskSize))) : 0;
+    const uploadButtonLabel = busy === "reading" ? "\u8BFB\u53D6\u4E0A\u4F20\u6E90\u2026" : busy === "checking" ? "\u68C0\u67E5\u51B2\u7A81\u2026" : busy === "staging" ? uploadActivity && uploadActivity.phase === "cancelling" ? "\u6B63\u5728\u53D6\u6D88\u2026" : uploadActivity && uploadActivity.phase === "committing" ? "\u63D0\u4EA4\u4F20\u8F93\u2026" : "\u5199\u5165\u79C1\u6709\u6682\u5B58\u2026" : busy === "uploading" ? uploadProgress && uploadProgress.state === "queued" ? "\u7B49\u5F85\u4F20\u8F93\u961F\u5217\u2026" : uploadProgress && uploadProgress.state === "running" ? "\u4E0A\u4F20\u4E2D " + taskPercent + "%" : "\u63D0\u4EA4\u4F20\u8F93\u2026" : "\u4E0A\u4F20\u6587\u4EF6\u2026";
+    const localPhaseLabel = localActivity ? { creating: "\u6B63\u5728\u521B\u5EFA\u79C1\u6709\u6682\u5B58\u2026", writing: "\u6B63\u5728\u8BFB\u53D6\u5E76\u5199\u5165\u79C1\u6709\u6682\u5B58", cancelling: "\u6B63\u5728\u53D6\u6D88\u5E76\u6E05\u7406\u79C1\u6709\u6682\u5B58\u2026", committing: "\u6B63\u5728\u63D0\u4EA4\u5230\u4F20\u8F93\u961F\u5217\uFF1B\u6B64\u9636\u6BB5\u7B49\u5F85\u670D\u52A1\u5668\u786E\u8BA4\u2026" }[localActivity.phase] || "\u6B63\u5728\u51C6\u5907\u4E0A\u4F20\u2026" : "";
     return h(
       "div",
-      { className: "xd-tool xd-files" },
+      { className: "xd-tool xd-files" + (dragTarget !== null ? " xd-upload-dragging" : ""), "data-upload-state": busy || "idle", onDragOver: (event) => acceptDrag(event, currentDir()), onDragLeave: (event) => leaveDrag(event), onDrop: (event) => dropUpload(event, null) },
       h(
         "div",
         { className: "xd-toolbar xd-files-toolbar" },
@@ -3040,19 +3513,40 @@
           h("button", { type: "button", className: "sd-btn ghost xd-file-search-clear", "aria-label": "\u6E05\u7A7A\u7B5B\u9009\u5E76\u6536\u8D77\u641C\u7D22", title: "\u6E05\u7A7A\u7B5B\u9009\u5E76\u6536\u8D77\u641C\u7D22\uFF08Esc\uFF09", onClick: closeSearchAndFocus }, "\xD7")
         ) : h("button", { ref: searchButtonRef, type: "button", className: "sd-btn ghost xd-files-search-toggle", "aria-label": "\u641C\u7D22\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D", title: "\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D", onClick: () => controller.openSearch() }, "\u641C\u7D22"),
         h("input", { ref: fileRef, type: "file", multiple: true, className: "xd-file-input", "aria-label": "\u9009\u62E9\u8981\u4E0A\u4F20\u7684\u672C\u673A\u6587\u4EF6", style: { display: "none" }, onChange: (event) => uploadFiles(event.target.files) }),
-        h("button", { ref: uploadButtonRef, type: "button", className: "sd-btn xd-files-upload", onClick: () => fileRef.current && fileRef.current.click(), disabled: ["checking", "staging", "uploading"].includes(busy) || loading || !snapshot.data || Boolean(conflictRequest), title: "\u5148\u53EA\u8BFB\u68C0\u67E5\u540C\u540D\u51B2\u7A81\uFF0C\u786E\u8BA4\u540E\u4EE5\u539F\u59CB\u6587\u4EF6\u6D41\u5199\u5165\u79C1\u6709\u6682\u5B58\uFF0C\u518D\u63D0\u4EA4\u4F20\u8F93\u961F\u5217" }, busy === "checking" ? "\u68C0\u67E5\u51B2\u7A81\u2026" : busy === "staging" ? "\u5199\u5165\u79C1\u6709\u6682\u5B58\u2026" : busy === "uploading" ? uploadProgress && uploadProgress.state === "queued" ? "\u7B49\u5F85\u4F20\u8F93\u961F\u5217\u2026" : uploadProgress && uploadProgress.state === "running" ? "\u4E0A\u4F20\u4E2D " + Math.min(100, Math.round((Number(uploadProgress.transferred) || 0) * 100 / Math.max(1, Number(uploadProgress.size) || 0))) + "%" : "\u63D0\u4EA4\u4F20\u8F93\u2026" : "\u4E0A\u4F20\u6587\u4EF6\u2026"),
-        h("button", { type: "button", className: "sd-btn primary xd-files-download", onClick: downloadSelected, disabled: !canDownload || busy === "download" || ["checking", "staging", "uploading"].includes(busy) || Boolean(conflictRequest) }, "\u4E0B\u8F7D\u6240\u9009")
+        h("input", { ref: folderRef, type: "file", multiple: true, className: "xd-folder-input", "aria-label": "\u9009\u62E9\u8981\u4E0A\u4F20\u7684\u672C\u673A\u6587\u4EF6\u5939", webkitdirectory: "", directory: "", style: { display: "none" }, onChange: (event) => uploadFiles(event.target.files) }),
+        h("button", { ref: uploadButtonRef, type: "button", className: "sd-btn xd-files-upload", onClick: chooseUploadFiles, onContextMenu: openUploadMenu, disabled: uploadUnavailable(), "aria-busy": ["reading", "checking", "staging", "uploading"].includes(busy), title: "\u5148\u53EA\u8BFB\u68C0\u67E5\u540C\u540D\u51B2\u7A81\uFF0C\u786E\u8BA4\u540E\u4EE5\u539F\u59CB\u6587\u4EF6\u6D41\u5199\u5165\u79C1\u6709\u6682\u5B58\uFF0C\u518D\u63D0\u4EA4\u4F20\u8F93\u961F\u5217\uFF1B\u53F3\u952E\u53EF\u9009\u62E9\u4E0A\u4F20\u6587\u4EF6\u6216\u6587\u4EF6\u5939\u53CA\u7C98\u8D34" }, uploadButtonLabel),
+        h("button", { type: "button", className: "sd-btn xd-files-upload-folder", onClick: chooseUploadFolder, disabled: uploadUnavailable(), title: "\u9009\u62E9\u672C\u673A\u6587\u4EF6\u5939\uFF1A\u9012\u5F52\u4FDD\u7559\u591A\u7EA7\u76EE\u5F55\u4E0E\u7A7A\u76EE\u5F55\uFF0C\u4E0D\u8DDF\u968F\u76EE\u5F55\u5916\u5185\u5BB9" }, busy === "uploading" ? "\u4E0A\u4F20\u961F\u5217\u8FDB\u884C\u4E2D\u2026" : "\u4E0A\u4F20\u6587\u4EF6\u5939\u2026"),
+        h("button", { type: "button", className: "sd-btn primary xd-files-download", onClick: downloadSelected, disabled: !canDownload || busy === "download" || ["reading", "checking", "staging", "uploading"].includes(busy) || Boolean(conflictRequest) }, "\u4E0B\u8F7D\u6240\u9009")
       ),
       h(
         "div",
         { className: "xd-files-main" },
-        h(DirectoryTree, { h, controller, snapshot, onTreeContextMenu: openTreeMenu }),
+        h(DirectoryTree, { h, controller, snapshot, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }),
         h(
           "section",
-          { className: "xd-files-pane", tabIndex: -1, "aria-label": "\u5F53\u524D\u4F1A\u8BDD\u6587\u4EF6", onContextMenu: openCurrentDirMenu },
+          { className: "xd-files-pane" + (dragTarget !== null && dragTarget === currentDir() ? " xd-drop-target" : ""), "data-drop-target": dragTarget !== null && dragTarget === currentDir() ? "true" : void 0, tabIndex: -1, "aria-label": "\u5F53\u524D\u4F1A\u8BDD\u6587\u4EF6", onContextMenu: openCurrentDirMenu, onDragOver: (event) => acceptDrag(event, currentDir()), onDragLeave: (event) => leaveDrag(event, currentDir()), onDrop: (event) => dropUpload(event, null) },
           h("div", { className: "xd-files-current" }, h("strong", null, "\u5F53\u524D\u76EE\u5F55"), h("code", { "aria-label": "\u5F53\u524D\u8FDC\u7AEF\u76EE\u5F55" }, snapshot.path || "\u7B49\u5F85\u8FDC\u7AEF\u89E3\u6790\u2026"), h("span", { className: "xd-dim", "aria-live": "polite" }, countText)),
           deleteNotice ? h("div", { className: "xd-delete-notice", role: "status", "data-delete-status": deleteNotice.status }, h("div", { className: "xd-delete-notice-text" }, h("strong", null, deleteNotice.title + "\uFF1A"), h("span", null, deleteNotice.text), deleteNotice.detail ? h("span", null, " " + deleteNotice.detail) : null), h("button", { type: "button", className: "sd-btn ghost xd-delete-notice-close", "aria-label": "\u5173\u95ED\u5220\u9664\u7ED3\u679C\u63D0\u793A", onClick: () => setDeleteNotice(null) }, "\u5173\u95ED")) : null,
-          uploadNotice ? h("div", { className: "xd-transfer-notice", role: uploadNotice.status === "failed" || uploadNotice.status === "error" || uploadNotice.status === "uncertain" ? "alert" : "status", "data-transfer-status": uploadNotice.status }, h("div", { className: "xd-transfer-notice-text" }, h("strong", null, uploadNotice.title + "\uFF1A"), h("span", null, uploadNotice.text)), h("button", { type: "button", className: "sd-btn ghost xd-transfer-notice-close", "aria-label": "\u5173\u95ED\u4E0A\u4F20\u7ED3\u679C\u63D0\u793A", onClick: () => setUploadNotice(null) }, "\u5173\u95ED")) : null,
+          uploadNotice ? h(
+            "div",
+            { className: "xd-transfer-notice", role: uploadNotice.status === "failed" || uploadNotice.status === "error" || uploadNotice.status === "uncertain" ? "alert" : "status", "data-transfer-status": uploadNotice.status },
+            h("div", { className: "xd-transfer-notice-text" }, h("strong", null, uploadNotice.title + "\uFF1A"), h("span", null, uploadNotice.text), uploadNotice.failures && uploadNotice.failures.length ? h("ul", { className: "xd-upload-failures", "aria-label": "\u4E0A\u4F20\u5931\u8D25\u9879\u76EE" }, uploadNotice.failures.map((failure, index) => h("li", { key: (failure.path || "item") + "-" + index, "data-upload-failure-path": failure.path || "" }, h("code", null, failure.path || "\uFF08\u672A\u77E5\u8DEF\u5F84\uFF09"), " ", h("span", { className: "xd-upload-failure-code" }, failure.code || "TRANSFER_FAILED"), " \u2014 ", failure.message || "\u672A\u80FD\u5B8C\u6210"))) : null),
+            h("button", { type: "button", className: "sd-btn ghost xd-transfer-notice-close", "aria-label": "\u5173\u95ED\u4E0A\u4F20\u7ED3\u679C\u63D0\u793A", onClick: () => setUploadNotice(null) }, "\u5173\u95ED")
+          ) : null,
+          localActivity ? h(
+            "div",
+            { className: "xd-upload-progress", role: "status", "aria-live": "polite", "data-upload-phase": localActivity.phase },
+            h("div", { className: "xd-upload-progress-head" }, h("strong", null, localPhaseLabel), localActivity.phase !== "committing" ? h("button", { type: "button", className: "sd-btn ghost xd-upload-cancel", disabled: cancelBusy || localActivity.phase === "cancelling", onClick: cancelLocalUpload }, cancelBusy || localActivity.phase === "cancelling" ? "\u6B63\u5728\u53D6\u6D88\u2026" : "\u53D6\u6D88\u4E0A\u4F20") : null),
+            h("span", { className: "xd-upload-progress-detail" }, localActivity.phase === "writing" ? "\u7B2C " + localActivity.index + " / " + localActivity.total + " \u4E2A\u6587\u4EF6 \xB7 " + localActivity.path + " \xB7 \u5DF2\u8BFB\u53D6 " + fmtBytes(localActivity.sentBytes) + " / " + fmtBytes(localActivity.totalBytes) : localActivity.phase === "cancelling" ? "\u6B63\u5728\u4E2D\u6B62\u8BFB\u53D6\u5E76\u8BF7\u6C42\u670D\u52A1\u5668\u4E22\u5F03\u672C\u6B21\u79C1\u6709\u6682\u5B58\uFF1B\u672A\u63D0\u4EA4\u524D\u4E0D\u4F1A\u5199\u5165\u8FDC\u7AEF\u76EE\u6807\u3002" : localActivity.phase === "committing" ? "\u6B63\u5728\u8BF7\u6C42\u670D\u52A1\u5668\u63A5\u53D7\u5DF2\u6682\u5B58\u7684\u6587\u4EF6\uFF1B\u6B64\u9636\u6BB5\u4E0D\u53EF\u53D6\u6D88\uFF0C\u7B49\u5F85\u786E\u8BA4\u3002" : "\u6B63\u5728\u521B\u5EFA\u672C\u6B21\u4E0A\u4F20\u7684\u79C1\u6709\u6682\u5B58\uFF0C\u5C1A\u672A\u53D1\u9001\u6587\u4EF6\u6216\u5199\u5165\u8FDC\u7AEF\u76EE\u6807\u3002")
+          ) : null,
+          taskActive ? h(
+            "div",
+            { className: "xd-upload-progress", role: "status", "aria-live": "polite", "data-upload-phase": taskActive.state, "data-upload-task": taskActive.id },
+            h("div", { className: "xd-upload-progress-head" }, h("strong", null, taskActive.state === "queued" ? "\u7B49\u5F85\u4F20\u8F93\u961F\u5217\u2026" : taskActive.cancelRequested ? "\u6B63\u5728\u53D6\u6D88\u4E0A\u4F20\u2026" : "\u6B63\u5728\u4E0A\u4F20\u5230\u8FDC\u7AEF\u2026"), h("button", { type: "button", className: "sd-btn ghost xd-upload-cancel", disabled: cancelBusy || taskActive.cancelRequested, onClick: cancelQueuedUpload }, cancelBusy ? "\u6B63\u5728\u53D1\u9001\u53D6\u6D88\u2026" : taskActive.cancelRequested ? "\u6B63\u5728\u53D6\u6D88\u2026" : "\u53D6\u6D88\u4E0A\u4F20")),
+            h("progress", { className: "xd-upload-progress-bar", max: Math.max(1, taskSize), value: taskActive.state === "running" && taskSize === 0 ? 1 : Math.min(taskSize, taskBytes), "aria-label": "\u4E0A\u4F20\u5B57\u8282\u8FDB\u5EA6" }),
+            h("span", { className: "xd-upload-progress-detail" }, "\u5DF2\u63A5\u6536 " + taskBytes + " / " + taskSize + " \u5B57\u8282\uFF08" + taskPercent + "%\uFF09 \xB7 \u5DF2\u5199\u5165 " + taskDone + " \u4E2A\u6587\u4EF6\u3001\u521B\u5EFA " + taskCreated + " \u4E2A\u6587\u4EF6\u5939" + (taskMerged ? "\u3001\u6CBF\u7528 " + taskMerged + " \u4E2A\u5DF2\u6709\u6587\u4EF6\u5939" : "") + " \xB7 \u8DF3\u8FC7 " + (Number(taskActive.skippedCount) || 0) + " \u9879 \xB7 \u5931\u8D25 " + (Number(taskActive.failedCount) || 0) + " \u9879\u3002\u5DF2\u53D1\u51FA\u7684\u8BF7\u6C42\u4F1A\u5B8C\u6210\uFF1B\u53D6\u6D88\u540E\u4E0D\u56DE\u6EDA\u5DF2\u5199\u5165\u5185\u5BB9\u3002"),
+            uploadCancelError ? h("div", { className: "sd-banner error xd-upload-cancel-error", role: "alert" }, uploadCancelError) : null
+          ) : null,
           errorInfo ? h("div", { className: "sd-banner error xd-files-error", role: "status", "data-error-code": snapshot.error.code }, h("strong", null, "\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1A" + errorInfo.title), h("div", null, errorInfo.message), errorInfo.detail ? h("div", { className: "xd-dim" }, errorInfo.detail) : null) : null,
           loading ? h("div", { className: "xd-files-state xd-files-loading", role: "status" }, "\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55\u2026\u65E7\u76EE\u5F55\u5185\u5BB9\u5DF2\u6E05\u9664\uFF0C\u7B49\u5F85 SFTP \u54CD\u5E94\u3002") : null,
           !loading && !errorInfo && snapshot.data && entries.length === 0 ? h("div", { className: "xd-files-state xd-files-empty", role: "status" }, "\u7A7A\u76EE\u5F55\uFF1A\u6B64\u76EE\u5F55\u4E0B\u6CA1\u6709\u6587\u4EF6\u6216\u5B50\u76EE\u5F55\u3002") : null,
@@ -3147,7 +3641,7 @@
     for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
     return btoa(binary);
   }
-  function errorText2(error) {
+  function errorText3(error) {
     return error && error.message || String(error);
   }
   function stateLabel(state) {
@@ -3160,22 +3654,30 @@
     const transferred = Number(t.transferredBytes ?? t.bytesTransferred ?? t.loaded ?? t.transferred ?? (t.progress && t.progress.transferred) ?? 0) || 0;
     const state = t.state || t.status || "queued";
     const percent = total > 0 ? Math.max(0, Math.min(100, Math.round(transferred * 100 / total))) : state === "done" ? 100 : 0;
-    return { id: t.id || t.transferId, name: t.name || t.filename || (t.remotePath ? String(t.remotePath).split("/").pop() : "\u672A\u547D\u540D"), direction, state, total, transferred, percent, error: (t.error && typeof t.error === "object" ? (t.error.code ? t.error.code + " \xB7 " : "") + (t.error.message || "") : t.error) || t.errorMessage || "", sessionId: t.sessionId, remotePath: t.remotePath, raw: t };
+    const items = Array.isArray(t.items) ? t.items : [];
+    const failedRoot = direction === "upload" && typeof t.remotePath === "string" && t.remotePath.startsWith("/") ? t.remotePath : "";
+    const failedItems = Array.isArray(t.failedItems) ? t.failedItems.map((failure) => {
+      const rawPath = failure && failure.path !== void 0 && failure.path !== null ? String(failure.path) : "";
+      return rawPath && failedRoot && !rawPath.startsWith("/") ? { ...failure, path: joinRemote(failedRoot, rawPath) } : failure;
+    }) : [];
+    return { id: t.id || t.transferId, name: t.name || t.filename || (t.remotePath ? String(t.remotePath).split("/").pop() : "\u672A\u547D\u540D"), direction, state, total, transferred, percent, error: (t.error && typeof t.error === "object" ? (t.error.code ? t.error.code + " \xB7 " : "") + (t.error.message || "") : t.error) || t.errorMessage || "", sessionId: t.sessionId, remotePath: t.remotePath, raw: t, items, failedItems, cancelRequested: Boolean(t.cancelRequested) };
   }
   function TransfersTool({ h, R, api, sessionId, notify }) {
     const [items, setItems] = R.useState([]);
     const [error, setError] = R.useState("");
     const [conflict, setConflict] = R.useState(null);
     const [retryBusyId, setRetryBusyId] = R.useState("");
+    const [cancellingId, setCancellingId] = R.useState("");
     const [actionError, setActionError] = R.useState("");
     const retryLockRef = R.useRef(false);
+    const cancelLockRef = R.useRef("");
     const load = R.useCallback(async () => {
       try {
         const res = await api("/transfers/list");
         setItems((res.transfers || []).map(normalizeTransfer));
         setError("");
       } catch (err) {
-        setError(errorText2(err));
+        setError(errorText3(err));
       }
     }, [api]);
     R.useEffect(() => {
@@ -3192,11 +3694,18 @@
       };
     }, [load]);
     const cancel = async (id) => {
+      if (cancelLockRef.current) return;
+      cancelLockRef.current = id;
+      setCancellingId(id);
+      setActionError("");
       try {
         await api("/transfers/cancel", { method: "POST", body: { id } });
         await load();
       } catch (err) {
-        setError(errorText2(err));
+        setActionError("\u53D6\u6D88\u8BF7\u6C42\u672A\u9001\u8FBE\uFF1A" + errorText3(err) + "\uFF1B\u4EFB\u52A1\u53EF\u80FD\u4ECD\u5728\u7EE7\u7EED\uFF0C\u5DF2\u53D1\u51FA\u7684\u8BF7\u6C42\u4E0D\u4F1A\u64A4\u9500\u3002");
+      } finally {
+        cancelLockRef.current = "";
+        setCancellingId("");
       }
     };
     const conflictFromError = (id, err) => {
@@ -3217,7 +3726,7 @@
         await api("/transfers/retry", { method: "POST", body: { id } });
         await load();
       } catch (err) {
-        if (!conflictFromError(id, err)) setActionError(err && err.code === "CONFLICT_CONFIRMATION_REQUIRED" ? "\u76EE\u6807\u5B58\u5728\u540C\u540D\u51B2\u7A81\uFF0C\u4F46\u670D\u52A1\u5668\u6CA1\u6709\u8FD4\u56DE\u53EF\u6838\u5BF9\u7684\u51B2\u7A81\u6E05\u5355\uFF1B\u672A\u91CD\u8BD5\u3002" : "\u672A\u80FD\u91CD\u65B0\u52A0\u5165\u961F\u5217\uFF1A" + errorText2(err));
+        if (!conflictFromError(id, err)) setActionError(err && err.code === "CONFLICT_CONFIRMATION_REQUIRED" ? "\u76EE\u6807\u5B58\u5728\u540C\u540D\u51B2\u7A81\uFF0C\u4F46\u670D\u52A1\u5668\u6CA1\u6709\u8FD4\u56DE\u53EF\u6838\u5BF9\u7684\u51B2\u7A81\u6E05\u5355\uFF1B\u672A\u91CD\u8BD5\u3002" : "\u672A\u80FD\u91CD\u65B0\u52A0\u5165\u961F\u5217\uFF1A" + errorText3(err));
       } finally {
         retryLockRef.current = false;
         setRetryBusyId("");
@@ -3235,7 +3744,7 @@
         if (typeof notify === "function") notify(policy === "skip" ? "\u5DF2\u786E\u8BA4\u8DF3\u8FC7\u540C\u540D\u6587\u4EF6\uFF1B\u6B63\u5728\u91CD\u8BD5\u961F\u5217\u4E2D\u7684\u4EFB\u52A1\u3002" : "\u5DF2\u786E\u8BA4\u8986\u76D6\u540C\u540D\u6587\u4EF6\u5E76\u5408\u5E76\u6587\u4EF6\u5939\uFF1B\u6B63\u5728\u91CD\u8BD5\u961F\u5217\u4E2D\u7684\u4EFB\u52A1\u3002", "");
         await load();
       } catch (err) {
-        if (!conflictFromError(request.id, err)) setActionError("\u672A\u80FD\u6309\u6240\u9009\u65B9\u5F0F\u91CD\u8BD5\uFF1A" + errorText2(err));
+        if (!conflictFromError(request.id, err)) setActionError("\u672A\u80FD\u6309\u6240\u9009\u65B9\u5F0F\u91CD\u8BD5\uFF1A" + errorText3(err));
       } finally {
         retryLockRef.current = false;
         setRetryBusyId("");
@@ -3260,9 +3769,9 @@
           { key: t.id },
           h("td", null, t.direction === "download" ? "\u2193 \u4E0B\u8F7D" : "\u2191 \u4E0A\u4F20"),
           h("td", { className: "xd-name" }, t.name),
-          h("td", null, stateLabel(t.state), t.error ? h("div", { className: "xd-error-inline", role: "status" }, t.error) : null),
-          h("td", null, h("progress", { max: 100, value: t.percent, "aria-label": t.name + " \u4F20\u8F93\u8FDB\u5EA6", style: { width: "90px", verticalAlign: "middle" } }), " " + t.percent + "%", t.total ? h("div", { className: "xd-dim" }, formatBytes(t.transferred) + " / " + formatBytes(t.total)) : null, t.raw && t.raw.skippedCount ? h("div", { className: "xd-transfer-skipped" }, "\u8DF3\u8FC7 " + t.raw.skippedCount + " \u4E2A\u540C\u540D\u6587\u4EF6\uFF08\u4FDD\u7559\u65E7\u7248\uFF09") : null, t.raw && t.raw.failedCount ? h("div", { className: "xd-transfer-failed-count" }, "\u5931\u8D25 " + t.raw.failedCount + " \u9879") : null),
-          h("td", null, ["queued", "running"].includes(t.state) ? h("button", { type: "button", className: "sd-btn ghost", onClick: () => cancel(t.id) }, "\u53D6\u6D88") : null, t.state === "done" && t.direction === "download" ? h("a", { className: "sd-btn ghost", href: "/shelldock/api/transfers/download?id=" + encodeURIComponent(t.id), download: t.name }, "\u4FDD\u5B58\u5230\u672C\u673A") : null, t.state === "failed" || t.state === "cancelled" ? h("button", { type: "button", className: "sd-btn ghost xd-transfer-retry", title: "\u91CD\u65B0\u8BFB\u53D6\u5F53\u524D\u76EE\u6807\u540E\u518D\u786E\u8BA4\u5904\u7406\u65B9\u5F0F", disabled: Boolean(retryBusyId), onClick: () => retry(t.id) }, retryBusyId === t.id ? "\u68C0\u67E5\u76EE\u6807\u2026" : "\u91CD\u8BD5") : null)
+          h("td", null, stateLabel(t.state), t.cancelRequested ? h("div", { className: "xd-dim xd-transfer-cancel-pending" }, "\u53D6\u6D88\u5DF2\u8BF7\u6C42\uFF1B\u5DF2\u53D1\u51FA\u7684\u8BF7\u6C42\u5148\u6536\u5C3E\uFF0C\u4E0D\u56DE\u6EDA\u5DF2\u5199\u5165\u5185\u5BB9") : null, t.error ? h("div", { className: "xd-error-inline", role: "status" }, t.error) : null, t.failedItems.length ? h("ul", { className: "xd-transfer-failures", "aria-label": "\u5931\u8D25\u9879\u76EE\u660E\u7EC6" }, t.failedItems.map((failure, index) => h("li", { key: (failure.path || "item") + "-" + index, "data-failure-path": failure.path || "" }, h("code", null, failure.path || "\uFF08\u672A\u77E5\u8DEF\u5F84\uFF09"), " \xB7 " + (failure.code || "TRANSFER_FAILED") + " \xB7 " + (failure.message || "\u672A\u80FD\u5B8C\u6210")))) : null),
+          h("td", null, h("progress", { max: 100, value: t.percent, "aria-label": t.name + " \u4F20\u8F93\u8FDB\u5EA6", style: { width: "90px", verticalAlign: "middle" } }), " " + t.percent + "%", t.total ? h("div", { className: "xd-dim" }, formatBytes(t.transferred) + " / " + formatBytes(t.total)) : null, t.raw && t.raw.skippedCount ? h("div", { className: "xd-transfer-skipped" }, "\u8DF3\u8FC7 " + t.raw.skippedCount + " \u4E2A\u540C\u540D\u6587\u4EF6\uFF08\u4FDD\u7559\u65E7\u7248\uFF09") : null, t.raw && t.raw.failedCount ? h("div", { className: "xd-transfer-failed-count" }, "\u5931\u8D25 " + t.raw.failedCount + " \u9879") : null, t.items.length ? h("div", { className: "xd-transfer-item-counts xd-dim" }, "\u5DF2\u786E\u8BA4\u5199\u5165 " + t.items.filter((item) => item.kind === "file" && item.status === "done").length + " \u4E2A\u6587\u4EF6\u3001\u521B\u5EFA " + t.items.filter((item) => item.kind === "directory" && item.status === "created").length + " \u4E2A\u6587\u4EF6\u5939" + (t.items.some((item) => item.kind === "directory" && item.status === "merged") ? "\u3001\u6CBF\u7528 " + t.items.filter((item) => item.kind === "directory" && item.status === "merged").length + " \u4E2A\u5DF2\u6709\u6587\u4EF6\u5939" : "")) : null),
+          h("td", null, ["queued", "running"].includes(t.state) ? h("button", { type: "button", className: "sd-btn ghost xd-transfer-cancel", disabled: Boolean(cancellingId), onClick: () => cancel(t.id) }, cancellingId === t.id ? "\u6B63\u5728\u53D1\u9001\u53D6\u6D88\u2026" : t.cancelRequested ? "\u6B63\u5728\u53D6\u6D88\u2026" : "\u53D6\u6D88") : null, t.state === "done" && t.direction === "download" ? h("a", { className: "sd-btn ghost", href: "/shelldock/api/transfers/download?id=" + encodeURIComponent(t.id), download: t.name }, "\u4FDD\u5B58\u5230\u672C\u673A") : null, t.state === "failed" || t.state === "cancelled" ? h("button", { type: "button", className: "sd-btn ghost xd-transfer-retry", title: "\u91CD\u65B0\u8BFB\u53D6\u5F53\u524D\u76EE\u6807\u540E\u518D\u786E\u8BA4\u5904\u7406\u65B9\u5F0F", disabled: Boolean(retryBusyId), onClick: () => retry(t.id) }, retryBusyId === t.id ? "\u68C0\u67E5\u76EE\u6807\u2026" : "\u91CD\u8BD5") : null)
         )))
       )),
       conflict ? h(ConflictDialog, { h, R, conflicts: conflict.conflicts, direction: conflict.direction, remoteDir: conflict.remoteDir, retry: true, onChoose: chooseRetry, onCancel: cancelRetry }) : null
@@ -3285,7 +3794,7 @@
         setAt(res.sampledAt || Date.now());
         setError("");
       } catch (err) {
-        setError(errorText2(err));
+        setError(errorText3(err));
       } finally {
         setLoading(false);
       }
@@ -3316,7 +3825,7 @@
         setAt(res.sampledAt || Date.now());
         setError("");
       } catch (err) {
-        setError(errorText2(err));
+        setError(errorText3(err));
       } finally {
         setLoading(false);
       }
@@ -3378,7 +3887,7 @@
         const res = await api("/commands/run", { method: "POST", body: { sessionId, command: cmd.command } });
         setResult({ ...res, label: cmd.name, command: cmd.command });
       } catch (err) {
-        setError(errorText2(err));
+        setError(errorText3(err));
       } finally {
         setBusy("");
       }
@@ -3892,7 +4401,7 @@
   }
 
   // src/client/storage-view.js
-  function errorText3(error) {
+  function errorText4(error) {
     return error && error.message || String(error);
   }
   function formatBytes2(n) {
@@ -3992,7 +4501,7 @@
         const backups2 = next && Array.isArray(next.backups) ? next.backups : [];
         setSelectedBackupId((prev) => prev && backups2.some((b) => b.id === prev) ? prev : backups2[0] ? backups2[0].id : "");
       } catch (err) {
-        setError(errorText3(err));
+        setError(errorText4(err));
       } finally {
         setLoading(false);
       }
@@ -4007,7 +4516,7 @@
         await fn();
         if (okMessage) notifyUser(notify, okMessage, "");
       } catch (err) {
-        const message = errorText3(err);
+        const message = errorText4(err);
         setError(message);
         notifyUser(notify, message, "error");
       } finally {
@@ -4137,8 +4646,8 @@
         setAudit(res.audit || null);
         notifyUser(notify, "\u5BA1\u8BA1\u5DF2\u5BFC\u51FA\uFF08" + (res.audit && res.audit.count || 0) + " \u6761\uFF09", "");
       } catch (err) {
-        setError(errorText3(err));
-        notifyUser(notify, errorText3(err), "error");
+        setError(errorText4(err));
+        notifyUser(notify, errorText4(err), "error");
       } finally {
         setBusy("");
       }
@@ -4150,7 +4659,7 @@
           notifyUser(notify, label + "\u5DF2\u590D\u5236", "");
         } else notifyUser(notify, "\u5F53\u524D\u73AF\u5883\u4E0D\u652F\u6301\u526A\u8D34\u677F\uFF0C\u8BF7\u624B\u52A8\u590D\u5236", "error");
       } catch (err) {
-        notifyUser(notify, "\u590D\u5236\u5931\u8D25\uFF1A" + errorText3(err), "error");
+        notifyUser(notify, "\u590D\u5236\u5931\u8D25\uFF1A" + errorText4(err), "error");
       }
     }
     function downloadAudit() {
@@ -4173,7 +4682,7 @@
         }, 1500);
         notifyUser(notify, "\u5BA1\u8BA1\u5BFC\u51FA\u5DF2\u5F00\u59CB\u4E0B\u8F7D", "");
       } catch (err) {
-        notifyUser(notify, "\u4E0B\u8F7D\u5931\u8D25\uFF1A" + errorText3(err), "error");
+        notifyUser(notify, "\u4E0B\u8F7D\u5931\u8D25\uFF1A" + errorText4(err), "error");
       }
     }
     function encryptSync() {
@@ -4373,7 +4882,7 @@
   var polish_default = '/* ShellDock \xB7 Tideglass interface finish.\r\n   Loaded after the Stage 01/02 sheets. All hooks are existing product DOM:\r\n   no remote assets, no markup ownership changes, no motion when the user opts out. */\r\n\r\n/* \u2500\u2500 01 \xB7 Atmosphere and type \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root {\r\n  --sd-bg: #061118;\r\n  --sd-panel: #0b1c26;\r\n  --sd-panel2: #102a35;\r\n  --sd-border: rgba(164, 224, 221, .145);\r\n  --sd-text: #e8f4f2;\r\n  --sd-muted: #8daab0;\r\n  --sd-accent: #64f0cf;\r\n  --sd-accent2: #7ad9ff;\r\n  --sd-danger: #ff8e9e;\r\n  --sd-warn: #ffc16b;\r\n  --sd-field: rgba(4, 17, 25, .74);\r\n  --sd-focus: #86f9e5;\r\n  background:\r\n    radial-gradient(ellipse 58% 48% at 8% -12%, rgba(29, 142, 134, .28), transparent 68%),\r\n    radial-gradient(ellipse 44% 50% at 97% 1%, rgba(71, 91, 168, .23), transparent 72%),\r\n    radial-gradient(ellipse 55% 48% at 55% 116%, rgba(21, 91, 114, .18), transparent 72%),\r\n    linear-gradient(154deg, #071820 0%, #061118 45%, #07151c 100%);\r\n  background-attachment: local;\r\n  color: var(--sd-text);\r\n  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", var(--dsh-font-family-text, sans-serif);\r\n  font-size: 14px;\r\n  line-height: 1.5;\r\n  text-rendering: optimizeLegibility;\r\n  -webkit-font-smoothing: antialiased;\r\n  scrollbar-width: thin;\r\n  scrollbar-color: rgba(111, 190, 184, .35) transparent;\r\n}\r\n.sd-root::before {\r\n  content: "";\r\n  position: absolute;\r\n  inset: 0;\r\n  z-index: 0;\r\n  pointer-events: none;\r\n  background-image:\r\n    linear-gradient(rgba(159, 224, 227, .068) 1px, transparent 1px),\r\n    linear-gradient(90deg, rgba(159, 224, 227, .068) 1px, transparent 1px);\r\n  background-size: 58px 58px;\r\n  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95), rgba(0, 0, 0, .38) 48%, transparent 89%);\r\n  mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95), rgba(0, 0, 0, .38) 48%, transparent 89%);\r\n}\r\n.sd-root::after {\r\n  content: "";\r\n  position: absolute;\r\n  z-index: 0;\r\n  pointer-events: none;\r\n  width: 76%;\r\n  height: 74%;\r\n  left: 12%;\r\n  top: -39%;\r\n  border-radius: 50%;\r\n  background: radial-gradient(closest-side, rgba(76, 230, 204, .145), rgba(92, 137, 226, .055) 48%, transparent 75%);\r\n  filter: blur(20px);\r\n  animation: sd-tide 19s ease-in-out infinite alternate;\r\n  will-change: transform, opacity;\r\n}\r\n.sd-shell { position: relative; z-index: 1; padding: 8px 10px 7px; gap: 7px; }\r\n.sd-root ::selection { color: #f5fffc; background: rgba(100, 240, 207, .27); }\r\n.sd-root :focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }\r\n.sd-root * { scrollbar-width: thin; scrollbar-color: rgba(111, 184, 182, .3) transparent; }\r\n.sd-root ::-webkit-scrollbar { width: 9px; height: 9px; }\r\n.sd-root ::-webkit-scrollbar-track { background: transparent; }\r\n.sd-root ::-webkit-scrollbar-thumb {\r\n  border: 2px solid transparent;\r\n  border-radius: 99px;\r\n  background: rgba(125, 187, 186, .3);\r\n  background-clip: padding-box;\r\n}\r\n.sd-root ::-webkit-scrollbar-thumb:hover { background: rgba(100, 240, 207, .5); background-clip: padding-box; }\r\n\r\n/* \u2500\u2500 02 \xB7 Masthead, jewel mark and status lamps \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-top { padding: 0 2px; gap: 12px 16px; align-items: center; }\r\n.sd-root .sd-brand { gap: 12px; }\r\n.sd-root .sd-mark {\r\n  position: relative;\r\n  width: 42px;\r\n  height: 42px;\r\n  border-radius: 13px;\r\n  color: #042c2a;\r\n  background:\r\n    radial-gradient(circle at 30% 18%, rgba(255, 255, 255, .7), transparent 36%),\r\n    linear-gradient(140deg, #9efcea 0%, #52e6ce 34%, #2fc9bd 61%, #288fb9 100%);\r\n  box-shadow: 0 11px 28px -9px rgba(100, 240, 207, .68), 0 2px 8px rgba(0, 20, 24, .5), inset 0 1px 0 rgba(255, 255, 255, .64), inset 0 -2px 5px rgba(5, 72, 68, .26);\r\n  transition: transform .32s cubic-bezier(.2, .8, .2, 1), box-shadow .32s ease;\r\n}\r\n.sd-root .sd-mark svg { position: relative; z-index: 1; width: 24px; height: 24px; filter: drop-shadow(0 1px 1px rgba(255, 255, 255, .42)); }\r\n.sd-root .sd-brand:hover .sd-mark { transform: translateY(-2px) rotate(-3deg); box-shadow: 0 15px 34px -8px rgba(100, 240, 207, .8), 0 3px 10px rgba(0, 20, 24, .5), inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 -2px 5px rgba(5, 72, 68, .22); }\r\n.sd-root .sd-title {\r\n  margin: 0;\r\n  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  font-size: 22px;\r\n  font-weight: 700;\r\n  line-height: 1.1;\r\n  letter-spacing: .06em;\r\n  color: #f0faf8;\r\n  white-space: nowrap;\r\n  text-shadow: 0 0 26px rgba(100, 240, 207, .18), 0 1px 0 rgba(0, 0, 0, .35);\r\n}\r\n.sd-root .sd-sub {\r\n  display: flex;\r\n  align-items: center;\r\n  gap: 7px;\r\n  margin-top: 4px;\r\n  color: #80bdbd;\r\n  font: 600 9.5px/1.35 "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;\r\n  letter-spacing: .165em;\r\n  white-space: nowrap;\r\n}\r\n.sd-root .sd-sub::before { content: ""; width: 17px; height: 1px; border-radius: 1px; background: linear-gradient(90deg, var(--sd-accent), rgba(100, 240, 207, 0)); box-shadow: 0 0 8px rgba(100, 240, 207, .5); }\r\n.sd-root .sd-actions { gap: 5px; justify-content: flex-end; align-items: center; }\r\n.sd-root .sd-badge, .sd-root .sd-pill {\r\n  display: inline-flex;\r\n  align-items: center;\r\n  gap: 6px;\r\n  padding: 4px 9px;\r\n  border: 1px solid rgba(163, 227, 222, .12);\r\n  border-radius: 999px;\r\n  color: #9ab6b9;\r\n  background: linear-gradient(180deg, rgba(173, 235, 227, .055), rgba(173, 235, 227, .015));\r\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);\r\n  font: 500 10.5px/1.25 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  letter-spacing: .045em;\r\n  white-space: nowrap;\r\n}\r\n.sd-root .sd-badge { height: 30px; padding: 0 11px; margin-right: 4px; color: #a9c8c7; background: rgba(7, 24, 34, .58); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 8px 20px -16px rgba(0, 0, 0, .8); backdrop-filter: blur(12px); }\r\n.sd-root .sd-zone-actions .sd-pill { color: #7fa9ad; background: rgba(4, 17, 25, .44); border-color: rgba(158, 220, 216, .09); box-shadow: none; }\r\n.sd-root .sd-dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: #6d8a8f; flex: none; transition: background .25s ease, box-shadow .25s ease; }\r\n.sd-root .sd-dot.ok { background: var(--sd-accent); box-shadow: 0 0 9px rgba(100, 240, 207, .7); animation: sd-breathe-mint 2.6s ease-in-out infinite; }\r\n.sd-root .sd-dot.warn { background: var(--sd-warn); box-shadow: 0 0 9px rgba(255, 193, 107, .38); animation: sd-breathe-amber 3.2s ease-in-out infinite; }\r\n.sd-root .sd-foot {\r\n  padding: 4px 4px 0;\r\n  gap: 6px 16px;\r\n  border-top: 1px solid rgba(160, 224, 221, .08);\r\n  color: #76969d;\r\n  font: 500 10px/1.45 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  letter-spacing: .035em;\r\n}\r\n.sd-root .sd-statusline { gap: 8px; }\r\n.sd-root .sd-foot .sd-pill { padding: 2px 8px; border-color: rgba(100, 240, 207, .14); background: rgba(100, 240, 207, .06); color: #8dd9cf; font-size: 9.5px; box-shadow: none; }\r\n\r\n/* \u2500\u2500 03 \xB7 Tactile controls and fields \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-btn {\r\n  min-height: 30px;\r\n  padding: 6px 12px;\r\n  gap: 6px;\r\n  border: 1px solid rgba(170, 228, 224, .16);\r\n  border-radius: 10px;\r\n  background: linear-gradient(180deg, rgba(26, 55, 67, .94), rgba(13, 36, 48, .94));\r\n  color: #d5e9e8;\r\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .055), 0 6px 16px -13px rgba(0, 0, 0, .9);\r\n  font: 500 12px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif);\r\n  letter-spacing: .015em;\r\n  transition: transform .17s cubic-bezier(.2, .8, .2, 1), background .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease;\r\n}\r\n.sd-root .sd-btn:hover:not(:disabled) { transform: translateY(-1px); border-color: rgba(121, 238, 222, .36); background: linear-gradient(180deg, rgba(29, 68, 78, .98), rgba(15, 43, 55, .98)); color: #f0fbf9; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 22px -13px rgba(0, 0, 0, .9), 0 0 18px -12px rgba(100, 240, 207, .65); }\r\n.sd-root .sd-btn:active:not(:disabled) { transform: translateY(0) scale(.985); }\r\n.sd-root .sd-btn.ghost { background: rgba(140, 214, 211, .025); border-color: rgba(164, 224, 221, .09); color: #a9c6c8; box-shadow: none; }\r\n.sd-root .sd-btn.ghost:hover:not(:disabled) { background: rgba(100, 240, 207, .085); border-color: rgba(100, 240, 207, .22); color: #e7fcf7; }\r\n.sd-root .sd-btn.primary {\r\n  border-color: rgba(184, 255, 241, .54);\r\n  background: linear-gradient(135deg, #73f3d8 0%, #4ee2ca 38%, #3dc5d6 100%);\r\n  color: #032b28;\r\n  font-weight: 650;\r\n  box-shadow: 0 9px 24px -11px rgba(73, 228, 204, .85), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(8, 92, 94, .18);\r\n  text-shadow: 0 1px 0 rgba(255, 255, 255, .18);\r\n}\r\n.sd-root .sd-btn.primary:hover:not(:disabled) { border-color: rgba(213, 255, 246, .8); background: linear-gradient(135deg, #8efae2 0%, #62edda 38%, #55d5e5 100%); color: #02201e; box-shadow: 0 12px 28px -10px rgba(73, 228, 204, .95), inset 0 1px 0 rgba(255, 255, 255, .58); }\r\n.sd-root .sd-btn.danger { border-color: rgba(255, 142, 158, .3); background: linear-gradient(180deg, rgba(74, 31, 43, .54), rgba(42, 20, 31, .58)); color: #ffb9c2; }\r\n.sd-root .sd-btn.danger:hover:not(:disabled) { border-color: rgba(255, 142, 158, .58); background: linear-gradient(180deg, rgba(104, 40, 55, .68), rgba(62, 24, 37, .68)); color: #ffe3e7; box-shadow: 0 10px 22px -14px rgba(255, 142, 158, .65); }\r\n.sd-root .sd-top .sd-actions > .sd-btn { min-height: 30px; padding: 5px 10px; border-color: transparent; background: transparent; color: #a4c2c5; font-size: 11.5px; box-shadow: none; }\r\n.sd-root .sd-top .sd-actions > .sd-btn:hover:not(:disabled), .sd-root .sd-top .sd-actions > .sd-btn[aria-expanded="true"] { border-color: rgba(100, 240, 207, .2); background: rgba(100, 240, 207, .08); color: #e9fdf8; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045); }\r\n.sd-root .sd-iconbtn { width: 28px; height: 28px; border-radius: 9px; color: #89aeb2; transition: color .18s ease, background .18s ease, border-color .18s ease, transform .18s ease; }\r\n.sd-root .sd-iconbtn:hover:not(:disabled) { transform: translateY(-1px); color: #e8fcf7; background: rgba(100, 240, 207, .09); border-color: rgba(100, 240, 207, .17); }\r\n\r\n.sd-root .sd-input, .sd-root .sd-select, .sd-root .sd-textarea, .sd-root .sd-command-input {\r\n  height: 34px;\r\n  padding: 7px 11px;\r\n  border: 1px solid rgba(155, 221, 218, .16);\r\n  border-radius: 10px;\r\n  background: linear-gradient(180deg, rgba(4, 17, 25, .82), rgba(7, 24, 33, .68));\r\n  color: #e2f3f0;\r\n  font-family: "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif);\r\n  font-size: 12.5px;\r\n  line-height: 1.45;\r\n  box-shadow: inset 0 2px 7px rgba(0, 0, 0, .2), 0 1px 0 rgba(255, 255, 255, .025);\r\n  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;\r\n}\r\n.sd-root .sd-textarea { height: auto; min-height: 68px; resize: vertical; }\r\n.sd-root .sd-select, .sd-root .sd-setting select { color-scheme: dark; }\r\n.sd-root .sd-select option, .sd-root .sd-setting select option { background: #0b202b; color: #e4f4f2; }\r\n.sd-root .sd-input::placeholder, .sd-root .sd-textarea::placeholder, .sd-root .sd-command-input::placeholder { color: #66868e; opacity: 1; }\r\n.sd-root .sd-input:hover:not(:disabled), .sd-root .sd-select:hover:not(:disabled), .sd-root .sd-textarea:hover:not(:disabled), .sd-root .sd-command-input:hover:not(:disabled) { border-color: rgba(141, 229, 221, .31); }\r\n.sd-root .sd-input:focus, .sd-root .sd-select:focus, .sd-root .sd-textarea:focus, .sd-root .sd-command-input:focus {\r\n  outline: 2px solid var(--sd-focus);\r\n  outline-offset: 2px;\r\n  border-color: rgba(100, 240, 207, .56);\r\n  background: rgba(4, 21, 29, .94);\r\n  box-shadow: 0 0 0 4px rgba(100, 240, 207, .09), inset 0 2px 7px rgba(0, 0, 0, .18);\r\n}\r\n.sd-root input[type="checkbox"], .sd-root input[type="radio"] { accent-color: #4de2cb; }\r\n.sd-root input[type="range"] { accent-color: var(--sd-accent); }\r\n.sd-root .sd-banner {\r\n  padding: 10px 14px;\r\n  gap: 9px;\r\n  border: 1px solid rgba(255, 193, 107, .25);\r\n  border-radius: 12px;\r\n  background: linear-gradient(90deg, rgba(255, 193, 107, .115), rgba(255, 193, 107, .035));\r\n  color: #ffe1a8;\r\n  box-shadow: inset 3px 0 0 rgba(255, 193, 107, .68), 0 10px 26px -24px rgba(255, 193, 107, .6);\r\n  font-size: 12px;\r\n  line-height: 1.6;\r\n}\r\n.sd-root .sd-banner.error { border-color: rgba(255, 142, 158, .3); background: linear-gradient(90deg, rgba(255, 142, 158, .113), rgba(255, 142, 158, .03)); color: #ffd0d6; box-shadow: inset 3px 0 0 rgba(255, 142, 158, .72); }\r\n.sd-root .sd-banner strong { color: #fff1cc; }\r\n\r\n/* \u2500\u2500 04 \xB7 Tideglass panels and headers \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n/* Stacked columns have no separator in flow. Keep both panes sized, even in reverse order. */\r\n.sd-root .sd-grid.stacked { display: flex; flex-direction: column; flex: none; gap: 8px; }\r\n.sd-root .sd-grid.stacked .sd-column { display: flex; flex-direction: column; gap: 8px; }\r\n.sd-root .stacked .sd-left > .sd-zone { min-height: 100px; }\r\n.sd-root .stacked .sd-left > .sd-zone:has(.sd-sessions-body) { height: clamp(260px, 32vh, 340px); }\r\n.sd-root .stacked .sd-right > .sd-zone { min-height: 300px; height: 45vh; }\r\n.sd-root .stacked .sd-right > .sd-terminal { height: var(--sd-terminal-height); }\r\n.sd-root .sd-zone > .sd-body { padding: 7px 9px; }\r\n.sd-root .sd-terminal > .sd-body, .sd-root .sd-zone > .sd-tools-body, .sd-root .sd-zone > .sd-sessions-body {\r\n  display: flex; flex-direction: column; padding: 0;\r\n}\r\n.sd-root .sd-zone-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\r\n.sd-root .sd-zone {\r\n  position: relative;\r\n  border: 1px solid rgba(160, 225, 220, .135);\r\n  border-radius: 18px;\r\n  background: linear-gradient(156deg, rgba(18, 43, 53, .82) 0%, rgba(9, 27, 37, .89) 50%, rgba(6, 21, 31, .92) 100%);\r\n  box-shadow: 0 24px 48px -32px rgba(0, 0, 0, .96), inset 0 1px 0 rgba(233, 255, 250, .06), inset 0 -1px 0 rgba(0, 0, 0, .22);\r\n  backdrop-filter: blur(18px) saturate(116%);\r\n  transition: border-color .24s ease, box-shadow .24s ease, background .24s ease;\r\n  animation: sd-panel-in .48s cubic-bezier(.2, .8, .2, 1) both;\r\n}\r\n.sd-root .sd-right .sd-zone { animation-delay: .055s; }\r\n.sd-root .sd-zone::before {\r\n  content: "";\r\n  position: absolute;\r\n  z-index: 2;\r\n  top: 0;\r\n  left: 23px;\r\n  right: 23px;\r\n  height: 1px;\r\n  pointer-events: none;\r\n  background: linear-gradient(90deg, transparent, rgba(187, 252, 240, .47) 28%, rgba(122, 217, 255, .27) 72%, transparent);\r\n}\r\n.sd-root .sd-zone:hover { border-color: rgba(156, 234, 223, .225); box-shadow: 0 27px 52px -31px rgba(0, 0, 0, .98), 0 0 38px -27px rgba(100, 240, 207, .32), inset 0 1px 0 rgba(233, 255, 250, .08); }\r\n/* showGrid=false keeps the original \u201Cplain canvas\u201D contract: no panel skin on rest or hover. */\r\n.sd-root[data-grid="false"] .sd-zone,\r\n.sd-root[data-grid="false"] .sd-zone:hover { border-color: transparent; background: transparent; box-shadow: none; backdrop-filter: none; }\r\n.sd-root[data-grid="false"] .sd-zone::before { display: none; }\r\n.sd-root .sd-zone-head {\r\n  min-height: 34px;\r\n  padding: 4px 9px;\r\n  gap: 6px;\r\n  border-bottom: 1px solid rgba(162, 224, 222, .085);\r\n  background: linear-gradient(180deg, rgba(255, 255, 255, .042), rgba(255, 255, 255, .006));\r\n}\r\n.sd-root .sd-zone-title { gap: 6px; color: #d8efec; font: 600 12.5px/1.3 "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif); letter-spacing: .045em; }\r\n.sd-root .sd-zone-title > svg {\r\n  width: 21px;\r\n  height: 21px;\r\n  padding: 3px;\r\n  flex: none;\r\n  opacity: 1;\r\n  border-radius: 7px;\r\n  color: #86f3df;\r\n  background: rgba(100, 240, 207, .075);\r\n  box-shadow: inset 0 0 0 1px rgba(100, 240, 207, .105);\r\n  filter: drop-shadow(0 0 7px rgba(100, 240, 207, .22));\r\n}\r\n.sd-root .sd-zone-actions { gap: 7px; flex-wrap: nowrap; }\r\n\r\n/* separators keep the same keyboard/drag hit areas; only the visual rail changes. */\r\n.sd-root .sd-split:before { background: rgba(118, 174, 179, .36); transition: background .18s ease, opacity .18s ease, transform .18s ease, box-shadow .18s ease; }\r\n.sd-root .sd-split.horizontal:before { width: 48px; height: 3px; border-radius: 99px; background: linear-gradient(90deg, rgba(100, 240, 207, .1), rgba(121, 221, 217, .57), rgba(122, 217, 255, .16)); box-shadow: 0 0 11px rgba(100, 240, 207, .12); }\r\n.sd-root .sd-split:hover:before, .sd-root .sd-split:focus-visible:before, .sd-root .sd-split[data-dragging="true"]:before { background: linear-gradient(90deg, rgba(100, 240, 207, .25), var(--sd-accent), rgba(122, 217, 255, .35)); box-shadow: 0 0 14px rgba(100, 240, 207, .45); }\r\n.sd-root .sd-split[data-dragging="true"] { background: rgba(100, 240, 207, .055); }\r\n.sd-root .sd-vsplit:before { left: 4px; width: 2px; border-radius: 99px; opacity: .6; background: linear-gradient(180deg, transparent, rgba(100, 240, 207, .36) 28%, rgba(122, 217, 255, .25) 72%, transparent); }\r\n.sd-root .sd-vsplit:hover:before, .sd-root .sd-vsplit:focus-visible:before, .sd-root .sd-vsplit[data-dragging="true"]:before { background: linear-gradient(180deg, rgba(100, 240, 207, .1), var(--sd-accent), rgba(122, 217, 255, .38)); opacity: 1; box-shadow: 0 0 12px rgba(100, 240, 207, .32); }\r\n.sd-root .sd-vsplit[data-dragging="true"] { background: rgba(100, 240, 207, .045); }\r\n\r\n/* \u2500\u2500 05 \xB7 Monitor \xB7 three warm instrument cells \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .xd-monitor { gap: 8px; }\r\n.sd-root .xd-monitor .xd-metrics { gap: 7px; }\r\n.sd-root .xd-monitor:not(.xd-compact) .xd-metrics { flex: none; }\r\n.sd-root .xd-monitor .sd-metric {\r\n  position: relative;\r\n  overflow: hidden;\r\n  padding: 9px 9px 8px;\r\n  border: 1px solid rgba(169, 230, 223, .095);\r\n  border-radius: 11px;\r\n  background: linear-gradient(155deg, rgba(173, 234, 225, .072), rgba(166, 221, 219, .014));\r\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);\r\n}\r\n.sd-root .xd-monitor .sd-metric::before { content: ""; position: absolute; left: 9px; right: 24%; top: 0; height: 1px; background: linear-gradient(90deg, rgba(100, 240, 207, .62), transparent); opacity: .8; }\r\n.sd-root .xd-monitor .xd-cpu-metric::before { background: linear-gradient(90deg, #64f0cf, transparent); }\r\n.sd-root .xd-monitor .xd-mem-metric::before { background: linear-gradient(90deg, #c4a8ff, transparent); }\r\n.sd-root .xd-monitor .xd-net-metric::before { background: linear-gradient(90deg, #ffc16b, transparent); }\r\n.sd-root .xd-monitor .sd-metric-label { margin-bottom: 4px; color: #84a8ad; font: 500 9.5px/1.2 "Bahnschrift", "Microsoft YaHei UI", sans-serif; letter-spacing: .075em; }\r\n.sd-root .xd-monitor .sd-metric-value { color: #a6faeb; font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif; font-size: 19px; font-weight: 700; line-height: 1.22; letter-spacing: .012em; text-shadow: 0 0 17px rgba(100, 240, 207, .19); }\r\n.sd-root .xd-monitor .xd-mem-metric .sd-metric-value { color: #d9c8ff; text-shadow: 0 0 17px rgba(196, 168, 255, .18); }\r\n.sd-root .xd-monitor .sd-metric-value small { margin-left: 2px; color: #86b1b0; font-size: 9.5px; font-weight: 500; opacity: .8; }\r\n.sd-root .xd-monitor .sd-metric-value.xd-netvalue { color: #ffe2ae; font-size: 11.5px; line-height: 1.45; font-weight: 600; letter-spacing: 0; text-shadow: none; }\r\n.sd-root .xd-monitor-id { color: #718f96; font-size: 10.5px; line-height: 1.45; letter-spacing: .015em; }\r\n/* WS-07 compact monitor: keep the three warm readouts, but return to a two-row instrument strip. */\r\n.sd-root .xd-monitor.xd-compact { gap: 2px; }\r\n.sd-root .xd-monitor.xd-compact .xd-metrics { gap: 0 10px; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric::before { display: none; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric-label { margin: 0; font-size: 9px; line-height: 13px; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric-value,\r\n.sd-root .xd-monitor.xd-compact .sd-metric-value.xd-netvalue { font-size: 10.5px; line-height: 13px; font-weight: 600; }\r\n.sd-root .xd-monitor.xd-compact .sd-metric-value small { font-size: 8.5px; }\r\n.sd-root .xd-monitor.xd-compact .xd-monitor-id { font-size: 10.5px; line-height: 13px; }\r\n\r\n/* \u2500\u2500 06 \xB7 Session composer and hand-off rows \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-session-connect { gap: 6px; padding: 0 8px 7px; overflow: auto; }\r\n.sd-root .sd-session-top {\r\n  margin: 6px 8px;\r\n  padding: 3px 5px 3px 7px;\r\n  gap: 7px;\r\n  border: 1px solid rgba(160, 224, 220, .1);\r\n  border-radius: 10px;\r\n  background: linear-gradient(100deg, rgba(4, 17, 26, .53), rgba(18, 47, 57, .28));\r\n  color: #8cabb0;\r\n  font-size: 10.5px;\r\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025);\r\n}\r\n.sd-root .sd-session-top > span:first-child { color: #b0cdcc; font-weight: 500; letter-spacing: .055em; }\r\n.sd-root .sd-session-top > span[aria-live] { padding: 2px 7px; border: 1px solid rgba(122, 217, 255, .11); border-radius: 999px; background: rgba(122, 217, 255, .06); color: #86c6cf; font-size: 9.5px; line-height: 1.45; }\r\n.sd-root .sd-session-top .sd-btn { min-height: 24px; border: 1px solid rgba(100, 240, 207, .18); border-radius: 8px; background: rgba(100, 240, 207, .075); color: #8df3df; box-shadow: none; }\r\n.sd-root .sd-session-top .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .37); background: rgba(100, 240, 207, .14); color: #e2fff8; }\r\n.sd-root .sd-session-connect .sd-empty { position: relative; min-height: 58px; padding: 5px 3px; flex: none; align-items: flex-start; justify-content: center; gap: 3px; text-align: left; border-radius: 10px; }\r\n.sd-root .sd-session-connect .sd-empty > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 21px; height: 21px; color: #73e8d2; opacity: .75; filter: drop-shadow(0 0 7px rgba(100, 240, 207, .24)); }\r\n.sd-root .sd-session-connect .sd-empty strong { color: #c9e8e4; font-size: 11.5px; font-weight: 600; letter-spacing: .025em; }\r\n.sd-root .sd-session-connect .sd-empty > span { color: #789aa1; font-size: 10.5px; line-height: 1.55; }\r\n.sd-root .sd-quick { gap: 5px; min-height: 110px; }\r\n.sd-root .sd-session-connect .sd-quick-head { gap: 6px; align-items: center; }\r\n.sd-root .sd-quick-head input { flex: 1 1 100%; width: 100%; min-width: 0; height: 29px; padding: 0 8px; border-radius: 7px; }\r\n.sd-root .sd-session-connect .sd-quick-head .sd-btn { min-height: 27px; padding: 4px 8px; gap: 4px; border: 1px solid rgba(151, 222, 217, .13); border-radius: 8px; background: rgba(141, 219, 214, .045); color: #9ac5c6; font-size: 10.5px; font-weight: 500; letter-spacing: .015em; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035); }\r\n.sd-root .sd-session-connect .sd-quick-head .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .29); background: rgba(100, 240, 207, .1); color: #e7fff9; }\r\n.sd-root .sd-quick-list { gap: 2px; padding-right: 2px; }\r\n.sd-root .sd-quick-label {\r\n  display: flex;\r\n  align-items: center;\r\n  gap: 9px;\r\n  padding: 7px 4px 4px;\r\n  color: #759ca5;\r\n  font: 600 9px/1.5 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  letter-spacing: .115em;\r\n  text-transform: uppercase;\r\n}\r\n.sd-root .sd-quick-label::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(128, 214, 208, .17), transparent); }\r\n.sd-root .sd-row {\r\n  position: relative;\r\n  min-height: 32px;\r\n  gap: 8px;\r\n  padding: 5px 8px;\r\n  border: 1px solid transparent;\r\n  border-radius: 10px;\r\n  color: inherit;\r\n  background: rgba(151, 224, 215, .012);\r\n  transition: background .17s ease, border-color .17s ease, box-shadow .17s ease, color .17s ease;\r\n}\r\n.sd-root .sd-row:hover { background: rgba(132, 230, 216, .068); border-color: rgba(147, 230, 220, .125); }\r\n.sd-root .sd-row[data-selected="true"] { background-color: rgba(100, 240, 207, .06); background-image: linear-gradient(90deg, rgba(100, 240, 207, .13), rgba(122, 217, 255, .045)); border-color: rgba(100, 240, 207, .21); box-shadow: inset 2px 0 0 var(--sd-accent), inset 0 1px 0 rgba(255, 255, 255, .035); color: #f0fffb; }\r\n.sd-root .sd-row[data-selected="true"]:hover { background-color: rgba(100, 240, 207, .06); background-image: linear-gradient(90deg, rgba(100, 240, 207, .175), rgba(122, 217, 255, .065)); }\r\n.sd-root .sd-row:disabled { opacity: .46; }\r\n.sd-root .sd-row > [aria-hidden] { flex: none; width: 10px; color: #6bafb0; font-size: 10px; line-height: 1.4; text-align: center; }\r\n.sd-root .sd-row[data-kind="folder"] { color: #a5c5c6; }\r\n.sd-root .sd-row[data-kind="folder"] > [aria-hidden] { color: #ffca82; font-size: 11px; text-shadow: 0 0 10px rgba(255, 193, 107, .27); }\r\n.sd-root .sd-row[data-kind="folder"] .sd-row-meta { padding: 2px 6px; border: 1px solid rgba(255, 193, 107, .15); border-radius: 999px; background: rgba(255, 193, 107, .055); color: #d3ae7c; font-size: 9px; letter-spacing: .08em; line-height: 1.45; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"] { flex-wrap: wrap; align-items: center; row-gap: 0; min-height: 43px; padding-top: 5px; padding-bottom: 5px; column-gap: 7px; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"] > [aria-hidden] { align-self: flex-start; width: 9px; margin-top: 3px; color: var(--sd-accent); font-size: 11px; filter: drop-shadow(0 0 5px rgba(100, 240, 207, .36)); }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"] > .sd-row-main { flex: 1 1 0%; min-width: 0; color: #d1e8e6; font-size: 12.5px; font-weight: 600; line-height: 1.45; letter-spacing: .018em; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"] > .sd-row-meta { flex: 1 1 100%; padding-left: 16px; color: #789aa2; font: 400 10px/1.5 "Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-main { color: #f1fffb; }\r\n.sd-root .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-meta { color: #95c5bf; }\r\n\r\n/* \u2500\u2500 07 \xB7 Terminal \xB7 calm glass, warm lamp, living caret \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-zone.sd-terminal {\r\n  container-type: inline-size;\r\n  border-color: rgba(123, 224, 214, .17);\r\n  background: linear-gradient(155deg, rgba(8, 30, 39, .975) 0%, rgba(5, 20, 29, .985) 56%, rgba(4, 17, 26, .99) 100%);\r\n  box-shadow: 0 26px 52px -31px rgba(0, 0, 0, .98), inset 0 1px 0 rgba(211, 255, 247, .07), 0 0 44px -32px rgba(100, 240, 207, .44);\r\n}\r\n.sd-root .sd-split-pane + .sd-split-pane { border-left: 1px solid var(--sd-border); }\r\n@container (max-width: 480px) {\r\n  .sd-root .sd-terminal-split { flex-direction: column; }\r\n  .sd-root .sd-split-pane + .sd-split-pane { border-left: 0; border-top: 1px solid var(--sd-border); }\r\n}\r\n.sd-root .sd-terminal .sd-zone-head { background: linear-gradient(180deg, rgba(138, 244, 224, .075), rgba(22, 62, 74, .16)); border-bottom-color: rgba(125, 220, 211, .12); }\r\n.sd-root .sd-terminal .sd-zone-title > svg { color: #82edf9; background: rgba(122, 217, 255, .08); box-shadow: inset 0 0 0 1px rgba(122, 217, 255, .13); filter: drop-shadow(0 0 8px rgba(122, 217, 255, .28)); }\r\n.sd-root .sd-screen:not(.xd-term-screen) {\r\n  position: relative;\r\n  isolation: isolate;\r\n  justify-content: center;\r\n  overflow: hidden;\r\n  padding: 14px 16px;\r\n  color: #aac8c9;\r\n  background:\r\n    radial-gradient(ellipse 68% 95% at 10% 2%, rgba(43, 176, 155, .11), transparent 64%),\r\n    radial-gradient(ellipse 55% 85% at 95% 100%, rgba(72, 122, 191, .095), transparent 67%),\r\n    linear-gradient(180deg, #071922 0%, #05131d 100%);\r\n}\r\n.sd-root .sd-screen:not(.xd-term-screen)::before {\r\n  content: "";\r\n  position: absolute;\r\n  inset: 0;\r\n  z-index: -1;\r\n  pointer-events: none;\r\n  background-image: linear-gradient(rgba(133, 225, 216, .065) 1px, transparent 1px), linear-gradient(90deg, rgba(133, 225, 216, .065) 1px, transparent 1px);\r\n  background-size: 34px 34px;\r\n  -webkit-mask-image: radial-gradient(ellipse 75% 100% at 12% 60%, #000, transparent 77%);\r\n  mask-image: radial-gradient(ellipse 75% 100% at 12% 60%, #000, transparent 77%);\r\n}\r\n.sd-root .sd-screen:not(.xd-term-screen)::after {\r\n  content: "";\r\n  position: absolute;\r\n  right: 9%;\r\n  top: 50%;\r\n  z-index: -1;\r\n  width: 240px;\r\n  height: 240px;\r\n  margin-top: -120px;\r\n  pointer-events: none;\r\n  border-radius: 50%;\r\n  border: 1px solid rgba(127, 231, 218, .15);\r\n  box-shadow: 0 0 0 28px rgba(100, 240, 207, .028), 0 0 0 58px rgba(102, 164, 231, .02), inset 0 0 44px rgba(100, 240, 207, .055);\r\n  animation: sd-orbit 26s linear infinite;\r\n}\r\n.sd-root .sd-screen-hint { position: relative; max-width: 680px; margin: auto 0; padding-left: 20px; color: #afcfce; font: 500 12.5px/1.9 "Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; letter-spacing: .015em; }\r\n.sd-root .sd-screen-hint::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 2px; border-radius: 2px; background: linear-gradient(180deg, var(--sd-accent), #69cbee 58%, transparent); box-shadow: 0 0 12px rgba(100, 240, 207, .45); }\r\n.sd-root .sd-screen-prompt { display: inline-block; margin-right: 6px; padding: 2px 9px 3px; border: 1px solid rgba(100, 240, 207, .16); border-radius: 7px; background: rgba(100, 240, 207, .08); color: #8ff8e3; font-weight: 600; letter-spacing: .025em; text-shadow: 0 0 12px rgba(100, 240, 207, .25); }\r\n\r\n.sd-root .xd-term-screen.sd-screen {\r\n  position: relative;\r\n  padding: 6px 9px;\r\n  color: #d4eae8;\r\n  background:\r\n    radial-gradient(ellipse 72% 64% at 10% -8%, rgba(45, 169, 153, .11), transparent 68%),\r\n    linear-gradient(180deg, #061620 0%, #04111a 100%);\r\n  scrollbar-color: rgba(111, 184, 182, .34) transparent;\r\n}\r\n.sd-root .xd-term-lines {\r\n  --xd-line-height: 18px;\r\n  position: relative; height: 100%; overflow: clip; white-space: pre;\r\n  font: 400 12.5px/var(--xd-line-height) "Cascadia Mono", Consolas, "Liberation Mono", monospace;\r\n  font-variant-ligatures: none; font-kerning: none; letter-spacing: 0; word-spacing: 0;\r\n}\r\n.sd-root .xd-term-probe { position: absolute; right: 100%; visibility: hidden; width: 100ch; height: var(--xd-line-height); }\r\n.sd-root .xd-term-line { height: var(--xd-line-height); }\r\n.sd-root .xd-term-cell { display: inline-block; vertical-align: top; text-align: center; }\r\n.sd-root .xd-term-anchor { position: absolute; width: 1ch; height: var(--xd-line-height); top: 0; left: 0; pointer-events: none; }\r\n.sd-root .xd-term-cursor { position: absolute; inset: 0; background: #7ef4dc; border-radius: 1px; opacity: .58; }\r\n.sd-root .xd-term-screen:focus-within .xd-term-cursor { animation: sd-caret 1.12s steps(1, end) infinite; }\r\n.sd-root [data-cursor-shape="bar"] .xd-term-cursor { width: 2px; opacity: 1; }\r\n.sd-root [data-cursor-shape="underline"] .xd-term-cursor { top: auto; height: 2px; opacity: 1; }\r\n.sd-root [data-cursor-shape="block"] .xd-term-cursor { background: rgba(126, 244, 220, .68); }\r\n.sd-root .xd-term-title { color: #e4f8f3; font: 600 17px/1.4 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .03em; }\r\n.sd-root .xd-term-placeholder { padding: 6px 8px; color: #9fbebf; font: 500 12px/1.9 "Cascadia Code", Consolas, "Microsoft YaHei UI", monospace; }\r\n.sd-root .xd-term-status { margin: 4px 8px 0; padding: 4px 8px; border: 1px solid rgba(255, 142, 158, .32); border-radius: 10px; background: linear-gradient(90deg, rgba(100, 33, 48, .58), rgba(57, 25, 37, .56)); color: #ffc3cb; font-size: 11.5px; line-height: 1.6; box-shadow: inset 2px 0 0 rgba(255, 142, 158, .72); }\r\n.sd-root .sd-command-bar {\r\n  gap: 5px;\r\n  padding: 4px 7px;\r\n  border-top: 1px solid rgba(139, 221, 214, .115);\r\n  background: linear-gradient(180deg, rgba(7, 23, 32, .86), rgba(4, 16, 24, .95));\r\n}\r\n.sd-root .sd-command-prompt { flex: none; color: #94f9e6; font: 700 13px/1 Consolas, monospace; cursor: text; }\r\n.sd-root .sd-command-input { height: 28px; padding: 0 8px; border-radius: 6px; font: 400 12.5px/1.4 "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; }\r\n.sd-root .sd-split-pane .sd-command-prompt { display: none; }\r\n.sd-root .xd-term-command .sd-btn { min-height: 28px; padding: 0 9px; border-radius: 6px; white-space: nowrap; border-color: rgba(174, 255, 239, .44); background: linear-gradient(135deg, #6af1d6, #45d0d1); color: #032925; font-weight: 650; box-shadow: 0 8px 20px -11px rgba(73, 228, 204, .84), inset 0 1px 0 rgba(255, 255, 255, .4); }\r\n.sd-root .xd-term-command .sd-btn:hover:not(:disabled) { border-color: rgba(210, 255, 246, .75); background: linear-gradient(135deg, #8afbe5, #60dfe1); color: #021e1c; }\r\n.sd-root .xd-term-command .sd-btn:disabled { opacity: .38; border-color: rgba(170, 228, 224, .16); background: linear-gradient(180deg, rgba(26, 55, 67, .86), rgba(13, 36, 48, .86)); color: #a4bfc1; box-shadow: none; }\r\n\r\n/* \u2500\u2500 08 \xB7 Tool bay and tab rail \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-tabs { gap: 2px; padding: 4px 7px; border-bottom: 1px solid rgba(160, 224, 221, .09); background: linear-gradient(180deg, rgba(255, 255, 255, .018), rgba(2, 14, 23, .27)); }\r\n.sd-root .sd-tab { top: 0; padding: 4px 9px; white-space: nowrap; border: 1px solid transparent; border-radius: 9px; color: #86a8ad; background: transparent; font: 500 11.5px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .02em; transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease; }\r\n.sd-root .sd-tab:hover { color: #dff5f2; background: rgba(144, 226, 218, .075); border-color: transparent; }\r\n.sd-root .sd-tab[aria-selected="true"] { color: #eafffa; background-color: rgba(100, 240, 207, .08); background-image: linear-gradient(135deg, rgba(100, 240, 207, .18), rgba(122, 217, 255, .095)); border-color: rgba(100, 240, 207, .25); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .075), 0 5px 16px -11px rgba(100, 240, 207, .75); font-weight: 600; }\r\n.sd-root .sd-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 26%; right: 26%; bottom: -1px; height: 2px; border-radius: 99px; background: linear-gradient(90deg, transparent, #7bf5df, transparent); box-shadow: 0 0 8px rgba(100, 240, 207, .52); }\r\n.sd-root #sd-tool-pane { padding: 0; background: radial-gradient(ellipse at 95% 0%, rgba(93, 163, 223, .045), transparent 48%); }\r\n.sd-root .xd-tool { gap: 6px; padding: 7px 9px; color: #c1dad9; font-size: 12px; line-height: 1.6; }\r\n.sd-root .xd-tool.xd-placeholder { justify-content: center; align-items: flex-start; gap: 5px; padding: 10px 14px; background: radial-gradient(ellipse 58% 85% at 8% 20%, rgba(100, 240, 207, .065), transparent 66%); }\r\n.sd-root .xd-tool.xd-placeholder::before { content: "\u276F_"; display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 6px; flex: none; border: 1px solid rgba(100, 240, 207, .22); border-radius: 14px; background: linear-gradient(145deg, rgba(100, 240, 207, .145), rgba(122, 217, 255, .045)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 14px 28px -19px rgba(100, 240, 207, .62); color: #8df4e0; font: 700 15px/1 "Cascadia Code", Consolas, monospace; letter-spacing: -.09em; text-indent: -.09em; text-shadow: 0 0 13px rgba(100, 240, 207, .3); }\r\n.sd-root .xd-tool.xd-placeholder strong { color: #def3f0; font: 600 13.5px/1.55 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }\r\n.sd-root .xd-tool.xd-placeholder p { max-width: 450px; color: #84a5ab; font-size: 11.5px; line-height: 1.85; }\r\n.sd-root .xd-toolbar { gap: 5px; }\r\n.sd-root .xd-dim, .sd-root .xd-hint { color: #7e9ca3; font-size: 10.5px; line-height: 1.65; }\r\n.sd-root .xd-quickcmd { padding: 3px 8px; border: 1px solid rgba(147, 214, 217, .075); border-radius: 6px; background: rgba(132, 203, 218, .055); color: #a8c9d2; font-family: "Cascadia Code", Consolas, monospace; }\r\n.sd-root .xd-result { max-height: 230px; padding: 9px 11px; border: 1px solid rgba(147, 220, 217, .12); border-radius: 11px; background: linear-gradient(155deg, rgba(3, 14, 22, .81), rgba(8, 24, 33, .62)); box-shadow: inset 0 1px 16px rgba(0, 0, 0, .17); }\r\n.sd-root .xd-result-head { margin-bottom: 7px; color: #91b9be; font-size: 10.5px; }\r\n.sd-root .xd-output { color: #c4dedd; font-size: 11px; line-height: 1.7; }\r\n.sd-root .xd-table { font-size: 11.5px; }\r\n.sd-root .xd-table th { padding: 5px 8px; border-bottom: 1px solid rgba(147, 219, 216, .12); background: rgba(8, 26, 36, .98); color: #86aeb3; font-size: 10.5px; font-weight: 600; letter-spacing: .045em; }\r\n.sd-root .xd-table td { padding: 5px 8px; border-bottom: 1px solid rgba(173, 231, 223, .065); }\r\n.sd-root .xd-table tbody tr:hover td { background: rgba(100, 240, 207, .055); }\r\n.sd-root .xd-table tr.xd-selected td { background: rgba(100, 240, 207, .105); }\r\n.sd-root .xd-filename { color: #a7eeed; transition: color .16s ease; }\r\n.sd-root .xd-filename:hover { color: var(--sd-accent); }\r\n.sd-root .xd-error-inline { color: #ffb0ba; }\r\n.sd-root .xd-error-inline::before, .sd-root .sd-error-text::before { content: "! "; font-weight: 700; }\r\n\r\n/* \u2500\u2500 09 \xB7 Dialogs: quiet glass, crisp hierarchy \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n.sd-root .sd-overlay, .sd-root .sd-overlay2 {\r\n  background: radial-gradient(ellipse 48% 55% at 22% 3%, rgba(27, 109, 104, .27), transparent 68%), radial-gradient(ellipse 44% 55% at 96% 95%, rgba(69, 75, 153, .18), transparent 70%), rgba(2, 9, 15, .76);\r\n  backdrop-filter: blur(17px) saturate(110%);\r\n  animation: sd-fade .22s ease-out both;\r\n}\r\n.sd-root .sd-modal, .sd-root .sd-dialog {\r\n  border: 1px solid rgba(168, 233, 224, .21);\r\n  border-radius: 20px;\r\n  background: linear-gradient(155deg, rgba(16, 39, 49, .985) 0%, rgba(7, 24, 34, .992) 58%, rgba(6, 20, 31, .995) 100%);\r\n  color: #def2ef;\r\n  box-shadow: 0 34px 90px -13px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 255, 255, .035) inset, 0 0 58px -30px rgba(100, 240, 207, .47);\r\n  animation: sd-dialog-in .29s cubic-bezier(.2, .8, .2, 1) both;\r\n}\r\n.sd-root .sd-modal-head, .sd-root .sd-dialog-head {\r\n  padding: 16px 22px;\r\n  gap: 12px;\r\n  border-bottom: 1px solid rgba(160, 224, 221, .11);\r\n  background: linear-gradient(95deg, rgba(100, 240, 207, .065), rgba(100, 240, 207, .012) 45%, transparent);\r\n  color: #effbf8;\r\n  font: 600 16px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\r\n  letter-spacing: .035em;\r\n}\r\n.sd-root .sd-dialog-head > div:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 3px; background: linear-gradient(145deg, #a5ffed, #4dd9c7); box-shadow: 0 0 12px rgba(100, 240, 207, .62); vertical-align: 2px; }\r\n.sd-root .sd-modal-title { gap: 8px; color: #effbf8; font: 600 16px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }\r\n.sd-root .sd-dialog-head .sd-iconbtn { margin: -3px -5px -3px 0; }\r\n.sd-root .sd-modal-body:hover {} /* marker for the live region; no extra box */\r\n.sd-root .sd-dialog-body { padding: 18px 22px; }\r\n.sd-root .sd-modal-foot, .sd-root .sd-dialog-foot { padding: 13px 22px; gap: 10px; border-top: 1px solid rgba(160, 224, 221, .1); background: rgba(3, 14, 22, .52); }\r\n.sd-root .sd-modal-message { color: #85a5ab; font-size: 10.5px; line-height: 1.65; }\r\n.sd-root .sd-modal-message.error { color: #ffacb7; }\r\n.sd-root .sd-modal-message.ok { color: #88e6d5; }\r\n.sd-root .sd-dialog-foot { align-items: center; }\r\n.sd-root .sd-confirm-body { padding: 20px 22px; color: #b9d3d3; font-size: 12.5px; line-height: 1.8; }\r\n.sd-root .sd-confirm-count { color: #8df8e1; font-family: "Bahnschrift", "DIN Alternate", "Microsoft YaHei UI", sans-serif; font-size: 27px; font-weight: 700; margin-right: 5px; text-shadow: 0 0 18px rgba(100, 240, 207, .34); }\r\n\r\n/* Settings */\r\n.sd-root .sd-nav { gap: 4px; padding: 14px 10px; border-right: 1px solid rgba(160, 224, 221, .095); background: linear-gradient(180deg, rgba(3, 15, 24, .58), rgba(9, 30, 39, .22)); }\r\n.sd-root .sd-nav button { position: relative; padding: 9px 11px; border: 1px solid transparent; border-radius: 10px; color: #87a7ad; background: transparent; font-size: 12px; font-weight: 500; letter-spacing: .012em; transition: color .17s ease, background .17s ease, border-color .17s ease; }\r\n.sd-root .sd-nav button:hover { color: #d8f0ed; background: rgba(100, 240, 207, .065); }\r\n.sd-root .sd-nav button[aria-selected="true"] { border-color: rgba(100, 240, 207, .21); background-color: rgba(100, 240, 207, .07); background-image: linear-gradient(90deg, rgba(100, 240, 207, .155), rgba(100, 240, 207, .04)); color: #e9fff9; box-shadow: inset 2px 0 0 var(--sd-accent), inset 0 1px 0 rgba(255, 255, 255, .045); font-weight: 600; }\r\n.sd-root .sd-settings-pane { padding: 19px 24px 22px; background: radial-gradient(ellipse 52% 48% at 100% 0%, rgba(100, 240, 207, .045), transparent 70%); }\r\n.sd-root .sd-pane-title { margin: 0 0 5px; color: #e9faf6; font: 600 17px/1.45 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }\r\n.sd-root .sd-pane-sub { margin-bottom: 12px; color: #83a3a9; font-size: 11px; line-height: 1.75; }\r\n.sd-root .sd-setting { align-items: flex-start; gap: 24px; padding: 14px 0; border-bottom: 1px solid rgba(165, 226, 220, .075); }\r\n.sd-root .sd-setting-label { margin-bottom: 4px; color: #d3ece9; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }\r\n.sd-root .sd-setting-desc { max-width: 540px; color: #819fa6; font-size: 10.5px; line-height: 1.72; }\r\n.sd-root .sd-setting-control { padding-top: 2px; gap: 7px; }\r\n.sd-root .sd-setting select { min-width: 110px; height: 32px; padding: 5px 10px; border: 1px solid rgba(155, 221, 218, .18); border-radius: 9px; background: rgba(5, 19, 28, .78); color: #dcefef; font-size: 11.5px; transition: border-color .18s ease, box-shadow .18s ease; }\r\n.sd-root .sd-setting select:hover { border-color: rgba(141, 229, 221, .35); }\r\n.sd-root .sd-setting select:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; border-color: rgba(100, 240, 207, .52); }\r\n.sd-root .sd-switch { width: 40px; height: 22px; border: 1px solid rgba(155, 216, 217, .23); border-radius: 999px; background: rgba(5, 19, 28, .9); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .3); transition: background .22s ease, border-color .22s ease, box-shadow .22s ease; }\r\n.sd-root .sd-switch::before { top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #86a9ae; box-shadow: 0 1px 3px rgba(0, 0, 0, .47), inset 0 1px 0 rgba(255, 255, 255, .32); transition: transform .23s cubic-bezier(.3, 1.3, .5, 1), background .2s ease; }\r\n.sd-root .sd-switch:checked { border-color: rgba(157, 255, 236, .5); background: linear-gradient(135deg, #34cbb3, #5ce1cf); box-shadow: 0 0 17px -4px rgba(100, 240, 207, .57), inset 0 2px 4px rgba(6, 82, 76, .24); }\r\n.sd-root .sd-switch:checked::before { transform: translateX(18px); background: #f0fffb; box-shadow: 0 1px 4px rgba(1, 60, 55, .5); }\r\n.sd-root .sd-switch:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 3px; }\r\n.sd-root .sd-apply-tag { padding: 3px 6px; border: 1px solid rgba(145, 215, 213, .19); border-radius: 999px; background: rgba(145, 215, 213, .05); color: #96b8bc; font-size: 9px; letter-spacing: .025em; }\r\n.sd-root .sd-apply-tag.deferred { border-color: rgba(255, 193, 107, .22); background: rgba(255, 193, 107, .07); color: #efca8f; }\r\n\r\n/* Connection manager, editors, import and storage contents */\r\n.sd-root .sd-manager-toolbar { gap: 7px; padding: 11px 15px; border-bottom: 1px solid rgba(160, 224, 221, .1); background: rgba(3, 15, 24, .32); }\r\n.sd-root .sd-manager-toolbar .sd-btn { padding: 6px 10px; }\r\n.sd-root .sd-manager-toolbar label { color: #93b0b4; font-size: 10.5px !important; gap: 5px !important; letter-spacing: .015em; }\r\n.sd-root .sd-manager-toolbar .sd-input { max-width: 238px; height: 32px; }\r\n.sd-root .sd-tree-pane { gap: 3px; padding: 11px 9px; border-right: 1px solid rgba(160, 224, 221, .095); background: linear-gradient(180deg, rgba(3, 15, 24, .43), rgba(7, 25, 35, .22)); }\r\n.sd-root .sd-tree-pane .sd-row { min-height: 34px; }\r\n.sd-root .sd-table th { background: rgba(8, 25, 36, .98); }\r\n.sd-root .sd-table td { padding: 8px 10px; border-bottom: 1px solid rgba(164, 224, 221, .065); }\r\n.sd-root .sd-table th .sd-th-btn { padding: 9px 11px; color: #8aacb1; font-size: 10.5px; font-weight: 600; letter-spacing: .055em; }\r\n.sd-root .sd-table tbody tr[data-kind="folder"] td { color: #d7b988; }\r\n.sd-root .sd-table tr:hover td { background: rgba(100, 240, 207, .045); }\r\n.sd-root .sd-table tr[data-selected="true"] td { background: linear-gradient(90deg, rgba(100, 240, 207, .15), rgba(122, 217, 255, .055)); }\r\n.sd-root .sd-col-resizer { width: 9px; }\r\n.sd-root .sd-col-resizer::after { content: ""; position: absolute; right: 0; top: 22%; bottom: 22%; width: 1px; background: rgba(155, 225, 221, .13); transition: background .16s ease, box-shadow .16s ease; }\r\n.sd-root .sd-col-resizer:hover::after { background: var(--sd-accent); box-shadow: 0 0 8px rgba(100, 240, 207, .48); }\r\n.sd-root .sd-name-cell button { color: #cfeeed; }\r\n.sd-root .sd-menu { min-width: 178px; padding: 6px; border: 1px solid rgba(167, 229, 224, .21); border-radius: 13px; background: linear-gradient(155deg, rgba(18, 44, 54, .995), rgba(6, 23, 33, .997)); box-shadow: 0 22px 60px -12px rgba(0, 0, 0, .9), 0 0 25px -18px rgba(100, 240, 207, .45); animation: sd-menu-in .16s ease-out both; }\r\n.sd-root .sd-menu button { padding: 8px 11px; border-radius: 8px; color: #bad5d5; font-size: 11.5px; transition: background .14s ease, color .14s ease; }\r\n.sd-root .sd-menu button:hover:not(:disabled), .sd-root .sd-menu button:focus-visible { background: rgba(100, 240, 207, .105); color: #ecfff9; }\r\n.sd-root .sd-menu hr { border-top-color: rgba(165, 224, 221, .12); margin: 5px 3px; }\r\n.sd-root .sd-editor-tabs { gap: 6px; margin-bottom: 14px; }\r\n.sd-root .sd-editor-tabs button { padding: 6px 11px; border: 1px solid rgba(152, 221, 217, .12); border-radius: 9px; background: rgba(151, 219, 215, .035); color: #92b2b6; font-size: 11.5px; transition: color .18s ease, background .18s ease, border-color .18s ease; }\r\n.sd-root .sd-editor-tabs button:hover { color: #e1f9f5; background: rgba(100, 240, 207, .075); }\r\n.sd-root .sd-editor-tabs button[aria-selected="true"] { border-color: rgba(100, 240, 207, .26); background: linear-gradient(135deg, rgba(100, 240, 207, .17), rgba(122, 217, 255, .08)); color: #e9fff9; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }\r\n.sd-root .sd-form-grid { gap: 12px 16px; }\r\n.sd-root .sd-field { gap: 5px; color: #a5c4c5; font-size: 11.5px; font-weight: 500; letter-spacing: .018em; }\r\n.sd-root .sd-field small { color: #7d9ca3; font-size: 10px; font-weight: 400; line-height: 1.65; }\r\n.sd-root .sd-field [aria-invalid="true"] { border-color: rgba(255, 142, 158, .65); box-shadow: 0 0 0 3px rgba(255, 142, 158, .07); }\r\n.sd-root .sd-fp { margin: 6px 0; padding: 9px 11px; border: 1px solid rgba(149, 218, 216, .095); border-radius: 9px; background: rgba(2, 13, 21, .55); color: #a8d2d0; font-size: 11px; line-height: 1.65; }\r\n.sd-root .sd-warn { margin: 10px 0; padding: 10px 12px; border-left: 3px solid rgba(255, 193, 107, .87); border-radius: 10px; background: linear-gradient(90deg, rgba(255, 193, 107, .1), rgba(255, 193, 107, .02)); color: #f4d8a3; line-height: 1.7; }\r\n.sd-root .sd-error-text { color: #ffb0ba; font-size: 11.5px; line-height: 1.65; }\r\n.sd-root .sd-ok-text { color: #8ee9d5; font-size: 11.5px; line-height: 1.65; }\r\n.sd-root .sd-saved-pill { border: 1px solid rgba(100, 240, 207, .15); background: rgba(100, 240, 207, .085); color: #91e6d5; }\r\n.sd-root .sd-storage-body > .xd-tool.xd-storage { background: linear-gradient(155deg, rgba(11, 31, 42, .84), rgba(6, 22, 32, .94)); color: #c6dfdd; }\r\n.sd-root .sd-key-help, .sd-root .sd-layout-pop { border: 1px solid rgba(162, 230, 224, .19); border-radius: 15px; background: linear-gradient(155deg, rgba(17, 43, 53, .992), rgba(6, 23, 33, .996)); color: #b8d2d3; box-shadow: 0 24px 58px -12px rgba(0, 0, 0, .86), 0 0 30px -18px rgba(100, 240, 207, .42); backdrop-filter: blur(18px); animation: sd-menu-in .19s ease-out both; }\r\n.sd-root .sd-layout-field { color: #94b4b7; font-size: 11px; line-height: 1.5; }\r\n.sd-root .sd-layout-field output { color: #93eedf; font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-variant-numeric: tabular-nums; }\r\n.sd-root .sd-layout-field input[type="range"] { accent-color: #5ce6cf; }\r\n.sd-root .sd-layout-actions { color: #88a8ad !important; }\r\n.sd-root .sd-toast { right: 18px; bottom: 17px; max-width: min(460px, calc(100% - 32px)); padding: 11px 16px; border: 1px solid rgba(100, 240, 207, .34); border-radius: 12px; background: linear-gradient(145deg, rgba(17, 50, 55, .98), rgba(6, 26, 36, .985)); color: #dcfff7; box-shadow: 0 20px 46px -12px rgba(0, 0, 0, .86), 0 0 29px -15px rgba(100, 240, 207, .62), inset 0 1px 0 rgba(255, 255, 255, .065); backdrop-filter: blur(16px); font-size: 12px; font-weight: 500; line-height: 1.55; animation: sd-toast-in .27s cubic-bezier(.2, .9, .25, 1.1) both; }\r\n.sd-root .sd-toast.error { border-color: rgba(255, 142, 158, .53); background: linear-gradient(145deg, rgba(70, 31, 44, .98), rgba(34, 18, 29, .985)); color: #ffd6dc; box-shadow: 0 20px 46px -12px rgba(0, 0, 0, .86), 0 16px 31px -17px rgba(255, 142, 158, .55); }\r\n\r\n/* \u2500\u2500 10 \xB7 Motion: ambient, purposeful, all opt-out safe \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n@keyframes sd-tide {\r\n  0% { transform: translate3d(-2%, -1%, 0) scale(.96); opacity: .58; }\r\n  55% { transform: translate3d(2%, 2%, 0) scale(1.03); opacity: .88; }\r\n  100% { transform: translate3d(5%, 5%, 0) scale(1.09); opacity: 1; }\r\n}\r\n@keyframes sd-breathe-mint {\r\n  0%, 100% { box-shadow: 0 0 8px rgba(100, 240, 207, .68), 0 0 0 0 rgba(100, 240, 207, .35); }\r\n  50% { box-shadow: 0 0 13px rgba(100, 240, 207, .92), 0 0 0 4px rgba(100, 240, 207, 0); }\r\n}\r\n@keyframes sd-breathe-amber {\r\n  0%, 100% { box-shadow: 0 0 7px rgba(255, 193, 107, .3); opacity: .82; }\r\n  50% { box-shadow: 0 0 11px rgba(255, 193, 107, .55); opacity: 1; }\r\n}\r\n@keyframes sd-panel-in {\r\n  from { opacity: 0; transform: translateY(7px) scale(.996); }\r\n  to { opacity: 1; transform: translateY(0) scale(1); }\r\n}\r\n@keyframes sd-fade {\r\n  from { opacity: 0; backdrop-filter: blur(3px); }\r\n  to { opacity: 1; backdrop-filter: blur(17px) saturate(110%); }\r\n}\r\n@keyframes sd-dialog-in {\r\n  from { opacity: 0; transform: translateY(12px) scale(.985); }\r\n  to { opacity: 1; transform: translateY(0) scale(1); }\r\n}\r\n@keyframes sd-menu-in {\r\n  from { opacity: 0; transform: translateY(-4px) scale(.987); }\r\n  to { opacity: 1; transform: translateY(0) scale(1); }\r\n}\r\n@keyframes sd-toast-in {\r\n  from { opacity: 0; transform: translateY(9px) scale(.97); }\r\n  to { opacity: 1; transform: translateY(0) scale(1); }\r\n}\r\n@keyframes sd-orbit {\r\n  from { transform: rotate(0deg) scale(1); }\r\n  50% { transform: rotate(180deg) scale(1.045); }\r\n  to { transform: rotate(360deg) scale(1); }\r\n}\r\n@keyframes sd-caret {\r\n  0%, 48% { opacity: .94; }\r\n  49%, 100% { opacity: .24; }\r\n}\r\n\r\n/* \u2500\u2500 11 \xB7 Fit the smaller windows without sacrificing type \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n@media (max-width: 900px) {\r\n  .sd-root .sd-shell { padding: 7px 8px; gap: 6px; }\r\n  .sd-root .sd-top { padding: 1px 2px 2px; gap: 9px 10px; }\r\n  .sd-root .sd-mark { width: 38px; height: 38px; border-radius: 12px; }\r\n  .sd-root .sd-title { font-size: 20px; }\r\n  .sd-root .sd-sub { font-size: 8.5px; letter-spacing: .125em; }\r\n  .sd-root .sd-badge { height: 28px; padding: 0 9px; font-size: 10px; }\r\n  .sd-root .sd-top .sd-actions > .sd-btn { min-height: 28px; padding: 4px 8px; font-size: 10.5px; }\r\n  .sd-root .sd-modal-head, .sd-root .sd-dialog-head { padding: 14px 17px; }\r\n  .sd-root .sd-dialog-body { padding: 15px 17px; }\r\n  .sd-root .sd-modal-foot, .sd-root .sd-dialog-foot { padding: 11px 17px; }\r\n  .sd-root .sd-settings-pane { padding: 16px 18px; }\r\n  .sd-root .sd-manager-toolbar { padding: 9px 11px; }\r\n}\r\n@media (max-width: 640px) {\r\n  .sd-root .sd-shell { padding: 6px; }\r\n  .sd-root .sd-brand { align-items: flex-start; gap: 8px; min-width: 0; }\r\n  .sd-root .sd-brand > div:last-child { min-width: 0; }\r\n  .sd-root .sd-mark { width: 32px; height: 32px; border-radius: 10px; }\r\n  .sd-root .sd-mark svg { width: 20px; height: 20px; }\r\n  .sd-root .sd-title { font-size: 17px; line-height: 1.18; letter-spacing: .025em; white-space: normal; overflow-wrap: anywhere; }\r\n  .sd-root .sd-sub { margin-top: 3px; font-size: 8.5px; line-height: 1.5; letter-spacing: .06em; white-space: normal; }\r\n  .sd-root .sd-sub::before { display: none; }\r\n  .sd-root .sd-top { align-items: flex-start; }\r\n  .sd-root .sd-actions { flex: 1 1 100%; justify-content: flex-start; gap: 4px; }\r\n  .sd-root .sd-badge { margin-right: 1px; }\r\n  .sd-root .sd-top .sd-actions > .sd-btn { padding: 4px 7px; }\r\n  .sd-root .sd-zone { border-radius: 15px; }\r\n  .sd-root .sd-zone-title { font-size: 12px; letter-spacing: .025em; }\r\n  .sd-root .sd-zone-actions .sd-pill { display: none; }\r\n  .sd-root .sd-screen:not(.xd-term-screen) { padding: 10px 12px; }\r\n  .sd-root .sd-screen:not(.xd-term-screen)::after { width: 170px; height: 170px; margin-top: -85px; right: -20px; opacity: .8; }\r\n  .sd-root .sd-screen-hint { padding-left: 15px; font-size: 11.5px; line-height: 1.8; }\r\n  .sd-root .sd-foot { padding: 6px 3px 0; font-size: 9.5px; gap: 5px 10px; }\r\n  .sd-root .sd-modal, .sd-root .sd-dialog { border-radius: 17px; }\r\n  .sd-root .sd-modal-main { grid-template-rows: auto minmax(0, 1fr); align-content: normal; }\r\n  .sd-root .sd-dialog-head { font-size: 15px; }\r\n  .sd-root .sd-setting { gap: 14px; padding: 12px 0; }\r\n  .sd-root .sd-x-tool, .sd-root .xd-tool { padding: 6px 7px; }\r\n}\r\n/* The in-product preference covers decorative pseudo-elements too (not only real elements). */\r\n.sd-root[data-reduce-motion="true"]::before, .sd-root[data-reduce-motion="true"]::after, .sd-root[data-reduce-motion="true"] *::before, .sd-root[data-reduce-motion="true"] *::after { animation: none !important; transition: none !important; }\r\n@media (prefers-reduced-motion: reduce) {\r\n  .sd-root::before, .sd-root::after, .sd-root .sd-screen:not(.xd-term-screen)::before, .sd-root .sd-screen:not(.xd-term-screen)::after, .sd-root .sd-zone::before, .sd-root .xd-monitor .sd-metric::before, .sd-root .sd-zone, .sd-root .sd-dot, .sd-root .sd-dialog, .sd-root .sd-modal, .sd-root .sd-overlay, .sd-root .sd-overlay2, .sd-root .sd-menu, .sd-root .sd-toast, .sd-root .xd-term-cursor, .sd-root .sd-screen:not(.xd-term-screen)::after { animation: none !important; }\r\n  .sd-root *, .sd-root *::before, .sd-root *::after { transition-duration: .001ms !important; }\r\n}\r\n\r\n\r\n/* Shared editor geometry. Checkboxes must never inherit full-width text-field sizing. */\r\n.sd-root .sd-dialog input:is([type=checkbox],[type=radio]) { flex:none; width:15px; height:15px; padding:0; margin:0; accent-color:var(--sd-accent); }\r\n.sd-root .sd-form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }\r\n.sd-root .sd-dialog :is(.sd-field, .sd-field label, .sd-form-grid > *) { min-width:0; overflow-wrap:anywhere; }\r\n.sd-root .sd-form-grid > .wide { grid-column:1/-1; }\r\n.sd-root .sd-exec-options { border:1px solid var(--sd-border); border-radius:12px; padding:14px 16px; }\r\n.sd-root .sd-exec-toggle { display:flex; align-items:center; gap:9px; width:fit-content; color:var(--sd-text); font-size:14px; font-weight:600; cursor:pointer; }\r\n.sd-root #sd-exec-help { margin:8px 0 0 24px; color:var(--sd-muted); font-size:12px; line-height:1.7; }\r\n.sd-root #sd-exec-help p { margin:4px 0 0; }\r\n.sd-root .sd-dialog-foot { flex-wrap:wrap; }\r\n.sd-root .sd-dialog.sd-manager { position:relative; width:min(1180px,100%); min-width:0; max-height:100%; }\r\n.sd-root .sd-manager .sd-menu { position:absolute; max-height:calc(100% - 8px); overflow:auto; }\r\n.sd-root .sd-manager-toolbar { flex:none; max-height:36vh; overflow:auto; gap:9px 16px; }\r\n.sd-root .sd-manager-toolbar > div { display:flex; align-items:center; gap:7px; flex-wrap:wrap; min-width:0; }\r\n.sd-root .sd-manager-toolbar .sd-manager-filters { gap:12px; }\r\n.sd-root .sd-manager-toolbar label { white-space:nowrap; cursor:pointer; min-height:30px; }\r\n.sd-root .sd-manager-toolbar .sd-btn { white-space:nowrap; min-height:32px; }\r\n.sd-root .sd-manager-toolbar .sd-manager-search { flex:1 0 min(245px,100%); flex-wrap:nowrap; justify-content:flex-end; }\r\n.sd-root .sd-manager-search .sd-input { min-width:0; max-width:none; flex:1; }\r\n.sd-root .sd-manager-main { grid-template-columns:clamp(135px,16vw,190px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }\r\n.sd-root .sd-manager .sd-table { width:100%; min-width:600px; }\r\n.sd-root .sd-manager col:nth-child(1) { width:23%; }\r\n.sd-root .sd-manager col:nth-child(2) { width:25%; }\r\n.sd-root .sd-manager col:nth-child(3) { width:10%; }\r\n.sd-root .sd-manager col:nth-child(4) { width:17%; }\r\n.sd-root .sd-table th .sd-th-btn { display:block; padding-inline:10px; font-size:12px; }\r\n.sd-root .sd-table .sd-name-cell button { min-width:0; font:inherit; }\r\n.sd-root .sd-search-path { max-width:50%; overflow:hidden; text-overflow:ellipsis; }\r\n.sd-root .sd-table tr[aria-selected] { scroll-margin-top:40px; }\r\n.sd-root .sd-tree-pane .sd-row { flex:none; }\r\n@media (max-width:800px) {\r\n  .sd-root .sd-overlay2 { padding:10px; }\r\n  .sd-root .sd-manager-main { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }\r\n  .sd-root .sd-tree-pane { flex-direction:row; border:0; border-bottom:1px solid var(--sd-border); }\r\n  .sd-root .sd-tree-pane .sd-row { width:auto; max-width:60vw; white-space:nowrap; }\r\n}\r\n@media (max-width:560px) {\r\n  .sd-root .sd-form-grid { grid-template-columns:minmax(0,1fr); }\r\n  .sd-root .sd-dialog-foot .sd-btn { white-space:normal; }\r\n  .sd-root .sd-manager-toolbar { max-height:32vh; }\r\n  .sd-root #sd-exec-help { margin-left:0; }\r\n}\r\n\r\n/* Session tabs and reconnect actions */\r\n.sd-integer-control { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }\r\n.sd-integer-control input { width:110px; background:#07111a; color:var(--sd-text,#d8e8ef); border:1px solid var(--sd-border,#1c3040); border-radius:8px; padding:7px 9px; font:inherit; }\r\n.sd-integer-control input[aria-invalid=true] { border-color:#e78274; outline-color:#e78274; }\r\n.sd-range-hint { font-size:11px; color:var(--sd-muted,#8ca6b5); }\r\n.sd-session-connect .sd-tabs-list { position:relative; display:flex; flex-direction:column; gap:4px; flex:0 0 auto; min-height:44px; max-height:clamp(80px,42%,340px); overflow-y:auto; overscroll-behavior:contain; padding:2px 4px 4px 2px; scrollbar-gutter:stable }\r\n.sd-tabs-list .sd-session-tab { position:relative; display:flex; flex:none; align-items:center; gap:4px; width:100%; min-height:36px; padding:2px 3px 2px 1px; border:1px solid var(--sd-border,#2a4051); border-radius:7px; background:#ffffff05; color:var(--sd-text); white-space:normal; font-size:11px; cursor:default; user-select:none }\r\n.sd-tabs-list .sd-session-tab:hover { border-color:#48657d; background:#ffffff0b }\r\n.sd-tabs-list .sd-session-tab.sd-tab-selected { background:rgba(108,199,255,.14); border-color:var(--sd-accent,#6cc7ff); box-shadow:inset 3px 0 var(--sd-accent,#6cc7ff) }\r\n.sd-tabs-list .sd-session-tab-main { display:flex; align-items:center; gap:6px; flex:1 1 auto; min-width:0; background:transparent; border:0; color:inherit; text-align:left; padding:6px 2px; font:inherit; cursor:pointer; border-radius:4px }\r\n.sd-tabs-list .sd-session-tab-main:focus-visible { outline:2px solid var(--sd-accent,#6cc7ff); outline-offset:1px }\r\n.sd-tabs-list .sd-drag-handle { flex:none; color:var(--sd-muted); font-size:11px; letter-spacing:-3px; padding:0 1px; cursor:grab }\r\n.sd-tabs-list .sd-tab-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; font-weight:600 }\r\n.sd-tabs-list .sd-state-label { flex:none; font-size:10px; line-height:1.3; white-space:nowrap }\r\n.sd-tabs-list .sd-state-dot { display:inline-block; flex:none; width:8px; height:8px; border-radius:50%; background:#8395a4; box-shadow:0 0 0 1px #ffffff20 }\r\n.sd-tabs-list .sd-state-connected { background:#3ddc97; box-shadow:0 0 5px #3ddc9790 }\r\n.sd-tabs-list .sd-state-connecting { background:#ffd166; box-shadow:0 0 5px #ffd16680 }\r\n.sd-tabs-list .sd-state-failed { background:#ff6b6b; box-shadow:0 0 5px #ff6b6b90 }\r\n.sd-tabs-list .sd-state-disconnected { background:#9fb3c8 }\r\n.sd-tabs-list .sd-state-empty { background:transparent; border:1px solid #8395a4; box-sizing:border-box }\r\n.sd-tabs-list .sd-tab-status-failed .sd-state-label { color:#ff9b9b }\r\n.sd-tabs-list .sd-tab-status-disconnected .sd-state-label { color:#b9c9d7 }\r\n.sd-tabs-list .sd-tab-status-connected .sd-state-label { color:#7ee7b6 }\r\n.sd-tabs-list .sd-tab-status-connecting .sd-state-label { color:#ffd78a }\r\n.sd-tabs-list .sd-tab-dragging { opacity:.42 }\r\n.sd-tabs-list .sd-drop-before::before,.sd-tabs-list .sd-drop-after::after { content:""; position:absolute; left:2px; right:2px; height:3px; border-radius:3px; background:var(--sd-accent,#6cc7ff); box-shadow:0 0 8px #6cc7ff90; z-index:2; pointer-events:none }\r\n.sd-tabs-list .sd-drop-before::before { top:-3px }\r\n.sd-tabs-list .sd-drop-after::after { bottom:-3px }\r\n.sd-tabs-list.sd-tab-auto-scrolling { scrollbar-color:var(--sd-accent) transparent }\r\n.sd-tabs-list .sd-unread { flex:none; color:var(--sd-accent); font-size:9px }\r\n.sd-tab-menu { display:flex; flex-direction:column; width:min(210px,96vw); max-height:calc(100vh - 12px); overflow:auto; padding:5px; border:1px solid #49667f; border-radius:9px; background:#102131; color:#e2edf5; box-shadow:0 12px 32px #000b; font-size:12px }\r\n.sd-tab-menu button { appearance:none; border:0; border-radius:5px; background:transparent; color:inherit; text-align:left; padding:7px 10px; font:inherit; cursor:pointer }\r\n.sd-tab-menu button:hover:not(:disabled),.sd-tab-menu button:focus-visible { background:#24445e; outline:1px solid #6cc7ff }\r\n.sd-tab-menu button:disabled { opacity:.42; cursor:default }\r\n.xd-term-status { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }\r\n';
 
   // src/client/file-browser.css
-  var file_browser_default = '/* Stage 04.1 FILE-01 and Stage 04.2 FILE-02: session-scoped SFTP dual-pane browsing, address bar, sorting and filtering. */\r\n.xd-files.xd-tool { height:100%; min-height:0; overflow:hidden; }\r\n.xd-files .xd-files-toolbar { align-items:center; gap:5px; }\r\n.xd-files .xd-files-toolbar .sd-btn { min-height:28px; padding:2px 8px; white-space:nowrap; }\r\n.xd-files .xd-pathform { flex:1 1 230px; min-width:150px; }\r\n.xd-files .xd-path-input { min-width:80px; }\r\n.xd-files .sd-address { position:relative; display:flex; align-items:center; gap:4px; flex:1 1 230px; min-width:130px; max-width:100%; height:30px; padding:1px 2px 1px 7px; border:1px solid var(--sd-border,#29394d); border-radius:7px; background:var(--sd-field,#101b24); }\r\n.xd-files .sd-breadcrumb-list { display:flex; align-items:center; flex:1 1 auto; min-width:0; gap:1px; overflow:visible; white-space:nowrap; }\r\n.xd-files .sd-crumb-sep { flex:none; color:var(--sd-muted,#8ca6b5); font-size:10px; opacity:.62; }\r\n.xd-files .sd-crumb, .xd-files .sd-crumb-overflow { flex:none; min-width:24px; max-width:150px; min-height:24px; padding:1px 6px; border:1px solid transparent; border-radius:5px; color:#a7d9df; background:transparent; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\r\n.xd-files .sd-crumb:hover, .xd-files .sd-crumb-overflow:hover { color:#e9fffb; border-color:var(--sd-border,#29394d); background:#ffffff0b; }\r\n.xd-files .sd-crumb.current { color:#9bf5e2; background:#24bfa818; border-color:#24bfa83a; }\r\n.xd-files .sd-address-edit { flex:none; width:26px; height:24px; padding:0; border:1px solid transparent; border-radius:5px; color:var(--sd-muted,#8ca6b5); background:transparent; line-height:1; }\r\n.xd-files .sd-address-edit:hover { color:var(--sd-accent,#24bfa8); border-color:var(--sd-border,#29394d); background:#ffffff0b; }\r\n.xd-files .sd-address-breadcrumb { cursor:text; }\r\n.xd-files .sd-path-edit { flex:1 1 230px; min-width:170px; }\r\n.xd-files .sd-crumb-menu { position:absolute; z-index:25; top:calc(100% + 4px); left:0; display:flex; flex-direction:column; min-width:170px; max-width:min(380px,80vw); max-height:240px; padding:4px; overflow:auto; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 12px 28px #0008; }\r\n.xd-files .sd-crumb-menu [role=menuitem] { display:block; width:100%; padding:5px 8px; border:0; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }\r\n.xd-files .sd-crumb-menu [role=menuitem]:hover, .xd-files .sd-crumb-menu [role=menuitem]:focus-visible { background:#24bfa821; outline:1px solid #24bfa866; }\r\n.xd-files .xd-files-main { display:flex; flex:1 1 auto; min-height:0; min-width:0; gap:7px; overflow:hidden; }\r\n.xd-files .xd-dir-pane { display:flex; flex-direction:column; flex:0 1 184px; min-width:112px; min-height:0; padding:5px 0; border:1px solid var(--sd-border,#29394d); border-radius:9px; background:#07111a55; overflow:hidden; }\r\n.xd-files .xd-dir-head { display:flex; justify-content:space-between; flex:none; padding:1px 8px 5px; border-bottom:1px solid #ffffff0d; color:#bed8df; font-size:11px; }\r\n.xd-files .xd-tree { flex:1 1 auto; min-height:0; margin:0; padding:4px 0; overflow:auto; list-style:none; }\r\n.xd-files .xd-tree-row { display:flex; align-items:center; gap:1px; min-width:max-content; padding-right:6px; border-left:2px solid transparent; }\r\n.xd-files .xd-tree-row.current { border-left-color:var(--sd-accent,#24bfa8); background:#24bfa815; }\r\n.xd-files .xd-tree-toggle { display:grid; place-items:center; flex:none; width:19px; height:23px; padding:0; border:0; border-radius:4px; color:var(--sd-muted,#8ca6b5); background:transparent; font:600 12px/1 monospace; }\r\n.xd-files .xd-tree-toggle:hover:not(:disabled) { color:var(--sd-accent,#24bfa8); background:#ffffff0c; }\r\n.xd-files .xd-tree-name { min-width:0; max-width:170px; padding:2px 3px; border:0; border-radius:4px; color:#b9d9df; background:transparent; text-align:left; font:500 11.5px/1.55 "Microsoft YaHei UI",sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\r\n.xd-files .xd-tree-row.current .xd-tree-name { color:#e4fffa; font-weight:650; }\r\n.xd-files .xd-tree-name:hover { color:#f1fffd; }\r\n.xd-files .xd-tree-status { flex:none; padding:4px 7px; border-top:1px solid #ffffff0b; }\r\n.xd-files .xd-files-pane { display:flex; flex-direction:column; flex:1 1 auto; min-width:0; min-height:0; gap:5px; overflow:hidden; }\r\n.xd-files .xd-files-current { display:flex; align-items:baseline; flex:none; flex-wrap:wrap; gap:6px; min-height:25px; }\r\n.xd-files .xd-files-current code { min-width:0; max-width:100%; color:#9cebdc; font:500 11.5px/1.6 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }\r\n.xd-files .xd-files-error { display:block; flex:none; margin:0; }\r\n.xd-files .xd-files-error > * + * { margin-top:3px; }\r\n.xd-files .xd-files-state { display:grid; place-items:center; flex:1 1 auto; min-height:100px; padding:16px; border:1px dashed var(--sd-border,#29394d); border-radius:9px; color:var(--sd-muted,#8ca6b5); text-align:center; background:#07111a33; }\r\n.xd-files .xd-files-tablewrap { flex:1 1 auto; min-height:80px; }\r\n.xd-files .xd-files-table td, .xd-files .xd-files-table th { white-space:nowrap; }\r\n.xd-files .xd-files-table td:first-child { white-space:normal; overflow-wrap:anywhere; }\r\n.xd-files .xd-files-table tr:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }\r\n.xd-files .xd-files-table tr[aria-selected=true] .xd-filename { color:#e2fffa; }\r\n.xd-files .xd-file-search { display:flex; align-items:center; gap:2px; flex:0 1 204px; min-width:148px; }\r\n.xd-files .xd-file-search-input { flex:1 1 0; width:auto; min-width:90px; height:30px; padding:2px 8px; }\r\n.xd-files .xd-file-search-clear { flex:none; min-width:26px; padding:0 5px; font-size:16px; line-height:1; }\r\n.xd-files .xd-files-table thead th { padding:0; letter-spacing:normal; }\r\n.xd-files .xd-sort-button { display:inline-flex; align-items:center; gap:3px; width:100%; min-height:28px; padding:5px 8px; border:0; border-radius:0; color:inherit; background:transparent; font:inherit; letter-spacing:inherit; white-space:nowrap; cursor:pointer; }\r\n.xd-files .xd-sort-button:hover { color:#dcfffa; background:#ffffff0a; }\r\n.xd-files .xd-sort-button.active { color:#adf5e9; }\r\n.xd-files .xd-sort-button:focus-visible { outline:2px solid var(--sd-focus,#86f9e5); outline-offset:-2px; }\r\n.xd-files .xd-sort-arrow { color:var(--sd-accent,#64f0cf); font-size:11px; line-height:1; }\r\n.xd-files .xd-file-size, .xd-files .xd-file-perms, .xd-files .xd-file-mtime { font-variant-numeric:tabular-nums; }\r\n.xd-files .xd-file-type { color:#9fc6cc; }\r\n.xd-files .xd-files-table tr[data-broken=true] .xd-filename, .xd-files .xd-files-table tr[data-broken=true] .xd-file-type { color:var(--sd-danger,#ff8e9e); }\r\n.xd-files .xd-files-nomatch { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; color:#a8c5cb; }\r\n.xd-files .xd-files-nomatch strong { color:#d7ecee; font-size:13px; }\r\n.xd-files .xd-files-nomatch code { max-width:100%; padding:1px 5px; border-radius:4px; color:#a9f7ea; background:#ffffff0d; white-space:pre-wrap; overflow-wrap:anywhere; }\r\n.xd-files .xd-files-foot { flex:none; }\r\n.xd-files .xd-context-menu { position:fixed; z-index:10150; display:flex; flex-direction:column; gap:2px; min-width:188px; max-width:min(280px,calc(100vw - 8px)); padding:5px; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 14px 34px #000a, 0 0 0 1px #ffffff0a inset; }\r\n.xd-files .xd-context-item { display:block; width:100%; padding:6px 9px; border:1px solid transparent; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Microsoft YaHei UI",sans-serif; white-space:nowrap; }\r\n.xd-files .xd-context-item:hover, .xd-files .xd-context-item:focus-visible { background:#24bfa821; border-color:#24bfa866; outline:none; color:#effffb; }\r\n.xd-files .xd-context-item.danger { color:#ffabb5; }\r\n.xd-files .xd-context-item.danger:hover, .xd-files .xd-context-item.danger:focus-visible { background:#ff8e9e18; border-color:#ff8e9e55; color:#ffd0d6; }\r\n.xd-files .xd-delete-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }\r\n.xd-files .xd-delete-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }\r\n.xd-files .xd-delete-notice-text strong { color:#dffdf6; font-weight:650; }\r\n.xd-files .xd-delete-notice[data-delete-status=cancelled] { border-left-color:#f0b965; background:#261f12cc; }\r\n.xd-files .xd-delete-notice[data-delete-status=failed], .xd-files .xd-delete-notice[data-delete-status=uncertain] { border-left-color:#ff8e9e; background:#2a151bd9; }\r\n.xd-files .xd-delete-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }\r\n.xd-files .xd-dialog-overlay { z-index:10060; padding:16px; }\r\n.xd-files .xd-file-dialog { width:min(500px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }\r\n.xd-files .xd-file-dialog .sd-dialog-body { flex:1 1 auto; min-height:0; overflow:auto; }\r\n.xd-files .xd-file-dialog .sd-dialog-head { padding:14px 19px; }\r\n.xd-files .xd-file-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; flex-wrap:wrap; }\r\n.xd-files .xd-dialog-desc { margin:0 0 12px; color:#c6dcdd; font-size:12px; line-height:1.75; overflow-wrap:anywhere; }\r\n.xd-files .xd-dialog-field { display:flex; flex-direction:column; gap:6px; color:#a9cacf; font-size:11.5px; }\r\n.xd-files .xd-dialog-hint { margin:9px 0 0; color:#829da7; font-size:10.5px; line-height:1.7; }\r\n.xd-files .xd-dialog-error { display:block; margin-top:9px; color:#ffb0ba; font-size:11.5px; line-height:1.65; overflow-wrap:anywhere; }\r\n.xd-files .xd-dialog-targets { margin:0 0 12px; padding:7px 10px 7px 26px; max-height:150px; overflow:auto; border:1px solid #88b9c529; border-radius:8px; background:#07111a80; color:#d8eeee; font-size:12px; line-height:1.8; }\r\n.xd-files .xd-dialog-targets li { overflow-wrap:anywhere; }\r\n.xd-files .xd-dialog-danger { margin:9px 0 0; color:#ffb7c0; font-size:12px; line-height:1.7; }\r\n.xd-files .xd-dialog-symlink { margin:9px 0 0; color:#f0cc91; font-size:12px; line-height:1.7; }\r\n.xd-files .xd-dialog-actions { justify-content:flex-end; }\r\n.xd-files .xd-dialog-foot .xd-dialog-hint { margin:0; max-width:220px; min-width:0; text-align:left; }\r\n.xd-files .xd-delete-progress { display:flex; flex-direction:column; gap:6px; margin-top:4px; padding:10px 12px; border:1px solid #72dacb38; border-radius:8px; background:#0a2029c9; font-size:11.5px; line-height:1.65; }\r\n.xd-files .xd-delete-progress strong { color:#aef9e9; font-size:14px; font-variant-numeric:tabular-nums; }\r\n.xd-files .xd-delete-progress span { color:#abc7cc; overflow-wrap:anywhere; }\r\n@media (max-width:620px) {\r\n  .xd-files .xd-files-main { gap:4px; }\r\n  .xd-files .xd-dir-pane { flex-basis:118px; min-width:92px; }\r\n  .xd-files .xd-tree-name { max-width:98px; }\r\n  .xd-files .xd-crumb { max-width:100px; }\r\n  .xd-files .xd-files-current { gap:3px; }\r\n  .xd-files .xd-file-search { flex-basis:150px; min-width:124px; }\r\n  .xd-files .xd-file-dialog .sd-dialog-head { padding:12px 14px; }\r\n  .xd-files .xd-file-dialog .sd-dialog-body { padding:13px 14px; }\r\n  .xd-files .xd-file-dialog .sd-dialog-foot { padding:10px 14px; }\r\n  .xd-files .xd-dialog-foot .xd-dialog-hint { max-width:none; flex-basis:100%; }\r\n}\r\n\r\n/* FILE-14 conflict decision: shared by the file uploader and the transfers retry page. */\r\n.xd-conflict-overlay { z-index:10200; padding:16px; }\r\n.xd-transfer-conflict-dialog { width:min(640px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }\r\n.xd-transfer-conflict-dialog .sd-dialog-head { padding:14px 19px; }\r\n.xd-transfer-conflict-dialog .sd-dialog-body { padding:14px 19px; }\r\n.xd-transfer-conflict-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; flex-wrap:wrap; }\r\n.xd-conflict-close { flex:none; }\r\n.xd-conflict-dialog .xd-dialog-desc { color:#d0e4e6; font-size:12px; line-height:1.75; }\r\n.xd-conflict-summary { margin:0 0 9px; color:#b9ebdf; font-size:12px; line-height:1.65; overflow-wrap:anywhere; }\r\n.xd-conflict-list { display:flex; flex-direction:column; gap:6px; margin:0; padding:0; max-height:220px; overflow:auto; list-style:none; }\r\n.xd-conflict-list li { padding:8px 10px; border:1px solid #83b9c52e; border-left:3px solid #8ba9b3; border-radius:7px; background:#07131fc9; color:#c6d9de; font-size:11.5px; line-height:1.65; }\r\n.xd-conflict-list li[data-conflict-action=replace] { border-left-color:#f0b965; }\r\n.xd-conflict-list li[data-conflict-action=merge] { border-left-color:#64d8cc; }\r\n.xd-conflict-list li[data-conflict-action=mismatch] { border-left-color:#ff8e9e; background:#26151bd9; }\r\n.xd-conflict-item-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px 10px; }\r\n.xd-conflict-path { min-width:0; color:#e4f5f5; font:600 11.5px/1.6 "Cascadia Mono",Consolas,monospace; overflow-wrap:anywhere; }\r\n.xd-conflict-badge { flex:none; padding:1px 6px; border:1px solid #ffffff20; border-radius:4px; color:#d2e6e7; font-size:10.5px; }\r\n.xd-conflict-badge-replace { color:#ffe0a9; border-color:#f0b96555; background:#f0b96514; }\r\n.xd-conflict-badge-merge { color:#b1f6e9; border-color:#64d8cc55; background:#64d8cc14; }\r\n.xd-conflict-badge-mismatch { color:#ffc0c7; border-color:#ff8e9e66; background:#ff8e9e14; }\r\n.xd-conflict-kinds { margin-top:4px; color:#a9d2da; font-size:11px; }\r\n.xd-conflict-impact { margin-top:2px; color:#bad0d4; }\r\n.xd-conflict-dialog .xd-conflict-matrix { margin-top:11px; padding-left:8px; border-left:2px solid #3f8f9b66; color:#a8c3ca; }\r\n.xd-files .xd-transfer-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }\r\n.xd-files .xd-transfer-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }\r\n.xd-files .xd-transfer-notice-text strong { color:#dffdf6; font-weight:650; }\r\n.xd-files .xd-transfer-notice[data-transfer-status=failed], .xd-files .xd-transfer-notice[data-transfer-status=error], .xd-files .xd-transfer-notice[data-transfer-status=uncertain] { border-left-color:#ff8e9e; background:#2a151bd9; }\r\n.xd-files .xd-transfer-notice[data-transfer-status=cancelled] { border-left-color:#f0b965; background:#261f12cc; }\r\n.xd-files .xd-transfer-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }\r\n.xd-transfers .xd-transfer-skipped { color:#ffe0a9; font-size:11px; }\r\n.xd-transfers .xd-transfer-failed-count { color:#ffb0ba; font-size:11px; }\r\n@media (max-width:620px) {\r\n  .xd-transfer-conflict-dialog .sd-dialog-head { padding:12px 14px; }\r\n  .xd-transfer-conflict-dialog .sd-dialog-body { padding:13px 14px; }\r\n  .xd-transfer-conflict-dialog .sd-dialog-foot { padding:10px 14px; }\r\n}\r\n';
+  var file_browser_default = '/* Stage 04.1 FILE-01 and Stage 04.2 FILE-02: session-scoped SFTP dual-pane browsing, address bar, sorting and filtering. */\r\n.xd-files.xd-tool { height:100%; min-height:0; overflow:hidden; }\r\n.xd-files .xd-files-toolbar { align-items:center; gap:5px; }\r\n.xd-files .xd-files-toolbar .sd-btn { min-height:28px; padding:2px 8px; white-space:nowrap; }\r\n.xd-files .xd-pathform { flex:1 1 230px; min-width:150px; }\r\n.xd-files .xd-path-input { min-width:80px; }\r\n.xd-files .sd-address { position:relative; display:flex; align-items:center; gap:4px; flex:1 1 230px; min-width:130px; max-width:100%; height:30px; padding:1px 2px 1px 7px; border:1px solid var(--sd-border,#29394d); border-radius:7px; background:var(--sd-field,#101b24); }\r\n.xd-files .sd-breadcrumb-list { display:flex; align-items:center; flex:1 1 auto; min-width:0; gap:1px; overflow:visible; white-space:nowrap; }\r\n.xd-files .sd-crumb-sep { flex:none; color:var(--sd-muted,#8ca6b5); font-size:10px; opacity:.62; }\r\n.xd-files .sd-crumb, .xd-files .sd-crumb-overflow { flex:none; min-width:24px; max-width:150px; min-height:24px; padding:1px 6px; border:1px solid transparent; border-radius:5px; color:#a7d9df; background:transparent; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\r\n.xd-files .sd-crumb:hover, .xd-files .sd-crumb-overflow:hover { color:#e9fffb; border-color:var(--sd-border,#29394d); background:#ffffff0b; }\r\n.xd-files .sd-crumb.current { color:#9bf5e2; background:#24bfa818; border-color:#24bfa83a; }\r\n.xd-files .sd-address-edit { flex:none; width:26px; height:24px; padding:0; border:1px solid transparent; border-radius:5px; color:var(--sd-muted,#8ca6b5); background:transparent; line-height:1; }\r\n.xd-files .sd-address-edit:hover { color:var(--sd-accent,#24bfa8); border-color:var(--sd-border,#29394d); background:#ffffff0b; }\r\n.xd-files .sd-address-breadcrumb { cursor:text; }\r\n.xd-files .sd-path-edit { flex:1 1 230px; min-width:170px; }\r\n.xd-files .sd-crumb-menu { position:absolute; z-index:25; top:calc(100% + 4px); left:0; display:flex; flex-direction:column; min-width:170px; max-width:min(380px,80vw); max-height:240px; padding:4px; overflow:auto; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 12px 28px #0008; }\r\n.xd-files .sd-crumb-menu [role=menuitem] { display:block; width:100%; padding:5px 8px; border:0; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }\r\n.xd-files .sd-crumb-menu [role=menuitem]:hover, .xd-files .sd-crumb-menu [role=menuitem]:focus-visible { background:#24bfa821; outline:1px solid #24bfa866; }\r\n.xd-files .xd-files-main { display:flex; flex:1 1 auto; min-height:0; min-width:0; gap:7px; overflow:hidden; }\r\n.xd-files .xd-dir-pane { display:flex; flex-direction:column; flex:0 1 184px; min-width:112px; min-height:0; padding:5px 0; border:1px solid var(--sd-border,#29394d); border-radius:9px; background:#07111a55; overflow:hidden; }\r\n.xd-files .xd-dir-head { display:flex; justify-content:space-between; flex:none; padding:1px 8px 5px; border-bottom:1px solid #ffffff0d; color:#bed8df; font-size:11px; }\r\n.xd-files .xd-tree { flex:1 1 auto; min-height:0; margin:0; padding:4px 0; overflow:auto; list-style:none; }\r\n.xd-files .xd-tree-row { display:flex; align-items:center; gap:1px; min-width:max-content; padding-right:6px; border-left:2px solid transparent; }\r\n.xd-files .xd-tree-row.current { border-left-color:var(--sd-accent,#24bfa8); background:#24bfa815; }\r\n.xd-files .xd-tree-toggle { display:grid; place-items:center; flex:none; width:19px; height:23px; padding:0; border:0; border-radius:4px; color:var(--sd-muted,#8ca6b5); background:transparent; font:600 12px/1 monospace; }\r\n.xd-files .xd-tree-toggle:hover:not(:disabled) { color:var(--sd-accent,#24bfa8); background:#ffffff0c; }\r\n.xd-files .xd-tree-name { min-width:0; max-width:170px; padding:2px 3px; border:0; border-radius:4px; color:#b9d9df; background:transparent; text-align:left; font:500 11.5px/1.55 "Microsoft YaHei UI",sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\r\n.xd-files .xd-tree-row.current .xd-tree-name { color:#e4fffa; font-weight:650; }\r\n.xd-files .xd-tree-name:hover { color:#f1fffd; }\r\n.xd-files .xd-tree-status { flex:none; padding:4px 7px; border-top:1px solid #ffffff0b; }\r\n.xd-files .xd-files-pane { display:flex; flex-direction:column; flex:1 1 auto; min-width:0; min-height:0; gap:5px; overflow:hidden; }\r\n.xd-files .xd-files-current { display:flex; align-items:baseline; flex:none; flex-wrap:wrap; gap:6px; min-height:25px; }\r\n.xd-files .xd-files-current code { min-width:0; max-width:100%; color:#9cebdc; font:500 11.5px/1.6 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }\r\n.xd-files .xd-files-error { display:block; flex:none; margin:0; }\r\n.xd-files .xd-files-error > * + * { margin-top:3px; }\r\n.xd-files .xd-files-state { display:grid; place-items:center; flex:1 1 auto; min-height:100px; padding:16px; border:1px dashed var(--sd-border,#29394d); border-radius:9px; color:var(--sd-muted,#8ca6b5); text-align:center; background:#07111a33; }\r\n.xd-files .xd-files-tablewrap { flex:1 1 auto; min-height:80px; }\r\n.xd-files .xd-files-table td, .xd-files .xd-files-table th { white-space:nowrap; }\r\n.xd-files .xd-files-table td:first-child { white-space:normal; overflow-wrap:anywhere; }\r\n.xd-files .xd-files-table tr:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }\r\n.xd-files .xd-files-table tr[aria-selected=true] .xd-filename { color:#e2fffa; }\r\n.xd-files .xd-file-search { display:flex; align-items:center; gap:2px; flex:0 1 204px; min-width:148px; }\r\n.xd-files .xd-file-search-input { flex:1 1 0; width:auto; min-width:90px; height:30px; padding:2px 8px; }\r\n.xd-files .xd-file-search-clear { flex:none; min-width:26px; padding:0 5px; font-size:16px; line-height:1; }\r\n.xd-files .xd-files-table thead th { padding:0; letter-spacing:normal; }\r\n.xd-files .xd-sort-button { display:inline-flex; align-items:center; gap:3px; width:100%; min-height:28px; padding:5px 8px; border:0; border-radius:0; color:inherit; background:transparent; font:inherit; letter-spacing:inherit; white-space:nowrap; cursor:pointer; }\r\n.xd-files .xd-sort-button:hover { color:#dcfffa; background:#ffffff0a; }\r\n.xd-files .xd-sort-button.active { color:#adf5e9; }\r\n.xd-files .xd-sort-button:focus-visible { outline:2px solid var(--sd-focus,#86f9e5); outline-offset:-2px; }\r\n.xd-files .xd-sort-arrow { color:var(--sd-accent,#64f0cf); font-size:11px; line-height:1; }\r\n.xd-files .xd-file-size, .xd-files .xd-file-perms, .xd-files .xd-file-mtime { font-variant-numeric:tabular-nums; }\r\n.xd-files .xd-file-type { color:#9fc6cc; }\r\n.xd-files .xd-files-table tr[data-broken=true] .xd-filename, .xd-files .xd-files-table tr[data-broken=true] .xd-file-type { color:var(--sd-danger,#ff8e9e); }\r\n.xd-files .xd-files-nomatch { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; color:#a8c5cb; }\r\n.xd-files .xd-files-nomatch strong { color:#d7ecee; font-size:13px; }\r\n.xd-files .xd-files-nomatch code { max-width:100%; padding:1px 5px; border-radius:4px; color:#a9f7ea; background:#ffffff0d; white-space:pre-wrap; overflow-wrap:anywhere; }\r\n.xd-files .xd-files-foot { flex:none; }\r\n.xd-files .xd-context-menu { position:fixed; z-index:10150; display:flex; flex-direction:column; gap:2px; min-width:188px; max-width:min(280px,calc(100vw - 8px)); padding:5px; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 14px 34px #000a, 0 0 0 1px #ffffff0a inset; }\r\n.xd-files .xd-context-item { display:block; width:100%; padding:6px 9px; border:1px solid transparent; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Microsoft YaHei UI",sans-serif; white-space:nowrap; }\r\n.xd-files .xd-context-item:hover, .xd-files .xd-context-item:focus-visible { background:#24bfa821; border-color:#24bfa866; outline:none; color:#effffb; }\r\n.xd-files .xd-context-item.danger { color:#ffabb5; }\r\n.xd-files .xd-context-item.danger:hover, .xd-files .xd-context-item.danger:focus-visible { background:#ff8e9e18; border-color:#ff8e9e55; color:#ffd0d6; }\r\n.xd-files .xd-delete-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }\r\n.xd-files .xd-delete-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }\r\n.xd-files .xd-delete-notice-text strong { color:#dffdf6; font-weight:650; }\r\n.xd-files .xd-delete-notice[data-delete-status=cancelled] { border-left-color:#f0b965; background:#261f12cc; }\r\n.xd-files .xd-delete-notice[data-delete-status=failed], .xd-files .xd-delete-notice[data-delete-status=uncertain] { border-left-color:#ff8e9e; background:#2a151bd9; }\r\n.xd-files .xd-delete-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }\r\n.xd-files .xd-dialog-overlay { z-index:10060; padding:16px; }\r\n.xd-files .xd-file-dialog { width:min(500px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }\r\n.xd-files .xd-file-dialog .sd-dialog-body { flex:1 1 auto; min-height:0; overflow:auto; }\r\n.xd-files .xd-file-dialog .sd-dialog-head { padding:14px 19px; }\r\n.xd-files .xd-file-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; flex-wrap:wrap; }\r\n.xd-files .xd-dialog-desc { margin:0 0 12px; color:#c6dcdd; font-size:12px; line-height:1.75; overflow-wrap:anywhere; }\r\n.xd-files .xd-dialog-field { display:flex; flex-direction:column; gap:6px; color:#a9cacf; font-size:11.5px; }\r\n.xd-files .xd-dialog-hint { margin:9px 0 0; color:#829da7; font-size:10.5px; line-height:1.7; }\r\n.xd-files .xd-dialog-error { display:block; margin-top:9px; color:#ffb0ba; font-size:11.5px; line-height:1.65; overflow-wrap:anywhere; }\r\n.xd-files .xd-dialog-targets { margin:0 0 12px; padding:7px 10px 7px 26px; max-height:150px; overflow:auto; border:1px solid #88b9c529; border-radius:8px; background:#07111a80; color:#d8eeee; font-size:12px; line-height:1.8; }\r\n.xd-files .xd-dialog-targets li { overflow-wrap:anywhere; }\r\n.xd-files .xd-dialog-danger { margin:9px 0 0; color:#ffb7c0; font-size:12px; line-height:1.7; }\r\n.xd-files .xd-dialog-symlink { margin:9px 0 0; color:#f0cc91; font-size:12px; line-height:1.7; }\r\n.xd-files .xd-dialog-actions { justify-content:flex-end; }\r\n.xd-files .xd-dialog-foot .xd-dialog-hint { margin:0; max-width:220px; min-width:0; text-align:left; }\r\n.xd-files .xd-delete-progress { display:flex; flex-direction:column; gap:6px; margin-top:4px; padding:10px 12px; border:1px solid #72dacb38; border-radius:8px; background:#0a2029c9; font-size:11.5px; line-height:1.65; }\r\n.xd-files .xd-delete-progress strong { color:#aef9e9; font-size:14px; font-variant-numeric:tabular-nums; }\r\n.xd-files .xd-delete-progress span { color:#abc7cc; overflow-wrap:anywhere; }\r\n@media (max-width:620px) {\r\n  .xd-files .xd-files-main { gap:4px; }\r\n  .xd-files .xd-dir-pane { flex-basis:118px; min-width:92px; }\r\n  .xd-files .xd-tree-name { max-width:98px; }\r\n  .xd-files .xd-crumb { max-width:100px; }\r\n  .xd-files .xd-files-current { gap:3px; }\r\n  .xd-files .xd-file-search { flex-basis:150px; min-width:124px; }\r\n  .xd-files .xd-file-dialog .sd-dialog-head { padding:12px 14px; }\r\n  .xd-files .xd-file-dialog .sd-dialog-body { padding:13px 14px; }\r\n  .xd-files .xd-file-dialog .sd-dialog-foot { padding:10px 14px; }\r\n  .xd-files .xd-dialog-foot .xd-dialog-hint { max-width:none; flex-basis:100%; }\r\n}\r\n\r\n/* FILE-14 conflict decision: shared by the file uploader and the transfers retry page. */\r\n.xd-conflict-overlay { z-index:10200; padding:16px; }\r\n.xd-transfer-conflict-dialog { width:min(640px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }\r\n.xd-transfer-conflict-dialog .sd-dialog-head { padding:14px 19px; }\r\n.xd-transfer-conflict-dialog .sd-dialog-body { padding:14px 19px; }\r\n.xd-transfer-conflict-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; flex-wrap:wrap; }\r\n.xd-conflict-close { flex:none; }\r\n.xd-conflict-dialog .xd-dialog-desc { color:#d0e4e6; font-size:12px; line-height:1.75; }\r\n.xd-conflict-summary { margin:0 0 9px; color:#b9ebdf; font-size:12px; line-height:1.65; overflow-wrap:anywhere; }\r\n.xd-conflict-list { display:flex; flex-direction:column; gap:6px; margin:0; padding:0; max-height:220px; overflow:auto; list-style:none; }\r\n.xd-conflict-list li { padding:8px 10px; border:1px solid #83b9c52e; border-left:3px solid #8ba9b3; border-radius:7px; background:#07131fc9; color:#c6d9de; font-size:11.5px; line-height:1.65; }\r\n.xd-conflict-list li[data-conflict-action=replace] { border-left-color:#f0b965; }\r\n.xd-conflict-list li[data-conflict-action=merge] { border-left-color:#64d8cc; }\r\n.xd-conflict-list li[data-conflict-action=mismatch] { border-left-color:#ff8e9e; background:#26151bd9; }\r\n.xd-conflict-item-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px 10px; }\r\n.xd-conflict-path { min-width:0; color:#e4f5f5; font:600 11.5px/1.6 "Cascadia Mono",Consolas,monospace; overflow-wrap:anywhere; }\r\n.xd-conflict-badge { flex:none; padding:1px 6px; border:1px solid #ffffff20; border-radius:4px; color:#d2e6e7; font-size:10.5px; }\r\n.xd-conflict-badge-replace { color:#ffe0a9; border-color:#f0b96555; background:#f0b96514; }\r\n.xd-conflict-badge-merge { color:#b1f6e9; border-color:#64d8cc55; background:#64d8cc14; }\r\n.xd-conflict-badge-mismatch { color:#ffc0c7; border-color:#ff8e9e66; background:#ff8e9e14; }\r\n.xd-conflict-kinds { margin-top:4px; color:#a9d2da; font-size:11px; }\r\n.xd-conflict-impact { margin-top:2px; color:#bad0d4; }\r\n.xd-conflict-dialog .xd-conflict-matrix { margin-top:11px; padding-left:8px; border-left:2px solid #3f8f9b66; color:#a8c3ca; }\r\n.xd-files .xd-transfer-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }\r\n.xd-files .xd-transfer-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }\r\n.xd-files .xd-transfer-notice-text strong { color:#dffdf6; font-weight:650; }\r\n.xd-files .xd-transfer-notice[data-transfer-status=failed], .xd-files .xd-transfer-notice[data-transfer-status=error], .xd-files .xd-transfer-notice[data-transfer-status=uncertain] { border-left-color:#ff8e9e; background:#2a151bd9; }\r\n.xd-files .xd-transfer-notice[data-transfer-status=cancelled] { border-left-color:#f0b965; background:#261f12cc; }\r\n.xd-files .xd-transfer-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }\r\n.xd-transfers .xd-transfer-skipped { color:#ffe0a9; font-size:11px; }\r\n.xd-transfers .xd-transfer-failed-count { color:#ffb0ba; font-size:11px; }\r\n/* FILE-12 complete upload entry points, live staging receipt, cancellation and failure site. */\r\n.xd-files.xd-upload-dragging { outline:1px dashed #64d8cc66; outline-offset:-3px; border-radius:9px; }\r\n.xd-files .xd-tree-row.xd-drop-target { background:#123c48; box-shadow:inset 3px 0 0 #64d8cc; color:#e7fffb; }\r\n.xd-files .xd-files-pane.xd-drop-target { box-shadow:inset 0 0 0 2px #64d8cc; background:#08242b; }\r\n.xd-files .xd-files-upload-folder { flex:none; white-space:nowrap; }\r\n.xd-files .xd-upload-progress { display:flex; flex-direction:column; gap:5px; flex:none; padding:9px 11px; border:1px solid #64d8cc55; border-radius:7px; background:#0b202bd9; color:#cce9e9; font-size:11.5px; line-height:1.65; }\r\n.xd-files .xd-upload-progress[data-upload-phase=committing], .xd-files .xd-upload-progress[data-upload-phase=cancelling] { border-color:#f0b96577; background:#262012d9; }\r\n.xd-files .xd-upload-progress-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }\r\n.xd-files .xd-upload-progress-head strong { color:#dffdf6; font-weight:650; }\r\n.xd-files .xd-upload-progress-detail { overflow-wrap:anywhere; }\r\n.xd-files .xd-upload-progress-bar { width:100%; height:7px; accent-color:#64d8cc; }\r\n.xd-files .xd-upload-cancel { flex:none; min-height:27px; padding:3px 9px; }\r\n.xd-files .xd-upload-cancel-error { margin-top:4px; }\r\n.xd-files .xd-upload-failures { margin:6px 0 0; padding-left:18px; color:#ffd0d4; }\r\n.xd-files .xd-upload-failures li { margin:2px 0; overflow-wrap:anywhere; }\r\n.xd-files .xd-upload-failure-code { color:#ffb0ba; font:600 10.5px/1.5 "Cascadia Mono",Consolas,monospace; }\r\n.xd-upload-failures code { overflow-wrap:anywhere; }\r\n.xd-transfers .xd-transfer-failures { margin:6px 0 0; padding-left:16px; color:#ffd0d4; font-size:11px; line-height:1.65; }\r\n.xd-transfers .xd-transfer-failures li { margin:3px 0; overflow-wrap:anywhere; }\r\n.xd-transfers .xd-transfer-cancel-pending { color:#ffe0a9; font-size:11px; margin-top:3px; }\r\n@media (max-width:620px) {\r\n  .xd-transfer-conflict-dialog .sd-dialog-head { padding:12px 14px; }\r\n  .xd-transfer-conflict-dialog .sd-dialog-body { padding:13px 14px; }\r\n  .xd-transfer-conflict-dialog .sd-dialog-foot { padding:10px 14px; }\r\n}\r\n';
 
   // src/client/ext.js
   var ToolsPane2 = ToolsPane;

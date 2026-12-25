@@ -1,6 +1,7 @@
 /** SFTP file browser helpers and UI for Stage 04.1 (FILE-01) and Stage 04.2 (FILE-02). Paths, sorting, filtering and browsing state are session-scoped; the address bar preference is global. */
 
 import { ConflictDialog } from './transfer-dialog.js';
+import { collectSelectedFiles, collectDirectoryHandle, collectDataTransfer, collectClipboardItems } from './upload-source.js';
 
 export function remoteParent(path) {
   const value = String(path || '/'); if (!value.startsWith('/') || value === '/') return '/';
@@ -301,6 +302,22 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     if (loaded.has(parent)) await reloadTreeDirectory(parent);
     return Boolean(active && !disposed);
   }
+  async function afterUpload({ dir, roots = [] } = {}) {
+    if (!active || disposed) return false;
+    const target = String(dir || state.path || '/');
+    const names = Array.from(new Set((Array.isArray(roots) ? roots : []).map(String).filter(name => name && !name.includes('/'))));
+    if (target === state.path) {
+      if (!names.length) return refresh();
+      if (state.searchOpen && state.searchText !== state.filter) await applyMutationResult(names[0]);
+      else await navigate(state.path, { preserveSearch: true, preserveSelection: false, revealName: names[0] });
+      if (!active || disposed || state.status !== 'ready') return false;
+      const visible = names.filter(name => state.visibleEntries.some(entry => entry.name === name));
+      if (!visible.length) { await applyMutationResult(names[0]); return state.selectedNames.length > 0; }
+      selectNames(visible, visible[0]); return true;
+    }
+    if (loaded.has(target)) await reloadTreeDirectory(target);
+    return Boolean(active && !disposed);
+  }
   async function afterRename({ dir, oldName, newName } = {}) {
     if (!active || disposed || !dir || !oldName || !newName) return false;
     const parent = String(dir); const fromName = String(oldName); const toName = String(newName);
@@ -344,9 +361,9 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
   function invalidate(reason) { if (!active && state.disconnected) return; active = false; cancelFilterTimer(); generation += 1; treeGeneration += 1; loading.clear(); publish({ status: 'error', data: null, selectedNames: [], activeName: null, inputPath: '', error: { code: 'NOT_CONNECTED', message: reason || 'SSH 连接已断开' }, disconnected: true, searchOpen: false, searchText: '', filter: '' }); }
   function ensureLoaded() { if (active && state.status === 'idle') { const p = navigate(''); return p; } return Promise.resolve(); }
   function dispose() { cancelFilterTimer(); disposed = true; active = false; generation += 1; treeGeneration += 1; listeners.clear(); CONTROLLERS.delete(sessionId); }
-  const controller = {
+    const controller = {
     getSnapshot: () => state, subscribe(listener) { listeners.add(listener); listener(state); return () => listeners.delete(listener); },
-    ensureLoaded, navigate, refresh, up, toggleTree, toggleSort, setLocale, openSearch, closeSearch, submitSearch, setSearchText, blurSearch, applyMutationResult, afterCreate, afterRename, afterDelete, clickEntry, keyboardMove, selectNames, setInput(value) { if (active) publish({ inputPath: String(value ?? '') }); }, invalidate, dispose,
+    ensureLoaded, navigate, refresh, up, toggleTree, toggleSort, setLocale, openSearch, closeSearch, submitSearch, setSearchText, blurSearch, applyMutationResult, afterCreate, afterUpload, afterRename, afterDelete, clickEntry, keyboardMove, selectNames, setInput(value) { if (active) publish({ inputPath: String(value ?? '') }); }, invalidate, dispose,
     visibleEntries() { return state.visibleEntries.slice(); },
     selectedEntries() { const selected = new Set(state.selectedNames); return state.visibleEntries.filter(entry => selected.has(entry.name)); },
   }; return controller;
@@ -379,9 +396,9 @@ function AddressBar({ h, R, controller, snapshot, settings }) {
     h('button', { type: 'button', className: 'sd-address-edit', 'aria-label': '编辑远端路径', title: '编辑远端路径', onClick: beginEdit }, '✎'));
 }
 
-function DirectoryTree({ h, controller, snapshot, onTreeContextMenu }) {
+function DirectoryTree({ h, controller, snapshot, onTreeContextMenu, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop }) {
   return h('aside', { className: 'xd-dir-pane', 'aria-label': '远端目录树' }, h('div', { className: 'xd-dir-head' }, h('strong', null, '目录'), h('span', { className: 'xd-dim' }, ' / ')),
-    h('ul', { className: 'xd-tree', role: 'tree', 'aria-label': '远端目录树' }, snapshot.treeItems.map(item => h('li', { key: item.path, role: 'treeitem', tabIndex: -1, 'aria-level': item.depth + 1, 'aria-expanded': item.expanded, 'aria-selected': item.current, className: 'xd-tree-row' + (item.current ? ' current' : ''), 'data-tree-path': item.path, style: { paddingLeft: (5 + item.depth * 13) + 'px' }, onContextMenu: event => onTreeContextMenu && onTreeContextMenu(event, item) },
+    h('ul', { className: 'xd-tree', role: 'tree', 'aria-label': '远端目录树' }, snapshot.treeItems.map(item => h('li', { key: item.path, role: 'treeitem', tabIndex: -1, 'aria-level': item.depth + 1, 'aria-expanded': item.expanded, 'aria-selected': item.current, className: 'xd-tree-row' + (item.current ? ' current' : '') + (dragTarget === item.path ? ' xd-drop-target' : ''), 'data-tree-path': item.path, 'data-drop-target': dragTarget === item.path ? 'true' : undefined, style: { paddingLeft: (5 + item.depth * 13) + 'px' }, onContextMenu: event => onTreeContextMenu && onTreeContextMenu(event, item), onDragOver: event => onTreeDragOver && onTreeDragOver(event, item), onDragLeave: event => onTreeDragLeave && onTreeDragLeave(event, item), onDrop: event => onTreeDrop && onTreeDrop(event, item) },
       h('button', { type: 'button', className: 'xd-tree-toggle', 'aria-label': (item.expanded ? '折叠目录 ' : '展开目录 ') + item.path, disabled: !item.canExpand && !item.loading, title: item.loading ? '正在读取…' : item.expanded ? '折叠' : '展开', onClick: () => controller.toggleTree(item.path) }, item.loading ? '…' : item.canExpand ? (item.expanded ? '▾' : '▸') : '·'),
       h('button', { type: 'button', className: 'xd-tree-name', title: item.path, 'aria-current': item.current ? 'location' : undefined, onClick: () => controller.navigate(item.path) }, item.label)))),
     snapshot.status === 'ready' ? null : h('div', { className: 'xd-tree-status xd-dim', role: 'status' }, snapshot.status === 'loading' ? '正在同步目录树…' : '目录树仅显示已验证的目录。'));
@@ -405,8 +422,9 @@ function FileContextMenu({ h, R, menu, onClose, onAction }) {
     const onKey = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRef.current?.(true); } };
     const onScroll = () => closeRef.current?.(false);
     document.addEventListener('pointerdown', onPointer, true); document.addEventListener('keydown', onKey, true);
-    window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', onScroll);
-    return () => { document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKey, true); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', onScroll); };
+    // 菜单使用 fixed 视口坐标；延迟的布局刷新或树容器滚动不应卸载正在点击的菜单项。
+    window.addEventListener('resize', onScroll);
+    return () => { document.removeEventListener('pointerdown', onPointer, true); document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', onScroll); };
   }, [menu.key]);
   if (!menu) return null;
   const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1024; const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 768;
@@ -418,7 +436,7 @@ function FileContextMenu({ h, R, menu, onClose, onAction }) {
     if (event.key === 'ArrowDown') next = (index + 1 + items.length) % items.length; else if (event.key === 'ArrowUp') next = (index - 1 + items.length) % items.length; else if (event.key === 'Home') next = 0; else next = items.length - 1;
     items[next]?.focus?.();
   };
-  return h('div', { ref, className: 'xd-context-menu', role: 'menu', 'aria-label': menu.kind === 'tree' ? '目录树操作' : '选中项目操作', 'data-context-kind': menu.kind, style: { left: left + 'px', top: top + 'px' }, onContextMenu: event => event.preventDefault(), onKeyDown: move },
+  return h('div', { ref, className: 'xd-context-menu', role: 'menu', 'aria-label': menu.kind === 'tree' ? '目录树操作' : menu.kind === 'upload' ? '上传操作' : '当前目录操作', 'data-context-kind': menu.kind, style: { left: left + 'px', top: top + 'px' }, onContextMenu: event => event.preventDefault(), onKeyDown: move },
     menu.items.map(item => h('button', { key: item.id, type: 'button', role: 'menuitem', className: 'xd-context-item' + (item.danger ? ' danger' : ''), disabled: Boolean(item.disabled), onClick: () => onAction(item.id) }, item.label)));
 }
 
@@ -547,30 +565,53 @@ function DeleteDialog({ h, R, job, api, sessionId, controller, pollMs = 70, onCl
     h('div', { className: 'sd-dialog small xd-file-dialog xd-delete-dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'xd-delete-title', 'aria-describedby': phase === 'confirm' ? 'xd-delete-desc' : undefined, 'aria-busy': phase === 'running' ? 'true' : undefined, onKeyDown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss(); } } }, header, body));
 }
 
-function uploadResultNotice(task) {
-  const state = task && task.state; const skipped = Number(task && task.skippedCount) || 0; const failed = Array.from((task && task.failedItems) || []); const err = task && task.error;
-  if (state === 'done' && failed.length === 0) {
+export function uploadResultNotice(task) {
+  const raw = task || {}; const state = raw.state; const items = Array.from(raw.items || []);
+  const skipped = Math.max(Number(raw.skippedCount) || 0, items.filter(item => item && item.status === 'skipped').length);
+  const failed = Array.from(raw.failedItems || []); const err = raw.error;
+  // 服务端保留相对目标目录的清单路径；界面同时给出远端绝对路径，避免同名文件难以辨认。
+  const failureRoot = raw.direction === 'upload' && typeof raw.remotePath === 'string' && raw.remotePath.startsWith('/') ? raw.remotePath : '';
+  const failures = failed.map(item => {
+    const rawPath = item && item.path !== undefined && item.path !== null ? String(item.path) : '';
+    const path = rawPath && failureRoot && !rawPath.startsWith('/') ? joinRemotePath(failureRoot, rawPath) : (rawPath || '未命名项目');
+    return { path, code: String((item && item.code) || 'TRANSFER_FAILED'), message: String((item && item.message) || '传输失败') };
+  });
+  const doneFiles = items.filter(item => item && item.kind === 'file' && item.status === 'done').length;
+  const createdDirs = items.filter(item => item && item.kind === 'directory' && item.status === 'created').length;
+  const mergedDirs = items.filter(item => item && item.kind === 'directory' && item.status === 'merged').length;
+  const countText = '本次任务已确认写入 ' + doneFiles + ' 个文件、创建 ' + createdDirs + ' 个文件夹' + (mergedDirs ? '、沿用 ' + mergedDirs + ' 个已有文件夹' : '') + '；';
+  if (state === 'done' && failures.length === 0) {
     let text = skipped > 0 ? '上传已完成；已跳过 ' + skipped + ' 个同名文件并保留目标旧版，其余项目已写入远端。' : '上传已完成，远端目录已刷新。';
-    if (task.conflictPolicy === 'skip') text += ' 本次采用跳过策略：同名文件保留，目标独有内容保留；同名文件夹仍合并。';
-    else if (task.conflictPolicy === 'overwrite') text += ' 本次采用覆盖策略：同名文件由本次内容替换；同名文件夹合并，目标独有内容保留。';
-    return { status: 'completed', title: '上传完成', text };
+    if (raw.conflictPolicy === 'skip') text += ' 本次采用跳过策略：同名文件保留，目标独有内容保留；同名文件夹仍合并。';
+    else if (raw.conflictPolicy === 'overwrite') text += ' 本次采用覆盖策略：同名文件由本次内容替换；同名文件夹合并，目标独有内容保留。';
+    return { status: 'completed', title: '上传完成', text: countText + text, failures };
   }
-  if (state === 'failed' || failed.length > 0) {
-    let detail = err ? ((err.code ? err.code + ' · ' : '') + (err.message || '')) : (failed[0] && failed[0].message) || '服务器未完成上传';
+  if (state === 'failed' || failures.length > 0) {
+    let detail = err ? ((err.code ? err.code + ' · ' : '') + (err.message || '')) : (failures[0] && (failures[0].code + ' · ' + failures[0].message)) || '服务器未完成上传';
     if (err && err.code === 'CONFLICT_CONFIRMATION_REQUIRED') detail = '目标在上传前发生变化，出现了新的同名冲突；本次未覆盖新目标。请到传输页重试，届时会重新检查并确认当前目标';
-    return { status: 'failed', title: '上传失败或部分失败', text: '本次上传未完全成功：' + (skipped > 0 ? '跳过 ' + skipped + ' 个同名文件并保留目标旧版；' : '') + (err && err.code === 'CONFLICT_CONFIRMATION_REQUIRED' ? '' : '记录到 ' + failed.length + ' 个失败项；') + detail + '。失败/类型不符的冲突目标不会被替换，已发出的其他写入不会自动回滚；请核对远端内容后在传输页重试。' };
+    return { status: 'failed', title: '上传失败或部分失败', text: countText + '本次上传未完全成功：' + (skipped > 0 ? '跳过 ' + skipped + ' 个同名文件并保留目标旧版；' : '') + (err && err.code === 'CONFLICT_CONFIRMATION_REQUIRED' ? '' : '记录到 ' + failures.length + ' 个失败项；') + detail + '。失败/类型不符的冲突目标不会被替换，已发出的其他写入不会自动回滚；请核对远端内容后在传输页重试。', failures };
   }
-  if (state === 'cancelled') return { status: 'cancelled', title: '上传已取消', text: '上传任务已取消；已发出的分块可能已经写入，未完成项目不会冒充成功，已写入内容不会回滚。请核对远端内容。' };
-  return { status: 'unknown', title: '上传结果未知', text: '未能识别传输任务的最终状态；请到传输页核对，系统不会自动重复提交。' };
+  if (state === 'cancelled') {
+    const recorded = Number(raw.transferred) || 0; const planned = Number(raw.size) || 0;
+    return { status: 'cancelled', title: '上传已取消', text: countText + (skipped > 0 ? '跳过 ' + skipped + ' 个同名文件并保留目标旧版；' : '') + '任务在完成前收到取消请求，已记录接收 ' + recorded + (planned ? ' / ' + planned : '') + ' 字节。已发布或已写入的内容不会回滚；未完成项目可能只写入临时分块或尚未开始，不会冒充成功。请核对远端内容。', failures };
+  }
+  return { status: 'unknown', title: '上传结果未知', text: '未能识别传输任务的最终状态；请到传输页核对，系统不会自动重复提交。', failures };
 }
+
 
 export function FilesTool({ h, R, api, sessionId, settings, notify }) {
   const controller = getFileBrowserController(api, sessionId);
   const [snapshot, setSnapshot] = R.useState(() => controller ? controller.getSnapshot() : { status: 'error', error: { code: 'NOT_CONNECTED', message: '缺少 SSH 会话' }, data: null, selectedNames: [], activeName: null, treeItems: [], inputPath: '', path: '', sort: { key: 'name', dir: 'asc' }, locale: 'zh', searchOpen: false, searchText: '', filter: '', visibleEntries: [] });
-  const fileRef = R.useRef(null); const uploadButtonRef = R.useRef(null); const uploadRunRef = R.useRef(false); const mountedRef = R.useRef(true);
+  const fileRef = R.useRef(null); const folderRef = R.useRef(null); const uploadButtonRef = R.useRef(null); const uploadRunRef = R.useRef(false); const uploadOpRef = R.useRef(null); const mountedRef = R.useRef(true); const pasteHandlerRef = R.useRef(null);
   const [busy, setBusy] = R.useState(''); const [conflictRequest, setConflictRequest] = R.useState(null); const [uploadNotice, setUploadNotice] = R.useState(null); const [uploadProgress, setUploadProgress] = R.useState(null);
+  const [uploadActivity, setUploadActivity] = R.useState(null); const [dragTarget, setDragTarget] = R.useState(null); const [cancelBusy, setCancelBusy] = R.useState(false); const [uploadCancelError, setUploadCancelError] = R.useState('');
   const [menu, setMenu] = R.useState(null); const [entryDialog, setEntryDialog] = R.useState(null); const [deleteJob, setDeleteJob] = R.useState(null); const [deleteNotice, setDeleteNotice] = R.useState(null);
   R.useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+  R.useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const onPaste = event => { if (pasteHandlerRef.current) pasteHandlerRef.current(event); };
+    document.addEventListener('paste', onPaste); return () => document.removeEventListener('paste', onPaste);
+  }, []);
   const menuSeqRef = R.useRef(0); const dialogSeqRef = R.useRef(0); const deleteSeqRef = R.useRef(0);
   const wrapRef = R.useRef(null); const savedScrollRef = R.useRef({ path: null, top: 0 });
   const searchBoxRef = R.useRef(null); const searchInputRef = R.useRef(null); const searchButtonRef = R.useRef(null); const wasSearchOpenRef = R.useRef(false);
@@ -608,49 +649,77 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
     else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeSearchAndFocus(); }
   };
   const finishUploadIssue = (title, text) => { const notice = { status: 'error', title, text }; if (mountedRef.current) { setUploadNotice(notice); notify(title + '：' + text, 'error'); } };
-  const cancelUploadDecision = () => { setConflictRequest(null); notify('已取消上传：没有暂存或写入任何内容，也没有加入传输队列。', ''); setTimeout(() => uploadButtonRef.current?.focus(), 0); };
+  const releaseUpload = () => { uploadRunRef.current = false; uploadOpRef.current = null; if (fileRef.current) fileRef.current.value = ''; if (folderRef.current) folderRef.current.value = ''; if (mountedRef.current) { setBusy(''); setUploadActivity(null); setCancelBusy(false); setDragTarget(null); setTimeout(() => uploadButtonRef.current?.focus(), 0); } };
+  const cancelLocalUpload = () => { const op = uploadOpRef.current; if (!op || op.cancelRequested || op.phase === 'committing' || op.phase === 'accepted') return; op.cancelRequested = true; setCancelBusy(true); op.activity = { ...op.activity, phase: 'cancelling' }; if (mountedRef.current) setUploadActivity({ ...op.activity }); try { op.controller.abort(); } catch { /* the request may already have finished */ } };
+  const cancelQueuedUpload = async () => { const id = (uploadOpRef.current && uploadOpRef.current.taskId) || (uploadProgress && uploadProgress.id); const current = uploadProgress; if (!id || !current || !['queued', 'running'].includes(current.state) || current.cancelRequested || cancelBusy) return; setCancelBusy(true); setUploadCancelError(''); try { await api('/transfers/cancel', { method: 'POST', body: { id } }); if (mountedRef.current) setUploadProgress(prev => prev && prev.id === id ? { ...prev, cancelRequested: true } : prev); } catch (err) { if (mountedRef.current) setUploadCancelError('取消请求未送达：' + errorText(err) + '；任务可能仍在继续。'); } finally { if (mountedRef.current) setCancelBusy(false); } };
   const runStagedUpload = async (request, policy) => {
-    if (!request || uploadRunRef.current) return; uploadRunRef.current = true; setConflictRequest(null); setUploadNotice(null); setUploadProgress(null); setBusy('staging');
-    const files = request.files, dir = request.dir, manifest = request.manifest; let stage = null, committed = false, commitAttempted = false, aborted = false;
+    if (!request || !Array.isArray(request.files)) { releaseUpload(); return; }
+    const files = request.files, dir = request.dir, manifest = request.manifest; const roots = Array.from(new Set([...(request.roots || []), ...((request.source && request.source.roots) || [])]));
+    const op = { controller: new AbortController(), cancelRequested: false, stageId: null, phase: 'creating', taskId: null, path: '', activity: { phase: 'creating', index: 0, total: files.length, path: '', sentBytes: 0, totalBytes: Number(request.source && request.source.totalBytes) || 0 } }; uploadOpRef.current = op;
+    setConflictRequest(null); setUploadNotice(null); setUploadProgress(null); setUploadCancelError(''); setCancelBusy(false); setBusy('staging'); setUploadActivity({ ...op.activity });
+    const syncActivity = patch => { op.activity = { ...op.activity, ...patch }; if (mountedRef.current) setUploadActivity({ ...op.activity }); };
+    let stage = null, committed = false, commitAttempted = false, aborted = false, abortError = null;
     try {
       const created = await api('/transfers/upload-stage', { method: 'POST', body: { sessionId, remoteDir: dir, manifest, ...(policy ? { conflictPolicy: policy } : {}) } });
-      stage = created && created.stage; if (!stage || !stage.id) throw Object.assign(new Error('服务器未返回上传暂存标识'), { code: 'STAGE_RESPONSE_INVALID' });
-      for (const file of files) {
-        await api('/transfers/upload-stage/file?stageId=' + encodeURIComponent(stage.id) + '&path=' + encodeURIComponent(file.name), { method: 'PUT', rawBody: file, headers: { 'Content-Type': 'application/octet-stream' } });
+      stage = created && created.stage; if (!stage || !stage.id) throw Object.assign(new Error('服务器未返回上传暂存标识'), { code: 'STAGE_RESPONSE_INVALID' }); op.stageId = stage.id;
+      if (op.cancelRequested) throw Object.assign(new Error('上传已在提交前取消'), { code: 'LOCAL_UPLOAD_CANCELLED' });
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index]; if (op.cancelRequested) throw Object.assign(new Error('上传已在提交前取消'), { code: 'LOCAL_UPLOAD_CANCELLED' });
+        op.path = file.path; syncActivity({ phase: 'writing', index: index + 1, path: file.path });
+        await api('/transfers/upload-stage/file?stageId=' + encodeURIComponent(stage.id) + '&path=' + encodeURIComponent(file.path), { method: 'PUT', rawBody: file.file, headers: { 'Content-Type': 'application/octet-stream' }, signal: op.controller.signal });
+        syncActivity({ sentBytes: op.activity.sentBytes + Number(file.size || 0) });
       }
-      if (mountedRef.current) setBusy('uploading'); commitAttempted = true;
+      if (op.cancelRequested) throw Object.assign(new Error('上传已在提交前取消'), { code: 'LOCAL_UPLOAD_CANCELLED' });
+      op.phase = 'committing'; syncActivity({ phase: 'committing', path: '' }); if (mountedRef.current) setBusy('uploading');
+      commitAttempted = true;
       const result = await api('/transfers/upload-stage/commit', { method: 'POST', body: { stageId: stage.id, ...(policy ? { conflictPolicy: policy } : {}) } });
-      committed = true; const transfer = result.transfer || (Array.isArray(result.transfers) && result.transfers[0]); if (!transfer || !transfer.id) throw Object.assign(new Error('服务器未返回传输任务'), { code: 'TRANSFER_RESPONSE_INVALID' });
-      if (mountedRef.current) setUploadProgress(transfer);
-      notify(policy === 'skip' ? '已确认跳过同名文件；其余可传输项目已加入队列。' : policy === 'overwrite' ? '已确认覆盖同名文件并合并文件夹；上传已加入队列。' : '上传已加入队列；将按当前冲突状态执行。', '');
+      committed = true; op.phase = 'accepted'; op.activity = { ...op.activity, phase: 'accepted' }; const transfer = result && (result.transfer || (Array.isArray(result.transfers) && result.transfers[0])); if (!transfer || !transfer.id) throw Object.assign(new Error('服务器未返回传输任务'), { code: 'TRANSFER_RESPONSE_INVALID' });
+      op.taskId = transfer.id; if (mountedRef.current) { setUploadActivity({ ...op.activity }); setUploadProgress(transfer); }
+      try { notify(policy === 'skip' ? '已确认跳过同名文件；其余可传输项目已加入队列。' : policy === 'overwrite' ? '已确认覆盖同名文件并合并文件夹；上传已加入队列。' : '上传已加入队列；将按当前冲突状态执行。', ''); } catch { /* a presentation notification never changes an accepted transfer */ }
       let latest = transfer;
       while (!TRANSFER_TERMINAL.has(latest.state)) {
-        await new Promise(resolve => setTimeout(resolve, 80)); const listed = await api('/transfers/list'); latest = (listed.transfers || []).find(item => item.id === transfer.id);
-        if (!latest) throw Object.assign(new Error('传输队列中找不到刚提交的任务'), { code: 'TRANSFER_NOT_FOUND' });
-        if (mountedRef.current) setUploadProgress(latest);
+        await new Promise(resolve => setTimeout(resolve, 80)); const listed = await api('/transfers/list'); const next = (listed.transfers || []).find(item => item.id === transfer.id);
+        if (!next) throw Object.assign(new Error('传输队列中找不到刚提交的任务'), { code: 'TRANSFER_NOT_FOUND' }); latest = next;
+        if (mountedRef.current) setUploadProgress(prev => ({ ...latest, cancelRequested: Boolean(latest.cancelRequested || (prev && prev.id === latest.id && prev.cancelRequested)) }));
       }
-      if (mountedRef.current) { const notice = uploadResultNotice(latest); setUploadNotice(notice); if (notice.status === 'failed') notify('上传失败或部分失败：' + notice.text, 'error'); }
-      try { await controller.refresh(); } catch { /* keep the terminal status; a refresh failure is not a transfer failure */ }
+      if (mountedRef.current) { const notice = uploadResultNotice(latest); setUploadNotice(notice); if (notice.status === 'failed') notify('上传失败或部分失败：' + notice.text, 'error'); else if (notice.status === 'cancelled') notify('上传已取消：' + notice.text, ''); }
+      try { await controller.afterUpload({ dir, roots }); } catch { /* the terminal status remains valid if refreshing the directory fails */ }
     } catch (err) {
-      if (stage && !committed) { try { await api('/transfers/upload-stage/abort', { method: 'POST', body: { stageId: stage.id } }); aborted = true; } catch { /* the commit may already have been accepted or the connection lost */ } }
-      if (commitAttempted && !aborted) { if (mountedRef.current) finishUploadIssue('上传提交结果未知', '无法确认提交是否已被服务器接受：' + errorText(err) + '。可能已在传输队列中；请到传输页核对，系统不会自动重复提交。'); }
-      else if (mountedRef.current) finishUploadIssue('上传未提交', '上传未完成：' + errorText(err) + '。传输任务未提交，已清理本次私有暂存，不修改远端目标。');
+      if (stage && !committed) { try { await api('/transfers/upload-stage/abort', { method: 'POST', body: { stageId: stage.id } }); aborted = true; } catch (cleanupError) { abortError = cleanupError; } }
+      if (!mountedRef.current) return;
+      if (commitAttempted || committed) {
+        if (aborted) finishUploadIssue('上传未提交', '服务器已确认本次暂存未提交，传输任务未入队，也未修改远端目标。提交时未能完成：' + errorText(err) + '。');
+        else { finishUploadIssue('上传提交结果未知', '无法确认提交是否已被服务器接受：' + errorText(err) + '。可能已在传输队列中；请到传输页核对，系统不会自动重复提交。'); void controller.refresh(); }
+      } else if (op.cancelRequested && (aborted || (err && err.code === 'LOCAL_UPLOAD_CANCELLED' && !stage))) {
+        const notice = { status: 'cancelled', title: '上传已取消', text: '本次上传已取消，没有提交传输任务，也没有修改远端目标。', failures: [] };
+        if (aborted) notice.text = '本次私有暂存已丢弃；没有提交传输任务，也没有修改远端目标。'; setUploadNotice(notice); notify('上传已取消：' + notice.text, '');
+      } else if (op.cancelRequested) { finishUploadIssue('上传取消，暂存清理未确认', '已停止读取本机文件，但服务器未确认清理本次私有暂存' + (abortError ? '：' + errorText(abortError) : '') + '。传输任务未提交，远端目标未修改；请核对服务状态后再试。'); }
+      else if (aborted) { finishUploadIssue('无法完整读取本机文件，上传未提交', (op.path ? '读取或发送「' + op.path + '」失败：' : '上传暂存失败：') + errorText(err) + '。文件可能不可读、已移动、发生变化，或本机连接中断。服务器已清理本次暂存，未提交传输任务，未修改远端目标。'); }
+      else { finishUploadIssue('上传未完成，暂存清理未确认', (op.path ? '读取或发送「' + op.path + '」失败：' : '上传暂存失败：') + errorText(err) + (abortError ? '；清理也失败：' + errorText(abortError) : '') + '。传输任务未提交，远端目标未修改；本次暂存可能仍留在私有目录，请核对服务状态后再试。'); }
     } finally {
-      uploadRunRef.current = false; if (mountedRef.current) { setBusy(''); setUploadProgress(null); setTimeout(() => uploadButtonRef.current?.focus(), 0); } if (fileRef.current) fileRef.current.value = '';
+      if (uploadOpRef.current === op) uploadOpRef.current = null; releaseUpload();
     }
   };
-  const uploadFiles = async fileList => {
-    const files = Array.from(fileList || []); if (!files.length || !snapshot.data || uploadRunRef.current) return; const dir = snapshot.data.path || '.'; const manifest = files.map(file => ({ path: file.name, kind: 'file', size: file.size }));
-    if (fileRef.current) fileRef.current.value = ''; uploadRunRef.current = true; setBusy('checking'); setUploadNotice(null); setUploadProgress(null);
-    let preview;
-    try { preview = await api('/transfers/conflicts', { method: 'POST', body: { sessionId, direction: 'upload', remoteDir: dir, manifest } }); }
-    catch (err) { finishUploadIssue('上传前检查失败', '未能读取当前目标以检查冲突：' + errorText(err) + '。未发送任何暂存或写入请求，也未加入队列。'); return; }
-    finally { uploadRunRef.current = false; if (mountedRef.current) { setBusy(''); setTimeout(() => uploadButtonRef.current?.focus(), 0); } }
-    if (!mountedRef.current) return; const conflicts = Array.from((preview && preview.conflicts) || []); const skipConfirmation = Boolean(settings && settings['transfer.confirmOverwrite'] === false);
-    if (preview && preview.hasConflicts && conflicts.length && !skipConfirmation) { setConflictRequest({ files, dir, manifest, conflicts, direction: 'upload' }); return; }
-    // With confirmation disabled, use explicit overwrite so a late same-name file does not block a user who turned the prompt off. Otherwise leave policy undefined: the kernel rechecks the live target at execution time.
-    await runStagedUpload({ files, dir, manifest }, skipConfirmation ? 'overwrite' : undefined);
+  const beginUpload = async (targetDir, collect) => {
+    if (uploadRunRef.current) return; const now = controller.getSnapshot(); if (now.status !== 'ready' || !now.data || now.disconnected) return;
+    const dir = targetDir || now.data.path || '.'; uploadRunRef.current = true; let keepLock = false, handedOff = false; setBusy('reading'); setUploadNotice(null); setUploadProgress(null); setUploadCancelError(''); setUploadActivity(null);
+    try {
+      let source; try { source = await collect(); }
+      catch (err) { if (err && (err.name === 'AbortError' || err.code === 'SOURCE_PICK_CANCELLED')) return; if (mountedRef.current) finishUploadIssue('无法读取上传源', errorText(err)); return; }
+      if (!mountedRef.current || !source || !Array.isArray(source.manifest) || !source.manifest.length) return;
+      const manifest = source.manifest; if (mountedRef.current) setBusy('checking'); let preview;
+      try { preview = await api('/transfers/conflicts', { method: 'POST', body: { sessionId, direction: 'upload', remoteDir: dir, manifest } }); }
+      catch (err) { if (mountedRef.current) finishUploadIssue('上传前检查失败', '未能读取当前目标以检查冲突：' + errorText(err) + '。未发送任何暂存或写入请求，也未加入队列。'); return; }
+      if (!mountedRef.current) return; const conflicts = Array.from((preview && preview.conflicts) || []); const skipConfirmation = Boolean(settings && settings['transfer.confirmOverwrite'] === false);
+      if (preview && preview.hasConflicts && conflicts.length && !skipConfirmation) { setConflictRequest({ source, files: source.files, roots: source.roots, dir, manifest, conflicts, direction: 'upload' }); setBusy(''); keepLock = true; return; }
+      handedOff = true; await runStagedUpload({ source, files: source.files, roots: source.roots, dir, manifest }, skipConfirmation ? 'overwrite' : undefined);
+    } finally { if (!keepLock && !handedOff) releaseUpload(); }
   };
+  const cancelUploadDecision = () => { uploadRunRef.current = false; uploadOpRef.current = null; setConflictRequest(null); setBusy(''); setUploadActivity(null); setCancelBusy(false); notify('已取消上传：没有暂存或写入任何内容，也没有加入传输队列。', ''); setTimeout(() => uploadButtonRef.current?.focus(), 0); };
+  const uploadFiles = fileList => { const selected = fileList; return beginUpload(null, () => collectSelectedFiles(selected)); };
+  const chooseUploadFiles = () => { if (!uploadUnavailable() && fileRef.current) fileRef.current.click(); };
+  const chooseUploadFolder = () => { if (uploadUnavailable()) return; if (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function') { void beginUpload(null, async () => { let handle; try { handle = await window.showDirectoryPicker({ mode: 'read' }); } catch (error) { if (error && error.name === 'AbortError') return null; throw error; } return collectDirectoryHandle(handle); }); } else if (folderRef.current) folderRef.current.click(); };
+  const pasteUpload = targetDir => { if (uploadUnavailable()) return; const clipboard = typeof navigator !== 'undefined' && navigator.clipboard; if (!clipboard || typeof clipboard.read !== 'function') { finishUploadIssue('无法读取剪贴板中的文件', '当前浏览器不提供读取剪贴板文件的接口。请复制文件后，在文件表按 Ctrl+V 或用上传按钮选择文件。'); return; } return beginUpload(targetDir || null, async () => { let items; try { items = await clipboard.read(); } catch (cause) { throw Object.assign(new Error('浏览器未允许读取剪贴板文件（' + errorText(cause) + '）。请允许剪贴板访问，或复制文件后在文件表按 Ctrl+V。'), { code: 'CLIPBOARD_READ_FAILED', cause }); } return collectClipboardItems(items); }); };
   const downloadSelected = async () => {
     if (!canDownload) return; setBusy('download');
     try { await api('/transfers/download', { method: 'POST', body: { sessionId, remotePath: joinRemotePath(snapshot.data.path || '.', selectedEntry.name), name: selectedEntry.name } }); notify('已加入下载队列：' + selectedEntry.name + '。完成后在传输页保存到本机。', ''); }
@@ -658,15 +727,33 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
   };
   const currentDir = () => { const now = controller.getSnapshot(); return (now.data && now.data.path) || now.path || '/'; };
   const closeMenu = restoreFocus => { const trigger = menu && menu.trigger; setMenu(null); if (restoreFocus) setTimeout(() => { if (trigger && trigger.isConnected) trigger.focus?.(); }, 0); };
+  const uploadUnavailable = () => Boolean(uploadRunRef.current || ['reading', 'checking', 'staging', 'uploading'].includes(busy) || loading || !snapshot.data || snapshot.disconnected || conflictRequest || entryDialog || deleteJob);
+  const hasFilePayload = event => { const dt = event && event.dataTransfer; return Boolean(dt && Array.from(dt.types || []).includes('Files')); };
+  const acceptDrag = (event, path) => {
+    if (!hasFilePayload(event)) return; event.preventDefault(); event.stopPropagation();
+    if (uploadUnavailable()) { if (event.dataTransfer) event.dataTransfer.dropEffect = 'none'; setDragTarget(null); return; }
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; setDragTarget(previous => previous === path ? previous : path);
+  };
+  const leaveDrag = (event, path) => { if (event.currentTarget.contains(event.relatedTarget)) return; setDragTarget(previous => path === undefined || previous === path ? null : previous); };
+  const dropUpload = (event, targetDir) => {
+    if (!hasFilePayload(event)) return; event.preventDefault(); event.stopPropagation(); const dt = event.dataTransfer; setDragTarget(null); if (uploadUnavailable()) return;
+    void beginUpload(targetDir || null, () => collectDataTransfer(dt));
+  };
+  pasteHandlerRef.current = event => {
+    if (!event || event.defaultPrevented || menu || entryDialog || deleteJob || conflictRequest) return; const target = event.target;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable) || (target && typeof target.closest === 'function' && target.closest('[role="dialog"],[role="alertdialog"]'))) return;
+    const dt = event.clipboardData; if (!dt || (!Array.from(dt.types || []).includes('Files') && !(dt.files && dt.files.length))) return;
+    event.preventDefault(); if (uploadUnavailable()) return; void beginUpload(null, () => collectDataTransfer(dt));
+  };
   const openTableMenu = (event, entry) => {
     event.preventDefault(); event.stopPropagation(); const selectedBefore = controller.getSnapshot().selectedNames || [];
     if (entry && !selectedBefore.includes(entry.name)) controller.clickEntry(entry);
-    const selected = controller.selectedEntries(); const items = [{ id: 'create-directory', label: '新建文件夹' }, { id: 'create-file', label: '新建文件' }];
+    const selected = controller.selectedEntries(); const items = [{ id: 'create-directory', label: '新建文件夹' }, { id: 'create-file', label: '新建文件' }, { id: 'paste', label: '粘贴', disabled: uploadUnavailable() }];
     if (selected.length === 1) items.push({ id: 'rename', label: '重命名' }); if (selected.length > 0) items.push({ id: 'delete', label: '删除', danger: true });
     setMenu({ key: ++menuSeqRef.current, kind: 'table', x: event.clientX, y: event.clientY, items, trigger: event.currentTarget });
   };
   const openTreeMenu = (event, item) => {
-    event.preventDefault(); event.stopPropagation(); const path = item.path; const items = [{ id: 'create-directory', label: '新建文件夹' }, { id: 'create-file', label: '新建文件' }];
+    event.preventDefault(); event.stopPropagation(); const path = item.path; const items = [{ id: 'create-directory', label: '新建文件夹' }, { id: 'create-file', label: '新建文件' }, { id: 'paste', label: '粘贴', disabled: uploadUnavailable() }];
     if (path !== '/') items.push({ id: 'rename', label: '重命名' }, { id: 'delete', label: '删除', danger: true });
     setMenu({ key: ++menuSeqRef.current, kind: 'tree', targetPath: path, x: event.clientX, y: event.clientY, items, trigger: event.currentTarget });
   };
@@ -677,7 +764,11 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
     const now = controller.getSnapshot();
     if (now.status !== 'ready' || !now.data || now.disconnected || loading) return;
     event.preventDefault(); event.stopPropagation();
-    setMenu({ key: ++menuSeqRef.current, kind: 'table', items: [{ id: 'create-directory', label: '新建文件夹' }, { id: 'create-file', label: '新建文件' }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
+    setMenu({ key: ++menuSeqRef.current, kind: 'table', items: [{ id: 'create-directory', label: '新建文件夹' }, { id: 'create-file', label: '新建文件' }, { id: 'paste', label: '粘贴', disabled: uploadUnavailable() }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
+  };
+  const openUploadMenu = event => {
+    event.preventDefault(); event.stopPropagation(); const unavailable = uploadUnavailable();
+    setMenu({ key: ++menuSeqRef.current, kind: 'upload', items: [{ id: 'upload-files', label: '上传文件…', disabled: unavailable }, { id: 'upload-folder', label: '上传文件夹…', disabled: unavailable }, { id: 'paste', label: '粘贴', disabled: unavailable }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
   };
   const openRenameForEntry = entry => {
     const dir = currentDir(); setEntryDialog({ key: ++dialogSeqRef.current, mode: 'rename', source: 'table', dir, oldName: entry.name, type: entry.type || 'file' });
@@ -688,6 +779,9 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
   };
   const handleMenuAction = id => {
     const activeMenu = menu; if (!activeMenu) return; setMenu(null); const dir = currentDir();
+    if (id === 'upload-files') { chooseUploadFiles(); return; }
+    if (id === 'upload-folder') { chooseUploadFolder(); return; }
+    if (id === 'paste') { void pasteUpload(activeMenu.kind === 'tree' ? activeMenu.targetPath : null); return; }
     if (id === 'create-directory' || id === 'create-file') {
       const targetDir = activeMenu.kind === 'tree' ? activeMenu.targetPath : dir;
       setEntryDialog({ key: ++dialogSeqRef.current, mode: id === 'create-directory' ? 'create-dir' : 'create-file', source: activeMenu.kind, dir: targetDir }); return;
@@ -721,7 +815,17 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
   const focusIndex = Math.max(0, visibleEntries.findIndex(entry => entry.name === (snapshot.activeName || visibleEntries[0]?.name)));
   const sortState = snapshot.sort || { key: 'name', dir: 'asc' }; const sortDir = sortState.dir === 'desc' ? 'desc' : 'asc';
   const countText = snapshot.status === 'ready' ? (snapshot.filter ? '共 ' + entries.length + ' 项 · 匹配 ' + visibleEntries.length + ' 项' : '共 ' + entries.length + ' 项') : '';
-  return h('div', { className: 'xd-tool xd-files' },
+  const localActivity = uploadActivity && uploadActivity.phase !== 'accepted' ? uploadActivity : null;
+  const taskActive = busy === 'uploading' && uploadProgress && ['queued', 'running'].includes(uploadProgress.state) ? uploadProgress : null;
+  const taskItems = taskActive ? (Array.isArray(taskActive.items) ? taskActive.items : []) : [];
+  const taskDone = taskItems.filter(item => item.kind === 'file' && item.status === 'done').length;
+  const taskCreated = taskItems.filter(item => item.kind === 'directory' && item.status === 'created').length;
+  const taskMerged = taskItems.filter(item => item.kind === 'directory' && item.status === 'merged').length;
+  const taskSize = Math.max(0, Number(taskActive && taskActive.size) || 0), taskBytes = Math.max(0, Number(taskActive && taskActive.transferred) || 0);
+  const taskPercent = taskActive ? (taskActive.state === 'running' && taskSize === 0 ? 100 : Math.min(100, Math.round(taskBytes * 100 / Math.max(1, taskSize)))) : 0;
+  const uploadButtonLabel = busy === 'reading' ? '读取上传源…' : busy === 'checking' ? '检查冲突…' : busy === 'staging' ? (uploadActivity && uploadActivity.phase === 'cancelling' ? '正在取消…' : uploadActivity && uploadActivity.phase === 'committing' ? '提交传输…' : '写入私有暂存…') : busy === 'uploading' ? (uploadProgress && uploadProgress.state === 'queued' ? '等待传输队列…' : uploadProgress && uploadProgress.state === 'running' ? '上传中 ' + taskPercent + '%' : '提交传输…') : '上传文件…';
+  const localPhaseLabel = localActivity ? ({ creating: '正在创建私有暂存…', writing: '正在读取并写入私有暂存', cancelling: '正在取消并清理私有暂存…', committing: '正在提交到传输队列；此阶段等待服务器确认…' }[localActivity.phase] || '正在准备上传…') : '';
+  return h('div', { className: 'xd-tool xd-files' + (dragTarget !== null ? ' xd-upload-dragging' : ''), 'data-upload-state': busy || 'idle', onDragOver: event => acceptDrag(event, currentDir()), onDragLeave: event => leaveDrag(event), onDrop: event => dropUpload(event, null) },
     h('div', { className: 'xd-toolbar xd-files-toolbar' },
       h('button', { type: 'button', className: 'sd-btn ghost xd-files-up', onClick: () => controller.up(), disabled: !snapshot.path || loading, title: '返回上级目录' }, '上一级'),
       h('button', { type: 'button', className: 'sd-btn ghost xd-files-refresh', onClick: () => controller.refresh(), disabled: loading }, loading ? '载入中…' : '刷新'),
@@ -731,14 +835,26 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
         h('button', { type: 'button', className: 'sd-btn ghost xd-file-search-clear', 'aria-label': '清空筛选并收起搜索', title: '清空筛选并收起搜索（Esc）', onClick: closeSearchAndFocus }, '×'))
       : h('button', { ref: searchButtonRef, type: 'button', className: 'sd-btn ghost xd-files-search-toggle', 'aria-label': '搜索当前目录文件名', title: '筛选当前目录文件名', onClick: () => controller.openSearch() }, '搜索'),
       h('input', { ref: fileRef, type: 'file', multiple: true, className: 'xd-file-input', 'aria-label': '选择要上传的本机文件', style: { display: 'none' }, onChange: event => uploadFiles(event.target.files) }),
-      h('button', { ref: uploadButtonRef, type: 'button', className: 'sd-btn xd-files-upload', onClick: () => fileRef.current && fileRef.current.click(), disabled: ['checking', 'staging', 'uploading'].includes(busy) || loading || !snapshot.data || Boolean(conflictRequest), title: '先只读检查同名冲突，确认后以原始文件流写入私有暂存，再提交传输队列' }, busy === 'checking' ? '检查冲突…' : busy === 'staging' ? '写入私有暂存…' : busy === 'uploading' ? (uploadProgress && uploadProgress.state === 'queued' ? '等待传输队列…' : uploadProgress && uploadProgress.state === 'running' ? '上传中 ' + Math.min(100, Math.round((Number(uploadProgress.transferred) || 0) * 100 / Math.max(1, Number(uploadProgress.size) || 0))) + '%' : '提交传输…') : '上传文件…'),
-      h('button', { type: 'button', className: 'sd-btn primary xd-files-download', onClick: downloadSelected, disabled: !canDownload || busy === 'download' || ['checking', 'staging', 'uploading'].includes(busy) || Boolean(conflictRequest) }, '下载所选')),
+      h('input', { ref: folderRef, type: 'file', multiple: true, className: 'xd-folder-input', 'aria-label': '选择要上传的本机文件夹', webkitdirectory: '', directory: '', style: { display: 'none' }, onChange: event => uploadFiles(event.target.files) }),
+      h('button', { ref: uploadButtonRef, type: 'button', className: 'sd-btn xd-files-upload', onClick: chooseUploadFiles, onContextMenu: openUploadMenu, disabled: uploadUnavailable(), 'aria-busy': ['reading', 'checking', 'staging', 'uploading'].includes(busy), title: '先只读检查同名冲突，确认后以原始文件流写入私有暂存，再提交传输队列；右键可选择上传文件或文件夹及粘贴' }, uploadButtonLabel),
+      h('button', { type: 'button', className: 'sd-btn xd-files-upload-folder', onClick: chooseUploadFolder, disabled: uploadUnavailable(), title: '选择本机文件夹：递归保留多级目录与空目录，不跟随目录外内容' }, busy === 'uploading' ? '上传队列进行中…' : '上传文件夹…'),
+      h('button', { type: 'button', className: 'sd-btn primary xd-files-download', onClick: downloadSelected, disabled: !canDownload || busy === 'download' || ['reading', 'checking', 'staging', 'uploading'].includes(busy) || Boolean(conflictRequest) }, '下载所选')),
     h('div', { className: 'xd-files-main' },
-      h(DirectoryTree, { h, controller, snapshot, onTreeContextMenu: openTreeMenu }),
-      h('section', { className: 'xd-files-pane', tabIndex: -1, 'aria-label': '当前会话文件', onContextMenu: openCurrentDirMenu },
+      h(DirectoryTree, { h, controller, snapshot, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }),
+      h('section', { className: 'xd-files-pane' + (dragTarget !== null && dragTarget === currentDir() ? ' xd-drop-target' : ''), 'data-drop-target': dragTarget !== null && dragTarget === currentDir() ? 'true' : undefined, tabIndex: -1, 'aria-label': '当前会话文件', onContextMenu: openCurrentDirMenu, onDragOver: event => acceptDrag(event, currentDir()), onDragLeave: event => leaveDrag(event, currentDir()), onDrop: event => dropUpload(event, null) },
         h('div', { className: 'xd-files-current' }, h('strong', null, '当前目录'), h('code', { 'aria-label': '当前远端目录' }, snapshot.path || '等待远端解析…'), h('span', { className: 'xd-dim', 'aria-live': 'polite' }, countText)),
         deleteNotice ? h('div', { className: 'xd-delete-notice', role: 'status', 'data-delete-status': deleteNotice.status }, h('div', { className: 'xd-delete-notice-text' }, h('strong', null, deleteNotice.title + '：'), h('span', null, deleteNotice.text), deleteNotice.detail ? h('span', null, ' ' + deleteNotice.detail) : null), h('button', { type: 'button', className: 'sd-btn ghost xd-delete-notice-close', 'aria-label': '关闭删除结果提示', onClick: () => setDeleteNotice(null) }, '关闭')) : null,
-        uploadNotice ? h('div', { className: 'xd-transfer-notice', role: uploadNotice.status === 'failed' || uploadNotice.status === 'error' || uploadNotice.status === 'uncertain' ? 'alert' : 'status', 'data-transfer-status': uploadNotice.status }, h('div', { className: 'xd-transfer-notice-text' }, h('strong', null, uploadNotice.title + '：'), h('span', null, uploadNotice.text)), h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-notice-close', 'aria-label': '关闭上传结果提示', onClick: () => setUploadNotice(null) }, '关闭')) : null,
+        uploadNotice ? h('div', { className: 'xd-transfer-notice', role: uploadNotice.status === 'failed' || uploadNotice.status === 'error' || uploadNotice.status === 'uncertain' ? 'alert' : 'status', 'data-transfer-status': uploadNotice.status },
+          h('div', { className: 'xd-transfer-notice-text' }, h('strong', null, uploadNotice.title + '：'), h('span', null, uploadNotice.text), uploadNotice.failures && uploadNotice.failures.length ? h('ul', { className: 'xd-upload-failures', 'aria-label': '上传失败项目' }, uploadNotice.failures.map((failure, index) => h('li', { key: (failure.path || 'item') + '-' + index, 'data-upload-failure-path': failure.path || '' }, h('code', null, failure.path || '（未知路径）'), ' ', h('span', { className: 'xd-upload-failure-code' }, failure.code || 'TRANSFER_FAILED'), ' — ', failure.message || '未能完成'))) : null),
+          h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-notice-close', 'aria-label': '关闭上传结果提示', onClick: () => setUploadNotice(null) }, '关闭')) : null,
+        localActivity ? h('div', { className: 'xd-upload-progress', role: 'status', 'aria-live': 'polite', 'data-upload-phase': localActivity.phase },
+          h('div', { className: 'xd-upload-progress-head' }, h('strong', null, localPhaseLabel), localActivity.phase !== 'committing' ? h('button', { type: 'button', className: 'sd-btn ghost xd-upload-cancel', disabled: cancelBusy || localActivity.phase === 'cancelling', onClick: cancelLocalUpload }, cancelBusy || localActivity.phase === 'cancelling' ? '正在取消…' : '取消上传') : null),
+          h('span', { className: 'xd-upload-progress-detail' }, localActivity.phase === 'writing' ? '第 ' + localActivity.index + ' / ' + localActivity.total + ' 个文件 · ' + localActivity.path + ' · 已读取 ' + fmtBytes(localActivity.sentBytes) + ' / ' + fmtBytes(localActivity.totalBytes) : localActivity.phase === 'cancelling' ? '正在中止读取并请求服务器丢弃本次私有暂存；未提交前不会写入远端目标。' : localActivity.phase === 'committing' ? '正在请求服务器接受已暂存的文件；此阶段不可取消，等待确认。' : '正在创建本次上传的私有暂存，尚未发送文件或写入远端目标。')) : null,
+        taskActive ? h('div', { className: 'xd-upload-progress', role: 'status', 'aria-live': 'polite', 'data-upload-phase': taskActive.state, 'data-upload-task': taskActive.id },
+          h('div', { className: 'xd-upload-progress-head' }, h('strong', null, taskActive.state === 'queued' ? '等待传输队列…' : taskActive.cancelRequested ? '正在取消上传…' : '正在上传到远端…'), h('button', { type: 'button', className: 'sd-btn ghost xd-upload-cancel', disabled: cancelBusy || taskActive.cancelRequested, onClick: cancelQueuedUpload }, cancelBusy ? '正在发送取消…' : taskActive.cancelRequested ? '正在取消…' : '取消上传')),
+          h('progress', { className: 'xd-upload-progress-bar', max: Math.max(1, taskSize), value: taskActive.state === 'running' && taskSize === 0 ? 1 : Math.min(taskSize, taskBytes), 'aria-label': '上传字节进度' }),
+          h('span', { className: 'xd-upload-progress-detail' }, '已接收 ' + taskBytes + ' / ' + taskSize + ' 字节（' + taskPercent + '%） · 已写入 ' + taskDone + ' 个文件、创建 ' + taskCreated + ' 个文件夹' + (taskMerged ? '、沿用 ' + taskMerged + ' 个已有文件夹' : '') + ' · 跳过 ' + (Number(taskActive.skippedCount) || 0) + ' 项 · 失败 ' + (Number(taskActive.failedCount) || 0) + ' 项。已发出的请求会完成；取消后不回滚已写入内容。'),
+          uploadCancelError ? h('div', { className: 'sd-banner error xd-upload-cancel-error', role: 'alert' }, uploadCancelError) : null) : null,
         errorInfo ? h('div', { className: 'sd-banner error xd-files-error', role: 'status', 'data-error-code': snapshot.error.code }, h('strong', null, '远端文件读取失败：' + errorInfo.title), h('div', null, errorInfo.message), errorInfo.detail ? h('div', { className: 'xd-dim' }, errorInfo.detail) : null) : null,
         loading ? h('div', { className: 'xd-files-state xd-files-loading', role: 'status' }, '正在读取远端目录…旧目录内容已清除，等待 SFTP 响应。') : null,
         !loading && !errorInfo && snapshot.data && entries.length === 0 ? h('div', { className: 'xd-files-state xd-files-empty', role: 'status' }, '空目录：此目录下没有文件或子目录。') : null,

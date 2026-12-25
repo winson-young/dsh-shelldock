@@ -265,13 +265,23 @@ async function uploadOneFile({ sftp, localPath, target, overwrite, tag, hooks })
       position += result.bytesRead
       await hooks.onBytes(result.bytesRead)
     }
+    // A cooperative cancel may arrive while the final in-flight WRITE is still
+    // completing. Check again before closing and publishing: the write only
+    // touched the hidden temp, so it can be removed without publishing a target.
+    await hooks.checkpoint()
     await closeHandleQuietly(sftp, handle)
     handle = null
     await local.close(); local = null
+    await hooks.checkpoint()
     if (overwrite) {
       const backup = remoteJoin(remoteParent(target), temp + '.bak')
       await sftpCall(sftp, 'rename', target, backup)
-      try { await sftpCall(sftp, 'rename', openingPath, target) }
+      try {
+        // The original is safely at the backup name. Do not replace the final
+        // target if cancellation arrived during that first rename.
+        await hooks.checkpoint()
+        await sftpCall(sftp, 'rename', openingPath, target)
+      }
       catch (error) {
         try { await sftpCall(sftp, 'rename', backup, target) } catch { /* reported below if rollback fails */ }
         await unlinkQuietly(sftp, openingPath)
@@ -311,34 +321,36 @@ export async function uploadManifest({ sftp, manifest: rawManifest, stageRoot, r
   if (hooks.onPlan) hooks.onPlan({ totalBytes, skippedPaths: skippedPaths.slice(), conflictCount: conflicts.length, plannedFiles: planned.length })
   const failedItems = []
   const items = []
+  const recordItem = item => { items.push(item); hooks.onItem?.(item) }
   const tag = shortTag()
   for (const root of mismatchRoots) failedItems.push({ path: root, code: 'TRANSFER_TYPE_MISMATCH', message: '源' + kindLabel(manifest.find(e => e.path === root).kind) + '与目标' + kindLabel(targetKinds.get(root)) + '类型不匹配，未替换目标「' + root + '」' })
   for (const item of manifest) {
     if (item.kind !== 'directory') continue
-    if (excluded(item.path)) { if (!skipPaths.has(item.path)) items.push({ path: item.path, kind: 'directory', status: 'failed' }); continue }
+    if (excluded(item.path)) { if (!skipPaths.has(item.path)) recordItem({ path: item.path, kind: 'directory', status: 'failed' }); continue }
     await hooks.checkpoint()
     const target = remoteJoin(remoteDir, item.path)
     try {
       let kind = await remoteKindOrNull(sftp, target)
+      let createdNew = false
       if (kind === null) {
-        try { await sftpCall(sftp, 'mkdir', target, { mode: 0o755 }) }
+        try { await sftpCall(sftp, 'mkdir', target, { mode: 0o755 }); createdNew = true }
         catch (error) { kind = await remoteKindOrNull(sftp, target); if (kind !== 'directory') throw error }
       } else if (kind !== 'directory') {
         failedItems.push({ path: item.path, code: 'TRANSFER_TYPE_MISMATCH', message: '需要创建文件夹「' + item.path + '」，但目标同名项是' + kindLabel(kind) + '；未替换目标' })
-        items.push({ path: item.path, kind: 'directory', status: 'failed' })
+        recordItem({ path: item.path, kind: 'directory', status: 'failed' })
         continue
       }
-      items.push({ path: item.path, kind: 'directory', status: 'created' })
+      recordItem({ path: item.path, kind: 'directory', status: createdNew ? 'created' : 'merged' })
     } catch (error) {
       const failure = normalizeFailure(error)
       failedItems.push({ path: item.path, code: failure.code, message: failure.message })
-      items.push({ path: item.path, kind: 'directory', status: 'failed' })
+      recordItem({ path: item.path, kind: 'directory', status: 'failed' })
     }
   }
   for (const item of manifest) {
     if (item.kind !== 'file') continue
-    if (skipPaths.has(item.path)) { items.push({ path: item.path, kind: 'file', status: 'skipped' }); continue }
-    if (isUnderAny(item.path, mismatchRoots)) { items.push({ path: item.path, kind: 'file', status: 'failed' }); continue }
+    if (skipPaths.has(item.path)) { recordItem({ path: item.path, kind: 'file', status: 'skipped' }); continue }
+    if (isUnderAny(item.path, mismatchRoots)) { recordItem({ path: item.path, kind: 'file', status: 'failed' }); continue }
     await hooks.checkpoint()
     const target = remoteJoin(remoteDir, item.path)
     try {
@@ -347,23 +359,23 @@ export async function uploadManifest({ sftp, manifest: rawManifest, stageRoot, r
       if (targetKind !== null) {
         if (targetKind !== 'file') {
           failedItems.push({ path: item.path, code: 'TRANSFER_TYPE_MISMATCH', message: '源文件「' + item.path + '」遇到目标' + kindLabel(targetKind) + '；未替换目标' })
-          items.push({ path: item.path, kind: 'file', status: 'failed' }); continue
+          recordItem({ path: item.path, kind: 'file', status: 'failed' }); continue
         }
         if (!policy) throw conflictRequiredError('upload', buildConflicts([item], new Map([[item.path, 'file']])))
         if (policy === 'skip') {
           skippedPaths.push(item.path)
           hooks.onLateSkip?.(item.path, item.size)
-          items.push({ path: item.path, kind: 'file', status: 'skipped' }); continue
+          recordItem({ path: item.path, kind: 'file', status: 'skipped' }); continue
         }
         overwrite = true
       }
       await uploadOneFile({ sftp, localPath: localJoin(stageRoot, item.path), target, overwrite, tag, hooks })
-      items.push({ path: item.path, kind: 'file', status: 'done' })
+      recordItem({ path: item.path, kind: 'file', status: 'done' })
     } catch (error) {
       if (error?.code === 'TRANSFER_CANCELLED' || error?.code === 'CONFLICT_CONFIRMATION_REQUIRED') throw error
       const failure = normalizeFailure(error)
       failedItems.push({ path: item.path, code: failure.code, message: failure.message })
-      items.push({ path: item.path, kind: 'file', status: 'failed' })
+      recordItem({ path: item.path, kind: 'file', status: 'failed' })
     }
   }
   return { totalBytes, transferred: planned.reduce((sum, item) => sum + item.size, 0), skippedPaths, failedItems, items, conflicts, plannedFiles: planned.length }

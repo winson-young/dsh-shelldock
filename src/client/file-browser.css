@@ -129,6 +129,26 @@
 .xd-files .xd-transfer-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }
 .xd-transfers .xd-transfer-skipped { color:#ffe0a9; font-size:11px; }
 .xd-transfers .xd-transfer-failed-count { color:#ffb0ba; font-size:11px; }
+/* FILE-12 complete upload entry points, live staging receipt, cancellation and failure site. */
+.xd-files.xd-upload-dragging { outline:1px dashed #64d8cc66; outline-offset:-3px; border-radius:9px; }
+.xd-files .xd-tree-row.xd-drop-target { background:#123c48; box-shadow:inset 3px 0 0 #64d8cc; color:#e7fffb; }
+.xd-files .xd-files-pane.xd-drop-target { box-shadow:inset 0 0 0 2px #64d8cc; background:#08242b; }
+.xd-files .xd-files-upload-folder { flex:none; white-space:nowrap; }
+.xd-files .xd-upload-progress { display:flex; flex-direction:column; gap:5px; flex:none; padding:9px 11px; border:1px solid #64d8cc55; border-radius:7px; background:#0b202bd9; color:#cce9e9; font-size:11.5px; line-height:1.65; }
+.xd-files .xd-upload-progress[data-upload-phase=committing], .xd-files .xd-upload-progress[data-upload-phase=cancelling] { border-color:#f0b96577; background:#262012d9; }
+.xd-files .xd-upload-progress-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.xd-files .xd-upload-progress-head strong { color:#dffdf6; font-weight:650; }
+.xd-files .xd-upload-progress-detail { overflow-wrap:anywhere; }
+.xd-files .xd-upload-progress-bar { width:100%; height:7px; accent-color:#64d8cc; }
+.xd-files .xd-upload-cancel { flex:none; min-height:27px; padding:3px 9px; }
+.xd-files .xd-upload-cancel-error { margin-top:4px; }
+.xd-files .xd-upload-failures { margin:6px 0 0; padding-left:18px; color:#ffd0d4; }
+.xd-files .xd-upload-failures li { margin:2px 0; overflow-wrap:anywhere; }
+.xd-files .xd-upload-failure-code { color:#ffb0ba; font:600 10.5px/1.5 "Cascadia Mono",Consolas,monospace; }
+.xd-upload-failures code { overflow-wrap:anywhere; }
+.xd-transfers .xd-transfer-failures { margin:6px 0 0; padding-left:16px; color:#ffd0d4; font-size:11px; line-height:1.65; }
+.xd-transfers .xd-transfer-failures li { margin:3px 0; overflow-wrap:anywhere; }
+.xd-transfers .xd-transfer-cancel-pending { color:#ffe0a9; font-size:11px; margin-top:3px; }
 @media (max-width:620px) {
   .xd-transfer-conflict-dialog .sd-dialog-head { padding:12px 14px; }
   .xd-transfer-conflict-dialog .sd-dialog-body { padding:13px 14px; }
