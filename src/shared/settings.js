@@ -23,6 +23,8 @@ const rows = [
   ['transfer.concurrent', 'transfer', '并发传输数', 2, ['enum-number', [1, 2, 3, 4]], 'immediate'],
   ['transfer.downloadDirectory', 'transfer', '默认下载目录', '', 'string', 'immediate'],
   ['transfer.askDownloadLocation', 'transfer', '每次下载时询问保存位置', false, 'boolean', 'immediate'],
+  ['editor.program', 'transfer', '外部编辑器程序', '', 'string', 'next-open'],
+  ['editor.arguments', 'transfer', '外部编辑器参数模板', '{file}', 'string', 'next-open'],
   ['monitor.refreshMs', 'monitor', '监控刷新周期', 2000, ['enum-number', [1000, 2000, 5000]], 'immediate'],
 ]
 

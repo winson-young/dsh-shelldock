@@ -85,6 +85,139 @@ export function renameSelectionRange(name, type = 'file') {
   return { start: 0, end: dot > 0 ? dot : text.length };
 }
 
+/** Stage 04.7 (EXT-01/AC6): pure external-editor labels and entry gates shared by UI and tests. */
+export const EDITOR_STATE_LABELS = Object.freeze({ editing: '等待保存', uploading: '回传中', uploaded: '已回传', conflict: '冲突', error: '失败', ended: '已结束' });
+export function externalEditorStateLabel(session) {
+  if (!session) return '';
+  if (session.state === 'ended') {
+    const localFailed = session.cleanup && session.cleanup.removed === false;
+    if (session.recoveryPending === true) return localFailed ? '已结束（清理失败·远端待清理）' : '已结束（远端待清理）';
+    return localFailed ? '已结束（清理失败）' : '已结束';
+  }
+  if (session.state === 'uploaded' && session.recoveryPending === true) return '已回传（待清理）';
+  return EDITOR_STATE_LABELS[session.state] || String(session.state || '未知状态');
+}
+export function externalEditorMessage(session) {
+  if (!session) return '';
+  const state = session.state;
+  if (state === 'ended') {
+    const cleanup = session.cleanup || {};
+    const remotePending = session.recoveryPending === true ? '上次回传的远端临时备份/恢复事务仍待重试清理，不会重新启动监视或再次回传本地内容。' : '';
+    if (cleanup.removed === true) return '已结束编辑并清理临时副本。' + remotePending;
+    if (cleanup.removed === false) return '已结束编辑，但清理临时副本失败：' + ((cleanup.error && cleanup.error.message) || '未知原因') + '（临时目录已保留，可再次清理）。' + remotePending;
+    return '已结束编辑。' + remotePending;
+  }
+  if (state === 'conflict') return (session.conflict && session.conflict.message) || '远端内容在打开后已变化，未回传；本地副本保留。';
+  if (state === 'error') return (session.error && session.error.message) || '回传失败，远端原内容未被替换。';
+  if (state === 'uploading') return '正在把保存后的本地副本回传到远端原路径…';
+  if (state === 'uploaded' && session.recoveryPending === true) return '远端内容已发布，临时备份清理待重试；不会再次回传本地内容。请保持连接后重试清理。' + (session.uploadedAt ? '最近回传：' + String(session.uploadedAt) : '');
+  if (state === 'uploaded') return '已回传远端并更新基线，继续观察后续保存。' + (session.uploadedAt ? '最近回传：' + String(session.uploadedAt) : '');
+  return '正在等待外部编辑器保存本地副本（内容变化并稳定 ≥350 ms 后自动回传）。';
+}
+/** The menu entry refuses folder / multi-select / symlink / non-regular targets and explains why. */
+export function externalEditorOpenBlockReason(selectedEntries) {
+  const entries = Array.isArray(selectedEntries) ? selectedEntries.filter(Boolean) : [];
+  if (entries.length === 0) return '请先选中一个远端普通文件';
+  if (entries.length > 1) return '一次只能用外部编辑器打开一个文件（当前选中 ' + entries.length + ' 项）';
+  const entry = entries[0];
+  if (entry.type === 'directory') return '文件夹不能用外部编辑器打开';
+  if (entry.type === 'symlink' || entry.broken === true) return '符号链接不能用外部编辑器打开（不跟随链接目标）';
+  if (entry.type && entry.type !== 'file') return '只有远端普通文件可以用外部编辑器打开';
+  return '';
+}
+/** Retry outcomes: a pending committed backup is cleanup-only; 'recovery' confirms bytes committed before a lost response. */
+export function externalEditorRetryOutcome(session, previousSession) {
+  const state = session && session.state;
+  const previousCleanupOnly = Boolean(previousSession && (previousSession.state === 'uploaded' || previousSession.state === 'ended') && previousSession.recoveryPending === true);
+  if (state === 'ended') {
+    if (session.recoveryPending === true) return 'pending-cleanup';
+    return previousCleanupOnly ? 'cleanup-ended' : 'unsuccessful';
+  }
+  if (state !== 'uploaded') return 'unsuccessful';
+  if (session.recoveryPending === true) return 'pending-cleanup';
+  if (previousCleanupOnly) return 'cleanup';
+  if (session.lastUpload && session.lastUpload.mode === 'recovery') return 'recovery';
+  return 'uploaded';
+}
+export function externalEditorActionNotice(action, session, previousSession = null) {
+  const state = session && session.state;
+  const label = externalEditorStateLabel(session);
+  if (action === 'overwrite') {
+    if (state === 'uploaded') return '已按确认用本地副本覆盖远端原路径，并更新基线。';
+    if (state === 'conflict') return '未覆盖远端：会话处于冲突状态。' + externalEditorMessage(session);
+    if (state === 'error') return '覆盖失败：' + externalEditorMessage(session);
+    return '覆盖尚未确认成功（当前状态：' + label + '）。' + externalEditorMessage(session);
+  }
+  if (action === 'reload') {
+    if (state === 'editing') return '已按确认放弃本地未回传的修改，用远端当前内容重写本地副本并更新基线。';
+    if (state === 'conflict') return '重新载入未完成，会话仍处于冲突状态：' + externalEditorMessage(session);
+    if (state === 'error') return '重新载入失败：' + externalEditorMessage(session);
+    return '重新载入尚未确认成功（当前状态：' + label + '）。' + externalEditorMessage(session);
+  }
+  if (action === 'retry') {
+    if (state === 'uploaded' || state === 'ended') {
+      const outcome = externalEditorRetryOutcome(session, previousSession);
+      if (outcome === 'cleanup') return '已清理上次回传留下的临时备份；远端内容保持此前已确认的回传结果，未再次回传本地内容，也未改写基线。';
+      if (outcome === 'cleanup-ended') return '已清理上次回传留下的远端临时备份并完成恢复事务；编辑保持已结束，未重启监视，也未再次回传本地内容。';
+      if (outcome === 'recovery') return '已确认上次已提交的回传内容并完成恢复清理；未再次回传本地内容。';
+      if (outcome === 'pending-cleanup') return (state === 'ended' ? '远端临时备份清理仍待重试，编辑保持已结束；不会再次回传本地内容或重启监视。' : '本地内容已回传并发布，但临时备份清理仍待重试；不会再次回传本地内容。');
+      if (state === 'uploaded') return '已重新回传并更新基线。';
+    }
+    if (state === 'conflict') return '重试前重新检查发现远端或本地基线已变化：已转为冲突状态，未覆盖远端。';
+    if (state === 'error') return '重试仍未成功：' + ((session.error && session.error.message) || '回传失败');
+    return '重试尚未回传成功（当前状态：' + label + '）。' + externalEditorMessage(session);
+  }
+  if (action === 'cleanup') {
+    if (state === 'ended' && session.cleanup && session.cleanup.removed === true) return '已清理临时副本。';
+    if (state === 'ended' && session.cleanup && session.cleanup.removed === false) return '清理临时副本失败：' + ((session.cleanup.error && session.cleanup.error.message) || '未知原因') + '（临时目录仍保留，可再次清理）。';
+    return '清理结果未确认（当前状态：' + label + '）。' + (state === 'ended' ? externalEditorMessage(session) : '未收到临时副本已删除的确认。');
+  }
+  if (state === 'ended') return externalEditorMessage(session);
+  if (action === 'end') return '结束编辑尚未确认成功（当前状态：' + label + '）。' + externalEditorMessage(session);
+  return '操作结果未确认（当前状态：' + label + '）。' + externalEditorMessage(session);
+}
+/** Toast severity for an editor action: only a server-confirmed terminal state clears the error style. */
+export function externalEditorActionKind(action, session) {
+  const state = session && session.state;
+  if (action === 'overwrite') return state === 'uploaded' ? '' : 'error';
+  if (action === 'retry') return (state === 'uploaded' || state === 'ended') && session.recoveryPending !== true ? '' : 'error';
+  if (action === 'reload') return state === 'editing' ? '' : 'error';
+  if (action === 'cleanup') return state === 'ended' && session.cleanup && session.cleanup.removed === true ? '' : 'error';
+  if (action === 'end') {
+    if (state !== 'ended') return 'error';
+    return session.cleanup && session.cleanup.removed === false ? 'error' : '';
+  }
+  return state === 'error' || state === 'conflict' ? 'error' : '';
+}
+/** Pure editor action descriptors shared by the hook and unit tests; busy disabling stays in the UI hook. */
+export function externalEditorSessionActions(session) {
+  if (!session) return [];
+  const state = session.state; const list = [];
+  if (state === 'conflict') {
+    list.push({ action: 'overwrite', label: '覆盖远端', className: 'danger', title: '以当前本地副本覆盖远端已变化的文件（会先弹出确认）' });
+    list.push({ action: 'reload', label: '重新载入远端', title: '放弃本地未回传的修改，用远端当前内容重写本地副本（会先弹出确认）' });
+  }
+  if (state === 'error' || ((state === 'uploaded' || state === 'ended') && session.recoveryPending === true)) {
+    const cleanupOnly = session.recoveryPending === true && (state === 'uploaded' || state === 'ended');
+    const blockedReason = session.disconnected === true ? (session.retryBlockedReason || '所属连接已断开，请先在原标签重新连接再重试。') : (session.retryBlockedReason || '');
+    list.push({
+      action: 'retry', label: cleanupOnly ? '重试清理' : '重试回传', className: cleanupOnly ? 'ghost' : 'primary', disabled: Boolean(blockedReason),
+      title: blockedReason || (cleanupOnly
+        ? (state === 'ended' ? '仅重新检查并清理远端临时备份或恢复事务；编辑保持已结束，不会重启监视或再次回传本地内容' : '仅重新检查并清理已回传内容留下的临时备份或恢复事务；不会再次回传本地内容')
+        : '重新读取远端基线后重试回传（远端已变化会转为冲突）'),
+    });
+  }
+  if (state === 'ended') {
+    if (session.cleanup && session.cleanup.removed === false) list.push({ action: 'cleanup', label: '再次清理', title: '重新尝试删除本次本地临时副本目录' });
+  } else list.push({ action: 'end', label: '结束编辑', title: '结束本次外部编辑并删除临时副本（外部编辑器进程不由 ShellDock 结束）' });
+  return list;
+}
+
+/** An open failure may happen after the server already created a temporary copy; never promise it did not. */
+export function externalEditorOpenFailure(errorText) {
+  return '打开失败：' + (errorText ? String(errorText) : '未知错误');
+}
+
 /** Stage 04.2 (FILE-02): one pure ordering/filtering model shared by the controller, UI and tests. */
 export const FILE_SORT_COLUMNS = Object.freeze(['name', 'size', 'type', 'mtime', 'permissions']);
 const FILE_SORT_KEYS = new Set(FILE_SORT_COLUMNS);
@@ -417,7 +550,14 @@ const TRANSFER_TERMINAL = new Set(['done', 'failed', 'cancelled']);
 function FileContextMenu({ h, R, menu, onClose, onAction }) {
   const ref = R.useRef(null); const closeRef = R.useRef(onClose); closeRef.current = onClose;
   R.useEffect(() => {
-    const first = ref.current?.querySelector('[role="menuitem"]:not(:disabled)'); try { first?.focus?.({ preventScroll: true }) } catch { first?.focus?.() }
+    const el = ref.current; const box = el?.getBoundingClientRect();
+    // 文件页位于带合成变换的面板中，position:fixed 会相对该面板而不是视口定位。按实测矩形纠正到视口坐标，避免键盘菜单在右下角出现。
+    if (el && box) {
+      const wantedLeft = Math.max(4, Math.min(menu.x, window.innerWidth - 212)); const wantedTop = Math.max(4, Math.min(menu.y, window.innerHeight - menu.items.length * 34 - 20));
+      el.style.left = (parseFloat(el.style.left || '0') + wantedLeft - box.left) + 'px';
+      el.style.top = (parseFloat(el.style.top || '0') + wantedTop - box.top) + 'px';
+    }
+    const first = ref.current?.querySelector('[role="menuitem"]'); try { first?.focus?.({ preventScroll: true }) } catch { first?.focus?.() }
     const onPointer = event => { if (ref.current && !ref.current.contains(event.target)) closeRef.current?.(false); };
     const onKey = event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRef.current?.(true); } };
     const onScroll = () => closeRef.current?.(false);
@@ -430,14 +570,22 @@ function FileContextMenu({ h, R, menu, onClose, onAction }) {
   const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1024; const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 768;
   const left = Math.max(4, Math.min(menu.x, viewportWidth - 212)); const top = Math.max(4, Math.min(menu.y, viewportHeight - menu.items.length * 34 - 20));
   const move = event => {
-    const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End']; if (!keys.includes(event.key) || !ref.current) return;
-    const items = Array.from(ref.current.querySelectorAll('[role="menuitem"]:not(:disabled)')); if (!items.length) return;
+    if (!ref.current) return;
+    const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
+    if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+      const active = document.activeElement; if (active && active.getAttribute && active.getAttribute('aria-disabled') === 'true') { event.preventDefault(); event.stopPropagation(); active.focus?.(); } return;
+    }
+    if (!keys.includes(event.key)) return;
+    const items = Array.from(ref.current.querySelectorAll('[role="menuitem"]')); if (!items.length) return;
     event.preventDefault(); const index = items.indexOf(document.activeElement); let next = index;
     if (event.key === 'ArrowDown') next = (index + 1 + items.length) % items.length; else if (event.key === 'ArrowUp') next = (index - 1 + items.length) % items.length; else if (event.key === 'Home') next = 0; else next = items.length - 1;
     items[next]?.focus?.();
   };
   return h('div', { ref, className: 'xd-context-menu', role: 'menu', 'aria-label': menu.kind === 'tree' ? '目录树操作' : menu.kind === 'upload' ? '上传操作' : '当前目录操作', 'data-context-kind': menu.kind, style: { left: left + 'px', top: top + 'px' }, onContextMenu: event => event.preventDefault(), onKeyDown: move },
-    menu.items.map(item => h('button', { key: item.id, type: 'button', role: 'menuitem', className: 'xd-context-item' + (item.danger ? ' danger' : ''), disabled: Boolean(item.disabled), onClick: () => onAction(item.id) }, item.label)));
+    menu.items.map(item => {
+      const disabled = Boolean(item.disabled); const reason = item.reason || (disabled ? '当前暂不可用' : ''); const unavailable = disabled ? item.label + '（不可用：' + reason + '）' : '';
+      return h('button', { key: item.id, type: 'button', role: 'menuitem', className: 'xd-context-item' + (item.danger ? ' danger' : ''), 'data-menu-item': item.id, 'aria-disabled': disabled ? 'true' : undefined, tabIndex: -1, title: disabled ? unavailable : (item.title || undefined), 'aria-label': disabled ? unavailable : undefined, onClick: event => { if (item.disabled) { event.preventDefault(); event.stopPropagation(); event.currentTarget.focus?.(); return; } onAction(item.id); } }, item.label);
+    }));
 }
 
 function EntryDialog({ h, R, dialog, entries, currentPath, api, sessionId, controller, onClose, onDone }) {
@@ -565,6 +713,131 @@ function DeleteDialog({ h, R, job, api, sessionId, controller, pollMs = 70, onCl
     h('div', { className: 'sd-dialog small xd-file-dialog xd-delete-dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'xd-delete-title', 'aria-describedby': phase === 'confirm' ? 'xd-delete-desc' : undefined, 'aria-busy': phase === 'running' ? 'true' : undefined, onKeyDown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss(); } } }, header, body));
 }
 
+/** AC3: overwrite/reload are destructive decisions and need an explicit confirmation dialog. */
+function EditorConfirmDialog({ h, R, request, onCancel, onConfirm }) {
+  const ref = R.useRef(null); const cancelRef = R.useRef(null);
+  const cancelFn = R.useRef(onCancel); cancelFn.current = onCancel; const confirmFn = R.useRef(onConfirm); confirmFn.current = onConfirm;
+  R.useEffect(() => {
+    const previous = typeof document !== 'undefined' ? document.activeElement : null;
+    try { cancelRef.current?.focus?.({ preventScroll: true }); } catch { cancelRef.current?.focus?.(); }
+    const onKey = event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelFn.current?.(); return; }
+      if (event.key !== 'Tab' || !ref.current) return;
+      const buttons = Array.from(ref.current.querySelectorAll('button:not(:disabled)')); if (!buttons.length) return;
+      const first = buttons[0], last = buttons[buttons.length - 1], active = document.activeElement;
+      if (event.shiftKey && (active === first || !ref.current.contains(active))) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (active === last || !ref.current.contains(active))) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => { document.removeEventListener('keydown', onKey, true); if (previous && previous.isConnected && !previous.disabled) { try { previous.focus({ preventScroll: true }); } catch { /* focus restoration is best effort */ } } };
+  }, []);
+  if (!request) return null;
+  const overwrite = request.action === 'overwrite';
+  const name = (request.session && (request.session.filename || request.session.remotePath)) || '该文件';
+  const path = (request.session && request.session.remotePath) || '';
+  return h('div', { className: 'sd-overlay2 xd-dialog-overlay xd-editor-confirm-overlay', 'data-editor-confirm': request.action, onMouseDown: event => { if (event.target === event.currentTarget) onCancel(); } },
+    h('div', { ref, className: 'sd-dialog small xd-file-dialog xd-editor-confirm-dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'xd-editor-confirm-title', 'aria-describedby': 'xd-editor-confirm-desc', onKeyDown: event => event.stopPropagation() },
+      h('header', { className: 'sd-dialog-head' }, h('div', null, h('span', { id: 'xd-editor-confirm-title' }, overwrite ? '确认覆盖远端文件？' : '确认重新载入远端内容？')), h('button', { type: 'button', className: 'sd-iconbtn', 'aria-label': '取消并关闭确认对话框', onClick: onCancel }, '✕')),
+      h('div', { className: 'sd-dialog-body xd-file-dialog-body' },
+        h('p', { id: 'xd-editor-confirm-desc', className: 'xd-dialog-desc' }, overwrite
+          ? '远端「' + name + '」在本次外部编辑期间已变化。确认后会用当前本地副本覆盖远端内容（先写远端私有临时部件，再发布到原路径），被覆盖的远端内容不会保留。'
+          : '确认后会放弃本地副本中尚未回传的修改，用远端「' + name + '」当前内容重写本地副本并更新基线。'),
+        path ? h('p', { className: 'xd-dialog-hint' }, h('code', null, path)) : null,
+        h('p', { className: 'xd-dialog-hint' }, '取消不会写入远端，也不会改写本地副本；会话保持冲突状态。默认焦点在“取消”。')),
+      h('footer', { className: 'sd-dialog-foot xd-dialog-actions' },
+        h('button', { ref: cancelRef, type: 'button', className: 'sd-btn ghost xd-editor-confirm-cancel', onClick: onCancel }, '取消'),
+        h('button', { type: 'button', className: 'sd-btn ' + (overwrite ? 'danger' : 'primary') + ' xd-editor-confirm-ok', onClick: () => onConfirm() }, overwrite ? '确认覆盖远端' : '确认重新载入'))));
+}
+
+/**
+ * Stage 04.7 session state: polls only this connection's sessions (/editor/list is scoped by
+ * the host) and mutates only through the explicit actions. Remounting the page or switching
+ * tool pages never ends a session or the external editor process.
+ */
+export function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIntervalMs = 700 }) {
+  const say = (text, kind) => { try { notify?.(text, kind || '') } catch { /* presentation never changes session state */ } };
+  const [sessions, setSessions] = R.useState([]); const [busy, setBusy] = R.useState(''); const [confirm, setConfirm] = R.useState(null); const [tick, setTick] = R.useState(0);
+  const seq = R.useRef(0); const mounted = R.useRef(true);
+  R.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  R.useEffect(() => {
+    if (!api || !sessionId) return undefined;
+    let alive = true; let timer = null;
+    const poll = async () => {
+      if (!alive) return;
+      try {
+        const res = await api('/editor/list?sessionId=' + encodeURIComponent(sessionId));
+        if (!alive) return;
+        const list = Array.isArray(res && res.sessions) ? res.sessions : [];
+        setSessions(list);
+        if (list.some(item => item && item.state !== 'ended')) timer = setTimeout(poll, pollIntervalMs);
+      } catch { if (alive) timer = setTimeout(poll, Math.max(pollIntervalMs, 1500)); }
+    };
+    void poll();
+    return () => { alive = false; if (timer) clearTimeout(timer); };
+  }, [api, sessionId, tick]);
+  const merge = session => {
+    if (!session || !session.id) return;
+    setSessions(previous => {
+      const next = previous.filter(item => item.id !== session.id); next.push(session);
+      next.sort((a, b) => String(a.createdAt || '') < String(b.createdAt || '') ? -1 : String(a.createdAt || '') > String(b.createdAt || '') ? 1 : 0);
+      return next;
+    });
+  };
+  async function open({ remotePath, name } = {}) {
+    if (!remotePath || busy) return;
+    setBusy('open:' + remotePath);
+    try {
+      const res = await api('/editor/open', { method: 'POST', body: { sessionId, path: remotePath } });
+      if (res && res.session) merge(res.session);
+      say((res && res.reused ? '该文件已有进行中的外部编辑会话，已复用现有会话（未再次启动）：' : '已用外部编辑器打开：') + remotePath, '');
+    } catch (error) { say(externalEditorOpenFailure(errorText(error)), 'error'); }
+    finally { if (mounted.current) { setBusy(''); setTick(value => value + 1); } }
+  }
+  async function run(session, action) {
+    if (!session || !session.id || busy) return;
+    setBusy(session.id);
+    let updated = null;
+    try {
+      const res = await api('/editor/action', { method: 'POST', body: { id: session.id, action, ...(action === 'overwrite' || action === 'reload' ? { confirm: true } : {}) } });
+      updated = res && res.session;
+    } catch (error) {
+      say('外部编辑操作未完成：' + errorText(error), 'error');
+      if (error && error.details && error.details.session) merge(error.details.session);
+    } finally {
+      if (mounted.current) {
+        setBusy(''); setTick(value => value + 1);
+        if (updated) { merge(updated); say(externalEditorActionNotice(action, updated, session), externalEditorActionKind(action, updated)); }
+      }
+    }
+  }
+  function request(session, action) {
+    if (!session || busy) return;
+    if (action === 'overwrite' || action === 'reload') { setConfirm({ key: ++seq.current, action, session }); return; }
+    void run(session, action);
+  }
+  function cancelConfirm() { setConfirm(null); say('已取消：未覆盖远端，也未改写本地副本；会话保持冲突状态。', ''); }
+  function acceptConfirm() { const pending = confirm; setConfirm(null); if (pending) void run(pending.session, pending.action); }
+  function buttons(session) {
+    const disabledAll = Boolean(busy);
+    return externalEditorSessionActions(session).map(item => h('button', { key: item.action, type: 'button', className: 'sd-btn ' + (item.className || 'ghost') + ' xd-editor-action', 'data-editor-action': item.action, disabled: disabledAll || Boolean(item.disabled), title: item.title || item.label, onClick: () => request(session, item.action) }, item.label));
+  }
+  const byPath = new Map();
+  for (const item of sessions) if (item && item.remotePath && item.state !== 'ended') byPath.set(item.remotePath, item);
+  const panelView = () => sessions.length === 0 ? null : h('div', { className: 'xd-editor-panel', role: 'region', 'aria-label': '外部编辑器会话', 'data-editor-count': sessions.length },
+    sessions.map(session => h('div', { key: session.id, className: 'xd-editor-session xd-editor-' + String(session.state), 'data-editor-session': session.id, 'data-editor-state': session.state, 'data-editor-path': session.remotePath },
+      h('div', { className: 'xd-editor-head' }, h('strong', { className: 'xd-editor-name' }, session.filename || session.remotePath), h('span', { className: 'xd-editor-state' }, externalEditorStateLabel(session)), h('code', { className: 'xd-editor-path', title: session.remotePath }, session.remotePath)),
+      h('div', { className: 'xd-editor-message', role: 'status' }, externalEditorMessage(session)),
+      session.retryBlockedReason ? h('div', { className: 'xd-editor-blocked', role: 'status', 'data-editor-blocked': 'retry' }, session.retryBlockedReason) : null,
+      h('div', { className: 'xd-editor-actions' }, buttons(session)))));
+  return { sessions, byPath, busy, confirm, open, run, request, merge, buttons, panelView, cancelConfirm, acceptConfirm };
+}
+
+/** Standalone panel for the unavailable (disconnected) files page: sessions stay readable and retry is disabled. */
+export function EditorSessionsPane({ h, R, api, sessionId, notify }) {
+  const editor = useExternalEditorSessions({ R, h, api, sessionId, notify });
+  return h(R.Fragment, null, editor.panelView(), editor.confirm ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm }) : null);
+}
+
 export function uploadResultNotice(task) {
   const raw = task || {}; const state = raw.state; const items = Array.from(raw.items || []);
   const skipped = Math.max(Number(raw.skippedCount) || 0, items.filter(item => item && item.status === 'skipped').length);
@@ -635,6 +908,9 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
   const [menu, setMenu] = R.useState(null); const [entryDialog, setEntryDialog] = R.useState(null); const [deleteJob, setDeleteJob] = R.useState(null); const [deleteNotice, setDeleteNotice] = R.useState(null);
   const [downloadPicker, setDownloadPicker] = R.useState(null); const [downloadConflicts, setDownloadConflicts] = R.useState(null); const [downloadBusy, setDownloadBusy] = R.useState(false);
   const downloadButtonRef = R.useRef(null); const downloadToButtonRef = R.useRef(null); const downloadLockRef = R.useRef(false);
+  // Stage 04.7: external editor sessions are owned by the host service, so a remount or a
+  // tool-page switch only re-reads them; it never ends a session or the external editor.
+  const editor = useExternalEditorSessions({ R, h, api, sessionId, notify });
   R.useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   R.useEffect(() => {
     if (typeof document === 'undefined') return undefined;
@@ -801,6 +1077,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
   const currentDir = () => { const now = controller.getSnapshot(); return (now.data && now.data.path) || now.path || '/'; };
   const closeMenu = restoreFocus => { const trigger = menu && menu.trigger; setMenu(null); if (restoreFocus) setTimeout(() => { if (trigger && trigger.isConnected) trigger.focus?.(); }, 0); };
   const uploadUnavailable = () => Boolean(uploadRunRef.current || ['reading', 'checking', 'staging', 'uploading'].includes(busy) || downloadBusy || downloadPicker || downloadConflicts || loading || !snapshot.data || snapshot.disconnected || conflictRequest || entryDialog || deleteJob);
+  const uploadUnavailableReason = () => '当前有目录加载、上传、下载、连接暂不可用或对话框/确认操作正在进行，请稍后重试';
   const hasFilePayload = event => { const dt = event && event.dataTransfer; return Boolean(dt && Array.from(dt.types || []).includes('Files')); };
   const acceptDrag = (event, path) => {
     if (!hasFilePayload(event)) return; event.preventDefault(); event.stopPropagation();
@@ -818,16 +1095,29 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
     const dt = event.clipboardData; if (!dt || (!Array.from(dt.types || []).includes('Files') && !(dt.files && dt.files.length))) return;
     event.preventDefault(); if (uploadUnavailable()) return; void beginUpload(null, () => collectDataTransfer(dt));
   };
+  const externalEditorPath = entry => joinRemotePath(currentDir(), entry && entry.name);
+  const editorByPath = editor.byPath;
+  const openExternalEditor = entry => {
+    const reason = externalEditorOpenBlockReason([entry]);
+    if (reason) { notify('无法用外部编辑器打开：' + reason + '。未创建临时副本。', 'error'); return; }
+    void editor.open({ remotePath: externalEditorPath(entry), name: entry && entry.name });
+  };
   const openTableMenu = (event, entry) => {
     event.preventDefault(); event.stopPropagation(); const selectedBefore = controller.getSnapshot().selectedNames || [];
     if (entry && !selectedBefore.includes(entry.name)) controller.clickEntry(entry);
-    const selected = controller.selectedEntries(); const items = [{ id: 'create-directory', label: '新建文件夹' }, { id: 'create-file', label: '新建文件' }, { id: 'paste', label: '粘贴', disabled: uploadUnavailable() }];
+    const selected = controller.selectedEntries(); const uploadBlocked = uploadUnavailable(); const uploadReason = uploadBlocked ? uploadUnavailableReason() : '';
+    const items = [{ id: 'create-directory', label: '新建文件夹' }, { id: 'create-file', label: '新建文件' }, { id: 'paste', label: '粘贴', disabled: uploadBlocked, ...(uploadBlocked ? { reason: uploadReason, title: '粘贴（不可用：' + uploadReason + '）' } : {}) }];
+    if (selected.length > 0) {
+      const reason = externalEditorOpenBlockReason(selected);
+      const editorReason = reason || (editor.busy ? '另有外部编辑操作正在进行，请稍后再试' : '');
+      items.push({ id: 'external-edit', label: '用外部编辑器打开', disabled: Boolean(editorReason), title: editorReason || '把该远端文件读入本机私有临时副本并用外部编辑器打开，保存后自动回传原路径', ...(editorReason ? { reason: editorReason } : {}) });
+    }
     if (selected.length === 1) items.push({ id: 'rename', label: '重命名' });
-    if (selected.length > 0) { const valid = selected.every(entry => entry && entry.broken !== true && (!entry.type || entry.type === 'file' || entry.type === 'directory')); items.push({ id: 'download', label: '下载', disabled: !valid }, { id: 'download-to', label: '下载到…', disabled: !valid }, { id: 'delete', label: '删除', danger: true }); }
+    if (selected.length > 0) { const valid = selected.every(entry => entry && entry.broken !== true && (!entry.type || entry.type === 'file' || entry.type === 'directory')); const invalidReason = valid ? '' : '仅可下载未失效的普通文件或文件夹，所选项目包含失效链接或其他类型'; const downloadBlocked = valid ? {} : { disabled: true, reason: invalidReason, title: '下载（不可用：' + invalidReason + '）' }; items.push({ id: 'download', label: '下载', ...downloadBlocked }, { id: 'download-to', label: '下载到…', ...downloadBlocked }, { id: 'delete', label: '删除', danger: true }); }
     setMenu({ key: ++menuSeqRef.current, kind: 'table', x: event.clientX, y: event.clientY, items, trigger: event.currentTarget });
   };
   const openTreeMenu = (event, item) => {
-    event.preventDefault(); event.stopPropagation(); const path = item.path; const items = [{ id: 'create-directory', label: '新建文件夹' }, { id: 'create-file', label: '新建文件' }, { id: 'paste', label: '粘贴', disabled: uploadUnavailable() }];
+    event.preventDefault(); event.stopPropagation(); const path = item.path; const uploadBlocked = uploadUnavailable(); const uploadReason = uploadBlocked ? uploadUnavailableReason() : ''; const items = [{ id: 'create-directory', label: '新建文件夹' }, { id: 'create-file', label: '新建文件' }, { id: 'paste', label: '粘贴', disabled: uploadBlocked, ...(uploadBlocked ? { reason: uploadReason, title: '粘贴（不可用：' + uploadReason + '）' } : {}) }];
     if (path !== '/') items.push({ id: 'download', label: '下载文件夹' }, { id: 'download-to', label: '下载文件夹到…' }, { id: 'rename', label: '重命名' }, { id: 'delete', label: '删除', danger: true });
     setMenu({ key: ++menuSeqRef.current, kind: 'tree', targetPath: path, x: event.clientX, y: event.clientY, items, trigger: event.currentTarget });
   };
@@ -838,11 +1128,13 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
     const now = controller.getSnapshot();
     if (now.status !== 'ready' || !now.data || now.disconnected || loading) return;
     event.preventDefault(); event.stopPropagation();
-    setMenu({ key: ++menuSeqRef.current, kind: 'table', items: [{ id: 'create-directory', label: '新建文件夹' }, { id: 'create-file', label: '新建文件' }, { id: 'paste', label: '粘贴', disabled: uploadUnavailable() }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
+    const uploadBlocked = uploadUnavailable(); const uploadReason = uploadBlocked ? uploadUnavailableReason() : '';
+    setMenu({ key: ++menuSeqRef.current, kind: 'table', items: [{ id: 'create-directory', label: '新建文件夹' }, { id: 'create-file', label: '新建文件' }, { id: 'paste', label: '粘贴', disabled: uploadBlocked, ...(uploadBlocked ? { reason: uploadReason, title: '粘贴（不可用：' + uploadReason + '）' } : {}) }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
   };
   const openUploadMenu = event => {
-    event.preventDefault(); event.stopPropagation(); const unavailable = uploadUnavailable();
-    setMenu({ key: ++menuSeqRef.current, kind: 'upload', items: [{ id: 'upload-files', label: '上传文件…', disabled: unavailable }, { id: 'upload-folder', label: '上传文件夹…', disabled: unavailable }, { id: 'paste', label: '粘贴', disabled: unavailable }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
+    event.preventDefault(); event.stopPropagation(); const unavailable = uploadUnavailable(); const reason = unavailable ? uploadUnavailableReason() : '';
+    const item = (id, label) => ({ id, label, disabled: unavailable, ...(unavailable ? { reason, title: label + '（不可用：' + reason + '）' } : {}) });
+    setMenu({ key: ++menuSeqRef.current, kind: 'upload', items: [item('upload-files', '上传文件…'), item('upload-folder', '上传文件夹…'), item('paste', '粘贴')], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
   };
   const openRenameForEntry = entry => {
     const dir = currentDir(); setEntryDialog({ key: ++dialogSeqRef.current, mode: 'rename', source: 'table', dir, oldName: entry.name, type: entry.type || 'file' });
@@ -856,6 +1148,11 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
     if (id === 'upload-files') { chooseUploadFiles(); return; }
     if (id === 'upload-folder') { chooseUploadFolder(); return; }
     if (id === 'paste') { void pasteUpload(activeMenu.kind === 'tree' ? activeMenu.targetPath : null); return; }
+    if (id === 'external-edit') {
+      const selected = controller.selectedEntries(); const reason = externalEditorOpenBlockReason(selected);
+      if (reason) { notify('无法用外部编辑器打开：' + reason + '。未创建临时副本。', 'error'); return; }
+      void openExternalEditor(selected[0]); return;
+    }
     if (id === 'download' || id === 'download-to') {
       const mode = id === 'download-to' ? 'choose' : 'standard';
       if (activeMenu.kind === 'tree') downloadDirectoryFromTree(activeMenu.targetPath, mode); else downloadSelected(mode);
@@ -886,6 +1183,10 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
   const onDeleteClose = notice => { setDeleteJob(null); if (notice) setDeleteNotice(notice); };
   const onDeleteFinished = notice => { setDeleteJob(null); setDeleteNotice(notice); };
   const onRowKeyDown = (event, entry, index) => {
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault(); event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect();
+      openTableMenu({ preventDefault() {}, stopPropagation() {}, clientX: rect.left + 8, clientY: rect.bottom, currentTarget: event.currentTarget }, entry); return;
+    }
     const next = controller.keyboardMove(index, event.key, visibleEntries.length);
     if (next !== null) { event.preventDefault(); const nextEntry = visibleEntries[next]; controller.selectNames([nextEntry.name], nextEntry.name); const row = event.currentTarget.parentElement?.querySelector('tr[data-file-index="' + next + '"]'); row?.focus(); return; }
     if (event.key === ' ' || event.key === 'Spacebar') { event.preventDefault(); controller.clickEntry(entry, { toggle: true }); return; }
@@ -923,6 +1224,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
       h(DirectoryTree, { h, controller, snapshot, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }),
       h('section', { className: 'xd-files-pane' + (dragTarget !== null && dragTarget === currentDir() ? ' xd-drop-target' : ''), 'data-drop-target': dragTarget !== null && dragTarget === currentDir() ? 'true' : undefined, tabIndex: -1, 'aria-label': '当前会话文件', onContextMenu: openCurrentDirMenu, onDragOver: event => acceptDrag(event, currentDir()), onDragLeave: event => leaveDrag(event, currentDir()), onDrop: event => dropUpload(event, null) },
         h('div', { className: 'xd-files-current' }, h('strong', null, '当前目录'), h('code', { 'aria-label': '当前远端目录' }, snapshot.path || '等待远端解析…'), h('span', { className: 'xd-dim', 'aria-live': 'polite' }, countText)),
+        editor.panelView({ h }),
         deleteNotice ? h('div', { className: 'xd-delete-notice', role: 'status', 'data-delete-status': deleteNotice.status }, h('div', { className: 'xd-delete-notice-text' }, h('strong', null, deleteNotice.title + '：'), h('span', null, deleteNotice.text), deleteNotice.detail ? h('span', null, ' ' + deleteNotice.detail) : null), h('button', { type: 'button', className: 'sd-btn ghost xd-delete-notice-close', 'aria-label': '关闭删除结果提示', onClick: () => setDeleteNotice(null) }, '关闭')) : null,
         uploadNotice ? h('div', { className: 'xd-transfer-notice', role: uploadNotice.status === 'failed' || uploadNotice.status === 'error' || uploadNotice.status === 'uncertain' ? 'alert' : 'status', 'data-transfer-status': uploadNotice.status },
           h('div', { className: 'xd-transfer-notice-text' }, h('strong', null, uploadNotice.title + '：'), h('span', null, uploadNotice.text), uploadNotice.failures && uploadNotice.failures.length ? h('ul', { className: 'xd-upload-failures', 'aria-label': '上传失败项目' }, uploadNotice.failures.map((failure, index) => h('li', { key: (failure.path || 'item') + '-' + index, 'data-upload-failure-path': failure.path || '' }, h('code', null, failure.path || '（未知路径）'), ' ', h('span', { className: 'xd-upload-failure-code' }, failure.code || 'TRANSFER_FAILED'), ' — ', failure.message || '未能完成'))) : null),
@@ -943,8 +1245,9 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
         !loading && !errorInfo && snapshot.data && visibleEntries.length > 0 ? h('div', { ref: wrapRef, className: 'xd-tablewrap xd-files-tablewrap', onKeyDown: onTableKeyDown, onScroll: event => { savedScrollRef.current = { path: snapshot.path, top: event.currentTarget.scrollTop }; } }, h('table', { className: 'xd-table xd-files-table', 'aria-label': '远端目录内容', 'aria-multiselectable': 'true' },
           h('thead', null, h('tr', null, FILE_SORT_HEADERS.map(([key, label]) => { const active = sortState.key === key; const nextDirection = active && sortDir === 'asc' ? '降序' : '升序'; return h('th', { key, scope: 'col', className: 'xd-sort-col xd-sort-col-' + key, 'aria-sort': active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none' },
             h('button', { type: 'button', className: 'xd-sort-button' + (active ? ' active' : ''), 'data-sort-key': key, 'aria-label': '按' + label + '排序' + (active ? '（当前' + (sortDir === 'asc' ? '升序' : '降序') + '，点击切换为' + nextDirection + '）' : '，点击升序'), title: '按' + label + '排序，点击切换为' + nextDirection, onClick: () => controller.toggleSort(key) }, h('span', { className: 'xd-sort-label' }, label), active ? h('span', { className: 'xd-sort-arrow', 'aria-hidden': 'true' }, sortDir === 'asc' ? '↑' : '↓') : null)); }))),
-          h('tbody', null, visibleEntries.map((entry, index) => { const selected = snapshot.selectedNames.includes(entry.name); const broken = entry.broken === true; return h('tr', { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, 'data-file-name': entry.name, 'data-file-index': index, 'data-file-type': entry.type || 'file', 'data-broken': broken ? 'true' : undefined, 'aria-selected': selected, className: (selected ? 'xd-selected' : '') + (broken ? ' xd-broken' : ''), onClick: event => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onContextMenu: event => openTableMenu(event, entry), onDoubleClick: () => { if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); }, onKeyDown: event => onRowKeyDown(event, entry, index) },
-            h('td', null, h('button', { type: 'button', className: 'xd-filename', tabIndex: -1, title: entry.name + (broken ? '（失效链接）' : ''), onClick: event => { event.stopPropagation(); controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }); }, onDoubleClick: event => { event.stopPropagation(); if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); } }, entry.type === 'directory' ? '📁 ' : entry.type === 'symlink' ? '🔗 ' : '📄 ', entry.name, entry.linkTarget ? ' → ' + entry.linkTarget : '')),
+          h('tbody', null, visibleEntries.map((entry, index) => { const selected = snapshot.selectedNames.includes(entry.name); const broken = entry.broken === true; const editorSession = editorByPath.get(joinRemotePath(snapshot.data.path, entry.name)); return h('tr', { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, 'data-file-name': entry.name, 'data-file-index': index, 'data-file-type': entry.type || 'file', 'data-broken': broken ? 'true' : undefined, 'data-editor-state': editorSession ? editorSession.state : undefined, 'aria-selected': selected, className: (selected ? 'xd-selected' : '') + (broken ? ' xd-broken' : '') + (editorSession ? ' xd-editing' : ''), onClick: event => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onContextMenu: event => openTableMenu(event, entry), onDoubleClick: () => { if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); }, onKeyDown: event => onRowKeyDown(event, entry, index) },
+            h('td', null, h('button', { type: 'button', className: 'xd-filename', tabIndex: -1, title: entry.name + (broken ? '（失效链接）' : ''), onClick: event => { event.stopPropagation(); controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }); }, onDoubleClick: event => { event.stopPropagation(); if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); } }, entry.type === 'directory' ? '📁 ' : entry.type === 'symlink' ? '🔗 ' : '📄 ', entry.name, entry.linkTarget ? ' → ' + entry.linkTarget : ''),
+              editorSession ? h('span', { className: 'xd-editor-mark', 'data-editor-state': editorSession.state, 'data-editor-session': editorSession.id, title: '外部编辑状态：' + externalEditorStateLabel(editorSession) }, '外部编辑 · ' + externalEditorStateLabel(editorSession)) : null),
             h('td', { className: 'xd-file-size' }, entry.type === 'directory' || broken ? '—' : fmtBytes(entry.size)), h('td', { className: 'xd-file-type' }, fileTypeLabel(entry, snapshot.locale)), h('td', { className: 'xd-file-mtime', title: entry.mtime ? String(entry.mtime) : undefined }, formatFileMtime(entry.mtime)), h('td', { className: 'xd-file-perms' }, entry.permissions || '—')); })))) : null,
         h('div', { className: 'xd-hint' }, '仅操作此 SSH 会话的 SFTP 目录；切换会话后各页保留目录。右键项目或目录树可新建、重命名、删除（/ 不可改名或删除）。选中后 F2 重命名，Delete（macOS ⌘⌫）删除。点列头排序，搜索仅筛选当前目录且不递归。双击目录或按 Enter 进入，Ctrl/⌘ 多选，Shift 连选。'))),
     h('div', { className: 'xd-hint xd-files-foot' }, '当前目录：' + ((snapshot.data && snapshot.data.path) || snapshot.path || '—') + ' · 上传/下载通过传输队列执行，不阻塞终端。'),
@@ -953,5 +1256,8 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
     deleteJob ? h(DeleteDialog, { key: deleteJob.key, h, R, job: deleteJob, api, sessionId, controller, onClose: onDeleteClose, onFinished: onDeleteFinished }) : null,
     downloadPicker ? h(LocalDirectoryPicker, { h, R, api, initialPath: downloadPicker.initialPath, onCancel: cancelDownloadDestination, onSelect: chooseDownloadDestination }) : null,
     downloadConflicts ? h(ConflictDialog, { h, R, conflicts: downloadConflicts.conflicts, direction: 'download', destinationDir: downloadConflicts.destinationDir, remoteDir: '', retry: false, onChoose: chooseDownloadConflict, onCancel: cancelDownloadConflict }) : null,
-    conflictRequest ? h(ConflictDialog, { h, R, conflicts: conflictRequest.conflicts, direction: 'upload', remoteDir: conflictRequest.dir, retry: false, onChoose: policy => runStagedUpload(conflictRequest, policy), onCancel: cancelUploadDecision }) : null);
+    conflictRequest ? h(ConflictDialog, { h, R, conflicts: conflictRequest.conflicts, direction: 'upload', remoteDir: conflictRequest.dir, retry: false, onChoose: policy => runStagedUpload(conflictRequest, policy), onCancel: cancelUploadDecision }) : null,
+    editor.confirm
+      ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm })
+      : null);
 }

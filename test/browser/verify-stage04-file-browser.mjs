@@ -17,6 +17,7 @@ import { createConnectionService } from "../../src/host/connections.js"
 import { createTerminalService } from "../../src/host/terminal.js"
 import { createTransferService } from "../../src/host/transfers.js"
 import { createMonitorService } from "../../src/host/monitor.js"
+import { createExternalEditorService } from "../../src/host/external-editor.js"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const project = path.resolve(here, "..", "..")
@@ -67,7 +68,7 @@ function startSshFixture() {
   const protectedDirs = new Set([HOME + "/受限目录"])
   const clients = new Set()
   const operations = {
-    failures: new Map(), hold: null, deleteActive: 0, maxDeleteActive: 0, deleteRequests: 0, deleteDelayMs: 0,
+    failures: new Map(), failWhere: [], hold: null, deleteActive: 0, maxDeleteActive: 0, deleteRequests: 0, deleteDelayMs: 0,
     activeWrites: 0, maxActiveWrites: 0, writeRequests: 0, writeDelayMs: 0,
     activeReads: 0, maxActiveReads: 0, readRequests: 0, readDelayMs: 0, readPaths: [],
   }
@@ -78,7 +79,7 @@ function startSshFixture() {
   const isProtectedPath = target => [...protectedDirs].some(dir => target === dir || target.startsWith(dir + "/"))
   const writablePath = target => target.startsWith(HOME + "/") && target !== HOME && !isProtectedPath(target)
   const nodeExists = target => dirs.has(target) || files.has(target) || symlinks.has(target)
-  const failureCode = (action, target) => operations.failures.get(action + ":" + target) ?? 0
+  const failureCode = (action, target) => operations.failures.get(action + ":" + target) ?? operations.failWhere.find(entry => entry.action === action && entry.predicate(target))?.code ?? 0
   const movePath = (from, to, target) => target === from ? to : target.startsWith(from + "/") ? to + target.slice(from.length) : target
   const rewriteSet = (set, from, to) => { for (const item of [...set]) { if (item !== from && !item.startsWith(from + "/")) continue; set.delete(item); set.add(movePath(from, to, item)) } }
   const rewriteMap = (map, from, to) => { const entries = [...map]; map.clear(); for (const [key, value] of entries) map.set(movePath(from, to, key), value) }
@@ -313,7 +314,9 @@ function startSshFixture() {
       resolveReady({
         port: sshServer.address().port, state, files, attr, dirs, symlinks, operations,
         fail(action, target, code = STATUS_CODE.PERMISSION_DENIED) { operations.failures.set(action + ":" + resolve(target), code); return this },
-        clearFailures() { operations.failures.clear(); return this },
+        clearFailures() { operations.failures.clear(); operations.failWhere.length = 0; return this },
+        /** Fail only when the action's target matches, so a kernel rollback rename keeps working. */
+        failWhere(action, predicate, code = STATUS_CODE.PERMISSION_DENIED) { operations.failWhere.push({ action, predicate, code }); return this },
         holdDeletes(predicate) { operations.hold = { predicate, entries: [] }; return this },
         releaseDeletes() { const held = operations.hold; operations.hold = null; const entries = held ? held.entries.splice(0) : []; for (const entry of entries) entry.complete(); return entries.length },
         resetDeleteStats() { operations.deleteActive = 0; operations.maxDeleteActive = 0; operations.deleteRequests = 0; return this },
@@ -334,6 +337,9 @@ function startSshFixture() {
 
 const dataDir = await mkdtemp(path.join(tmpdir(), "shelldock-browser-stage04-"))
 let store, connections, terminal, transfers, monitor, api, server, browser, fixture
+// Stage 04.7: temp roots and private editor copies observed during the EXT checks, removed in finally.
+let editorHelperRoot047 = null
+const editorTempDirs047 = []
 const errors = []
 let passed = 0
 const check = (ok, label) => { assert.ok(ok, label); passed += 1; if (passed <= 80 || passed % 5 === 0) console.log("PASS " + passed + " " + label) }
@@ -352,7 +358,9 @@ try {
   monitor = createMonitorService({ connections })
   const openedLocals = []; let failLocalOpen = ''
   const fakeLocalOpen = async (target, action) => { if (failLocalOpen) { const reason = failLocalOpen; throw Object.assign(new Error(reason), { code: 'LOCAL_OPEN_FAILED', status: 502 }) } openedLocals.push({ target, action }); return { action, target, launched: true } }
-  api = createApiHandler({ store, connections, terminal, transfers, monitor, openLocal: fakeLocalOpen })
+  // Test-only seam: expose the real temporary copy paths to this acceptance script; production defaults to false.
+  const testEditor = createExternalEditorService({ connections, getSettings: () => store.settingsSnapshot().values, exposeLocalPaths: true })
+  api = createApiHandler({ store, connections, terminal, transfers, monitor, editor: testEditor, openLocal: fakeLocalOpen })
   fixture = await startSshFixture()
   const assets = {
     "/": ["index.html", "text/html; charset=utf-8"],
@@ -1025,7 +1033,7 @@ try {
   // FILE-08 AC1: delete confirmation cancellation has zero side effects; keyboard multi-select deletes files and a directory.
   await row("取消确认.txt").click({ button: "right" })
   await until(async () => (await menu.count()) === 1 && (await menu.getAttribute("data-context-kind")) === "table", "row context menu before delete confirmation")
-  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "粘贴", "重命名", "下载", "下载到…", "删除"]) && JSON.stringify(await selectedInUi()) === JSON.stringify(["取消确认.txt"]), "right-click single row selects it and offers complete per-entry actions plus clipboard paste")
+  check(JSON.stringify(await menuLabels()) === JSON.stringify(["新建文件夹", "新建文件", "粘贴", "用外部编辑器打开", "重命名", "下载", "下载到…", "删除"]) && JSON.stringify(await selectedInUi()) === JSON.stringify(["取消确认.txt"]), "right-click single row selects it and offers complete per-entry actions including the Stage 04.7 external editor entry plus clipboard paste")
   const deleteBeforeConfirm = mutationCount("/files/delete")
   await menuItem("删除").click(); confirmDel = deleteDialog("confirm"); await confirmDel.waitFor({ state: "visible" })
   check((await confirmDel.innerText()).includes("取消确认.txt") && (await confirmDel.innerText()).includes("尚未发送删除请求"), "delete confirmation lists target and explicitly says no request sent yet")
@@ -1720,6 +1728,448 @@ try {
   await expectPath(VERSION, "other session survives first disconnect")
   await until(async () => (await rows()).includes("文档归档"), "other session rows remain live")
   check(true, "disconnecting one session does not invalidate the other session directory")
+  // ===== Stage 04.7 EXT-01 (AC1–AC6): external editor open, save detection, automatic write-back =====
+  // Real page → HTTP → loopback SFTP → host-private temp copy → a real detached Node script acting as
+  // the "external editor" writes that copy → the service detects the stable save and writes it back
+  // through the 64 KiB kernel. No real Notepad window is edited by a human here.
+  const EXT_DIR = HOME + "/外部编辑 验收"
+  const EXT_NOTE = EXT_DIR + "/说明文档.txt"
+  const EXT_FOLDER = EXT_DIR + "/子文件夹"
+  const EXT_LINK = EXT_DIR + "/链接.txt"
+  const EXT_BIN = EXT_DIR + "/二进制.dat"
+  const EXT_BIG = EXT_DIR + "/超大文本.txt"
+  const EXT_ORIGINAL = Buffer.from("EXT 原始第一版\n")
+  fixture.dirs.add(EXT_DIR); fixture.dirs.add(EXT_FOLDER)
+  fixture.files.set(EXT_NOTE, Buffer.from(EXT_ORIGINAL))
+  fixture.files.set(EXT_BIN, Buffer.from([0x41, 0x00, 0x42]))
+  fixture.files.set(EXT_BIG, Buffer.alloc(2 * 1024 * 1024 + 1, 0x61))
+  fixture.symlinks.set(EXT_LINK, "说明文档.txt")
+  editorHelperRoot047 = await mkdtemp(path.join(tmpdir(), "shelldock-browser-editor047-"))
+  const extHelper047 = path.join(editorHelperRoot047, "script-editor.cjs")
+  await writeFile(extHelper047, ['const fs = require("node:fs")', 'const file = process.argv[2]', 'fs.appendFileSync(file, "外部编辑器脚本保存行 EXT。\\n", "utf8")'].join("\n"))
+  const extToast047 = async fragment => { let texts = []; for (let i = 0; i < 200; i++) { texts = await page.locator('.sd-toast').allInnerTexts(); if (texts.some(text => text.includes(fragment))) return texts.join(' / '); await sleep(80) } throw new Error('Timed out: toast includes ' + fragment + '; actual=' + JSON.stringify(texts)) }
+  const extLiveSession047 = async () => (await getJson('/sessions')).sessions.find(item => item.title === SECOND_HOST)
+  const extList047 = async () => (await getJson('/editor/list?sessionId=' + encodeURIComponent((await extLiveSession047()).sessionId))).sessions
+  const extMenu047 = page.locator('.xd-context-menu[role=menu]')
+  const extMenuItem047 = extMenu047.locator('[data-menu-item="external-edit"]')
+  const openExtMenu047 = async name => { await row(name).click({ button: 'right' }); await extMenu047.waitFor({ state: 'visible' }); return extMenuItem047 }
+  const closeExtMenu047 = async () => { await page.keyboard.press('Escape'); await until(async () => await extMenu047.count() === 0, 'external editor context menu closed') }
+
+  // AC6: the two new editor settings are in the real Options Center transfer group and save.
+  if (await settingsDialog.count() === 0) { await page.getByRole('button', { name: '选项中心', exact: true }).click(); await settingsDialog.waitFor({ state: 'visible' }) }
+  await settingsDialog.locator('#sd-tab-transfer').click()
+  const extProgram047 = settingsDialog.locator('[id="sd-control-editor.program"]'); const extArgs047 = settingsDialog.locator('[id="sd-control-editor.arguments"]')
+  await extProgram047.waitFor({ state: 'visible' })
+  const extSettingsText047 = await settingsDialog.locator('#sd-settings-pane').innerText()
+  check((await extProgram047.inputValue()) === '' && (await extArgs047.inputValue()) === '{file}', 'editor.program defaults to empty (system default) and editor.arguments to {file} in the real settings form')
+  check(extSettingsText047.includes('editor.program') && extSettingsText047.includes('editor.arguments') && extSettingsText047.includes('下次打开文件生效'), 'both editor keys appear in the transfer group with their effective time')
+  await extProgram047.fill(process.execPath); await extArgs047.fill('"' + extHelper047 + '" {file}')
+  await settingsDialog.getByRole('button', { name: '应用并保存' }).click()
+  await until(async () => (await settingsDialog.locator('.sd-modal-message').innerText()).includes('已保存并提交'), 'save external editor program and argument template')
+  const extSaved047 = (await getJson('/bootstrap')).settings.values
+  check(extSaved047['editor.program'] === process.execPath && extSaved047['editor.arguments'] === '"' + extHelper047 + '" {file}', 'saved editor.program/editor.arguments persist and are what the next open reads')
+  await settingsDialog.getByRole('button', { name: '关闭选项中心' }).click(); await until(async () => await settingsDialog.count() === 0, 'options closed after editor settings')
+
+  await go(EXT_DIR); await expectPath(EXT_DIR, '04.7 external editor fixture directory loaded')
+  await until(async () => (await rows()).includes('说明文档.txt') && (await rows()).includes('子文件夹') && (await rows()).includes('链接.txt'), '04.7 fixture rows are listed')
+
+  // AC1: folder, symlink and multi-select refuse at the entry and say why; nothing is created or launched.
+  const folderEntry047 = await openExtMenu047('子文件夹')
+  check(await folderEntry047.isDisabled() && ((await folderEntry047.getAttribute('aria-label')) || '').includes('文件夹不能用外部编辑器打开'), 'a folder entry is refused in the menu with its reason')
+  await closeExtMenu047()
+  const linkEntry047 = await openExtMenu047('链接.txt')
+  check(await linkEntry047.isDisabled() && ((await linkEntry047.getAttribute('aria-label')) || '').includes('符号链接不能用外部编辑器打开'), 'a symlink entry is refused in the menu with its reason')
+  await closeExtMenu047()
+  await row('说明文档.txt').click(); await row('二进制.dat').click({ modifiers: ['Control'] })
+  await row('二进制.dat').click({ button: 'right' }); await extMenu047.waitFor({ state: 'visible' })
+  check(await extMenuItem047.isDisabled() && ((await extMenuItem047.getAttribute('aria-label')) || '').includes('一次只能用外部编辑器打开一个文件'), 'multi-select refuses the entry with its reason')
+  await closeExtMenu047()
+
+  // AC1: server-side gates refuse binary and oversized files with named reasons and create no copy/session.
+  await row('二进制.dat').click()
+  const binaryEntry047 = await openExtMenu047('二进制.dat')
+  check(await binaryEntry047.isEnabled(), 'a single remote regular file enables the external editor entry')
+  await binaryEntry047.click()
+  const binaryToast047 = await extToast047('打开失败')
+  check(binaryToast047.includes('打开失败') && binaryToast047.includes('NUL') && !binaryToast047.includes('未创建临时副本'), 'a binary open failure reports the server reason without claiming no copy was created: ' + binaryToast047.slice(0, 160))
+  await row('超大文本.txt').click()
+  const bigEntry047 = await openExtMenu047('超大文本.txt')
+  await bigEntry047.click()
+  const bigToast047 = await extToast047('超过外部编辑上限')
+  check(bigToast047.includes('打开失败') && bigToast047.includes('2097152') && !bigToast047.includes('未创建临时副本') && (await extList047()).length === 0, 'an oversized open failure names the 2 MiB cap, leaves no session and never promises no copy exists')
+  check(fixture.files.get(EXT_NOTE).equals(EXT_ORIGINAL), 'refused targets never touched any remote file')
+
+  // AC1/AC2/AC6: open the one real file; the configured argv program writes the copy; the save is written back.
+  fixture.clearFailures()
+  await row('说明文档.txt').click()
+  const noteEntry047 = await openExtMenu047('说明文档.txt')
+  await noteEntry047.click()
+  await extToast047('已用外部编辑器打开')
+  const extPanel047 = pane.locator('.xd-editor-panel')
+  await extPanel047.waitFor({ state: 'visible' })
+  const extSession047 = extPanel047.locator('.xd-editor-session').first()
+  const sessionId047 = await extSession047.getAttribute('data-editor-session')
+  check(typeof sessionId047 === 'string' && sessionId047.startsWith('editor-'), 'an external editor session appears in the page after open: ' + sessionId047)
+  await until(async () => (await extSession047.getAttribute('data-editor-state')) === 'uploaded', 'the detached script editor save is detected and written back', 600, 100)
+  const extExpected047 = Buffer.from('EXT 原始第一版\n外部编辑器脚本保存行 EXT。\n')
+  check(fixture.files.get(EXT_NOTE).equals(extExpected047), 'the loopback remote file holds the editor-saved copy byte for byte after write-back')
+  check((await extSession047.locator('.xd-editor-state').innerText()).includes('已回传') && (await extSession047.innerText()).includes(EXT_NOTE), 'the session shows 已回传 and the remote path it wrote to')
+  const extMark047 = pane.locator('tr[data-file-name="说明文档.txt"] .xd-editor-mark')
+  check((await extMark047.getAttribute('data-editor-state')) === 'uploaded' && (await extMark047.innerText()).includes('已回传'), 'the file table marks the externally edited file with its state')
+  const extInfo047 = (await extList047()).find(item => item.id === sessionId047)
+  editorTempDirs047.push(extInfo047.directory)
+  check(extInfo047.editor.command === process.execPath && extInfo047.editor.arguments === 2 && extInfo047.baseline.size === extExpected047.length && extInfo047.baseline.sha256 === extInfo047.local.sha256 && Boolean(extInfo047.uploadedAt), 'the service launched the configured program with the saved argv, recorded the upload time and updated the baseline')
+
+  // AC5: switching tool pages and returning never ends the session or the external editor.
+  await page.locator('#sd-tool-tab-transfers').click(); await page.locator('#sd-tool-pane .xd-tool.xd-transfers').waitFor({ state: 'visible' })
+  await sleep(400)
+  const extAcrossTools047 = (await extList047()).find(item => item.id === sessionId047)
+  check(extAcrossTools047 && extAcrossTools047.state === 'uploaded' && extAcrossTools047.cleanup === null, 'leaving the files tool page keeps the host session alive and unfinished')
+  await page.locator('#sd-tool-tab-files').click(); await pane.waitFor({ state: 'visible' })
+  await go(EXT_DIR); await expectPath(EXT_DIR, 'files page returns to the external editor fixture')
+  const extSessionAfterRemount047 = pane.locator('.xd-editor-session[data-editor-session="' + sessionId047 + '"]')
+  await until(async () => await extSessionAfterRemount047.count() === 1 && (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'uploaded', 'a remounted files page re-reads the same host session', 200, 100)
+  check(true, 'returning to the files page resumes the same external editor session')
+
+  // AC3: a remote change during editing becomes a visible conflict with explicit, confirmed decisions.
+  const extLocalCopy047 = extInfo047.localPath
+  fixture.files.set(EXT_NOTE, Buffer.from('其他通道在远端改的内容\n'))
+  await writeFile(extLocalCopy047, '本地冲突前保存的版本\n', 'utf8')
+  await until(async () => (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'conflict', 'a remote change during editing becomes a conflict', 200, 100)
+  const conflictText047 = await extSessionAfterRemount047.innerText()
+  check(conflictText047.includes('冲突') && conflictText047.includes('未回传') && fixture.files.get(EXT_NOTE).equals(Buffer.from('其他通道在远端改的内容\n')), 'the conflict is shown with a named reason and never overwrites the remote on its own')
+  check((await readFile(extLocalCopy047, 'utf8')) === '本地冲突前保存的版本\n' && (await pane.locator('tr[data-file-name="说明文档.txt"] .xd-editor-mark').getAttribute('data-editor-state')) === 'conflict', 'the conflict keeps the local copy and marks the file row as conflicted')
+  const extOverwrite047 = extSessionAfterRemount047.locator('.xd-editor-action[data-editor-action="overwrite"]')
+  const extReload047 = extSessionAfterRemount047.locator('.xd-editor-action[data-editor-action="reload"]')
+  const extConfirm047 = page.locator('.xd-editor-confirm-dialog[role="alertdialog"]')
+  check(await extOverwrite047.isEnabled() && await extReload047.isEnabled() && await extSessionAfterRemount047.locator('.xd-editor-action[data-editor-action="end"]').isEnabled(), 'the conflict offers overwrite, reload and end actions')
+  await extOverwrite047.focus(); await page.keyboard.press('Enter')
+  await extConfirm047.waitFor({ state: 'visible' })
+  const confirmText047 = await extConfirm047.innerText()
+  check(confirmText047.includes('确认覆盖远端文件') && confirmText047.includes('不会保留'), 'the keyboard-reachable confirmation explains that the changed remote content is replaced')
+  const focusedDialogControl047 = () => page.evaluate(() => {
+    const active = document.activeElement
+    return active ? active.className.split(/\s+/).filter(Boolean).filter(name => name.startsWith('xd-editor-confirm-') || name === 'sd-iconbtn') : []
+  })
+  await until(async () => (await focusedDialogControl047()).includes('xd-editor-confirm-cancel'), 'overwrite confirmation defaults focus to the cancel button')
+  check(true, 'the overwrite confirmation starts with focus on its default cancel action')
+  await page.keyboard.press('Tab')
+  await until(async () => (await focusedDialogControl047()).includes('xd-editor-confirm-ok'), 'Tab moves from cancel to confirm inside the dialog')
+  check(true, 'Tab moves the dialog focus from cancel to confirm')
+  await page.keyboard.press('Tab')
+  await until(async () => (await focusedDialogControl047()).includes('sd-iconbtn'), 'Tab moves from confirm to the dialog close button without leaving the modal')
+  await page.keyboard.press('Tab')
+  await until(async () => (await focusedDialogControl047()).includes('xd-editor-confirm-cancel'), 'Tab continues from close to the default cancel control inside the modal')
+  await page.keyboard.press('Shift+Tab')
+  await until(async () => (await focusedDialogControl047()).includes('sd-iconbtn'), 'Shift+Tab moves backwards from cancel to close inside the modal')
+  await page.keyboard.press('Shift+Tab')
+  await until(async () => (await focusedDialogControl047()).includes('xd-editor-confirm-ok'), 'Shift+Tab wraps backwards from the first modal control to confirm')
+  await page.keyboard.press('Shift+Tab')
+  await until(async () => (await focusedDialogControl047()).includes('xd-editor-confirm-cancel'), 'Shift+Tab moves backwards from confirm to cancel inside the modal')
+  check(true, 'Tab and Shift+Tab loop through all three modal controls in both directions without escaping the dialog')
+  await page.keyboard.press('Escape'); await until(async () => await extConfirm047.count() === 0, 'Esc closes the overwrite confirmation')
+  await until(async () => await extOverwrite047.evaluate(el => document.activeElement === el), 'Esc returns focus to the overwrite trigger')
+  check(true, 'Esc cancels the confirmation and restores focus to its trigger')
+  check(fixture.files.get(EXT_NOTE).equals(Buffer.from('其他通道在远端改的内容\n')), 'cancelling the confirmation writes nothing to the remote')
+  await extOverwrite047.click(); await extConfirm047.waitFor({ state: 'visible' })
+  await extConfirm047.locator('.xd-editor-confirm-ok').click()
+  await until(async () => (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'uploaded', 'a confirmed overwrite writes the local copy back', 200, 100)
+  check(fixture.files.get(EXT_NOTE).equals(Buffer.from('本地冲突前保存的版本\n')), 'the confirmed overwrite replaces the changed remote file with the local copy')
+
+  // AC3 reload: discard the unconfirmed local edit and rewrite the copy from the remote, after confirmation.
+  fixture.files.set(EXT_NOTE, Buffer.from('远端再次被改动\n'))
+  await writeFile(extLocalCopy047, '本地第二次未回传修改\n', 'utf8')
+  await until(async () => (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'conflict', 'the next remote change becomes a conflict again', 200, 100)
+  await extReload047.click(); await extConfirm047.waitFor({ state: 'visible' })
+  check((await extConfirm047.innerText()).includes('放弃本地副本中尚未回传的修改'), 'the reload confirmation explains that unconfirmed local edits are discarded')
+  await extConfirm047.locator('.xd-editor-confirm-ok').click()
+  await until(async () => (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'editing', 'a confirmed reload returns to waiting for saves', 200, 100)
+  check((await readFile(extLocalCopy047, 'utf8')) === '远端再次被改动\n' && fixture.files.get(EXT_NOTE).equals(Buffer.from('远端再次被改动\n')), 'reload rewrites the local copy from the remote and leaves the remote untouched')
+
+  // AC4: a remote permission failure is a named failure; the copy and remote survive; retry re-checks and succeeds.
+  fixture.failWhere('open', target => target.includes('/.shelldock-'), STATUS_CODE.PERMISSION_DENIED)
+  await writeFile(extLocalCopy047, '本地第三版：将被拒绝\n', 'utf8')
+  await until(async () => (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'error', 'a denied remote write becomes a failed state', 250, 100)
+  const extFailedText047 = await extSessionAfterRemount047.innerText()
+  check(extFailedText047.includes('失败') && extFailedText047.includes('回传失败（远端权限不足）') && extFailedText047.includes('本地副本保留'), 'the failure names its reason and says the local copy is kept: ' + extFailedText047.replace(/\s+/g, ' ').slice(0, 240))
+  check(fixture.files.get(EXT_NOTE).equals(Buffer.from('远端再次被改动\n')) && (await readFile(extLocalCopy047, 'utf8')) === '本地第三版：将被拒绝\n', 'a failed write-back leaves the remote bytes and the local copy untouched')
+  const extRemoteNames047 = [...fixture.files.keys()].filter(name => name.startsWith(EXT_DIR + '/')).map(name => path.posix.basename(name)).sort()
+  check(JSON.stringify(extRemoteNames047) === JSON.stringify(['二进制.dat', '说明文档.txt', '超大文本.txt']), 'no hidden remote part file is left behind after the failed write-back: ' + extRemoteNames047.join(','))
+  const extRetry047 = extSessionAfterRemount047.locator('.xd-editor-action[data-editor-action="retry"]')
+  check(await extRetry047.isEnabled(), 'a failure offers retry while the owning connection is alive')
+  fixture.clearFailures()
+  await extRetry047.click()
+  await until(async () => (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'uploaded', 'retry re-reads the live baseline and writes back', 200, 100)
+  check(fixture.files.get(EXT_NOTE).equals(Buffer.from('本地第三版：将被拒绝\n')), 'the retried write-back publishes the newest local copy at the original remote path')
+  const extBaseline047 = (await extList047()).find(item => item.id === sessionId047).baseline.sha256
+
+  // AC4: after the owning connection drops, the failure stays readable with retry disabled and a reason;
+  // reconnecting the same tab rebinds the session by its owner key and retry succeeds.
+  fixture.failWhere('open', target => target.includes('/.shelldock-'), STATUS_CODE.PERMISSION_DENIED)
+  await writeFile(extLocalCopy047, '断线前的失败版本\n', 'utf8')
+  await until(async () => (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'error', 'a failure before the disconnect', 250, 100)
+  const extTabKey047 = await selectedTab.getAttribute('data-tab-key'); const extOfflineSessionId047 = (await extLiveSession047()).sessionId
+  await post('/hosts/disconnect', { sessionId: extOfflineSessionId047 })
+  await until(async () => await page.locator('#sd-tool-pane .xd-files-unavailable').count() === 1, 'files page shows the disconnected notice')
+  const extOfflineSession047 = page.locator('#sd-tool-pane .xd-editor-session[data-editor-session="' + sessionId047 + '"]')
+  await extOfflineSession047.waitFor({ state: 'visible' })
+  check((await extOfflineSession047.getAttribute('data-editor-state')) === 'error' && await extOfflineSession047.locator('.xd-editor-action[data-editor-action="retry"]').isDisabled() && (await extOfflineSession047.innerText()).includes('所属连接已断开'), 'a disconnected owner keeps the failed session readable, disables retry and explains why')
+  check((await extOfflineSession047.locator('.xd-editor-blocked').innerText()).includes('请先在原标签重新连接'), 'the blocked retry names the recovery step')
+  fixture.clearFailures()
+  await selectedTab.locator('.sd-tab-label').click({ button: 'right' })
+  const extReconnectMenu047 = page.locator('.sd-tab-menu[data-tab-menu="' + extTabKey047 + '"]'); await extReconnectMenu047.waitFor({ state: 'visible' })
+  await extReconnectMenu047.locator('button[data-menu-action="reconnect"]').click()
+  await until(async () => await selectedTab.getAttribute('data-tab-key') === extTabKey047 && await selectedTab.getAttribute('data-tab-status') === 'connected', 'the same tab reconnects', 1200, 120)
+  await pane.waitFor({ state: 'visible' })
+  const extRebound047 = pane.locator('.xd-editor-session[data-editor-session="' + sessionId047 + '"]')
+  await until(async () => await extRebound047.count() === 1 && await extRebound047.locator('.xd-editor-action[data-editor-action="retry"]').isEnabled(), 'the reconnected owner rebinds the old session and enables retry', 600, 120)
+  const extReboundInfo047 = (await extList047()).find(item => item.id === sessionId047)
+  check(extReboundInfo047.disconnected === false && extReboundInfo047.sessionId !== extOfflineSessionId047 && extReboundInfo047.remotePath === EXT_NOTE && extReboundInfo047.baseline.sha256 === extBaseline047, 'the rebound session keeps its remote path and baseline on the fresh connection')
+  await extRebound047.locator('.xd-editor-action[data-editor-action="retry"]').click()
+  await until(async () => (await extRebound047.getAttribute('data-editor-state')) === 'uploaded', 'retry after reconnect writes the local copy back', 300, 100)
+  check(fixture.files.get(EXT_NOTE).equals(Buffer.from('断线前的失败版本\n')), 'the rebound session retried against the original remote path')
+  await go(EXT_DIR); await expectPath(EXT_DIR, 'the reconnected session browses the external editor fixture again')
+  await until(async () => (await rows()).includes('说明文档.txt'), 'reconnected session lists the editor fixture rows')
+
+  // AC5: ending the edit removes the private copy and reports it; the marker disappears; a new open starts fresh.
+  await extRebound047.locator('.xd-editor-action[data-editor-action="end"]').click()
+  await until(async () => (await extRebound047.getAttribute('data-editor-state')) === 'ended', 'end reports the session as ended', 200, 100)
+  const extEndedText047 = await extRebound047.innerText()
+  check(extEndedText047.includes('已结束') && extEndedText047.includes('已结束编辑并清理临时副本'), 'ending the edit reports that the private copy was cleaned up')
+  check(!existsSync(extInfo047.directory), 'ending the edit removed the private temp copy directory ' + extInfo047.directory)
+  check((await pane.locator('tr[data-file-name="说明文档.txt"] .xd-editor-mark').count()) === 0, 'the ended session no longer marks the file row')
+  await row('说明文档.txt').click(); const reopenEntry047 = await openExtMenu047('说明文档.txt'); await reopenEntry047.click()
+  await extToast047('已用外部编辑器打开')
+  await until(async () => { const items = pane.locator('.xd-editor-session'); return await items.count() === 1 && (await items.first().getAttribute('data-editor-session')) !== sessionId047 }, 'a new open after ending starts a fresh session', 300, 100)
+  const extSecond047 = (await extList047())[0]
+  editorTempDirs047.push(extSecond047.directory)
+  check(extSecond047.id !== sessionId047 && extSecond047.state !== 'ended' && fixture.files.get(EXT_NOTE).equals(Buffer.from('断线前的失败版本\n')), 'reopening after an ended edit creates a new session and preserves the remote content')
+  await until(async () => (await pane.locator('.xd-editor-session[data-editor-session="' + extSecond047.id + '"]').getAttribute('data-editor-state')) === 'uploaded', 'the detached script editor save is written back again on the fresh session', 600, 100)
+  await pane.locator('.xd-editor-session[data-editor-session="' + extSecond047.id + '"] .xd-editor-action[data-editor-action="end"]').click()
+  await until(async () => (await pane.locator('.xd-editor-session[data-editor-session="' + extSecond047.id + '"]').getAttribute('data-editor-state')) === 'ended', 'the reopened session is ended too', 200, 100)
+  check(!existsSync(extSecond047.directory) && (await extList047()).every(item => item.cleanup && item.cleanup.removed === true), 'every session ended with its private copy cleaned up; no editor session is left running')
+  // Stage 04.7 client-only regressions: focusable aria-disabled menu items, keyboard row menus,
+  // honest failure toasts, and a bounded scrollable multi-session editor panel.
+  const activeMenuId047 = () => page.evaluate(() => document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-menu-item'))
+  await row('子文件夹').click({ button: 'right' })
+  await extMenu047.waitFor({ state: 'visible' })
+  const menuIds047 = await extMenu047.locator('[role="menuitem"]').evaluateAll(items => items.map(item => item.getAttribute('data-menu-item')))
+  await until(async () => (await activeMenuId047()) === menuIds047[0], 'context menu focuses its first menuitem')
+  const visitedMenuIds047 = []
+  for (let index = 0; index < menuIds047.length; index += 1) {
+    visitedMenuIds047.push(await activeMenuId047())
+    await page.keyboard.press('ArrowDown')
+  }
+  check(JSON.stringify(visitedMenuIds047) === JSON.stringify(menuIds047) && menuIds047.includes('external-edit'), 'ArrowDown visits every context menu item, including aria-disabled entries')
+  let menuSteps047 = 0
+  while ((await activeMenuId047()) !== 'external-edit' && menuSteps047 < menuIds047.length) { await page.keyboard.press('ArrowDown'); menuSteps047 += 1 }
+  const disabledMenuState047 = await extMenuItem047.evaluate(el => ({ ariaDisabled: el.getAttribute('aria-disabled'), nativeDisabled: el.hasAttribute('disabled'), tabIndex: el.tabIndex, label: el.getAttribute('aria-label'), title: el.title }))
+  check(disabledMenuState047.ariaDisabled === 'true' && !disabledMenuState047.nativeDisabled && disabledMenuState047.tabIndex === -1 && (disabledMenuState047.label || '').includes('文件夹不能用外部编辑器打开') && (disabledMenuState047.title || '').includes('文件夹不能用外部编辑器打开'), 'an unavailable menu entry uses aria-disabled, stays programmatically focusable and exposes its reason in label and title')
+  const realEditorCountBefore047 = (await extList047()).length
+  await page.keyboard.press('Enter'); await sleep(160)
+  check(await extMenu047.count() === 1 && (await activeMenuId047()) === 'external-edit' && (await extList047()).length === realEditorCountBefore047, 'Enter on an aria-disabled menu item keeps focus and the menu open without running its action')
+  await page.keyboard.press('Space'); await sleep(160)
+  check(await extMenu047.count() === 1 && (await activeMenuId047()) === 'external-edit' && (await extList047()).length === realEditorCountBefore047, 'Space on an aria-disabled menu item does not run its action')
+  await extMenuItem047.dispatchEvent('click'); await sleep(160)
+  check(await extMenu047.count() === 1 && (await activeMenuId047()) === 'external-edit' && (await extList047()).length === realEditorCountBefore047, 'clicking an aria-disabled menu item does not run its action and keeps the menu available')
+  await page.keyboard.press('Escape')
+  await until(async () => await extMenu047.count() === 0, 'Escape closes the aria-disabled traversal menu')
+  await until(async () => (await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-file-name'))) === '子文件夹', 'Escape restores focus to the row that opened the context menu')
+  check(true, 'dismissing the context menu restores focus to its row trigger')
+
+  const keyboardRow047 = row('说明文档.txt')
+  await keyboardRow047.click(); await keyboardRow047.focus()
+  await until(async () => await keyboardRow047.evaluate(el => document.activeElement === el), 'the file row can hold keyboard focus')
+  const rowMenuGeometry047 = async () => {
+    const rowBox = await keyboardRow047.boundingBox(); const menuBox = await extMenu047.boundingBox()
+    const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }))
+    const count = await extMenu047.locator('[role="menuitem"]').count()
+    const expectedX = Math.max(4, Math.min(rowBox.x + 8, viewport.width - 212))
+    const expectedY = Math.max(4, Math.min(rowBox.y + rowBox.height, viewport.height - count * 34 - 20))
+    return { ok: Boolean(menuBox) && Math.abs(menuBox.x - expectedX) <= 1.5 && Math.abs(menuBox.y - expectedY) <= 1.5, rowBox, menuBox, expectedX, expectedY }
+  }
+  await page.keyboard.press('Shift+F10')
+  await extMenu047.waitFor({ state: 'visible' })
+  check(await extMenu047.getAttribute('data-context-kind') === 'table' && await page.evaluate(() => document.activeElement?.getAttribute('role')) === 'menuitem', 'Shift+F10 on a focused file row opens its labeled table context menu with item focus')
+  const shiftF10Geometry047 = await rowMenuGeometry047()
+  check(shiftF10Geometry047.ok, 'Shift+F10 places the row menu at the row trigger rather than the viewport corner: ' + JSON.stringify(shiftF10Geometry047))
+  await page.keyboard.press('Escape'); await until(async () => await extMenu047.count() === 0, 'Escape closes the Shift+F10 row menu')
+  await until(async () => await keyboardRow047.evaluate(el => document.activeElement === el), 'Shift+F10 menu focus returns to the file row')
+  await page.keyboard.press('ContextMenu')
+  await extMenu047.waitFor({ state: 'visible' })
+  const contextKeyGeometry047 = await rowMenuGeometry047()
+  check(contextKeyGeometry047.ok && await page.evaluate(() => document.activeElement?.getAttribute('role')) === 'menuitem', 'the ContextMenu key also opens the row menu at the focused row and focuses an item')
+  await page.keyboard.press('Escape'); await until(async () => await extMenu047.count() === 0, 'Escape closes the ContextMenu-key row menu')
+  await until(async () => await keyboardRow047.evaluate(el => document.activeElement === el), 'ContextMenu-key menu focus returns to the file row')
+  check(true, 'both keyboard context-menu shortcuts keep focus navigation intact and restore row focus')
+
+  const mockSessions047 = []
+  const mockPaths047 = [EXT_NOTE, EXT_BIN, EXT_BIG]
+  for (let index = 0; index < 10; index += 1) {
+    const state = index === 0 ? 'conflict' : index === 2 ? 'ended' : index === 4 ? 'uploaded' : index === 8 ? 'ended' : index === 9 ? 'error' : index % 2 === 0 ? 'error' : 'conflict'
+    const remotePath = mockPaths047[index % mockPaths047.length]
+    mockSessions047.push({ id: 'editor-client-regress-' + String(index + 1).padStart(2, '0'), remotePath, filename: path.posix.basename(remotePath), state, recoveryPending: index === 4 || index === 8, createdAt: '2026-01-01T00:00:' + String(index + 1).padStart(2, '0') + '.000Z', disconnected: false, retryBlockedReason: null, error: state === 'error' ? { code: 'EDITOR_WRITE_FAILED', message: '模拟回传失败：第 ' + (index + 1) + ' 个会话遇到远端只读拒绝' } : null, conflict: state === 'conflict' ? { code: 'EDITOR_CONFLICT', message: '模拟远端冲突：第 ' + (index + 1) + ' 个会话的远端基线已变化' } : null, cleanup: state === 'ended' ? { removed: false, error: { code: 'EDITOR_CLEANUP_FAILED', message: '模拟清理失败：目录仍被占用' } } : null })
+  }
+  let mockEditorMode047 = ''
+  const mockActionBodies047 = []
+  const listRoute047 = '**/shelldock/api/editor/list**'
+  const actionRoute047 = '**/shelldock/api/editor/action'
+  await page.route(listRoute047, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, sessions: mockSessions047.map(item => ({ ...item })) }) }))
+  await page.route(actionRoute047, async route => {
+    const body = route.request().postDataJSON(); mockActionBodies047.push(body)
+    const target = mockSessions047.find(item => item.id === body.id)
+    let patch
+    if (mockEditorMode047 === 'reload-error') patch = { state: 'error', error: { code: 'EDITOR_RELOAD_FAILED', message: '模拟重新载入失败：远端只读无法读取当前版本' }, conflict: null, cleanup: null }
+    else if (mockEditorMode047 === 'retry-error') patch = { state: 'error', error: { code: 'EDITOR_WRITE_FAILED', message: '模拟重试仍失败：只读挂载仍拒绝' }, conflict: null, cleanup: null }
+    else if (mockEditorMode047 === 'retry-conflict') patch = { state: 'conflict', error: null, conflict: { code: 'EDITOR_CONFLICT', message: '模拟重试前冲突：远端基线已变化' }, cleanup: null }
+    else if (mockEditorMode047 === 'overwrite-error') patch = { state: 'error', error: { code: 'EDITOR_WRITE_FAILED', message: '模拟回传失败：远端只读挂载拒绝覆盖' }, conflict: null, cleanup: null }
+    else if (mockEditorMode047 === 'retry-success') patch = { state: 'uploaded', error: null, conflict: null, cleanup: null, uploadedAt: '2026-01-01T00:00:00.000Z' }
+    else if (mockEditorMode047 === 'cleanup-failed') patch = { state: 'ended', error: null, conflict: null, cleanup: { removed: false, error: { code: 'EDITOR_CLEANUP_FAILED', message: '模拟清理失败：目录被占用' } } }
+    else if (mockEditorMode047 === 'cleanup-success') patch = { state: 'ended', error: null, conflict: null, cleanup: { removed: true } }
+    else if (mockEditorMode047 === 'uploaded-recovery-cleanup-success') patch = { state: 'uploaded', recoveryPending: false, error: null, conflict: null, cleanup: null, lastUpload: { mode: 'save' } }
+    else if (mockEditorMode047 === 'ended-recovery-cleanup-success') patch = { state: 'ended', recoveryPending: false, error: null, conflict: null }
+    else patch = { state: body.action === 'reload' ? 'editing' : 'uploaded', error: null, conflict: null, cleanup: null }
+    if (!target) { await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { message: 'mock session missing' } }) }); return }
+    Object.assign(target, patch)
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, session: { ...target } }) })
+  })
+  // Remount the files page so its real polling hook reads the deterministic session list.
+  await page.locator('#sd-tool-tab-transfers').click(); await page.locator('#sd-tool-pane .xd-tool.xd-transfers').waitFor({ state: 'visible' })
+  await sleep(120)
+  await page.locator('#sd-tool-tab-files').click(); await pane.waitFor({ state: 'visible' })
+  await go(EXT_DIR); await expectPath(EXT_DIR, 'the mocked external editor regression stays on the real fixture directory')
+  await until(async () => (await rows()).includes('说明文档.txt'), 'fixture rows load beside the multi-session panel')
+  const multiPanel047 = pane.locator('.xd-editor-panel')
+  await until(async () => await multiPanel047.count() === 1 && await multiPanel047.getAttribute('data-editor-count') === '10' && await multiPanel047.locator('.xd-editor-session').count() === 10, 'ten editor sessions render in the panel', 300, 100)
+  check(true, 'a mocked host list of ten sessions renders all ten editor cards')
+  const panelLayout047 = () => multiPanel047.evaluate(el => {
+    const style = getComputedStyle(el); const rect = el.getBoundingClientRect(); const paneRect = el.closest('.xd-files-pane').getBoundingClientRect(); const card = el.querySelector('.xd-editor-session'); const cardStyle = card ? getComputedStyle(card) : null
+    return { overflowY: style.overflowY, overscrollBehaviorY: style.overscrollBehaviorY, maxHeight: style.maxHeight, height: rect.height, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight, scrollTop: el.scrollTop, paneHeight: paneRect.height, cardFlexShrink: cardStyle ? cardStyle.flexShrink : null }
+  })
+  const desktopPanel047 = await panelLayout047()
+  check(desktopPanel047.overflowY === 'auto' && desktopPanel047.overscrollBehaviorY === 'contain' && desktopPanel047.height <= 281 && desktopPanel047.height < desktopPanel047.paneHeight * 0.38 + 2 && desktopPanel047.scrollHeight > desktopPanel047.clientHeight && desktopPanel047.cardFlexShrink === '0', 'the desktop session panel is height-bounded, scrolls internally, contains overscroll and never shrinks its cards: ' + JSON.stringify(desktopPanel047))
+  const tableWrap047 = pane.locator('.xd-files-tablewrap')
+  const desktopTable047 = await tableWrap047.boundingBox(); const desktopPaneBox047 = await pane.boundingBox()
+  check(desktopTable047.height >= 80 && desktopTable047.y >= desktopPaneBox047.y && desktopTable047.y + desktopTable047.height <= desktopPaneBox047.y + desktopPaneBox047.height + 1 && (await rows()).includes('说明文档.txt'), 'with ten sessions the file table keeps a visible bounded region instead of being clipped away')
+  const panelActions047 = multiPanel047.locator('.xd-editor-action')
+  const actionKinds047 = await panelActions047.evaluateAll(buttons => [...new Set(buttons.map(button => button.getAttribute('data-editor-action')))].sort())
+  check(['cleanup', 'end', 'overwrite', 'reload', 'retry'].every(kind => actionKinds047.includes(kind)), 'the multi-session panel exposes overwrite, reload, retry, cleanup and end actions: ' + actionKinds047.join(','))
+  const lastMockSession047 = multiPanel047.locator('.xd-editor-session').last()
+  await lastMockSession047.scrollIntoViewIfNeeded()
+  const lastSessionScroll047 = await multiPanel047.evaluate(el => {
+    const panelRect = el.getBoundingClientRect(); const lastRect = el.lastElementChild.getBoundingClientRect()
+    return { scrollTop: el.scrollTop, inside: lastRect.top >= panelRect.top - 1 && lastRect.bottom <= panelRect.bottom + 1 }
+  })
+  check(lastSessionScroll047.scrollTop > 0 && lastSessionScroll047.inside, 'scrolling the bounded panel reaches the tenth session card and its controls')
+  let allActionsReachable047 = true
+  for (let index = 0; index < await panelActions047.count(); index += 1) {
+    const button = panelActions047.nth(index)
+    await button.scrollIntoViewIfNeeded()
+    if (!(await button.isEnabled()) || !(await button.evaluate(el => {
+      const rect = el.getBoundingClientRect(); const panelRect = el.closest('.xd-editor-panel').getBoundingClientRect()
+      return rect.width > 0 && rect.height > 0 && rect.top >= panelRect.top - 1 && rect.bottom <= panelRect.bottom + 1
+    }))) allActionsReachable047 = false
+  }
+  check(allActionsReachable047, 'every action button of all ten sessions is reachable by scrolling the panel, including the bottom retry and end buttons')
+  await page.setViewportSize({ width: 480, height: 540 }); await sleep(180)
+  const smallPanel047 = await panelLayout047()
+  check(smallPanel047.overflowY === 'auto' && smallPanel047.height > 0 && smallPanel047.height <= 281 && smallPanel047.height <= smallPanel047.paneHeight * 0.38 + 2 && smallPanel047.scrollHeight > smallPanel047.clientHeight, 'at a 480x540 viewport the session panel remains bounded to its share of the pane: ' + JSON.stringify(smallPanel047))
+  const smallTable047 = await tableWrap047.boundingBox()
+  await tableWrap047.evaluate(el => { el.scrollTop = 0 })
+  const smallFirstRow047 = await pane.locator('tbody tr').first().boundingBox()
+  const smallTableMetrics047 = { table: smallTable047, firstRow: smallFirstRow047, panel: smallPanel047, pane: await pane.boundingBox(), tableScroll: await tableWrap047.evaluate(el => ({ top: el.scrollTop, clientHeight: el.clientHeight, scrollHeight: el.scrollHeight })) }
+  check(smallTable047.height >= 80 && smallTable047.width > 0 && smallFirstRow047 && smallFirstRow047.y + smallFirstRow047.height > smallTable047.y && smallFirstRow047.y < smallTable047.y + smallTable047.height, 'at 480x540 the file table stays visible with a real row inside its viewport below the bounded sessions: ' + JSON.stringify(smallTableMetrics047))
+  await lastMockSession047.scrollIntoViewIfNeeded()
+  const smallLastScroll047 = await multiPanel047.evaluate(el => {
+    const panelRect = el.getBoundingClientRect(); const lastRect = el.lastElementChild.getBoundingClientRect()
+    return { scrollTop: el.scrollTop, inside: lastRect.top >= panelRect.top - 1 && lastRect.bottom <= panelRect.bottom + 1, panelTop: panelRect.top, panelBottom: panelRect.bottom, lastTop: lastRect.top, lastBottom: lastRect.bottom, lastHeight: lastRect.height, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
+  })
+  const smallLastButton047 = lastMockSession047.locator('.xd-editor-action').last(); await smallLastButton047.scrollIntoViewIfNeeded()
+  const smallLastAfter047 = await multiPanel047.evaluate(el => { const panelRect = el.getBoundingClientRect(); const lastRect = el.lastElementChild.getBoundingClientRect(); return { scrollTop: el.scrollTop, atBottom: Math.abs(el.scrollTop + el.clientHeight - el.scrollHeight) <= 1, cardBottomInside: lastRect.bottom <= panelRect.bottom + 1, panelTop: panelRect.top, panelBottom: panelRect.bottom, lastBottom: lastRect.bottom } })
+  const smallLastAccess047 = { scrollBeforeAction: smallLastScroll047, afterAction: smallLastAfter047, actionBox: await smallLastButton047.boundingBox(), actionVisible: await smallLastButton047.isVisible(), actionEnabled: await smallLastButton047.isEnabled(), panel: await panelLayout047() }
+  // A narrow card may be taller than the bounded scroller; its bottom edge and real last action must still be fully reachable inside the panel.
+  check(smallLastScroll047.scrollTop > 0 && smallLastAfter047.atBottom && smallLastAfter047.cardBottomInside && smallLastAccess047.actionVisible && smallLastAccess047.actionEnabled && smallLastAccess047.actionBox && smallLastAccess047.actionBox.y >= smallLastAfter047.panelTop - 1 && smallLastAccess047.actionBox.y + smallLastAccess047.actionBox.height <= smallLastAfter047.panelBottom + 1, 'at 480x540 scrolling still reaches the bottom session and its last action: ' + JSON.stringify(smallLastAccess047))
+  await page.setViewportSize({ width: 1500, height: 1000 }); await sleep(180)
+
+  const mockToast047 = async (fragment, label) => {
+    await until(async () => (await page.locator('.sd-toast').count()) === 1 && (await page.locator('.sd-toast').innerText()).includes(fragment), label, 250, 80)
+    const toast = page.locator('.sd-toast')
+    return { text: await toast.innerText(), className: (await toast.getAttribute('class')) || '', role: await toast.getAttribute('role') }
+  }
+  const session047 = id => multiPanel047.locator('.xd-editor-session[data-editor-session="' + id + '"]')
+  const action047 = (session, action) => session.locator('.xd-editor-action[data-editor-action="' + action + '"]')
+  const firstMock047 = session047('editor-client-regress-01')
+  await firstMock047.scrollIntoViewIfNeeded()
+  mockEditorMode047 = 'reload-error'
+  await action047(firstMock047, 'reload').click()
+  await extConfirm047.waitFor({ state: 'visible' })
+  check((await extConfirm047.innerText()).includes('放弃本地副本中尚未回传的修改'), 'the mocked conflict reload still requires explicit confirmation')
+  await extConfirm047.locator('.xd-editor-confirm-ok').click()
+  const reloadErrorToast047 = await mockToast047('模拟重新载入失败：远端只读无法读取当前版本', 'reload failure surfaces the server error')
+  await until(async () => (await firstMock047.getAttribute('data-editor-state')) === 'error', 'mocked reload failure leaves the session in error state')
+  check(reloadErrorToast047.text.includes('重新载入失败') && !reloadErrorToast047.text.includes('已按确认放弃') && reloadErrorToast047.className.includes('error') && reloadErrorToast047.role === 'alert', 'a reload that returns state=error is shown as an error and never reports the success wording: ' + reloadErrorToast047.text)
+  mockEditorMode047 = 'retry-error'
+  await action047(firstMock047, 'retry').click()
+  const retryErrorToast047 = await mockToast047('模拟重试仍失败：只读挂载仍拒绝', 'retry failure surfaces its actual error message')
+  check(retryErrorToast047.text.includes('重试仍未成功') && !retryErrorToast047.text.includes('已重新回传') && retryErrorToast047.className.includes('error') && retryErrorToast047.role === 'alert', 'a retrying session that remains error reports the actual error.message without claiming success: ' + retryErrorToast047.text)
+  mockEditorMode047 = 'retry-conflict'
+  await action047(firstMock047, 'retry').click()
+  const retryConflictToast047 = await mockToast047('已转为冲突状态', 'retry conflict is reported as a conflict')
+  await until(async () => (await firstMock047.getAttribute('data-editor-state')) === 'conflict', 'mocked retry conflict updates the session to conflict')
+  check(retryConflictToast047.text.includes('未覆盖远端') && !retryConflictToast047.text.includes('已重新回传') && retryConflictToast047.className.includes('error') && retryConflictToast047.role === 'alert', 'a retry that turns into conflict reports the conflict and never claims the remote was overwritten: ' + retryConflictToast047.text)
+  mockEditorMode047 = 'overwrite-error'
+  await action047(firstMock047, 'overwrite').click()
+  await extConfirm047.waitFor({ state: 'visible' })
+  await extConfirm047.locator('.xd-editor-confirm-ok').click()
+  const overwriteErrorToast047 = await mockToast047('模拟回传失败：远端只读挂载拒绝覆盖', 'overwrite failure surfaces the error message')
+  await until(async () => (await firstMock047.getAttribute('data-editor-state')) === 'error', 'mocked overwrite failure leaves the session in error state')
+  check(overwriteErrorToast047.text.includes('覆盖失败') && !overwriteErrorToast047.text.includes('已按确认用本地副本覆盖远端原路径') && overwriteErrorToast047.className.includes('error') && overwriteErrorToast047.role === 'alert', 'an HTTP 200 overwrite answer whose session.state is error is a failure toast, not a success: ' + overwriteErrorToast047.text)
+  mockEditorMode047 = 'retry-success'
+  await action047(firstMock047, 'retry').click()
+  const retrySuccessToast047 = await mockToast047('已重新回传并更新基线', 'retry success reports only after uploaded state')
+  check(!retrySuccessToast047.className.includes('error') && retrySuccessToast047.role === 'status' && (await firstMock047.getAttribute('data-editor-state')) === 'uploaded', 'a retry whose resulting state is uploaded is reported as success and clears error severity')
+
+  // Stage 04.7 recoveryPending contract: retry only cleans remote backup/recovery state, never re-uploads.
+  const pendingUploaded047 = session047('editor-client-regress-05')
+  await pendingUploaded047.scrollIntoViewIfNeeded()
+  check((await pendingUploaded047.getAttribute('data-editor-state')) === 'uploaded' && (await pendingUploaded047.innerText()).includes('已回传（待清理）') && (await pendingUploaded047.innerText()).includes('不会再次回传本地内容'), 'an uploaded session with recoveryPending is labelled cleanup-pending and explains it will not re-upload')
+  check(await action047(pendingUploaded047, 'retry').innerText() === '重试清理' && await action047(pendingUploaded047, 'retry').isEnabled() && await action047(pendingUploaded047, 'cleanup').count() === 0 && await action047(pendingUploaded047, 'end').count() === 1, 'uploaded recoveryPending exposes enabled cleanup-only retry instead of re-upload, without a local cleanup action')
+  mockEditorMode047 = 'uploaded-recovery-cleanup-success'
+  await action047(pendingUploaded047, 'retry').click()
+  const recoveryCleanupToast047 = await mockToast047('已清理上次回传留下的临时备份', 'cleanup-only retry reports the server-confirmed cleanup')
+  check(recoveryCleanupToast047.text.includes('未再次回传本地内容') && !recoveryCleanupToast047.text.includes('已重新回传') && !recoveryCleanupToast047.text.includes('并更新基线') && !recoveryCleanupToast047.className.includes('error') && recoveryCleanupToast047.role === 'status' && await action047(pendingUploaded047, 'retry').count() === 0, 'cleanup-only retry success never claims a re-upload or baseline rewrite and removes the pending action')
+  const pendingEnded047 = session047('editor-client-regress-09')
+  await pendingEnded047.scrollIntoViewIfNeeded()
+  check((await pendingEnded047.getAttribute('data-editor-state')) === 'ended' && (await pendingEnded047.innerText()).includes('已结束（清理失败·远端待清理）') && (await pendingEnded047.innerText()).includes('仍待重试清理') && (await pendingEnded047.innerText()).includes('不会重新启动监视或再次回传本地内容'), 'an ended session with pending remote recovery remains ended and explains monitoring will not restart')
+  check(await action047(pendingEnded047, 'retry').innerText() === '重试清理' && await action047(pendingEnded047, 'retry').isEnabled() && await action047(pendingEnded047, 'cleanup').innerText() === '再次清理' && await action047(pendingEnded047, 'end').count() === 0, 'ended recoveryPending exposes cleanup-only retry independently alongside failed local cleanup')
+  mockEditorMode047 = 'ended-recovery-cleanup-success'
+  await action047(pendingEnded047, 'retry').click()
+  const endedRecoveryToast047 = await mockToast047('编辑保持已结束，未重启监视', 'ended cleanup-only retry keeps the session ended')
+  check(endedRecoveryToast047.text.includes('清理远端临时备份') === false && endedRecoveryToast047.text.includes('未再次回传本地内容') && !endedRecoveryToast047.text.includes('已重新回传') && (await pendingEnded047.getAttribute('data-editor-state')) === 'ended' && await action047(pendingEnded047, 'retry').count() === 0 && await action047(pendingEnded047, 'cleanup').count() === 1, 'successful remote recovery cleanup keeps ended state and retains independent local cleanup action')
+  check(mockActionBodies047.some(body => body.action === 'reload' && body.confirm === true) && mockActionBodies047.some(body => body.action === 'overwrite' && body.confirm === true), 'reload and overwrite confirmations still send explicit confirm=true to the server')
+
+  const cleanupMock047 = session047('editor-client-regress-03')
+  await cleanupMock047.scrollIntoViewIfNeeded()
+  mockEditorMode047 = 'cleanup-failed'
+  await action047(cleanupMock047, 'cleanup').click()
+  const cleanupFailedToast047 = await mockToast047('模拟清理失败：目录被占用', 'cleanup failure surfaces the cleanup error')
+  check(cleanupFailedToast047.text.includes('清理临时副本失败') && !cleanupFailedToast047.text.includes('已清理临时副本。') && cleanupFailedToast047.className.includes('error') && cleanupFailedToast047.role === 'alert', 'a cleanup result with removed=false is reported as failure, never as already cleaned: ' + cleanupFailedToast047.text)
+  mockEditorMode047 = 'cleanup-success'
+  await action047(cleanupMock047, 'cleanup').click()
+  const cleanupSuccessToast047 = await mockToast047('已清理临时副本。', 'cleanup success is reported only for removed=true')
+  check(!cleanupSuccessToast047.className.includes('error') && cleanupSuccessToast047.role === 'status' && await action047(cleanupMock047, 'cleanup').count() === 0, 'cleanup with removed=true reports success once and removes the repeated-cleanup action')
+
+  await page.unroute(actionRoute047); await page.unroute(listRoute047)
+  await page.locator('#sd-tool-tab-transfers').click(); await page.locator('#sd-tool-pane .xd-tool.xd-transfers').waitFor({ state: 'visible' })
+  await page.locator('#sd-tool-tab-files').click(); await pane.waitFor({ state: 'visible' })
+  await go(EXT_DIR); await expectPath(EXT_DIR, 'the real files page returns after client regression mocks')
+  // The first cleaned-up ended record is pruned when the same path is reopened; the second
+  // (also ended and cleaned up) remains the only real record. The mock cards must be gone.
+  const restoredReal047 = session047(extSecond047.id)
+  await until(async () => await multiPanel047.count() === 1 && await multiPanel047.getAttribute('data-editor-count') === '1' && await restoredReal047.count() === 1 && await restoredReal047.getAttribute('data-editor-state') === 'ended', 'the real ended session list replaces the mocked cards', 400, 100)
+  check(await multiPanel047.locator('.xd-editor-session').count() === 1 && await session047('editor-client-regress-01').count() === 0 && await session047(cleanupMock047.id).count() === 0, 'the restored real panel shows only the ended real session and no mocked recovery cards')
+
+  fixture.clearFailures(); fixture.operations.writeDelayMs = 0; fixture.operations.readDelayMs = 0
   assert.deepEqual(errors, [], "no uncaught browser page errors")
   console.log("BROWSER_STAGE04_FILE_BROWSER_OK checks=" + passed)
 } finally {
@@ -1730,6 +2180,8 @@ try {
   try { await connections?.dispose?.() } catch {}
   try { api?.dispose?.() } catch {}
   try { await fixture?.close() } catch {}
+  for (const dir of editorTempDirs047) { try { await rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 30 }) } catch {} }
+  try { if (editorHelperRoot047) await rm(editorHelperRoot047, { recursive: true, force: true, maxRetries: 4, retryDelay: 30 }) } catch {}
   try { if (server) { const closing = new Promise(resolve => server.close(resolve)); server.closeAllConnections(); await closing } } catch {}
   try { store?.close() } catch {}
   await rm(dataDir, { recursive: true, force: true }).catch(() => {})

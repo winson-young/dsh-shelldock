@@ -12,21 +12,49 @@ export const DEFAULT_SETTLE_MS = 350
 const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex')
 const delay = ms => new Promise(resolve => setTimeout(resolve, Math.max(1, ms)))
 const coded = (code, message, cause) => Object.assign(new Error(message), { code, ...(cause !== undefined ? { cause } : {}) })
+export const FINGERPRINT_MAX_BYTES = 16 * 1024 * 1024
 
-/** Describe the bytes on disk, not just mtime: editors may save in place, atomically replace, or keep size unchanged. */
-export async function fileFingerprint(filePath) {
-  const stat = await fsp.stat(filePath)
-  if (!stat.isFile()) throw coded('EDITOR_TARGET_NOT_FILE', '待回传的临时副本不是普通文件')
-  const bytes = await fsp.readFile(filePath)
-  return { size: stat.size, mtimeMs: stat.mtimeMs, sha256: sha256(bytes), bytesRead: bytes.length }
+/** Describe bounded bytes through one opened handle, not just mtime. Oversized files return sha256:null without being hashed in full. */
+export async function fileFingerprint(filePath, { maxBytes = FINGERPRINT_MAX_BYTES } = {}) {
+  const handle = await fsp.open(filePath, 'r')
+  try {
+    const stat = await handle.stat()
+    if (!stat.isFile()) throw coded('EDITOR_TARGET_NOT_FILE', '待回传的临时副本不是普通文件')
+    if (stat.size > maxBytes) return { size: stat.size, mtimeMs: stat.mtimeMs, sha256: 'oversized:' + stat.size + ':' + stat.mtimeMs, bytesRead: 0, tooLarge: true }
+    const hash = crypto.createHash('sha256')
+    const buffer = Buffer.allocUnsafe(Math.min(64 * 1024, Math.max(1, maxBytes + 1)))
+    let total = 0
+    while (total <= maxBytes) {
+      const want = Math.min(buffer.length, maxBytes + 1 - total)
+      if (want <= 0) break
+      const { bytesRead } = await handle.read(buffer, 0, want, total)
+      if (!bytesRead) break
+      total += bytesRead
+      if (total > maxBytes) return { size: Math.max(stat.size, total), mtimeMs: stat.mtimeMs, sha256: 'oversized:' + Math.max(stat.size, total) + ':' + stat.mtimeMs, bytesRead: total, tooLarge: true }
+      hash.update(buffer.subarray(0, bytesRead))
+    }
+    return { size: total, mtimeMs: stat.mtimeMs, sha256: hash.digest('hex'), bytesRead: total }
+  } finally { await handle.close() }
 }
 
+/** Windows maps these basenames to devices even with an extension or trailing spaces. */
+const WINDOWS_DEVICE_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
+
 /** Write a private editable copy; source bytes are copied as-is and never moved from the transfer cache. */
-export async function createEditableCopy({ sourcePath = null, bytes = null, filename, parentDir = os.tmpdir() }) {
-  if (typeof filename !== 'string' || !filename || filename === '.' || filename === '..' || filename !== path.basename(filename) || /[\x00-\x1f<>:"/\\|?*]/.test(filename) || /[ .]$/.test(filename) || Buffer.byteLength(filename, 'utf8') > 255) throw coded('EDITOR_INVALID_FILENAME', '临时副本需要安全的单个文件名（UTF-8 最多 255 字节）')
+export async function createEditableCopy({ sourcePath = null, bytes = null, filename, parentDir = os.tmpdir(), protectDirectory = null }) {
+  const stem = typeof filename === 'string' ? filename.split('.')[0].replace(/[ .]+$/, '') : ''
+  if (typeof filename !== 'string' || !filename || filename === '.' || filename === '..' || filename !== path.basename(filename) || /[\x00-\x1f<>:"/\\|?*]/.test(filename) || /[ .]$/.test(filename) || Buffer.byteLength(filename, 'utf8') > 255 || WINDOWS_DEVICE_NAME.test(stem)) throw coded('EDITOR_INVALID_FILENAME', '临时副本需要安全的单个文件名（UTF-8 最多 255 字节，且不能是 Windows 保留设备名）')
   const directory = await fsp.mkdtemp(path.join(parentDir, 'shelldock-editor-'))
   const editablePath = path.join(directory, filename)
   try {
+    // Windows' inherited DACL would otherwise expose the plaintext while it is written.
+    // Restrict the empty directory first, and never proceed if the policy is unavailable.
+    if (typeof protectDirectory === 'function') {
+      let protection
+      try { protection = await protectDirectory(directory) }
+      catch { protection = { secured: false } }
+      if (protection?.secured !== true) throw coded('EDITOR_PRIVATE_COPY_FAILED', '无法为临时副本目录设置仅当前用户可访问的 Windows 权限，未创建明文副本')
+    }
     if (sourcePath !== null) {
       if (bytes !== null) throw coded('EDITOR_SOURCE_AMBIGUOUS', '源路径与源字节只能提供一个')
       await fsp.copyFile(sourcePath, editablePath, 1 /* COPYFILE_EXCL */)
@@ -37,7 +65,10 @@ export async function createEditableCopy({ sourcePath = null, bytes = null, file
     const fingerprint = await fileFingerprint(editablePath)
     return { directory, path: editablePath, size: fingerprint.size, sha256: fingerprint.sha256, createdAt: new Date().toISOString() }
   } catch (error) {
-    await fsp.rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 40 }).catch(() => {})
+    let cleanup
+    try { await fsp.rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 40 }); cleanup = { removed: true } }
+    catch (cleanupError) { cleanup = { removed: false, error: { code: cleanupError?.code || 'CLEANUP_FAILED' } } }
+    if (error && typeof error === 'object') error.cleanup = cleanup
     throw error
   }
 }
@@ -72,7 +103,7 @@ export function launchExternalEditor(invocation, { spawnImpl = spawn, env = proc
  * Observe content changes until a new non-baseline hash stays stable for settleMs.
  * This is deliberately a file-based save detector: editors expose no portable save IPC.
  */
-export async function waitForStableSave({ filePath, baseline, timeoutMs = DEFAULT_SAVE_TIMEOUT_MS, pollMs = DEFAULT_POLL_MS, settleMs = DEFAULT_SETTLE_MS, signal = null, now = Date.now, sleepImpl = delay }) {
+export async function waitForStableSave({ filePath, baseline, timeoutMs = DEFAULT_SAVE_TIMEOUT_MS, pollMs = DEFAULT_POLL_MS, settleMs = DEFAULT_SETTLE_MS, maxBytes = FINGERPRINT_MAX_BYTES, signal = null, now = Date.now, sleepImpl = delay }) {
   if (!baseline || typeof baseline.sha256 !== 'string') throw coded('EDITOR_BASELINE_REQUIRED', '需要原始副本指纹')
   const startedAt = now(); const deadline = startedAt + timeoutMs
   let observations = 0; let changedObservations = 0; let candidateHash = null; let candidateSince = 0; let candidateFingerprint = null
@@ -81,7 +112,7 @@ export async function waitForStableSave({ filePath, baseline, timeoutMs = DEFAUL
     if (signal?.aborted) return { status: 'cancelled', observations, changedObservations, firstChangedAt, waitedMs: now() - startedAt }
     observations += 1
     let fingerprint = null
-    try { fingerprint = await fileFingerprint(filePath); lastReadError = null }
+    try { fingerprint = await fileFingerprint(filePath, { maxBytes }); lastReadError = null }
     catch (error) { lastReadError = error?.code || error?.message || String(error) }
     const stamp = now()
     if (fingerprint && fingerprint.sha256 !== baseline.sha256) {

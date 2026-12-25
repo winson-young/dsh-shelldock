@@ -1838,6 +1838,133 @@
     const dot = text.lastIndexOf(".");
     return { start: 0, end: dot > 0 ? dot : text.length };
   }
+  var EDITOR_STATE_LABELS = Object.freeze({ editing: "\u7B49\u5F85\u4FDD\u5B58", uploading: "\u56DE\u4F20\u4E2D", uploaded: "\u5DF2\u56DE\u4F20", conflict: "\u51B2\u7A81", error: "\u5931\u8D25", ended: "\u5DF2\u7ED3\u675F" });
+  function externalEditorStateLabel(session) {
+    if (!session) return "";
+    if (session.state === "ended") {
+      const localFailed = session.cleanup && session.cleanup.removed === false;
+      if (session.recoveryPending === true) return localFailed ? "\u5DF2\u7ED3\u675F\uFF08\u6E05\u7406\u5931\u8D25\xB7\u8FDC\u7AEF\u5F85\u6E05\u7406\uFF09" : "\u5DF2\u7ED3\u675F\uFF08\u8FDC\u7AEF\u5F85\u6E05\u7406\uFF09";
+      return localFailed ? "\u5DF2\u7ED3\u675F\uFF08\u6E05\u7406\u5931\u8D25\uFF09" : "\u5DF2\u7ED3\u675F";
+    }
+    if (session.state === "uploaded" && session.recoveryPending === true) return "\u5DF2\u56DE\u4F20\uFF08\u5F85\u6E05\u7406\uFF09";
+    return EDITOR_STATE_LABELS[session.state] || String(session.state || "\u672A\u77E5\u72B6\u6001");
+  }
+  function externalEditorMessage(session) {
+    if (!session) return "";
+    const state = session.state;
+    if (state === "ended") {
+      const cleanup = session.cleanup || {};
+      const remotePending = session.recoveryPending === true ? "\u4E0A\u6B21\u56DE\u4F20\u7684\u8FDC\u7AEF\u4E34\u65F6\u5907\u4EFD/\u6062\u590D\u4E8B\u52A1\u4ECD\u5F85\u91CD\u8BD5\u6E05\u7406\uFF0C\u4E0D\u4F1A\u91CD\u65B0\u542F\u52A8\u76D1\u89C6\u6216\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002" : "";
+      if (cleanup.removed === true) return "\u5DF2\u7ED3\u675F\u7F16\u8F91\u5E76\u6E05\u7406\u4E34\u65F6\u526F\u672C\u3002" + remotePending;
+      if (cleanup.removed === false) return "\u5DF2\u7ED3\u675F\u7F16\u8F91\uFF0C\u4F46\u6E05\u7406\u4E34\u65F6\u526F\u672C\u5931\u8D25\uFF1A" + (cleanup.error && cleanup.error.message || "\u672A\u77E5\u539F\u56E0") + "\uFF08\u4E34\u65F6\u76EE\u5F55\u5DF2\u4FDD\u7559\uFF0C\u53EF\u518D\u6B21\u6E05\u7406\uFF09\u3002" + remotePending;
+      return "\u5DF2\u7ED3\u675F\u7F16\u8F91\u3002" + remotePending;
+    }
+    if (state === "conflict") return session.conflict && session.conflict.message || "\u8FDC\u7AEF\u5185\u5BB9\u5728\u6253\u5F00\u540E\u5DF2\u53D8\u5316\uFF0C\u672A\u56DE\u4F20\uFF1B\u672C\u5730\u526F\u672C\u4FDD\u7559\u3002";
+    if (state === "error") return session.error && session.error.message || "\u56DE\u4F20\u5931\u8D25\uFF0C\u8FDC\u7AEF\u539F\u5185\u5BB9\u672A\u88AB\u66FF\u6362\u3002";
+    if (state === "uploading") return "\u6B63\u5728\u628A\u4FDD\u5B58\u540E\u7684\u672C\u5730\u526F\u672C\u56DE\u4F20\u5230\u8FDC\u7AEF\u539F\u8DEF\u5F84\u2026";
+    if (state === "uploaded" && session.recoveryPending === true) return "\u8FDC\u7AEF\u5185\u5BB9\u5DF2\u53D1\u5E03\uFF0C\u4E34\u65F6\u5907\u4EFD\u6E05\u7406\u5F85\u91CD\u8BD5\uFF1B\u4E0D\u4F1A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002\u8BF7\u4FDD\u6301\u8FDE\u63A5\u540E\u91CD\u8BD5\u6E05\u7406\u3002" + (session.uploadedAt ? "\u6700\u8FD1\u56DE\u4F20\uFF1A" + String(session.uploadedAt) : "");
+    if (state === "uploaded") return "\u5DF2\u56DE\u4F20\u8FDC\u7AEF\u5E76\u66F4\u65B0\u57FA\u7EBF\uFF0C\u7EE7\u7EED\u89C2\u5BDF\u540E\u7EED\u4FDD\u5B58\u3002" + (session.uploadedAt ? "\u6700\u8FD1\u56DE\u4F20\uFF1A" + String(session.uploadedAt) : "");
+    return "\u6B63\u5728\u7B49\u5F85\u5916\u90E8\u7F16\u8F91\u5668\u4FDD\u5B58\u672C\u5730\u526F\u672C\uFF08\u5185\u5BB9\u53D8\u5316\u5E76\u7A33\u5B9A \u2265350 ms \u540E\u81EA\u52A8\u56DE\u4F20\uFF09\u3002";
+  }
+  function externalEditorOpenBlockReason(selectedEntries) {
+    const entries = Array.isArray(selectedEntries) ? selectedEntries.filter(Boolean) : [];
+    if (entries.length === 0) return "\u8BF7\u5148\u9009\u4E2D\u4E00\u4E2A\u8FDC\u7AEF\u666E\u901A\u6587\u4EF6";
+    if (entries.length > 1) return "\u4E00\u6B21\u53EA\u80FD\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u4E00\u4E2A\u6587\u4EF6\uFF08\u5F53\u524D\u9009\u4E2D " + entries.length + " \u9879\uFF09";
+    const entry = entries[0];
+    if (entry.type === "directory") return "\u6587\u4EF6\u5939\u4E0D\u80FD\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00";
+    if (entry.type === "symlink" || entry.broken === true) return "\u7B26\u53F7\u94FE\u63A5\u4E0D\u80FD\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\uFF08\u4E0D\u8DDF\u968F\u94FE\u63A5\u76EE\u6807\uFF09";
+    if (entry.type && entry.type !== "file") return "\u53EA\u6709\u8FDC\u7AEF\u666E\u901A\u6587\u4EF6\u53EF\u4EE5\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00";
+    return "";
+  }
+  function externalEditorRetryOutcome(session, previousSession) {
+    const state = session && session.state;
+    const previousCleanupOnly = Boolean(previousSession && (previousSession.state === "uploaded" || previousSession.state === "ended") && previousSession.recoveryPending === true);
+    if (state === "ended") {
+      if (session.recoveryPending === true) return "pending-cleanup";
+      return previousCleanupOnly ? "cleanup-ended" : "unsuccessful";
+    }
+    if (state !== "uploaded") return "unsuccessful";
+    if (session.recoveryPending === true) return "pending-cleanup";
+    if (previousCleanupOnly) return "cleanup";
+    if (session.lastUpload && session.lastUpload.mode === "recovery") return "recovery";
+    return "uploaded";
+  }
+  function externalEditorActionNotice(action, session, previousSession = null) {
+    const state = session && session.state;
+    const label = externalEditorStateLabel(session);
+    if (action === "overwrite") {
+      if (state === "uploaded") return "\u5DF2\u6309\u786E\u8BA4\u7528\u672C\u5730\u526F\u672C\u8986\u76D6\u8FDC\u7AEF\u539F\u8DEF\u5F84\uFF0C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002";
+      if (state === "conflict") return "\u672A\u8986\u76D6\u8FDC\u7AEF\uFF1A\u4F1A\u8BDD\u5904\u4E8E\u51B2\u7A81\u72B6\u6001\u3002" + externalEditorMessage(session);
+      if (state === "error") return "\u8986\u76D6\u5931\u8D25\uFF1A" + externalEditorMessage(session);
+      return "\u8986\u76D6\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A" + label + "\uFF09\u3002" + externalEditorMessage(session);
+    }
+    if (action === "reload") {
+      if (state === "editing") return "\u5DF2\u6309\u786E\u8BA4\u653E\u5F03\u672C\u5730\u672A\u56DE\u4F20\u7684\u4FEE\u6539\uFF0C\u7528\u8FDC\u7AEF\u5F53\u524D\u5185\u5BB9\u91CD\u5199\u672C\u5730\u526F\u672C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002";
+      if (state === "conflict") return "\u91CD\u65B0\u8F7D\u5165\u672A\u5B8C\u6210\uFF0C\u4F1A\u8BDD\u4ECD\u5904\u4E8E\u51B2\u7A81\u72B6\u6001\uFF1A" + externalEditorMessage(session);
+      if (state === "error") return "\u91CD\u65B0\u8F7D\u5165\u5931\u8D25\uFF1A" + externalEditorMessage(session);
+      return "\u91CD\u65B0\u8F7D\u5165\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A" + label + "\uFF09\u3002" + externalEditorMessage(session);
+    }
+    if (action === "retry") {
+      if (state === "uploaded" || state === "ended") {
+        const outcome = externalEditorRetryOutcome(session, previousSession);
+        if (outcome === "cleanup") return "\u5DF2\u6E05\u7406\u4E0A\u6B21\u56DE\u4F20\u7559\u4E0B\u7684\u4E34\u65F6\u5907\u4EFD\uFF1B\u8FDC\u7AEF\u5185\u5BB9\u4FDD\u6301\u6B64\u524D\u5DF2\u786E\u8BA4\u7684\u56DE\u4F20\u7ED3\u679C\uFF0C\u672A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\uFF0C\u4E5F\u672A\u6539\u5199\u57FA\u7EBF\u3002";
+        if (outcome === "cleanup-ended") return "\u5DF2\u6E05\u7406\u4E0A\u6B21\u56DE\u4F20\u7559\u4E0B\u7684\u8FDC\u7AEF\u4E34\u65F6\u5907\u4EFD\u5E76\u5B8C\u6210\u6062\u590D\u4E8B\u52A1\uFF1B\u7F16\u8F91\u4FDD\u6301\u5DF2\u7ED3\u675F\uFF0C\u672A\u91CD\u542F\u76D1\u89C6\uFF0C\u4E5F\u672A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002";
+        if (outcome === "recovery") return "\u5DF2\u786E\u8BA4\u4E0A\u6B21\u5DF2\u63D0\u4EA4\u7684\u56DE\u4F20\u5185\u5BB9\u5E76\u5B8C\u6210\u6062\u590D\u6E05\u7406\uFF1B\u672A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002";
+        if (outcome === "pending-cleanup") return state === "ended" ? "\u8FDC\u7AEF\u4E34\u65F6\u5907\u4EFD\u6E05\u7406\u4ECD\u5F85\u91CD\u8BD5\uFF0C\u7F16\u8F91\u4FDD\u6301\u5DF2\u7ED3\u675F\uFF1B\u4E0D\u4F1A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u6216\u91CD\u542F\u76D1\u89C6\u3002" : "\u672C\u5730\u5185\u5BB9\u5DF2\u56DE\u4F20\u5E76\u53D1\u5E03\uFF0C\u4F46\u4E34\u65F6\u5907\u4EFD\u6E05\u7406\u4ECD\u5F85\u91CD\u8BD5\uFF1B\u4E0D\u4F1A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002";
+        if (state === "uploaded") return "\u5DF2\u91CD\u65B0\u56DE\u4F20\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002";
+      }
+      if (state === "conflict") return "\u91CD\u8BD5\u524D\u91CD\u65B0\u68C0\u67E5\u53D1\u73B0\u8FDC\u7AEF\u6216\u672C\u5730\u57FA\u7EBF\u5DF2\u53D8\u5316\uFF1A\u5DF2\u8F6C\u4E3A\u51B2\u7A81\u72B6\u6001\uFF0C\u672A\u8986\u76D6\u8FDC\u7AEF\u3002";
+      if (state === "error") return "\u91CD\u8BD5\u4ECD\u672A\u6210\u529F\uFF1A" + (session.error && session.error.message || "\u56DE\u4F20\u5931\u8D25");
+      return "\u91CD\u8BD5\u5C1A\u672A\u56DE\u4F20\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A" + label + "\uFF09\u3002" + externalEditorMessage(session);
+    }
+    if (action === "cleanup") {
+      if (state === "ended" && session.cleanup && session.cleanup.removed === true) return "\u5DF2\u6E05\u7406\u4E34\u65F6\u526F\u672C\u3002";
+      if (state === "ended" && session.cleanup && session.cleanup.removed === false) return "\u6E05\u7406\u4E34\u65F6\u526F\u672C\u5931\u8D25\uFF1A" + (session.cleanup.error && session.cleanup.error.message || "\u672A\u77E5\u539F\u56E0") + "\uFF08\u4E34\u65F6\u76EE\u5F55\u4ECD\u4FDD\u7559\uFF0C\u53EF\u518D\u6B21\u6E05\u7406\uFF09\u3002";
+      return "\u6E05\u7406\u7ED3\u679C\u672A\u786E\u8BA4\uFF08\u5F53\u524D\u72B6\u6001\uFF1A" + label + "\uFF09\u3002" + (state === "ended" ? externalEditorMessage(session) : "\u672A\u6536\u5230\u4E34\u65F6\u526F\u672C\u5DF2\u5220\u9664\u7684\u786E\u8BA4\u3002");
+    }
+    if (state === "ended") return externalEditorMessage(session);
+    if (action === "end") return "\u7ED3\u675F\u7F16\u8F91\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A" + label + "\uFF09\u3002" + externalEditorMessage(session);
+    return "\u64CD\u4F5C\u7ED3\u679C\u672A\u786E\u8BA4\uFF08\u5F53\u524D\u72B6\u6001\uFF1A" + label + "\uFF09\u3002" + externalEditorMessage(session);
+  }
+  function externalEditorActionKind(action, session) {
+    const state = session && session.state;
+    if (action === "overwrite") return state === "uploaded" ? "" : "error";
+    if (action === "retry") return (state === "uploaded" || state === "ended") && session.recoveryPending !== true ? "" : "error";
+    if (action === "reload") return state === "editing" ? "" : "error";
+    if (action === "cleanup") return state === "ended" && session.cleanup && session.cleanup.removed === true ? "" : "error";
+    if (action === "end") {
+      if (state !== "ended") return "error";
+      return session.cleanup && session.cleanup.removed === false ? "error" : "";
+    }
+    return state === "error" || state === "conflict" ? "error" : "";
+  }
+  function externalEditorSessionActions(session) {
+    if (!session) return [];
+    const state = session.state;
+    const list = [];
+    if (state === "conflict") {
+      list.push({ action: "overwrite", label: "\u8986\u76D6\u8FDC\u7AEF", className: "danger", title: "\u4EE5\u5F53\u524D\u672C\u5730\u526F\u672C\u8986\u76D6\u8FDC\u7AEF\u5DF2\u53D8\u5316\u7684\u6587\u4EF6\uFF08\u4F1A\u5148\u5F39\u51FA\u786E\u8BA4\uFF09" });
+      list.push({ action: "reload", label: "\u91CD\u65B0\u8F7D\u5165\u8FDC\u7AEF", title: "\u653E\u5F03\u672C\u5730\u672A\u56DE\u4F20\u7684\u4FEE\u6539\uFF0C\u7528\u8FDC\u7AEF\u5F53\u524D\u5185\u5BB9\u91CD\u5199\u672C\u5730\u526F\u672C\uFF08\u4F1A\u5148\u5F39\u51FA\u786E\u8BA4\uFF09" });
+    }
+    if (state === "error" || (state === "uploaded" || state === "ended") && session.recoveryPending === true) {
+      const cleanupOnly = session.recoveryPending === true && (state === "uploaded" || state === "ended");
+      const blockedReason = session.disconnected === true ? session.retryBlockedReason || "\u6240\u5C5E\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u8BF7\u5148\u5728\u539F\u6807\u7B7E\u91CD\u65B0\u8FDE\u63A5\u518D\u91CD\u8BD5\u3002" : session.retryBlockedReason || "";
+      list.push({
+        action: "retry",
+        label: cleanupOnly ? "\u91CD\u8BD5\u6E05\u7406" : "\u91CD\u8BD5\u56DE\u4F20",
+        className: cleanupOnly ? "ghost" : "primary",
+        disabled: Boolean(blockedReason),
+        title: blockedReason || (cleanupOnly ? state === "ended" ? "\u4EC5\u91CD\u65B0\u68C0\u67E5\u5E76\u6E05\u7406\u8FDC\u7AEF\u4E34\u65F6\u5907\u4EFD\u6216\u6062\u590D\u4E8B\u52A1\uFF1B\u7F16\u8F91\u4FDD\u6301\u5DF2\u7ED3\u675F\uFF0C\u4E0D\u4F1A\u91CD\u542F\u76D1\u89C6\u6216\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9" : "\u4EC5\u91CD\u65B0\u68C0\u67E5\u5E76\u6E05\u7406\u5DF2\u56DE\u4F20\u5185\u5BB9\u7559\u4E0B\u7684\u4E34\u65F6\u5907\u4EFD\u6216\u6062\u590D\u4E8B\u52A1\uFF1B\u4E0D\u4F1A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9" : "\u91CD\u65B0\u8BFB\u53D6\u8FDC\u7AEF\u57FA\u7EBF\u540E\u91CD\u8BD5\u56DE\u4F20\uFF08\u8FDC\u7AEF\u5DF2\u53D8\u5316\u4F1A\u8F6C\u4E3A\u51B2\u7A81\uFF09")
+      });
+    }
+    if (state === "ended") {
+      if (session.cleanup && session.cleanup.removed === false) list.push({ action: "cleanup", label: "\u518D\u6B21\u6E05\u7406", title: "\u91CD\u65B0\u5C1D\u8BD5\u5220\u9664\u672C\u6B21\u672C\u5730\u4E34\u65F6\u526F\u672C\u76EE\u5F55" });
+    } else list.push({ action: "end", label: "\u7ED3\u675F\u7F16\u8F91", title: "\u7ED3\u675F\u672C\u6B21\u5916\u90E8\u7F16\u8F91\u5E76\u5220\u9664\u4E34\u65F6\u526F\u672C\uFF08\u5916\u90E8\u7F16\u8F91\u5668\u8FDB\u7A0B\u4E0D\u7531 ShellDock \u7ED3\u675F\uFF09" });
+    return list;
+  }
+  function externalEditorOpenFailure(errorText5) {
+    return "\u6253\u5F00\u5931\u8D25\uFF1A" + (errorText5 ? String(errorText5) : "\u672A\u77E5\u9519\u8BEF");
+  }
   var FILE_SORT_COLUMNS = Object.freeze(["name", "size", "type", "mtime", "permissions"]);
   var FILE_SORT_KEYS = new Set(FILE_SORT_COLUMNS);
   var FILE_TYPE_LABELS = {
@@ -2572,7 +2699,15 @@
     const closeRef = R.useRef(onClose);
     closeRef.current = onClose;
     R.useEffect(() => {
-      const first = ref.current?.querySelector('[role="menuitem"]:not(:disabled)');
+      const el = ref.current;
+      const box = el?.getBoundingClientRect();
+      if (el && box) {
+        const wantedLeft = Math.max(4, Math.min(menu.x, window.innerWidth - 212));
+        const wantedTop = Math.max(4, Math.min(menu.y, window.innerHeight - menu.items.length * 34 - 20));
+        el.style.left = parseFloat(el.style.left || "0") + wantedLeft - box.left + "px";
+        el.style.top = parseFloat(el.style.top || "0") + wantedTop - box.top + "px";
+      }
+      const first = ref.current?.querySelector('[role="menuitem"]');
       try {
         first?.focus?.({ preventScroll: true });
       } catch {
@@ -2604,9 +2739,19 @@
     const left = Math.max(4, Math.min(menu.x, viewportWidth - 212));
     const top = Math.max(4, Math.min(menu.y, viewportHeight - menu.items.length * 34 - 20));
     const move = (event) => {
+      if (!ref.current) return;
       const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
-      if (!keys.includes(event.key) || !ref.current) return;
-      const items = Array.from(ref.current.querySelectorAll('[role="menuitem"]:not(:disabled)'));
+      if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
+        const active = document.activeElement;
+        if (active && active.getAttribute && active.getAttribute("aria-disabled") === "true") {
+          event.preventDefault();
+          event.stopPropagation();
+          active.focus?.();
+        }
+        return;
+      }
+      if (!keys.includes(event.key)) return;
+      const items = Array.from(ref.current.querySelectorAll('[role="menuitem"]'));
       if (!items.length) return;
       event.preventDefault();
       const index = items.indexOf(document.activeElement);
@@ -2620,7 +2765,20 @@
     return h(
       "div",
       { ref, className: "xd-context-menu", role: "menu", "aria-label": menu.kind === "tree" ? "\u76EE\u5F55\u6811\u64CD\u4F5C" : menu.kind === "upload" ? "\u4E0A\u4F20\u64CD\u4F5C" : "\u5F53\u524D\u76EE\u5F55\u64CD\u4F5C", "data-context-kind": menu.kind, style: { left: left + "px", top: top + "px" }, onContextMenu: (event) => event.preventDefault(), onKeyDown: move },
-      menu.items.map((item) => h("button", { key: item.id, type: "button", role: "menuitem", className: "xd-context-item" + (item.danger ? " danger" : ""), disabled: Boolean(item.disabled), onClick: () => onAction(item.id) }, item.label))
+      menu.items.map((item) => {
+        const disabled = Boolean(item.disabled);
+        const reason = item.reason || (disabled ? "\u5F53\u524D\u6682\u4E0D\u53EF\u7528" : "");
+        const unavailable = disabled ? item.label + "\uFF08\u4E0D\u53EF\u7528\uFF1A" + reason + "\uFF09" : "";
+        return h("button", { key: item.id, type: "button", role: "menuitem", className: "xd-context-item" + (item.danger ? " danger" : ""), "data-menu-item": item.id, "aria-disabled": disabled ? "true" : void 0, tabIndex: -1, title: disabled ? unavailable : item.title || void 0, "aria-label": disabled ? unavailable : void 0, onClick: (event) => {
+          if (item.disabled) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.focus?.();
+            return;
+          }
+          onAction(item.id);
+        } }, item.label);
+      })
     );
   }
   function EntryDialog({ h, R, dialog, entries, currentPath, api, sessionId, controller, onClose, onDone }) {
@@ -2876,6 +3034,207 @@
       } }, header, body)
     );
   }
+  function EditorConfirmDialog({ h, R, request, onCancel, onConfirm }) {
+    const ref = R.useRef(null);
+    const cancelRef = R.useRef(null);
+    const cancelFn = R.useRef(onCancel);
+    cancelFn.current = onCancel;
+    const confirmFn = R.useRef(onConfirm);
+    confirmFn.current = onConfirm;
+    R.useEffect(() => {
+      const previous = typeof document !== "undefined" ? document.activeElement : null;
+      try {
+        cancelRef.current?.focus?.({ preventScroll: true });
+      } catch {
+        cancelRef.current?.focus?.();
+      }
+      const onKey = (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelFn.current?.();
+          return;
+        }
+        if (event.key !== "Tab" || !ref.current) return;
+        const buttons = Array.from(ref.current.querySelectorAll("button:not(:disabled)"));
+        if (!buttons.length) return;
+        const first = buttons[0], last = buttons[buttons.length - 1], active = document.activeElement;
+        if (event.shiftKey && (active === first || !ref.current.contains(active))) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (active === last || !ref.current.contains(active))) {
+          event.preventDefault();
+          first.focus();
+        }
+      };
+      document.addEventListener("keydown", onKey, true);
+      return () => {
+        document.removeEventListener("keydown", onKey, true);
+        if (previous && previous.isConnected && !previous.disabled) {
+          try {
+            previous.focus({ preventScroll: true });
+          } catch {
+          }
+        }
+      };
+    }, []);
+    if (!request) return null;
+    const overwrite = request.action === "overwrite";
+    const name = request.session && (request.session.filename || request.session.remotePath) || "\u8BE5\u6587\u4EF6";
+    const path = request.session && request.session.remotePath || "";
+    return h(
+      "div",
+      { className: "sd-overlay2 xd-dialog-overlay xd-editor-confirm-overlay", "data-editor-confirm": request.action, onMouseDown: (event) => {
+        if (event.target === event.currentTarget) onCancel();
+      } },
+      h(
+        "div",
+        { ref, className: "sd-dialog small xd-file-dialog xd-editor-confirm-dialog", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "xd-editor-confirm-title", "aria-describedby": "xd-editor-confirm-desc", onKeyDown: (event) => event.stopPropagation() },
+        h("header", { className: "sd-dialog-head" }, h("div", null, h("span", { id: "xd-editor-confirm-title" }, overwrite ? "\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF\u6587\u4EF6\uFF1F" : "\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165\u8FDC\u7AEF\u5185\u5BB9\uFF1F")), h("button", { type: "button", className: "sd-iconbtn", "aria-label": "\u53D6\u6D88\u5E76\u5173\u95ED\u786E\u8BA4\u5BF9\u8BDD\u6846", onClick: onCancel }, "\u2715")),
+        h(
+          "div",
+          { className: "sd-dialog-body xd-file-dialog-body" },
+          h("p", { id: "xd-editor-confirm-desc", className: "xd-dialog-desc" }, overwrite ? "\u8FDC\u7AEF\u300C" + name + "\u300D\u5728\u672C\u6B21\u5916\u90E8\u7F16\u8F91\u671F\u95F4\u5DF2\u53D8\u5316\u3002\u786E\u8BA4\u540E\u4F1A\u7528\u5F53\u524D\u672C\u5730\u526F\u672C\u8986\u76D6\u8FDC\u7AEF\u5185\u5BB9\uFF08\u5148\u5199\u8FDC\u7AEF\u79C1\u6709\u4E34\u65F6\u90E8\u4EF6\uFF0C\u518D\u53D1\u5E03\u5230\u539F\u8DEF\u5F84\uFF09\uFF0C\u88AB\u8986\u76D6\u7684\u8FDC\u7AEF\u5185\u5BB9\u4E0D\u4F1A\u4FDD\u7559\u3002" : "\u786E\u8BA4\u540E\u4F1A\u653E\u5F03\u672C\u5730\u526F\u672C\u4E2D\u5C1A\u672A\u56DE\u4F20\u7684\u4FEE\u6539\uFF0C\u7528\u8FDC\u7AEF\u300C" + name + "\u300D\u5F53\u524D\u5185\u5BB9\u91CD\u5199\u672C\u5730\u526F\u672C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002"),
+          path ? h("p", { className: "xd-dialog-hint" }, h("code", null, path)) : null,
+          h("p", { className: "xd-dialog-hint" }, "\u53D6\u6D88\u4E0D\u4F1A\u5199\u5165\u8FDC\u7AEF\uFF0C\u4E5F\u4E0D\u4F1A\u6539\u5199\u672C\u5730\u526F\u672C\uFF1B\u4F1A\u8BDD\u4FDD\u6301\u51B2\u7A81\u72B6\u6001\u3002\u9ED8\u8BA4\u7126\u70B9\u5728\u201C\u53D6\u6D88\u201D\u3002")
+        ),
+        h(
+          "footer",
+          { className: "sd-dialog-foot xd-dialog-actions" },
+          h("button", { ref: cancelRef, type: "button", className: "sd-btn ghost xd-editor-confirm-cancel", onClick: onCancel }, "\u53D6\u6D88"),
+          h("button", { type: "button", className: "sd-btn " + (overwrite ? "danger" : "primary") + " xd-editor-confirm-ok", onClick: () => onConfirm() }, overwrite ? "\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF" : "\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165")
+        )
+      )
+    );
+  }
+  function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIntervalMs = 700 }) {
+    const say = (text, kind) => {
+      try {
+        notify?.(text, kind || "");
+      } catch {
+      }
+    };
+    const [sessions, setSessions] = R.useState([]);
+    const [busy, setBusy] = R.useState("");
+    const [confirm, setConfirm] = R.useState(null);
+    const [tick, setTick] = R.useState(0);
+    const seq = R.useRef(0);
+    const mounted = R.useRef(true);
+    R.useEffect(() => {
+      mounted.current = true;
+      return () => {
+        mounted.current = false;
+      };
+    }, []);
+    R.useEffect(() => {
+      if (!api || !sessionId) return void 0;
+      let alive = true;
+      let timer = null;
+      const poll = async () => {
+        if (!alive) return;
+        try {
+          const res = await api("/editor/list?sessionId=" + encodeURIComponent(sessionId));
+          if (!alive) return;
+          const list = Array.isArray(res && res.sessions) ? res.sessions : [];
+          setSessions(list);
+          if (list.some((item) => item && item.state !== "ended")) timer = setTimeout(poll, pollIntervalMs);
+        } catch {
+          if (alive) timer = setTimeout(poll, Math.max(pollIntervalMs, 1500));
+        }
+      };
+      void poll();
+      return () => {
+        alive = false;
+        if (timer) clearTimeout(timer);
+      };
+    }, [api, sessionId, tick]);
+    const merge = (session) => {
+      if (!session || !session.id) return;
+      setSessions((previous) => {
+        const next = previous.filter((item) => item.id !== session.id);
+        next.push(session);
+        next.sort((a, b) => String(a.createdAt || "") < String(b.createdAt || "") ? -1 : String(a.createdAt || "") > String(b.createdAt || "") ? 1 : 0);
+        return next;
+      });
+    };
+    async function open({ remotePath, name } = {}) {
+      if (!remotePath || busy) return;
+      setBusy("open:" + remotePath);
+      try {
+        const res = await api("/editor/open", { method: "POST", body: { sessionId, path: remotePath } });
+        if (res && res.session) merge(res.session);
+        say((res && res.reused ? "\u8BE5\u6587\u4EF6\u5DF2\u6709\u8FDB\u884C\u4E2D\u7684\u5916\u90E8\u7F16\u8F91\u4F1A\u8BDD\uFF0C\u5DF2\u590D\u7528\u73B0\u6709\u4F1A\u8BDD\uFF08\u672A\u518D\u6B21\u542F\u52A8\uFF09\uFF1A" : "\u5DF2\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\uFF1A") + remotePath, "");
+      } catch (error) {
+        say(externalEditorOpenFailure(errorText2(error)), "error");
+      } finally {
+        if (mounted.current) {
+          setBusy("");
+          setTick((value) => value + 1);
+        }
+      }
+    }
+    async function run(session, action) {
+      if (!session || !session.id || busy) return;
+      setBusy(session.id);
+      let updated = null;
+      try {
+        const res = await api("/editor/action", { method: "POST", body: { id: session.id, action, ...action === "overwrite" || action === "reload" ? { confirm: true } : {} } });
+        updated = res && res.session;
+      } catch (error) {
+        say("\u5916\u90E8\u7F16\u8F91\u64CD\u4F5C\u672A\u5B8C\u6210\uFF1A" + errorText2(error), "error");
+        if (error && error.details && error.details.session) merge(error.details.session);
+      } finally {
+        if (mounted.current) {
+          setBusy("");
+          setTick((value) => value + 1);
+          if (updated) {
+            merge(updated);
+            say(externalEditorActionNotice(action, updated, session), externalEditorActionKind(action, updated));
+          }
+        }
+      }
+    }
+    function request(session, action) {
+      if (!session || busy) return;
+      if (action === "overwrite" || action === "reload") {
+        setConfirm({ key: ++seq.current, action, session });
+        return;
+      }
+      void run(session, action);
+    }
+    function cancelConfirm() {
+      setConfirm(null);
+      say("\u5DF2\u53D6\u6D88\uFF1A\u672A\u8986\u76D6\u8FDC\u7AEF\uFF0C\u4E5F\u672A\u6539\u5199\u672C\u5730\u526F\u672C\uFF1B\u4F1A\u8BDD\u4FDD\u6301\u51B2\u7A81\u72B6\u6001\u3002", "");
+    }
+    function acceptConfirm() {
+      const pending = confirm;
+      setConfirm(null);
+      if (pending) void run(pending.session, pending.action);
+    }
+    function buttons(session) {
+      const disabledAll = Boolean(busy);
+      return externalEditorSessionActions(session).map((item) => h("button", { key: item.action, type: "button", className: "sd-btn " + (item.className || "ghost") + " xd-editor-action", "data-editor-action": item.action, disabled: disabledAll || Boolean(item.disabled), title: item.title || item.label, onClick: () => request(session, item.action) }, item.label));
+    }
+    const byPath = /* @__PURE__ */ new Map();
+    for (const item of sessions) if (item && item.remotePath && item.state !== "ended") byPath.set(item.remotePath, item);
+    const panelView = () => sessions.length === 0 ? null : h(
+      "div",
+      { className: "xd-editor-panel", role: "region", "aria-label": "\u5916\u90E8\u7F16\u8F91\u5668\u4F1A\u8BDD", "data-editor-count": sessions.length },
+      sessions.map((session) => h(
+        "div",
+        { key: session.id, className: "xd-editor-session xd-editor-" + String(session.state), "data-editor-session": session.id, "data-editor-state": session.state, "data-editor-path": session.remotePath },
+        h("div", { className: "xd-editor-head" }, h("strong", { className: "xd-editor-name" }, session.filename || session.remotePath), h("span", { className: "xd-editor-state" }, externalEditorStateLabel(session)), h("code", { className: "xd-editor-path", title: session.remotePath }, session.remotePath)),
+        h("div", { className: "xd-editor-message", role: "status" }, externalEditorMessage(session)),
+        session.retryBlockedReason ? h("div", { className: "xd-editor-blocked", role: "status", "data-editor-blocked": "retry" }, session.retryBlockedReason) : null,
+        h("div", { className: "xd-editor-actions" }, buttons(session))
+      ))
+    );
+    return { sessions, byPath, busy, confirm, open, run, request, merge, buttons, panelView, cancelConfirm, acceptConfirm };
+  }
+  function EditorSessionsPane({ h, R, api, sessionId, notify }) {
+    const editor = useExternalEditorSessions({ R, h, api, sessionId, notify });
+    return h(R.Fragment, null, editor.panelView(), editor.confirm ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm }) : null);
+  }
   function uploadResultNotice(task) {
     const raw = task || {};
     const state = raw.state;
@@ -3053,6 +3412,7 @@
     const downloadButtonRef = R.useRef(null);
     const downloadToButtonRef = R.useRef(null);
     const downloadLockRef = R.useRef(false);
+    const editor = useExternalEditorSessions({ R, h, api, sessionId, notify });
     R.useEffect(() => {
       mountedRef.current = true;
       return () => {
@@ -3528,6 +3888,7 @@
       }, 0);
     };
     const uploadUnavailable = () => Boolean(uploadRunRef.current || ["reading", "checking", "staging", "uploading"].includes(busy) || downloadBusy || downloadPicker || downloadConflicts || loading || !snapshot.data || snapshot.disconnected || conflictRequest || entryDialog || deleteJob);
+    const uploadUnavailableReason = () => "\u5F53\u524D\u6709\u76EE\u5F55\u52A0\u8F7D\u3001\u4E0A\u4F20\u3001\u4E0B\u8F7D\u3001\u8FDE\u63A5\u6682\u4E0D\u53EF\u7528\u6216\u5BF9\u8BDD\u6846/\u786E\u8BA4\u64CD\u4F5C\u6B63\u5728\u8FDB\u884C\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5";
     const hasFilePayload = (event) => {
       const dt = event && event.dataTransfer;
       return Boolean(dt && Array.from(dt.types || []).includes("Files"));
@@ -3567,17 +3928,36 @@
       if (uploadUnavailable()) return;
       void beginUpload(null, () => collectDataTransfer(dt));
     };
+    const externalEditorPath = (entry) => joinRemotePath(currentDir(), entry && entry.name);
+    const editorByPath = editor.byPath;
+    const openExternalEditor = (entry) => {
+      const reason = externalEditorOpenBlockReason([entry]);
+      if (reason) {
+        notify("\u65E0\u6CD5\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\uFF1A" + reason + "\u3002\u672A\u521B\u5EFA\u4E34\u65F6\u526F\u672C\u3002", "error");
+        return;
+      }
+      void editor.open({ remotePath: externalEditorPath(entry), name: entry && entry.name });
+    };
     const openTableMenu = (event, entry) => {
       event.preventDefault();
       event.stopPropagation();
       const selectedBefore = controller.getSnapshot().selectedNames || [];
       if (entry && !selectedBefore.includes(entry.name)) controller.clickEntry(entry);
       const selected = controller.selectedEntries();
-      const items = [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }, { id: "paste", label: "\u7C98\u8D34", disabled: uploadUnavailable() }];
+      const uploadBlocked = uploadUnavailable();
+      const uploadReason = uploadBlocked ? uploadUnavailableReason() : "";
+      const items = [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }, { id: "paste", label: "\u7C98\u8D34", disabled: uploadBlocked, ...uploadBlocked ? { reason: uploadReason, title: "\u7C98\u8D34\uFF08\u4E0D\u53EF\u7528\uFF1A" + uploadReason + "\uFF09" } : {} }];
+      if (selected.length > 0) {
+        const reason = externalEditorOpenBlockReason(selected);
+        const editorReason = reason || (editor.busy ? "\u53E6\u6709\u5916\u90E8\u7F16\u8F91\u64CD\u4F5C\u6B63\u5728\u8FDB\u884C\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5" : "");
+        items.push({ id: "external-edit", label: "\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00", disabled: Boolean(editorReason), title: editorReason || "\u628A\u8BE5\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u5165\u672C\u673A\u79C1\u6709\u4E34\u65F6\u526F\u672C\u5E76\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\uFF0C\u4FDD\u5B58\u540E\u81EA\u52A8\u56DE\u4F20\u539F\u8DEF\u5F84", ...editorReason ? { reason: editorReason } : {} });
+      }
       if (selected.length === 1) items.push({ id: "rename", label: "\u91CD\u547D\u540D" });
       if (selected.length > 0) {
         const valid = selected.every((entry2) => entry2 && entry2.broken !== true && (!entry2.type || entry2.type === "file" || entry2.type === "directory"));
-        items.push({ id: "download", label: "\u4E0B\u8F7D", disabled: !valid }, { id: "download-to", label: "\u4E0B\u8F7D\u5230\u2026", disabled: !valid }, { id: "delete", label: "\u5220\u9664", danger: true });
+        const invalidReason = valid ? "" : "\u4EC5\u53EF\u4E0B\u8F7D\u672A\u5931\u6548\u7684\u666E\u901A\u6587\u4EF6\u6216\u6587\u4EF6\u5939\uFF0C\u6240\u9009\u9879\u76EE\u5305\u542B\u5931\u6548\u94FE\u63A5\u6216\u5176\u4ED6\u7C7B\u578B";
+        const downloadBlocked = valid ? {} : { disabled: true, reason: invalidReason, title: "\u4E0B\u8F7D\uFF08\u4E0D\u53EF\u7528\uFF1A" + invalidReason + "\uFF09" };
+        items.push({ id: "download", label: "\u4E0B\u8F7D", ...downloadBlocked }, { id: "download-to", label: "\u4E0B\u8F7D\u5230\u2026", ...downloadBlocked }, { id: "delete", label: "\u5220\u9664", danger: true });
       }
       setMenu({ key: ++menuSeqRef.current, kind: "table", x: event.clientX, y: event.clientY, items, trigger: event.currentTarget });
     };
@@ -3585,7 +3965,9 @@
       event.preventDefault();
       event.stopPropagation();
       const path = item.path;
-      const items = [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }, { id: "paste", label: "\u7C98\u8D34", disabled: uploadUnavailable() }];
+      const uploadBlocked = uploadUnavailable();
+      const uploadReason = uploadBlocked ? uploadUnavailableReason() : "";
+      const items = [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }, { id: "paste", label: "\u7C98\u8D34", disabled: uploadBlocked, ...uploadBlocked ? { reason: uploadReason, title: "\u7C98\u8D34\uFF08\u4E0D\u53EF\u7528\uFF1A" + uploadReason + "\uFF09" } : {} }];
       if (path !== "/") items.push({ id: "download", label: "\u4E0B\u8F7D\u6587\u4EF6\u5939" }, { id: "download-to", label: "\u4E0B\u8F7D\u6587\u4EF6\u5939\u5230\u2026" }, { id: "rename", label: "\u91CD\u547D\u540D" }, { id: "delete", label: "\u5220\u9664", danger: true });
       setMenu({ key: ++menuSeqRef.current, kind: "tree", targetPath: path, x: event.clientX, y: event.clientY, items, trigger: event.currentTarget });
     };
@@ -3597,13 +3979,17 @@
       if (now.status !== "ready" || !now.data || now.disconnected || loading) return;
       event.preventDefault();
       event.stopPropagation();
-      setMenu({ key: ++menuSeqRef.current, kind: "table", items: [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }, { id: "paste", label: "\u7C98\u8D34", disabled: uploadUnavailable() }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
+      const uploadBlocked = uploadUnavailable();
+      const uploadReason = uploadBlocked ? uploadUnavailableReason() : "";
+      setMenu({ key: ++menuSeqRef.current, kind: "table", items: [{ id: "create-directory", label: "\u65B0\u5EFA\u6587\u4EF6\u5939" }, { id: "create-file", label: "\u65B0\u5EFA\u6587\u4EF6" }, { id: "paste", label: "\u7C98\u8D34", disabled: uploadBlocked, ...uploadBlocked ? { reason: uploadReason, title: "\u7C98\u8D34\uFF08\u4E0D\u53EF\u7528\uFF1A" + uploadReason + "\uFF09" } : {} }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
     };
     const openUploadMenu = (event) => {
       event.preventDefault();
       event.stopPropagation();
       const unavailable = uploadUnavailable();
-      setMenu({ key: ++menuSeqRef.current, kind: "upload", items: [{ id: "upload-files", label: "\u4E0A\u4F20\u6587\u4EF6\u2026", disabled: unavailable }, { id: "upload-folder", label: "\u4E0A\u4F20\u6587\u4EF6\u5939\u2026", disabled: unavailable }, { id: "paste", label: "\u7C98\u8D34", disabled: unavailable }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
+      const reason = unavailable ? uploadUnavailableReason() : "";
+      const item = (id, label) => ({ id, label, disabled: unavailable, ...unavailable ? { reason, title: label + "\uFF08\u4E0D\u53EF\u7528\uFF1A" + reason + "\uFF09" } : {} });
+      setMenu({ key: ++menuSeqRef.current, kind: "upload", items: [item("upload-files", "\u4E0A\u4F20\u6587\u4EF6\u2026"), item("upload-folder", "\u4E0A\u4F20\u6587\u4EF6\u5939\u2026"), item("paste", "\u7C98\u8D34")], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
     };
     const openRenameForEntry = (entry) => {
       const dir = currentDir();
@@ -3629,6 +4015,16 @@
       }
       if (id === "paste") {
         void pasteUpload(activeMenu.kind === "tree" ? activeMenu.targetPath : null);
+        return;
+      }
+      if (id === "external-edit") {
+        const selected = controller.selectedEntries();
+        const reason = externalEditorOpenBlockReason(selected);
+        if (reason) {
+          notify("\u65E0\u6CD5\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\uFF1A" + reason + "\u3002\u672A\u521B\u5EFA\u4E34\u65F6\u526F\u672C\u3002", "error");
+          return;
+        }
+        void openExternalEditor(selected[0]);
         return;
       }
       if (id === "download" || id === "download-to") {
@@ -3696,6 +4092,15 @@
       setDeleteNotice(notice);
     };
     const onRowKeyDown = (event, entry, index) => {
+      if (event.key === "ContextMenu" || event.key === "F10" && event.shiftKey) {
+        event.preventDefault();
+        event.stopPropagation();
+        const rect = event.currentTarget.getBoundingClientRect();
+        openTableMenu({ preventDefault() {
+        }, stopPropagation() {
+        }, clientX: rect.left + 8, clientY: rect.bottom, currentTarget: event.currentTarget }, entry);
+        return;
+      }
       const next = controller.keyboardMove(index, event.key, visibleEntries.length);
       if (next !== null) {
         event.preventDefault();
@@ -3763,6 +4168,7 @@
           "section",
           { className: "xd-files-pane" + (dragTarget !== null && dragTarget === currentDir() ? " xd-drop-target" : ""), "data-drop-target": dragTarget !== null && dragTarget === currentDir() ? "true" : void 0, tabIndex: -1, "aria-label": "\u5F53\u524D\u4F1A\u8BDD\u6587\u4EF6", onContextMenu: openCurrentDirMenu, onDragOver: (event) => acceptDrag(event, currentDir()), onDragLeave: (event) => leaveDrag(event, currentDir()), onDrop: (event) => dropUpload(event, null) },
           h("div", { className: "xd-files-current" }, h("strong", null, "\u5F53\u524D\u76EE\u5F55"), h("code", { "aria-label": "\u5F53\u524D\u8FDC\u7AEF\u76EE\u5F55" }, snapshot.path || "\u7B49\u5F85\u8FDC\u7AEF\u89E3\u6790\u2026"), h("span", { className: "xd-dim", "aria-live": "polite" }, countText)),
+          editor.panelView({ h }),
           deleteNotice ? h("div", { className: "xd-delete-notice", role: "status", "data-delete-status": deleteNotice.status }, h("div", { className: "xd-delete-notice-text" }, h("strong", null, deleteNotice.title + "\uFF1A"), h("span", null, deleteNotice.text), deleteNotice.detail ? h("span", null, " " + deleteNotice.detail) : null), h("button", { type: "button", className: "sd-btn ghost xd-delete-notice-close", "aria-label": "\u5173\u95ED\u5220\u9664\u7ED3\u679C\u63D0\u793A", onClick: () => setDeleteNotice(null) }, "\u5173\u95ED")) : null,
           uploadNotice ? h(
             "div",
@@ -3810,18 +4216,24 @@
             h("tbody", null, visibleEntries.map((entry, index) => {
               const selected = snapshot.selectedNames.includes(entry.name);
               const broken = entry.broken === true;
+              const editorSession = editorByPath.get(joinRemotePath(snapshot.data.path, entry.name));
               return h(
                 "tr",
-                { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, "data-file-name": entry.name, "data-file-index": index, "data-file-type": entry.type || "file", "data-broken": broken ? "true" : void 0, "aria-selected": selected, className: (selected ? "xd-selected" : "") + (broken ? " xd-broken" : ""), onClick: (event) => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onContextMenu: (event) => openTableMenu(event, entry), onDoubleClick: () => {
+                { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, "data-file-name": entry.name, "data-file-index": index, "data-file-type": entry.type || "file", "data-broken": broken ? "true" : void 0, "data-editor-state": editorSession ? editorSession.state : void 0, "aria-selected": selected, className: (selected ? "xd-selected" : "") + (broken ? " xd-broken" : "") + (editorSession ? " xd-editing" : ""), onClick: (event) => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onContextMenu: (event) => openTableMenu(event, entry), onDoubleClick: () => {
                   if (entry.type === "directory") controller.navigate(joinRemotePath(snapshot.data.path, entry.name));
                 }, onKeyDown: (event) => onRowKeyDown(event, entry, index) },
-                h("td", null, h("button", { type: "button", className: "xd-filename", tabIndex: -1, title: entry.name + (broken ? "\uFF08\u5931\u6548\u94FE\u63A5\uFF09" : ""), onClick: (event) => {
-                  event.stopPropagation();
-                  controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
-                }, onDoubleClick: (event) => {
-                  event.stopPropagation();
-                  if (entry.type === "directory") controller.navigate(joinRemotePath(snapshot.data.path, entry.name));
-                } }, entry.type === "directory" ? "\u{1F4C1} " : entry.type === "symlink" ? "\u{1F517} " : "\u{1F4C4} ", entry.name, entry.linkTarget ? " \u2192 " + entry.linkTarget : "")),
+                h(
+                  "td",
+                  null,
+                  h("button", { type: "button", className: "xd-filename", tabIndex: -1, title: entry.name + (broken ? "\uFF08\u5931\u6548\u94FE\u63A5\uFF09" : ""), onClick: (event) => {
+                    event.stopPropagation();
+                    controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
+                  }, onDoubleClick: (event) => {
+                    event.stopPropagation();
+                    if (entry.type === "directory") controller.navigate(joinRemotePath(snapshot.data.path, entry.name));
+                  } }, entry.type === "directory" ? "\u{1F4C1} " : entry.type === "symlink" ? "\u{1F517} " : "\u{1F4C4} ", entry.name, entry.linkTarget ? " \u2192 " + entry.linkTarget : ""),
+                  editorSession ? h("span", { className: "xd-editor-mark", "data-editor-state": editorSession.state, "data-editor-session": editorSession.id, title: "\u5916\u90E8\u7F16\u8F91\u72B6\u6001\uFF1A" + externalEditorStateLabel(editorSession) }, "\u5916\u90E8\u7F16\u8F91 \xB7 " + externalEditorStateLabel(editorSession)) : null
+                ),
                 h("td", { className: "xd-file-size" }, entry.type === "directory" || broken ? "\u2014" : fmtBytes(entry.size)),
                 h("td", { className: "xd-file-type" }, fileTypeLabel(entry, snapshot.locale)),
                 h("td", { className: "xd-file-mtime", title: entry.mtime ? String(entry.mtime) : void 0 }, formatFileMtime(entry.mtime)),
@@ -3838,7 +4250,8 @@
       deleteJob ? h(DeleteDialog, { key: deleteJob.key, h, R, job: deleteJob, api, sessionId, controller, onClose: onDeleteClose, onFinished: onDeleteFinished }) : null,
       downloadPicker ? h(LocalDirectoryPicker, { h, R, api, initialPath: downloadPicker.initialPath, onCancel: cancelDownloadDestination, onSelect: chooseDownloadDestination }) : null,
       downloadConflicts ? h(ConflictDialog, { h, R, conflicts: downloadConflicts.conflicts, direction: "download", destinationDir: downloadConflicts.destinationDir, remoteDir: "", retry: false, onChoose: chooseDownloadConflict, onCancel: cancelDownloadConflict }) : null,
-      conflictRequest ? h(ConflictDialog, { h, R, conflicts: conflictRequest.conflicts, direction: "upload", remoteDir: conflictRequest.dir, retry: false, onChoose: (policy) => runStagedUpload(conflictRequest, policy), onCancel: cancelUploadDecision }) : null
+      conflictRequest ? h(ConflictDialog, { h, R, conflicts: conflictRequest.conflicts, direction: "upload", remoteDir: conflictRequest.dir, retry: false, onChoose: (policy) => runStagedUpload(conflictRequest, policy), onCancel: cancelUploadDecision }) : null,
+      editor.confirm ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm }) : null
     );
   }
 
@@ -4228,7 +4641,12 @@
       const disconnected = activeSession.status === "disconnected", failed = activeSession.status === "failed";
       const title = disconnected ? "\u6587\u4EF6 \xB7 SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00" : failed ? "\u6587\u4EF6 \xB7 \u8FDE\u63A5\u5931\u8D25\uFF0C\u65E0\u6CD5\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55" : "\u6587\u4EF6 \xB7 \u6B63\u5728\u5EFA\u7ACB SSH \u8FDE\u63A5";
       const text = disconnected ? "\u65E7\u76EE\u5F55\u5DF2\u9690\u85CF\uFF0C\u4E0D\u4F1A\u628A\u7F13\u5B58\u6216\u4E0A\u6B21\u7ED3\u679C\u5F53\u4F5C\u5B9E\u65F6\u8BFB\u53D6\u6210\u529F\uFF1B\u8BF7\u91CD\u65B0\u8FDE\u63A5\u6B64\u4F1A\u8BDD\uFF0C\u518D\u4ECE\u65B0\u7684 SFTP \u901A\u9053\u6D4F\u89C8\u3002" : failed ? "\u6587\u4EF6\u6D4F\u89C8\u9700\u8981\u5DF2\u8FDE\u63A5\u7684 SSH \u4F1A\u8BDD\uFF1B\u8BF7\u4FEE\u6B63\u8FDE\u63A5\u95EE\u9898\u540E\u91CD\u8BD5\u3002" : "\u8FDE\u63A5\u5B8C\u6210\u540E\u624D\u4F1A\u8BFB\u53D6\u6B64\u4F1A\u8BDD\u7684 SFTP \u76EE\u5F55\uFF1B\u5F53\u524D\u4E0D\u663E\u793A\u4EFB\u4F55\u65E7\u76EE\u5F55\u5185\u5BB9\u3002";
-      return h("div", { className: "xd-tool xd-files xd-files-unavailable", role: "status", "data-session-status": activeSession.status }, h("strong", null, title), h("p", null, text));
+      return h(
+        "div",
+        { className: "xd-tool xd-files xd-files-unavailable", "data-session-status": activeSession.status },
+        h("div", { role: "status" }, h("strong", null, title), h("p", null, text)),
+        sid ? h(EditorSessionsPane, { h, R, api: props.api, sessionId: sid, notify: props.notify }) : null
+      );
     }
     return h("div", { className: "xd-tool xd-placeholder", role: "status" }, h("strong", null, tool.label + " \xB7 \u7B49\u5F85\u5DF2\u8FDE\u63A5\u7684 SSH \u4F1A\u8BDD"), h("p", null, tool.hint + "\u3002\u5EFA\u7ACB\u8FDE\u63A5\u540E\u6B64\u9875\u81EA\u52A8\u8F7D\u5165\u5F53\u524D\u4F1A\u8BDD\u7684\u6570\u636E\uFF1B\u5C1A\u672A\u8FDE\u63A5\u65F6\u4E0D\u4F1A\u5C55\u793A\u6A21\u62DF\u5185\u5BB9\u3002"));
   }
@@ -5192,6 +5610,8 @@
   // src/client/file-browser.css
   var file_browser_default = `/* Stage 04.1 FILE-01 and Stage 04.2 FILE-02: session-scoped SFTP dual-pane browsing, address bar, sorting and filtering. */\r
 .xd-files.xd-tool { height:100%; min-height:0; overflow:hidden; }\r
+/* Keep the workbench root anchored: toolbar/footer never shrink, the main SFTP pane absorbs remaining height. */\r
+ .xd-files > .xd-files-toolbar, .xd-files > .xd-files-foot { flex:none; }\r
 .xd-files .xd-files-toolbar { align-items:center; gap:5px; }\r
 .xd-files .xd-files-toolbar .sd-btn { min-height:28px; padding:2px 8px; white-space:nowrap; }\r
 .xd-files .xd-pathform { flex:1 1 230px; min-width:150px; }\r
@@ -5253,6 +5673,9 @@
 .xd-files .xd-context-item:hover, .xd-files .xd-context-item:focus-visible { background:#24bfa821; border-color:#24bfa866; outline:none; color:#effffb; }\r
 .xd-files .xd-context-item.danger { color:#ffabb5; }\r
 .xd-files .xd-context-item.danger:hover, .xd-files .xd-context-item.danger:focus-visible { background:#ff8e9e18; border-color:#ff8e9e55; color:#ffd0d6; }\r
+ .xd-files .xd-context-item[aria-disabled="true"] { color:#8299a6; opacity:.78; cursor:not-allowed; }\r
+ .xd-files .xd-context-item[aria-disabled="true"]:hover { color:#94acb8; background:#ffffff08; border-color:transparent; }\r
+ .xd-files .xd-context-item[aria-disabled="true"]:focus-visible { opacity:1; color:#cfe3ec; background:#24bfa821; border-color:#24bfa866; outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }\r
 .xd-files .xd-delete-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }\r
 .xd-files .xd-delete-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }\r
 .xd-files .xd-delete-notice-text strong { color:#dffdf6; font-weight:650; }\r
@@ -5370,6 +5793,43 @@
   .xd-directory-path { flex-wrap:wrap; }\r
   .xd-directory-input { flex-basis:100%; order:-1; }\r
 }\r
+\r
+/* Stage 04.7 external editor sessions: per-file marker, readable state panel and explicit actions. */\r
+.xd-editor-mark { display:inline-block; margin-left:7px; padding:1px 6px; border:1px solid #64d8cc66; border-radius:999px; background:#0f2b3044; color:#9fe6d8; font-size:10px; line-height:1.6; white-space:nowrap; vertical-align:middle; }\r
+.xd-editor-mark[data-editor-state="uploaded"] { border-color:#7ee0a466; color:#9df0bb; }\r
+.xd-editor-mark[data-editor-state="conflict"], .xd-editor-mark[data-editor-state="error"] { border-color:#ff7d8777; color:#ffb0ba; background:#2a141a55; }\r
+.xd-editor-mark[data-editor-state="uploading"] { border-color:#f0b96577; color:#ffd79b; }\r
+/* Session stack has its own bounded scroller so many editors never push the file table out of the pane. */\r
+.xd-files .xd-editor-panel { flex:0 1 auto; min-height:0; max-height:min(38%,280px); display:flex; flex-direction:column; gap:6px; margin-top:6px; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }\r
+.xd-files .xd-editor-session { flex:none; border:1px solid #83b9c544; border-radius:8px; padding:7px 9px; background:#07131fcc; display:flex; flex-direction:column; gap:4px; }\r
+/* Low windows: keep a usable work area and let the workbench itself scroll past wrapped tools/footer. Otherwise flex shrinking can erase both the table and session panel. */\r
+@media (max-height:640px) {\r
+  .xd-files.xd-tool { overflow-x:hidden; overflow-y:auto; }\r
+  .xd-files .xd-files-main { flex:1 0 340px; min-height:340px; }\r
+  /* Leave the controls and both scrolling regions real space; the root scrolls to any wrapped tools/notices. */\r
+  .xd-files .xd-files-pane > .xd-hint { display:none; }\r
+  .xd-files .xd-files-current { flex-wrap:nowrap; }\r
+  .xd-files .xd-files-current code { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; overflow-wrap:normal; }\r
+  .xd-files .xd-files-current > .xd-dim { flex:none; }\r
+  .xd-files .xd-editor-panel { min-height:52px; }\r
+}\r
+.xd-files .xd-editor-session.xd-editor-conflict, .xd-files .xd-editor-session.xd-editor-error { border-color:#ff7d8766; background:#1d0f16cc; }\r
+.xd-files .xd-editor-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }\r
+.xd-files .xd-editor-name { font-size:12px; color:#dff1f6; overflow-wrap:anywhere; }\r
+.xd-files .xd-editor-state { font-size:10.5px; padding:1px 6px; border-radius:999px; border:1px solid #64d8cc66; color:#9fe6d8; }\r
+.xd-files .xd-editor-conflict .xd-editor-state, .xd-files .xd-editor-error .xd-editor-state, .xd-files .xd-editor-ended .xd-editor-state { border-color:#ff7d8777; color:#ffb0ba; }\r
+.xd-files .xd-editor-path { font-family:'Cascadia Mono',Consolas,monospace; font-size:10.5px; color:#89a8ae; overflow-wrap:anywhere; }\r
+.xd-files .xd-editor-message { font-size:11.5px; line-height:1.6; color:#cfe3ec; overflow-wrap:anywhere; }\r
+.xd-files .xd-editor-blocked { font-size:11px; color:#ffd79b; overflow-wrap:anywhere; }\r
+.xd-files .xd-editor-actions { display:flex; flex-wrap:wrap; gap:6px; }\r
+.xd-files .xd-editor-action { flex:none; min-height:27px; padding:3px 10px; }\r
+.xd-files .xd-editor-confirm-dialog .sd-dialog-head { padding:13px 16px; }\r
+.xd-files .xd-editor-confirm-dialog .xd-dialog-actions { gap:8px; }\r
+.xd-editor-confirm-overlay { z-index:10250; }\r
+@media (max-width:620px) {\r
+  .xd-files .xd-editor-panel { gap:5px; }\r
+  .xd-files .xd-editor-actions { gap:4px; }\r
+}\r
 `;
 
   // src/client/ext.js
@@ -5437,6 +5897,8 @@
         { key: "transfer.concurrent", group: "transfer", label: "并发传输数", defaultValue: 2, type: "enum-number", choices: [1, 2, 3, 4], apply: "immediate" },
         { key: "transfer.downloadDirectory", group: "transfer", label: "默认下载目录", defaultValue: "", type: "string", apply: "immediate" },
         { key: "transfer.askDownloadLocation", group: "transfer", label: "每次下载时询问保存位置", defaultValue: false, type: "boolean", apply: "immediate" },
+        { key: "editor.program", group: "transfer", label: "外部编辑器程序", defaultValue: "", type: "string", apply: "next-open" },
+        { key: "editor.arguments", group: "transfer", label: "外部编辑器参数模板", defaultValue: "{file}", type: "string", apply: "next-open" },
         { key: "monitor.refreshMs", group: "monitor", label: "监控刷新周期", defaultValue: 2000, type: "enum-number", choices: [1000, 2000, 5000], apply: "immediate" },
       ];
       const DEFAULT_SETTINGS = Object.freeze(Object.fromEntries(SETTINGS_META.map(item => [item.key, item.defaultValue])));
@@ -5602,7 +6064,7 @@
         const update = (item, raw) => { const value = item.type === "boolean" ? raw : item.type === "enum-number" ? Number(raw) : item.type === "integer" ? (raw === "" ? "" : Number(raw)) : raw; const next = { ...draft, [item.key]: value }; setDraft(next); setDirty(SETTINGS_META.some(meta => next[meta.key] !== snapshot.values[meta.key])); setMessage({ kind: "", text: "" }); };
         const save = async () => { if (!dirty || saving) return; const patch = {}; for (const item of changedKeys) { const value = draft[item.key]; if (item.type === "integer" && (!Number.isInteger(value) || value < item.min || value > item.max)) { setMessage({ kind: "error", text: "未保存：" + item.label + " 必须是 " + item.min + "–" + item.max + " 之间的整数。" }); return; } if (item.type === "string" && (value.length > 1024 || value.includes("\0"))) { setMessage({ kind: "error", text: "未保存：" + item.label + " 最多 1024 个字符，且不能包含空字符。" }); return; } patch[item.key] = value; } setSaving(true); setMessage({ kind: "", text: "正在提交到本地 SQLite…" }); try { const result = await onSave(patch); setDirty(false); setMessage({ kind: "ok", text: "已保存并提交。即时项立即生效；延迟项仅应用到后续重连、新连接或新终端，不重建当前终端。" }); } catch (error) { setMessage({ kind: "error", text: "未保存：" + error.message + "。旧设置保持生效，可重试或取消。" }); } finally { setSaving(false); } };
         const resetGroup = () => { const next = { ...draft }; for (const item of groupItems) next[item.key] = item.defaultValue; setDraft(next); setDirty(SETTINGS_META.some(meta => next[meta.key] !== snapshot.values[meta.key])); setMessage({ kind: "", text: "已填入本组默认值（尚未保存）" }); };
-        const applyLabel = item => item.apply === "immediate" ? "立即生效" : item.apply === "next-connection" ? "重连或新连接生效" : "下一个新终端生效";
+        const applyLabel = item => item.apply === "immediate" ? "立即生效" : item.apply === "next-connection" ? "重连或新连接生效" : item.apply === "next-open" ? "下次打开文件生效" : "下一个新终端生效";
         return h("div", { className: "sd-overlay", role: "presentation", onMouseDown: event => { if (event.target === event.currentTarget && !saving) onClose(); } },
           h("div", { className: "sd-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "sd-settings-title", ref: dialogRef, tabIndex: -1, onMouseDown: event => event.stopPropagation() },
             h("header", { className: "sd-modal-head" }, h("div", { className: "sd-modal-title", id: "sd-settings-title" }, h(IconGear), "选项中心"), h("button", { className: "sd-iconbtn", "aria-label": "关闭选项中心", onClick: onClose, disabled: saving }, "✕")),
@@ -5611,7 +6073,7 @@
               h("div", { className: "sd-settings-pane", id: "sd-settings-pane", role: "tabpanel", "aria-labelledby": "sd-tab-" + group, tabIndex: 0 },
                 h("h3", { className: "sd-pane-title" }, GROUP_TITLES[group]), h("div", { className: "sd-pane-sub" }, "值只在 SQLite 提交成功后视为已保存。关闭对话框不会丢弃已提交的值。"),
                 groupItems.map(item => { const id = "sd-control-" + item.key; const val = draft[item.key]; let control; if (item.type === "boolean") control = h("input", { id, className: "sd-switch", type: "checkbox", role: "switch", checked: Boolean(val), "aria-label": item.label, onChange: event => update(item, event.target.checked) }); else if (item.type === "integer") { const invalid = !Number.isInteger(val) || val < item.min || val > item.max; control = h("div", { className: "sd-integer-control" }, h("input", { id, type: "number", inputMode: "numeric", min: item.min, max: item.max, step: 1, value: val === "" ? "" : String(val), "aria-label": item.label, "aria-invalid": invalid ? "true" : undefined, "aria-describedby": id + "-hint", onChange: event => update(item, event.target.value) }), h("span", { id: id + "-hint", className: "sd-range-hint", "aria-live": "polite" }, invalid ? item.min + "–" + item.max + " 的整数" : "0 关闭 · 默认 30 · 最大 3600")); } else if (item.type === "string") control = h("input", { id, className: "sd-input sd-string-setting", type: "text", maxLength: 1024, value: val, "aria-label": item.label, "aria-describedby": id + "-hint", autoComplete: "off", spellCheck: false, onChange: event => update(item, event.target.value) }); else control = h("select", { id, value: val, "aria-label": item.label, onChange: event => update(item, event.target.value) }, item.choices.map(choice => h("option", { key: String(choice), value: String(choice) }, item.type === "enum-number" ? (choice === 0 ? "关闭（0）" : String(choice)) : String(choice))));
-                  return h("div", { className: "sd-setting", key: item.key }, h("div", { className: "sd-setting-info" }, h("label", { className: "sd-setting-label", htmlFor: id }, item.label), h("div", { className: "sd-setting-desc" }, h("code", { style: { fontSize: "9.5px", opacity: .7 } }, item.key), item.key === "layout.autoSelectNewTab" ? "。关闭后，新会话不抢占已有活动会话的标签、分屏或键盘焦点；尚无活动会话时仍选中。" : item.key === "layout.confirmCloseWindow" ? "。已有连接/连接中会话时，退出前询问数量并可取消。" : item.key === "layout.confirmCloseSession" ? "。只关闭目标 SSH 会话及其传输，不影响其它标签。" : item.key === "terminal.keepaliveSeconds" ? "。每跳独立发送 OpenSSH keepalive；0 关闭，连续三次最多等 15 秒无响应即断开。下一连接或重连生效。" : item.key === "transfer.downloadDirectory" ? "。可填本机绝对路径或 ~；留空使用用户 Downloads。只在真正开始下载时创建/写入，不会因编辑设置而创建目录。" : item.apply === "immediate" ? "。保存提交后立即跨窗口生效。" : "。不重建现有终端；保留给下一次连接/新终端使用。" )), h("div", { className: "sd-setting-control" }, h("span", { className: "sd-apply-tag " + (item.apply === "immediate" ? "" : "deferred") }, applyLabel(item)), control));
+                  return h("div", { className: "sd-setting", key: item.key }, h("div", { className: "sd-setting-info" }, h("label", { className: "sd-setting-label", htmlFor: id }, item.label), h("div", { className: "sd-setting-desc" }, h("code", { style: { fontSize: "9.5px", opacity: .7 } }, item.key), item.key === "layout.autoSelectNewTab" ? "。关闭后，新会话不抢占已有活动会话的标签、分屏或键盘焦点；尚无活动会话时仍选中。" : item.key === "layout.confirmCloseWindow" ? "。已有连接/连接中会话时，退出前询问数量并可取消。" : item.key === "layout.confirmCloseSession" ? "。只关闭目标 SSH 会话及其传输，不影响其它标签。" : item.key === "terminal.keepaliveSeconds" ? "。每跳独立发送 OpenSSH keepalive；0 关闭，连续三次最多等 15 秒无响应即断开。下一连接或重连生效。" : item.key === "transfer.downloadDirectory" ? "。可填本机绝对路径或 ~；留空使用用户 Downloads。只在真正开始下载时创建/写入，不会因编辑设置而创建目录。" : item.key === "editor.program" ? "。留空使用系统默认程序（Windows 记事本 / macOS open / Linux xdg-open）；只作为 argv[0]，不经过 shell。保存后对下一次打开生效，不结束已打开的编辑会话。" : item.key === "editor.arguments" ? "。按空白拆分为 argv 列表，{file} 替换为临时副本的绝对路径；模板不含 {file} 时把副本路径追加到末尾。不经过 shell 展开。" : item.apply === "immediate" ? "。保存提交后立即跨窗口生效。" : "。不重建现有终端；保留给下一次连接/新终端使用。" )), h("div", { className: "sd-setting-control" }, h("span", { className: "sd-apply-tag " + (item.apply === "immediate" ? "" : "deferred") }, applyLabel(item)), control));
                 }),
                 h("div", { style: { marginTop: "12px" } }, h("button", { className: "sd-btn ghost", onClick: resetGroup, disabled: saving }, "本组恢复默认（草稿）")))),
             h("footer", { className: "sd-modal-foot" }, h("div", { className: "sd-modal-message " + message.kind, role: message.kind === "error" ? "alert" : "status", "aria-live": "polite" }, message.text || (dirty ? "有 " + changedKeys.length + " 项未保存；当前界面仍使用已提交值。" : "所有修改均已提交")), h("div", { className: "sd-modal-actions" }, h("button", { className: "sd-btn ghost", onClick: () => { if (!dirty) { onClose(); return; } if (window.confirm('放弃未保存的设置修改？')) onClose(); }, disabled: saving }, "取消"), h("button", { className: "sd-btn primary", onClick: save, disabled: !dirty || saving }, saving ? "提交中…" : "应用并保存")))));

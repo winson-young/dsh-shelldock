@@ -1,6 +1,6 @@
 /** ShellDock remote tool pages: files, transfers, tunnels, processes, network, commands. Plain React.createElement so the harness bundle stays dependency-free. */
 
-import { FilesTool as FileBrowser, invalidateFileBrowser } from './file-browser.js';
+import { FilesTool as FileBrowser, invalidateFileBrowser, EditorSessionsPane } from './file-browser.js';
 import { ConflictDialog } from './transfer-dialog.js';
 
 export function formatBytes(n) {
@@ -155,7 +155,11 @@ function SessionUnavailable(props) {
     const disconnected = activeSession.status === 'disconnected', failed = activeSession.status === 'failed';
     const title = disconnected ? '文件 · SSH 连接已断开' : failed ? '文件 · 连接失败，无法读取远端目录' : '文件 · 正在建立 SSH 连接';
     const text = disconnected ? '旧目录已隐藏，不会把缓存或上次结果当作实时读取成功；请重新连接此会话，再从新的 SFTP 通道浏览。' : failed ? '文件浏览需要已连接的 SSH 会话；请修正连接问题后重试。' : '连接完成后才会读取此会话的 SFTP 目录；当前不显示任何旧目录内容。';
-    return h('div', { className: 'xd-tool xd-files xd-files-unavailable', role: 'status', 'data-session-status': activeSession.status }, h('strong', null, title), h('p', null, text));
+    // Stage 04.7: external editor sessions are host-owned, so they stay readable while the
+    // SFTP listing is unavailable; retry is disabled with the disconnect reason until reconnect.
+    return h('div', { className: 'xd-tool xd-files xd-files-unavailable', 'data-session-status': activeSession.status },
+      h('div', { role: 'status' }, h('strong', null, title), h('p', null, text)),
+      sid ? h(EditorSessionsPane, { h, R, api: props.api, sessionId: sid, notify: props.notify }) : null);
   }
   return h('div', { className: 'xd-tool xd-placeholder', role: 'status' }, h('strong', null, tool.label + ' · 等待已连接的 SSH 会话'), h('p', null, tool.hint + '。建立连接后此页自动载入当前会话的数据；尚未连接时不会展示模拟内容。'));
 }

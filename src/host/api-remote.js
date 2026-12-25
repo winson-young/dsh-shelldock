@@ -554,7 +554,7 @@ async function readDownload(transfers, id, res) {
   })
 }
 
-export async function handleRemoteApi({ req, res, route, url, method, send, readJson, logger, connections, terminal, transfers, monitor, pendingExec, openLocal = openLocalTarget }) {
+export async function handleRemoteApi({ req, res, route, url, method, send, readJson, logger, connections, terminal, transfers, monitor, pendingExec, editor = null, openLocal = openLocalTarget }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
   // Live transfer conflict discovery, raw streaming staging and retry are method-specific operations, not GET reads.
   // Keep this dispatch before the GET/POST branches so PUT /transfers/upload-stage/file reaches the raw-body handler.
@@ -650,6 +650,12 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
       await readDownload(transfers, url.searchParams.get('id'), res)
       return true
+    }
+    if (route === '/editor/list') {
+      if (!editor) throw fail(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务不可用')
+      const sessionId = url.searchParams.get('sessionId')
+      if (typeof sessionId !== 'string' || !sessionId) throw fail(400, 'INVALID_SESSION', '缺少有效的 sessionId')
+      return send(res, 200, { ok: true, sessions: editor.list({ sessionId }) }), true
     }
     if (route === '/monitor/sample') {
       const sessionId = url.searchParams.get('sessionId')
@@ -798,6 +804,24 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       if (typeof id !== 'string' || !id) throw fail(400, 'INVALID_TRANSFER_ID', '缺少传输 id')
       if (body.conflictPolicy !== undefined) return send(res, 200, { ok: true, transfer: await transfers.retry(id, { conflictPolicy: body.conflictPolicy }) }), true
       return send(res, 200, { ok: true, transfer: await transfers.retry(id) }), true
+    }
+    if (route === '/editor/open') {
+      if (!editor) throw fail(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务不可用')
+      const body = await readJson(req, 16 * 1024)
+      if (typeof body.sessionId !== 'string' || !body.sessionId) throw fail(400, 'INVALID_SESSION', '缺少有效的 sessionId')
+      if (typeof body.path !== 'string' || !body.path || body.path.length > 4096 || body.path.includes('\0') || !body.path.startsWith('/') || body.path.endsWith('/')) {
+        throw fail(400, 'INVALID_PATH', 'path 必须是以 / 开头且不以 / 结尾的远端普通文件绝对路径')
+      }
+      const result = await editor.open({ sessionId: body.sessionId, path: body.path })
+      return send(res, 200, { ok: true, session: result.session, reused: result.reused === true }), true
+    }
+    if (route === '/editor/action') {
+      if (!editor) throw fail(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务不可用')
+      const body = await readJson(req, 16 * 1024)
+      if (typeof body.id !== 'string' || !body.id) throw fail(400, 'INVALID_EDITOR_SESSION_ID', '缺少外部编辑器会话 id')
+      if (typeof body.action !== 'string' || !body.action) throw fail(400, 'INVALID_EDITOR_ACTION', '缺少外部编辑器动作')
+      const session = await editor.act({ id: body.id, action: body.action, confirm: body.confirm === true })
+      return send(res, 200, { ok: true, session }), true
     }
     if (route === '/commands/run') {
       const body = await readJson(req, MAX_COMMAND + 1024)

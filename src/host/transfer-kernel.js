@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 export const TRANSFER_CHUNK_BYTES = 64 * 1024
 export const TRANSFER_POLICIES = Object.freeze(['overwrite', 'skip'])
@@ -249,6 +249,7 @@ async function uploadOneFile({ sftp, localPath, target, overwrite, tag, hooks })
   const openingPath = remoteJoin(remoteParent(target), temp)
   const flags = 'wx'
   let handle = null
+  let opened = false
   let local = null
   let complete = false
   try {
@@ -303,6 +304,200 @@ async function uploadOneFile({ sftp, localPath, target, overwrite, tag, hooks })
   } finally {
     if (local) { try { await local.close() } catch { /* ignore */ } }
   }
+}
+
+/**
+ * Publish an in-memory snapshot of text onto one existing remote file.
+ *
+ * Unlike the general manifest uploader, this transaction is used by the external
+ * editor where the uploaded bytes are already validated and frozen. It preserves
+ * the target's permission bits and ownership on the replacement, reports every
+ * failed cleanup/rollback instead of swallowing it, and attaches a transaction
+ * receipt to both successful and failed results so the caller can reconcile an
+ * interrupted publish after reconnecting.
+ */
+/** Hash one already-opened remote file with a caller-supplied byte cap; null means non-file, grew beyond the cap, or an unavailable size. */
+export async function hashRemoteFile(sftp, where, maxBytes) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) return null
+  let handle = null
+  try {
+    handle = await sftpCall(sftp, 'open', where, 'r')
+    const stat = await sftpCall(sftp, 'fstat', handle)
+    const size = Number(stat?.size)
+    if (kindFromAttrs(stat) !== 'file' || !Number.isFinite(size) || size > maxBytes) return null
+    const hash = createHash('sha256')
+    let position = 0
+    while (position <= maxBytes) {
+      const want = Math.min(TRANSFER_CHUNK_BYTES, maxBytes + 1 - position)
+      if (want <= 0) break
+      const buffer = Buffer.allocUnsafe(want)
+      const reading = await sftpCall(sftp, 'read', handle, buffer, 0, want, position)
+      const count = typeof reading === 'number' ? reading : Buffer.isBuffer(reading) ? reading.length : Number(reading?.bytesRead ?? 0)
+      if (!Number.isInteger(count) || count < 0 || count > want) throw new RangeError('SFTP returned an invalid read length')
+      if (count === 0) break
+      position += count
+      if (position > maxBytes) return null
+      hash.update(buffer.subarray(0, count))
+    }
+    await sftpCall(sftp, 'close', handle)
+    handle = null
+    return hash.digest('hex')
+  } finally {
+    if (handle !== null) { try { await sftpCall(sftp, 'close', handle) } catch { /* preserve the read error */ } }
+  }
+}
+
+async function verifyRemoteBackup(sftp, backup, expected) {
+  return await hashRemoteFile(sftp, backup, expected.size) === expected.sha256
+}
+
+export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, hooks = {}, allowCreate = false, expectedOriginal = null }) {
+  if (!Buffer.isBuffer(bytes)) throw kernelError('TRANSFER_SOURCE_INVALID', '回传内容必须是已读取的字节快照')
+  const checkpoint = typeof hooks.checkpoint === 'function' ? hooks.checkpoint : async () => {}
+  const onBytes = typeof hooks.onBytes === 'function' ? hooks.onBytes : async () => {}
+  const tag = shortTag()
+  const part = remoteJoin(remoteParent(target), remoteChildName(target, tag, 'part'))
+  const backup = part + '.bak'
+  const txn = {
+    version: 1, target, part, backup, targetExisted: null,
+    writtenSha256: sha256, writtenSize: bytes.length,
+    partWritten: false, backupMoved: false, published: false, rolledBack: false,
+    originalState: 'untouched', committed: false,
+    residualPart: false, residualBackup: false, needsRecovery: false,
+  }
+  let handle = null
+  let handled = false
+  let opened = false
+  const ambiguous = error => {
+    const code = error?.code
+    return [6, 7, 8, 'NOT_CONNECTED', 'SFTP_CONNECTION_LOST', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT'].includes(code)
+      || /not connected|no connection|connection (?:lost|closed|reset)|sftp session (?:closed|termination)/i.test(String(error?.message || ''))
+  }
+  try {
+    handle = await sftpCall(sftp, 'open', part, 'wx', { mode: 0o600 })
+    opened = true
+    let position = 0
+    while (position < bytes.length) {
+      await checkpoint()
+      const end = Math.min(bytes.length, position + TRANSFER_CHUNK_BYTES)
+      const chunk = bytes.subarray(position, end)
+      await writeAllChunks(sftp, handle, chunk, chunk.length, position)
+      position = end
+      await onBytes(chunk.length)
+    }
+    await checkpoint()
+    // A failed close must not be reported as a successfully written staging file.
+    await sftpCall(sftp, 'close', handle)
+    handle = null
+    txn.partWritten = true
+
+    let previous = null
+    try { previous = await sftpCall(sftp, 'lstat', target) }
+    catch (error) {
+      if (isMissingSftpError(error) && allowCreate) previous = null
+      else if (isMissingSftpError(error)) throw kernelError('TRANSFER_TARGET_MISSING', '远端目标文件已不存在')
+      else throw error
+    }
+    txn.targetExisted = previous !== null
+    if (previous !== null) {
+      if (kindFromAttrs(previous) !== 'file') throw kernelError('TRANSFER_TYPE_MISMATCH', '远端目标已不是普通文件')
+      if (typeof previous.mode !== 'number' || !Number.isFinite(previous.mode)) throw kernelError('TRANSFER_METADATA_UNAVAILABLE', '远端未提供可保留的文件权限，取消覆盖')
+      const attrs = { mode: previous.mode & 0o7777 }
+      let staged = null
+      let stagedKnown = false
+      try { staged = await sftpCall(sftp, 'lstat', part); stagedKnown = true } catch { staged = null }
+      // chown is only requested when the staging file actually differs from the
+      // original. Many servers refuse even a no-op chown by a non-root user.
+      if (Number.isFinite(previous.uid) && (!stagedKnown || (Number.isFinite(staged?.uid) && previous.uid !== staged.uid))) attrs.uid = previous.uid
+      if (Number.isFinite(previous.gid) && (!stagedKnown || (Number.isFinite(staged?.gid) && previous.gid !== staged.gid))) attrs.gid = previous.gid
+      try { await sftpCall(sftp, 'setstat', part, attrs) }
+      catch { throw kernelError('TRANSFER_METADATA_PRESERVE_FAILED', '无法在发布前保留远端原文件的权限或属主，取消覆盖') }
+    }
+
+    if (previous !== null) {
+      await checkpoint()
+      try { await sftpCall(sftp, 'rename', target, backup) }
+      catch (error) {
+        if (isMissingSftpError(error) && !txn.backupMoved) throw kernelError('TRANSFER_TARGET_MISSING', '远端目标文件已不存在')
+        if (ambiguous(error)) {
+          // The server may have performed the rename before the transport died.
+          // Keep both hidden files tracked; reconcile by inspecting them on reconnect.
+          txn.backupMoved = true; txn.originalState = 'unknown'; txn.residualBackup = true; txn.residualPart = true; txn.needsRecovery = true; handled = true
+        }
+        throw error
+      }
+      txn.backupMoved = true
+      txn.originalState = 'unknown'
+    }
+
+    try {
+      await checkpoint()
+      // The live baseline read and the publish are separate SFTP operations. Once
+      // the old target is moved aside, verify those exact backup bytes in bounded
+      // chunks before replacing it. A writer racing that window is restored, not lost.
+      if (previous !== null && expectedOriginal) {
+        const unchanged = await verifyRemoteBackup(sftp, backup, expectedOriginal)
+        if (!unchanged) throw kernelError('TRANSFER_BASELINE_CHANGED', '远端原文件在基线检查后已变化；已保留新内容并取消覆盖')
+      }
+      await sftpCall(sftp, 'rename', part, target)
+      txn.published = true; txn.committed = true; txn.originalState = previous === null ? 'created' : 'replaced'
+    } catch (publishError) {
+      if (previous === null) {
+        // A missing target was explicitly recreated with no backup. On an
+        // ambiguous rename keep the part name for reconciliation; otherwise
+        // the outer catch removes it and leaves the target absent.
+        if (ambiguous(publishError)) { txn.originalState = 'unknown'; txn.residualPart = true; txn.needsRecovery = true; handled = true }
+        throw publishError
+      }
+      let restored = false
+      try {
+        await sftpCall(sftp, 'rename', backup, target)
+        restored = true; txn.rolledBack = true; txn.backupMoved = false; txn.originalState = 'restored'
+      } catch (rollbackError) {
+        publishError.rollbackFailure = normalizeFailure(rollbackError)
+        txn.originalState = 'unknown'; txn.residualBackup = true; txn.residualPart = true; txn.needsRecovery = true
+      }
+      if (restored) {
+        try { await sftpCall(sftp, 'unlink', part); txn.residualPart = false }
+        catch (cleanupError) { publishError.partCleanupFailure = normalizeFailure(cleanupError); txn.residualPart = true; txn.needsRecovery = true }
+      }
+      handled = true
+      publishError.transaction = snapshotTransaction(txn)
+      throw publishError
+    }
+
+    // The new file is already published. Failure to remove the old backup does
+    // not undo the save, but it is recorded and retried rather than hidden.
+    if (previous !== null) {
+      try { await sftpCall(sftp, 'unlink', backup); txn.residualBackup = false }
+      catch (cleanupError) { txn.residualBackup = true; txn.needsRecovery = true; txn.cleanupFailure = normalizeFailure(cleanupError) }
+    }
+    return { bytes: bytes.length, chunks: Math.ceil(bytes.length / TRANSFER_CHUNK_BYTES), transaction: snapshotTransaction(txn) }
+  } catch (error) {
+    if (handle !== null) {
+      try { await sftpCall(sftp, 'close', handle) }
+      catch (closeError) { txn.closeFailure = normalizeFailure(closeError) }
+    }
+    // An SFTP open response can be lost after the server created our exclusive
+    // staging name. With no handle and no writes yet, keep that exact name in a
+    // recovery receipt; reconciliation removes it if present. The original is untouched.
+    if (handle === null && !opened && ambiguous(error) && !txn.committed && !txn.published) {
+      txn.residualPart = true; txn.needsRecovery = true
+    }
+    if (!handled && !txn.committed && !txn.published && txn.originalState !== 'unknown') {
+      if (opened) {
+        try { await sftpCall(sftp, 'unlink', part); txn.residualPart = false }
+        catch (cleanupError) { txn.residualPart = true; txn.needsRecovery = true; txn.cleanupFailure = normalizeFailure(cleanupError) }
+      }
+    }
+    if (error && typeof error === 'object' && !error.transaction) error.transaction = snapshotTransaction(txn)
+    throw error
+  }
+}
+
+function snapshotTransaction(txn) {
+  const { target, part, backup, targetExisted, writtenSha256, writtenSize, partWritten, backupMoved, published, rolledBack, originalState, committed, residualPart, residualBackup, needsRecovery, closeFailure, cleanupFailure } = txn
+  return { version: 1, target, part, backup, targetExisted, writtenSha256, writtenSize, partWritten, backupMoved, published, rolledBack, originalState, committed, residualPart, residualBackup, needsRecovery, ...(closeFailure ? { closeFailure } : {}), ...(cleanupFailure ? { cleanupFailure } : {}) }
 }
 
 /** Upload one normalized manifest to an SFTP destination through the single chunked kernel. */

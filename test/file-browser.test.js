@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage, FILE_SORT_COLUMNS, fileTypeLabel, normalizeFileLocale, compareRemoteEntries, sortRemoteEntries, remoteNameMatches, filterRemoteEntries, nextFileSort } from '../src/client/file-browser.js'
+import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage, FILE_SORT_COLUMNS, fileTypeLabel, normalizeFileLocale, compareRemoteEntries, sortRemoteEntries, remoteNameMatches, filterRemoteEntries, nextFileSort, externalEditorMessage, externalEditorStateLabel, externalEditorActionNotice, externalEditorActionKind, externalEditorOpenFailure, externalEditorRetryOutcome, externalEditorSessionActions } from '../src/client/file-browser.js'
 import { handleRemoteApi } from '../src/host/api-remote.js'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -324,4 +324,122 @@ test('FILE-01 API returns explicit status/code for permission, missing, non-dire
   await assert.rejects(list({ getSessionClient: () => ({}) }, '/bad\0path'), err => err.status === 400 && err.code === 'INVALID_PATH')
   const broken = { sftp(cb) { cb(Object.assign(new Error('Channel open failure'), { level: 'client-channel' })) } }; await assert.rejects(list({ getSessionClient: () => broken }), err => err.status === 502 && err.code === 'SFTP_UNAVAILABLE')
   const throws = { sftp() { throw new Error('Not connected') } }; await assert.rejects(list({ getSessionClient: () => throws }), err => err.status === 409 && err.code === 'NOT_CONNECTED')
+})
+
+test('EXT-01 action notices report success only for server-confirmed terminal states', () => {
+  const uploaded = { state: 'uploaded' };
+  const successOverwrite = externalEditorActionNotice('overwrite', uploaded);
+  assert.match(successOverwrite, /已按确认用本地副本覆盖远端原路径，并更新基线/);
+  assert.equal(externalEditorActionKind('overwrite', uploaded), '');
+  for (const state of ['error', 'conflict', 'editing', 'uploading', 'ended']) {
+    const session = state === 'error' ? { state, error: { message: '回传失败（EDITOR_PERMISSION_DENIED）：写入被拒绝' } }
+      : state === 'conflict' ? { state, conflict: { message: '远端在打开后已变化，未回传；本地副本保留。' } }
+      : state === 'ended' ? { state, cleanup: { removed: false, error: { message: 'permission denied' } } } : { state };
+    const notice = externalEditorActionNotice('overwrite', session);
+    assert.ok(!notice.includes('已按确认用本地副本覆盖'), 'non-uploaded overwrite never claims success: ' + state);
+    assert.match(notice, /未覆盖远端|覆盖失败|尚未确认成功|已结束编辑/, 'overwrite explains ' + state);
+    assert.equal(externalEditorActionKind('overwrite', session), 'error');
+    if (state !== 'editing') {
+      assert.ok(!externalEditorActionNotice('reload', session).includes('已按确认放弃本地未回传的修改'), 'non-editing reload never claims success: ' + state);
+      assert.equal(externalEditorActionKind('reload', session), 'error');
+    }
+  }
+  assert.match(externalEditorActionNotice('overwrite', { state: 'error', error: { message: '回传失败（EDITOR_PERMISSION_DENIED）：写入被拒绝' } }), /覆盖失败：.*回传失败（EDITOR_PERMISSION_DENIED）：写入被拒绝/);
+  assert.match(externalEditorActionNotice('overwrite', { state: 'conflict', conflict: { message: '远端在打开后已变化，未回传；本地副本保留。' } }), /未覆盖远端：会话处于冲突状态。远端在打开后已变化/);
+  const editing = { state: 'editing' };
+  assert.match(externalEditorActionNotice('reload', editing), /已按确认放弃本地未回传的修改，用远端当前内容重写本地副本并更新基线/);
+  assert.equal(externalEditorActionKind('reload', editing), '');
+  assert.match(externalEditorActionNotice('reload', uploaded), /重新载入尚未确认成功（当前状态：已回传）/);
+  assert.match(externalEditorActionNotice('reload', { state: 'conflict' }), /重新载入未完成，会话仍处于冲突状态/);
+})
+
+test('EXT-01 retry, end and cleanup notices distinguish confirmed upload/cleanup from failures', () => {
+  assert.match(externalEditorActionNotice('retry', { state: 'uploaded' }), /已重新回传并更新基线/);
+  assert.equal(externalEditorActionKind('retry', { state: 'uploaded' }), '');
+  const failed = { state: 'error', error: { message: 'SFTP 写入被拒绝（EACCES）' } };
+  assert.match(externalEditorActionNotice('retry', failed), /重试仍未成功：SFTP 写入被拒绝（EACCES）/);
+  assert.equal(externalEditorActionKind('retry', failed), 'error');
+  assert.match(externalEditorActionNotice('retry', { state: 'conflict', conflict: { message: '远端再次变化' } }), /已转为冲突状态，未覆盖远端/);
+  assert.equal(externalEditorActionKind('retry', { state: 'conflict' }), 'error');
+  for (const state of ['editing', 'uploading']) {
+    assert.ok(!externalEditorActionNotice('retry', { state }).includes('已重新回传并更新基线'), 'retry never reports success for ' + state);
+    assert.equal(externalEditorActionKind('retry', { state }), 'error');
+  }
+  // Ended without recoveryPending has no retry action; a confirmed ended receipt from recovery cleanup stays ended.
+  assert.ok(!externalEditorActionNotice('retry', { state: 'ended' }).includes('已重新回传并更新基线'));
+  assert.equal(externalEditorActionKind('retry', { state: 'ended' }), '');
+  assert.equal(externalEditorSessionActions({ state: 'ended' }).some(item => item.action === 'retry'), false);
+  const removed = { state: 'ended', cleanup: { removed: true } };
+  assert.equal(externalEditorActionNotice('cleanup', removed), '已清理临时副本。');
+  assert.equal(externalEditorActionKind('cleanup', removed), '');
+  assert.match(externalEditorActionNotice('end', removed), /已结束编辑并清理临时副本/);
+  assert.equal(externalEditorActionKind('end', removed), '');
+  const retained = { state: 'ended', cleanup: { removed: false, error: { message: 'EPERM：目录被占用' } } };
+  assert.equal(externalEditorStateLabel(retained), '已结束（清理失败）');
+  assert.match(externalEditorMessage(retained), /已结束编辑，但清理临时副本失败：EPERM：目录被占用/);
+  assert.match(externalEditorActionNotice('cleanup', retained), /清理临时副本失败：EPERM：目录被占用（临时目录仍保留，可再次清理）/);
+  assert.ok(!externalEditorActionNotice('cleanup', retained).includes('已清理临时副本'));
+  assert.equal(externalEditorActionKind('cleanup', retained), 'error');
+  assert.equal(externalEditorActionKind('end', retained), 'error');
+  assert.match(externalEditorActionNotice('cleanup', { state: 'ended' }), /清理结果未确认（当前状态：已结束）/);
+  assert.equal(externalEditorActionKind('cleanup', { state: 'ended' }), 'error');
+  assert.match(externalEditorActionNotice('cleanup', { state: 'uploaded' }), /清理结果未确认（当前状态：已回传）/);
+  assert.match(externalEditorActionNotice('end', { state: 'error', error: { message: '仍失败' } }), /结束编辑尚未确认成功（当前状态：失败）/);
+  assert.equal(externalEditorActionKind('end', { state: 'error' }), 'error');
+  assert.equal(externalEditorActionKind('cleanup', { state: 'error' }), 'error');
+})
+
+test('EXT-01 open failure toast never claims a temporary copy was not created', () => {
+  const notice = externalEditorOpenFailure('启动编辑器失败（EACCES）：路径被拒绝');
+  assert.equal(notice, '打开失败：启动编辑器失败（EACCES）：路径被拒绝');
+  assert.ok(!notice.includes('未创建临时副本') && !notice.includes('远端内容未改变'));
+  assert.equal(externalEditorOpenFailure(''), '打开失败：未知错误');
+})
+
+test('EXT-01 recoveryPending retry is cleanup-only and never reports a re-upload for uploaded or ended sessions', () => {
+  const uploadedPending = { state: 'uploaded', recoveryPending: true, lastUpload: { mode: 'save' } };
+  const uploadedClean = { ...uploadedPending, recoveryPending: false };
+  assert.equal(externalEditorRetryOutcome(uploadedClean, uploadedPending), 'cleanup');
+  assert.equal(externalEditorRetryOutcome(uploadedPending), 'pending-cleanup');
+  const uploadedToast = externalEditorActionNotice('retry', uploadedClean, uploadedPending);
+  assert.match(uploadedToast, /已清理上次回传留下的临时备份/);
+  assert.match(uploadedToast, /未再次回传本地内容/);
+  assert.ok(!uploadedToast.includes('已重新回传') && !uploadedToast.includes('并更新基线'));
+  assert.equal(externalEditorActionKind('retry', uploadedClean), '');
+  assert.equal(externalEditorActionKind('retry', uploadedPending), 'error');
+  assert.match(externalEditorActionNotice('retry', uploadedPending, uploadedPending), /仍待重试.*不会再次回传本地内容/);
+
+  const endedPending = { state: 'ended', recoveryPending: true, cleanup: { removed: false, error: { message: 'EPERM' } }, lastUpload: { mode: 'save' } };
+  const endedClean = { ...endedPending, recoveryPending: false };
+  assert.equal(externalEditorRetryOutcome(endedClean, endedPending), 'cleanup-ended');
+  const endedToast = externalEditorActionNotice('retry', endedClean, endedPending);
+  assert.match(endedToast, /清理.*远端临时备份并完成恢复事务/);
+  assert.match(endedToast, /编辑保持已结束，未重启监视，也未再次回传本地内容/);
+  assert.ok(!endedToast.includes('已重新回传'));
+  assert.equal(externalEditorActionKind('retry', endedClean), '');
+  assert.equal(externalEditorActionKind('retry', endedPending), 'error');
+  assert.match(externalEditorActionNotice('retry', endedPending, endedPending), /编辑保持已结束.*不会再次回传本地内容或重启监视/);
+  assert.equal(externalEditorRetryOutcome({ state: 'uploaded', lastUpload: { mode: 'recovery' } }), 'recovery');
+  assert.match(externalEditorActionNotice('retry', { state: 'uploaded', lastUpload: { mode: 'recovery' } }), /已确认上次已提交的回传内容.*未再次回传本地内容/);
+  assert.match(externalEditorActionNotice('retry', { state: 'uploaded' }), /已重新回传并更新基线/);
+
+  assert.equal(externalEditorStateLabel(uploadedPending), '已回传（待清理）');
+  assert.match(externalEditorMessage(uploadedPending), /临时备份清理待重试；不会再次回传本地内容/);
+  assert.equal(externalEditorStateLabel(endedPending), '已结束（清理失败·远端待清理）');
+  assert.match(externalEditorMessage(endedPending), /远端临时备份\/恢复事务仍待重试清理，不会重新启动监视或再次回传本地内容/);
+
+  const uploadedActions = externalEditorSessionActions(uploadedPending);
+  assert.equal(uploadedActions.find(item => item.action === 'retry').label, '重试清理');
+  assert.match(uploadedActions.find(item => item.action === 'retry').title, /不会再次回传本地内容/);
+  assert.equal(uploadedActions.some(item => item.action === 'cleanup'), false);
+  assert.equal(externalEditorSessionActions(uploadedClean).some(item => item.action === 'retry'), false);
+  const endedActions = externalEditorSessionActions(endedPending);
+  assert.equal(endedActions.find(item => item.action === 'retry').label, '重试清理');
+  assert.match(endedActions.find(item => item.action === 'retry').title, /编辑保持已结束，不会重启监视/);
+  assert.ok(endedActions.some(item => item.action === 'cleanup'));
+  assert.equal(endedActions.some(item => item.action === 'end'), false);
+  const blocked = externalEditorSessionActions({ ...uploadedPending, disconnected: true, retryBlockedReason: '请先重新连接原标签' });
+  assert.equal(blocked.find(item => item.action === 'retry').disabled, true);
+  assert.match(blocked.find(item => item.action === 'retry').title, /请先重新连接原标签/);
+  assert.equal(externalEditorSessionActions({ state: 'error', retryBlockedReason: '稍后再试' }).find(item => item.action === 'retry').label, '重试回传');
 })

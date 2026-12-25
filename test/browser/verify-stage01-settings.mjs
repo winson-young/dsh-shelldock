@@ -41,6 +41,10 @@ const DEFAULTS = {
   'terminal.keepaliveSeconds': 30,
   'transfer.confirmOverwrite': true,
   'transfer.concurrent': 2,
+  'transfer.downloadDirectory': '',
+  'transfer.askDownloadLocation': false,
+  'editor.program': '',
+  'editor.arguments': '{file}',
   'monitor.refreshMs': 2000,
 }
 const APPLY = {
@@ -48,6 +52,7 @@ const APPLY = {
   'layout.confirmCloseSession': 'immediate', 'layout.showGrid': 'immediate', 'terminal.cursorStyle': 'next-terminal',
   'terminal.encoding': 'next-connection', 'terminal.copyOnSelect': 'immediate', 'terminal.rightClickPaste': 'immediate',
   'terminal.keepaliveSeconds': 'next-connection', 'transfer.confirmOverwrite': 'immediate', 'transfer.concurrent': 'immediate',
+  'transfer.downloadDirectory': 'immediate', 'transfer.askDownloadLocation': 'immediate', 'editor.program': 'next-open', 'editor.arguments': 'next-open',
   'monitor.refreshMs': 'immediate',
 }
 const LABELS = {
@@ -55,12 +60,14 @@ const LABELS = {
   'layout.confirmCloseSession': '关闭 SSH 会话标签前确认', 'layout.showGrid': '显示区域边界', 'terminal.cursorStyle': '光标形状',
   'terminal.encoding': '编码', 'terminal.copyOnSelect': '选中即复制', 'terminal.rightClickPaste': '右键粘贴', 'terminal.keepaliveSeconds': '保活间隔（秒）',
   'transfer.confirmOverwrite': '覆盖前确认', 'transfer.concurrent': '并发传输数', 'monitor.refreshMs': '监控刷新周期',
+  'transfer.downloadDirectory': '默认下载目录', 'transfer.askDownloadLocation': '每次下载时询问保存位置',
+  'editor.program': '外部编辑器程序', 'editor.arguments': '外部编辑器参数模板',
 }
 const GROUPS = {
   general: ['general.reduceMotion', 'general.addressBarStyle'],
   layout: ['layout.autoSelectNewTab', 'layout.confirmCloseWindow', 'layout.confirmCloseSession', 'layout.showGrid'],
   terminal: ['terminal.cursorStyle', 'terminal.encoding', 'terminal.copyOnSelect', 'terminal.rightClickPaste', 'terminal.keepaliveSeconds'],
-  transfer: ['transfer.confirmOverwrite', 'transfer.concurrent'],
+  transfer: ['transfer.confirmOverwrite', 'transfer.concurrent', 'transfer.downloadDirectory', 'transfer.askDownloadLocation', 'editor.program', 'editor.arguments'],
   monitor: ['monitor.refreshMs'],
 }
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -80,7 +87,8 @@ function startSshFixture() {
   const clients = new Set()
   const state = {
     shellInput: '', execCommands: [], monitorTick: 0, sftpReads: 0, sftpWrites: 0,
-    pendingWrites: [], completedWrites: [], sftpOpened: 0, sftpClosed: 0, clients: [],
+    pendingWrites: [], completedWrites: [], sftpOpened: 0, sftpClosed: 0, clients: [], holdUploads: false,
+    releaseHeldWrites() {},
   }
   const attr = p => dirs.has(p)
     ? { mode: 0o040755, uid: 1000, gid: 1000, size: 0, atime: 1700000000, mtime: 1700000000 }
@@ -136,13 +144,13 @@ function startSshFixture() {
   function attachSftp(sftp) {
     const handles = new Map()
     let next = 0
-    const ctx = { held: [], closed: false }
+    const ctx = { held: [], closed: false, sftp }
     state.sftpOpened++
     const markChannelClosed = () => {
       if (ctx.closed) return
       ctx.closed = true
       state.sftpClosed++
-      for (const entry of ctx.held) entry.aborted = true
+      for (const entry of ctx.held) { entry.aborted = true; if (!entry.released) sftp.status(entry.reqid, STATUS_CODE.FAILURE) }
       state.pendingWrites = state.pendingWrites.filter(entry => entry.ctx !== ctx)
     }
     sftp.on('close', markChannelClosed)
@@ -178,9 +186,9 @@ function startSshFixture() {
       if (!h || h.kind !== 'file') return sftp.status(reqid, STATUS_CODE.FAILURE)
       state.sftpWrites++
       const name = path.posix.basename(h.path)
-      if (name.startsWith('hold-')) {
-        // Withhold STATUS so the real ssh2 fastPut and production transfer stay running until released/cancelled.
-        const entry = { reqid, name, path: h.path, size: data.length, ctx, aborted: false }
+      if (state.holdUploads && name.startsWith('.shelldock-') && name.endsWith('.part')) {
+        // Withhold STATUS on the kernel's hidden upload part so the production transfer stays running until cancelled.
+        const entry = { reqid, name, path: h.path, size: data.length, ctx, aborted: false, released: false }
         state.pendingWrites.push(entry)
         ctx.held.push(entry)
         return
@@ -220,7 +228,31 @@ function startSshFixture() {
     })
     sftp.on('CLOSE', (reqid, handle) => { handles.delete(Buffer.from(handle).toString('hex')); sftp.status(reqid, STATUS_CODE.OK) })
     sftp.on('SETSTAT', reqid => sftp.status(reqid, STATUS_CODE.OK))
+    // Production uploads publish a hidden same-directory part via standard SFTP RENAME; replacing an
+    // existing target first moves it to a backup name, then unlinks that backup after publishing.
+    sftp.on('RENAME', (reqid, oldPath, newPath) => {
+      const from = resolve(oldPath), to = resolve(newPath)
+      if (from === HOME || to === HOME || !from.startsWith(HOME + '/') || !to.startsWith(HOME + '/')) return sftp.status(reqid, STATUS_CODE.PERMISSION_DENIED)
+      if (!files.has(from)) return dirs.has(from) ? sftp.status(reqid, STATUS_CODE.FAILURE) : absent(reqid)
+      if (!dirs.has(path.posix.dirname(to)) || files.has(to) || dirs.has(to)) return sftp.status(reqid, STATUS_CODE.FAILURE)
+      const data = files.get(from); files.delete(from); files.set(to, data)
+      sftp.status(reqid, STATUS_CODE.OK)
+    })
+    sftp.on('REMOVE', (reqid, remote) => {
+      const target = resolve(remote)
+      if (target === HOME || !target.startsWith(HOME + '/')) return sftp.status(reqid, STATUS_CODE.PERMISSION_DENIED)
+      if (!files.has(target)) return dirs.has(target) ? sftp.status(reqid, STATUS_CODE.FAILURE) : absent(reqid)
+      files.delete(target); sftp.status(reqid, STATUS_CODE.OK)
+    })
     sftp.on('error', () => {})
+    state.releaseHeldWrites = () => {
+      for (const entry of [...state.pendingWrites]) {
+        if (entry.aborted || entry.released) continue
+        entry.released = true
+        state.pendingWrites = state.pendingWrites.filter(item => item !== entry)
+        entry.ctx.sftp.status(entry.reqid, STATUS_CODE.OK)
+      }
+    }
   }
   const hostKey = sshUtils.generateKeyPairSync('rsa', { bits: 2048 }).private
   const sshServer = new SshServer({ hostKeys: [hostKey] }, client => {
@@ -501,7 +533,7 @@ try {
   current.fixture = await startSshFixture()
   current.runtime = await startRuntime(current.store, current.fixture, dataDir)
 
-  // The catalog is the 13 live Stage 01/02 settings, not the retired 17-item list.
+  // The catalog is the 18 live settings including Stage 04.6 download and Stage 04.7 external-editor preferences.
   const initial = await bootstrap()
   assert.deepEqual(Object.keys(initial.values).sort(), Object.keys(DEFAULTS).sort(), 'only the implemented settings are returned')
   assert.deepEqual(initial.warnings, [], 'fresh store has no settings warnings')
@@ -538,7 +570,7 @@ try {
       assert.equal(await control.getAttribute('aria-label'), LABELS[key], 'accessible label for ' + key)
       assert.equal(await control.evaluate(el => el.closest('.sd-setting').querySelector('.sd-setting-label').textContent), LABELS[key])
       const tag = await control.evaluate(el => el.closest('.sd-setting').querySelector('.sd-apply-tag').textContent)
-      const expectedTag = APPLY[key] === 'immediate' ? '立即生效' : APPLY[key] === 'next-terminal' ? '下一个新终端生效' : '重连或新连接生效'
+      const expectedTag = APPLY[key] === 'immediate' ? '立即生效' : APPLY[key] === 'next-terminal' ? '下一个新终端生效' : APPLY[key] === 'next-open' ? '下次打开文件生效' : '重连或新连接生效'
       assert.equal(tag, expectedTag, 'apply-boundary tag for ' + key)
       const kind = await control.evaluate(el => el.tagName === 'SELECT' ? 'select' : el.type)
       if (key === 'terminal.keepaliveSeconds') {
@@ -547,11 +579,16 @@ try {
         assert.equal(await control.inputValue(), String(DEFAULTS[key]))
       } else if (kind === 'select') {
         const choices = await control.locator('option').evaluateAll(options => options.map(o => o.value))
-        const expectedChoices = key === 'terminal.cursorStyle' ? ['block', 'bar', 'underline']
+        const expectedChoices = key === 'general.addressBarStyle' ? ['path', 'breadcrumb']
+          : key === 'terminal.cursorStyle' ? ['block', 'bar', 'underline']
           : key === 'terminal.encoding' ? ['utf-8', 'gb18030']
-          : key === 'transfer.concurrent' ? ['1', '2', '4'] : ['1000', '2000', '5000']
+          : key === 'transfer.concurrent' ? ['1', '2', '3', '4']
+          : key === 'monitor.refreshMs' ? ['1000', '2000', '5000'] : null
+        assert.ok(expectedChoices, 'select control has declared choices in catalog: ' + key)
         assert.deepEqual(choices, expectedChoices, 'choices for ' + key)
         assert.equal(await control.inputValue(), String(DEFAULTS[key]))
+      } else if (kind === 'text') {
+        assert.equal(await control.inputValue(), String(DEFAULTS[key]), 'text default for ' + key)
       } else {
         assert.equal(kind, 'checkbox')
         assert.equal(await control.isChecked(), DEFAULTS[key])
@@ -559,8 +596,8 @@ try {
       seenCatalog.push(LABELS[key])
     }
   }
-  assert.equal(seenCatalog.length, 14)
-  console.log('PASS catalog: real options center renders the 14 settings in 5 groups (no sync), labels/choices/defaults/apply tags match; saved-value controls are SQLite-backed')
+  assert.equal(seenCatalog.length, 18)
+  console.log('PASS catalog: real options center renders the 18 settings in 5 groups, labels/choices/defaults/apply tags match; saved-value controls are SQLite-backed')
 
   const cssState = () => current.page.evaluate(() => {
     const root = document.querySelector('.sd-root')
@@ -691,13 +728,14 @@ try {
   assert.equal((await bootstrap()).values['terminal.copyOnSelect'], false)
   console.log('PASS terminal.copyOnSelect: default false wrote nothing; true copied exact terminal selection ' + JSON.stringify(copied) + ' on real mouseup; false stopped immediately; same terminal id')
 
-  // transfer.confirmOverwrite: real window.confirm on same-name SFTP upload. Dismiss skips; accept and off both overwrite bytes.
+  // transfer.confirmOverwrite: the real custom conflict decision dialog on same-name SFTP upload. Cancel keeps remote bytes; overwrite and off both write bytes.
   await page.locator('#sd-tool-tab-files').click()
   const filesPane = page.locator('#sd-tool-pane .xd-tool.xd-files')
   await filesPane.waitFor({ state: 'visible', timeout: 10000 })
   await until(async () => (await filesPane.locator('table').innerText()).includes('notes.txt'), 'remote file listing loaded')
   const remoteNotes = () => current.fixture.remoteBytes('notes.txt')
   const uploadRecords = async name => (await liveTransfers()).filter(t => t.name === name && (t.direction === 'upload' || t.kind === 'upload'))
+  const conflictDialog = () => filesPane.locator('.xd-transfer-conflict-dialog[role="alertdialog"]')
   const originalNotes = Buffer.from(remoteNotes())
   assert.equal(originalNotes.toString(), 'original-remote-notes\n')
   const guardedBytes = Buffer.from('OVERWRITE_DISMISS_MUST_NOT_APPLY\n')
@@ -705,24 +743,34 @@ try {
   const beforeGuardTasks = (await uploadRecords('notes.txt')).length
   const guardedPath = path.join(dataDir, 'upload-guard', 'notes.txt'); await mkdir(path.dirname(guardedPath), { recursive: true }); await writeFile(guardedPath, guardedBytes)
   await page.setInputFiles('.xd-file-input', guardedPath)
-  await until(() => current.lastDialogMessage?.includes('远端目录已存在同名文件'), 'overwrite confirmation appeared')
-  assert.equal(current.lastDialogType, 'confirm')
-  assert.ok(current.lastDialogMessage.includes('notes.txt') && current.lastDialogMessage.includes('取消则跳过此文件'), 'dialog explains exact file and skip-on-cancel: ' + current.lastDialogMessage)
+  await conflictDialog().waitFor({ state: 'visible', timeout: 10000 })
+  await until(() => page.evaluate(() => document.activeElement?.classList.contains('xd-conflict-overwrite')), 'default focus on overwrite decision')
+  const guardDialogText = await conflictDialog().innerText()
+  assert.ok(guardDialogText.includes('远端目录「/home/tester」已有与本次上传同名的项目') && guardDialogText.includes('notes.txt') && guardDialogText.includes('覆盖同名文件'), 'conflict dialog names the remote directory, exact file and replace action: ' + guardDialogText.slice(0, 300))
+  assert.ok(guardDialogText.includes('覆盖：替换同名文件') && guardDialogText.includes('取消：不写入、不入队、不重试。') && guardDialogText.includes('默认焦点在“覆盖并继续”'), 'conflict dialog discloses overwrite, skip, cancel and default-focus behavior')
+  assert.equal(current.lastDialogMessage, null, 'conflict decision is the in-page alertdialog, not a native window.confirm')
+  await page.keyboard.press('Escape')
+  await conflictDialog().waitFor({ state: 'detached', timeout: 5000 })
   await sleep(450)
-  assert.equal((await uploadRecords('notes.txt')).length, beforeGuardTasks, 'dismissed overwrite must not enqueue an upload')
-  assert.ok(remoteNotes().equals(originalNotes), 'dismissed overwrite keeps remote bytes intact')
+  assert.equal((await uploadRecords('notes.txt')).length, beforeGuardTasks, 'cancelled conflict decision must not enqueue an upload')
+  assert.ok(remoteNotes().equals(originalNotes), 'cancelled conflict decision keeps remote bytes intact')
   assert.equal(await filesPane.locator('.sd-banner.error').count(), 0)
 
   const acceptedBytes = Buffer.from('OVERWRITE_ACCEPT_APPLIED_0123456789\n')
   current.dialogMode = 'accept'; current.lastDialogMessage = null
   const acceptedPath = path.join(dataDir, 'upload-accept', 'notes.txt'); await mkdir(path.dirname(acceptedPath), { recursive: true }); await writeFile(acceptedPath, acceptedBytes)
   await page.setInputFiles('.xd-file-input', acceptedPath)
+  await conflictDialog().waitFor({ state: 'visible', timeout: 10000 })
+  const acceptedDialogText = await conflictDialog().innerText()
+  assert.ok(acceptedDialogText.includes('notes.txt') && acceptedDialogText.includes('覆盖同名文件'), 'accepted conflict dialog shows the exact conflicting file before replacing it')
+  await conflictDialog().locator('.xd-conflict-overwrite').click()
+  await conflictDialog().waitFor({ state: 'detached', timeout: 5000 })
   const acceptedRecord = await until(async () => {
     const records = await uploadRecords('notes.txt')
     return records.length === beforeGuardTasks + 1 && records.at(-1).state === 'done' ? records.at(-1) : false
   }, 'accepted overwrite real SFTP upload done')
   assert.equal(acceptedRecord.size, acceptedBytes.length)
-  assert.ok(current.lastDialogMessage?.includes('远端目录已存在同名文件「notes.txt」'), 'accepted overwrite showed the confirm body')
+  assert.equal(current.lastDialogMessage, null, 'confirmed overwrite used the explicit in-page decision, not window.confirm')
   assert.ok(remoteNotes().equals(acceptedBytes), 'accepted overwrite replaces real SFTP bytes')
 
   await saveOne('transfer', 'transfer.confirmOverwrite', false)
@@ -735,15 +783,18 @@ try {
     const records = await uploadRecords('notes.txt')
     return records.length === tasksBeforeDirect + 1 && records.at(-1).state === 'done'
   }, 'overwrite with confirmation off queues immediately and finishes')
-  assert.equal(current.lastDialogMessage, null, 'confirmOverwrite=false must not show a window.confirm dialog')
+  assert.equal(await conflictDialog().count(), 0, 'confirmOverwrite=false must not show the conflict decision dialog')
+  assert.equal(current.lastDialogMessage, null, 'confirmOverwrite=false must not show a native confirm dialog')
   assert.ok(remoteNotes().equals(directBytes), 'disabled confirmation replaces remote bytes directly')
   assert.equal((await bootstrap()).values['transfer.confirmOverwrite'], false)
   assert.equal((await openTerminals())[0].terminalId, t1.terminalId)
-  console.log('PASS transfer.confirmOverwrite: default true dialog names notes.txt; dismiss kept original bytes and enqueued nothing; accept replaced them; saved false uploaded new bytes with zero dialog; terminal kept')
+  console.log('PASS transfer.confirmOverwrite: default true in-page alertdialog names remote dir/notes.txt, defaults focus to overwrite and Escape cancels with no enqueue; explicit overwrite replaced SFTP bytes; saved false replaced directly with zero dialog; terminal kept')
 
   // transfer.concurrent: actual production transfer service drives real SFTP fastPut tasks; hold WRITE replies to observe running slots.
   const enqueueHold = async (name, content) => postJson('/transfers/upload', { sessionId: t1.sessionId, name, remoteDir: '.', dataBase64: Buffer.from(content).toString('base64') })
   const activePendingWrites = () => current.fixture.state.pendingWrites.filter(entry => !entry.aborted).length
+  // Production uploads first write to a hidden '.shelldock-*.part' and publish by RENAME; hold every such WRITE from here on.
+  current.fixture.state.holdUploads = true
   for (const letter of ['A', 'B', 'C', 'D']) await enqueueHold('hold-cap-' + letter, 'capacity-' + letter + '-' + 'x'.repeat(1024))
   let count = await until(async () => { const n = await transferCounts('hold-cap-'); return n.running === 2 && n.queued === 2 ? n : false }, 'default concurrency=2 runs two hold writes and queues two')
   await until(() => activePendingWrites() === 2, 'two real SFTP WRITE packets are awaiting server STATUS')
@@ -757,7 +808,7 @@ try {
   }, 'transfer UI shows two running and two queued with default concurrency')
   const totalAfterFour = (await liveTransfers()).length
   assert.equal(totalAfterFour, beforeGuardTasks + 6, 'accepted upload, direct upload and four held uploads persist as transfer records')
-  await until(async () => (await transfersPane.innerText()).includes('排队与活动任务 4 个，共 ' + totalAfterFour + ' 个'), 'transfer toolbar reports four active jobs and the persisted total')
+  await until(async () => (await transfersPane.innerText()).includes('全部会话 · 进行中 2 · 排队 2 · 共 ' + totalAfterFour + ' 个 · 并发上限 2'), 'transfer toolbar reports two running, two queued and the persisted total')
 
   await saveOne('transfer', 'transfer.concurrent', 4)
   count = await until(async () => { const n = await transferCounts('hold-cap-'); return n.running === 4 && n.queued === 0 ? n : false }, 'increasing concurrency to 4 immediately starts two queued transfers')
@@ -779,10 +830,18 @@ try {
     return active.length
   }
   assert.equal(await cancelActive('hold-cap-'), 4)
+  const cancelledCap = (await liveTransfers()).filter(t => t.name.startsWith('hold-cap-'))
+  assert.equal(cancelledCap.length, 4)
+  assert.ok(cancelledCap.every(t => t.state === 'cancelled'), 'all four active jobs report cancelled while their in-flight WRITE is still owned')
+  assert.equal(activePendingWrites(), 4, 'cooperative cancellation keeps the in-flight upload channels until the server acknowledges WRITE')
+  current.fixture.state.releaseHeldWrites()
   await until(async () => {
     const items = (await liveTransfers()).filter(t => t.name.startsWith('hold-cap-') && ['running', 'queued'].includes(t.state))
-    return items.length === 0 && activePendingWrites() === 0
-  }, 'cancelling the four held transfers releases SFTP channels')
+    const residual = [...current.fixture.files.keys()].filter(p => path.posix.basename(p).startsWith('.shelldock-') || path.posix.basename(p).startsWith('hold-cap-'))
+    return items.length === 0 && activePendingWrites() === 0 && residual.length === 0 && current.fixture.state.sftpClosed === current.fixture.state.sftpOpened
+  }, 'cancelled uploads close handles/channels and remove hidden parts without publishing')
+  const afterCancelCap = [...current.fixture.files.keys()]
+  assert.equal(afterCancelCap.filter(p => path.posix.basename(p).startsWith('.shelldock-') || path.posix.basename(p).startsWith('hold-cap-')).length, 0, 'cancelled upload responses never publish a target or leave a hidden part')
   await until(async () => (await countsUiRows()).running === 0 && (await countsUiRows()).queued === 0, 'UI clears active rows after cancellation')
 
   for (const letter of ['A', 'B', 'C']) await enqueueHold('hold-limit-' + letter, 'limit-' + letter + '-' + 'x'.repeat(1024))
@@ -790,7 +849,7 @@ try {
   await until(() => activePendingWrites() === 1, 'one real SFTP WRITE held at concurrency 1')
   const totalAfterLimit = (await liveTransfers()).length
   assert.equal(totalAfterLimit, totalAfterFour + 3, 'three more held uploads extend the transfer record list')
-  await until(async () => (await transfersPane.innerText()).includes('排队与活动任务 3 个，共 ' + totalAfterLimit + ' 个'), 'toolbar counts three active jobs and the persisted total')
+  await until(async () => (await transfersPane.innerText()).includes('全部会话 · 进行中 1 · 排队 2 · 共 ' + totalAfterLimit + ' 个 · 并发上限 1'), 'toolbar counts one running, two queued and the persisted total')
   let rows = await countsUiRows(); assert.equal(rows.running, 1); assert.equal(rows.queued, 2)
   await saveOne('transfer', 'transfer.concurrent', 2)
   await until(async () => { const n = await transferCounts('hold-limit-'); return n.running === 2 && n.queued === 1 ? n : false }, 'raising to 2 starts one queued real transfer')
@@ -801,10 +860,13 @@ try {
   await until(async () => { const n = await countsUiRows(); return n.running === 3 && n.queued === 0 }, 'UI reflects concurrency 4')
   await until(() => activePendingWrites() === 3, 'three real SFTP WRITEs held after raising to 4')
   assert.equal(await cancelActive('hold-limit-'), 3)
+  current.fixture.state.releaseHeldWrites()
   await until(async () => {
     const items = (await liveTransfers()).filter(t => t.name.startsWith('hold-limit-') && ['running', 'queued'].includes(t.state))
-    return items.length === 0 && activePendingWrites() === 0
-  }, 'cleanup of held transfers')
+    const residual = [...current.fixture.files.keys()].filter(p => path.posix.basename(p).startsWith('.shelldock-') || path.posix.basename(p).startsWith('hold-limit-'))
+    return items.length === 0 && activePendingWrites() === 0 && residual.length === 0 && current.fixture.state.sftpClosed === current.fixture.state.sftpOpened
+  }, 'cleanup of cooperatively cancelled held transfers')
+  current.fixture.state.holdUploads = false
   assert.equal((await bootstrap()).values['transfer.concurrent'], 4)
   console.log('PASS transfer.concurrent: real SFTP service/UI observed default 2 running+2 queued; UI save 4 -> 4 running immediately; save 1 kept 4 running; after cancel 3 new jobs gave 1+2 -> UI 2 gives 2+1 -> UI 4 gives 3+0; persisted 4')
 
@@ -1002,9 +1064,10 @@ try {
   // Persist a complete known state baseline before simulating real SQLite write failure.
   const beforeFailure = await bootstrap()
   assert.deepEqual(beforeFailure.values, {
-    'general.reduceMotion': true, 'layout.autoSelectNewTab': true, 'layout.confirmCloseWindow': true, 'layout.confirmCloseSession': true, 'layout.showGrid': false,
+    'general.addressBarStyle': 'path', 'general.reduceMotion': true, 'layout.autoSelectNewTab': true, 'layout.confirmCloseWindow': true, 'layout.confirmCloseSession': true, 'layout.showGrid': false,
     'terminal.cursorStyle': 'underline', 'terminal.encoding': 'utf-8', 'terminal.copyOnSelect': false, 'terminal.rightClickPaste': true, 'terminal.keepaliveSeconds': 0,
-    'transfer.confirmOverwrite': false, 'transfer.concurrent': 4, 'monitor.refreshMs': 1000,
+    'transfer.confirmOverwrite': false, 'transfer.concurrent': 4, 'transfer.downloadDirectory': '', 'transfer.askDownloadLocation': false,
+    'editor.program': '', 'editor.arguments': '{file}', 'monitor.refreshMs': 1000,
   })
   const liveTerminalIdsBeforeFailure = (await openTerminals()).map(t => t.terminalId)
 
@@ -1018,7 +1081,7 @@ try {
   assert.deepEqual(afterInvalidEnum.warnings, [])
   const cursorAfterInvalidEnum = await page.locator('.xd-term-screen').getAttribute('data-cursor-shape')
   assert.equal(cursorAfterInvalidEnum, 'underline', 'rejected enum does not alter the active terminal or its UI')
-  console.log('PASS SET-01/2 invalid enum POST: terminal.cursorStyle=sideways with valid sibling monitor.refreshMs=5000 -> HTTP 400 {code:INVALID_VALUE,message:设置值无效：terminal.cursorStyle}; revision ' + afterInvalidEnum.revision + ' and all 13 values unchanged; live cursor/UI untouched')
+  console.log('PASS SET-01/2 invalid enum POST: terminal.cursorStyle=sideways with valid sibling monitor.refreshMs=5000 -> HTTP 400 {code:INVALID_VALUE,message:设置值无效：terminal.cursorStyle}; revision ' + afterInvalidEnum.revision + ' and all 18 values unchanged; live cursor/UI untouched')
 
   // SET-01/2(B): a real SQLite write-lock failure, not an injected store fault or a CAS conflict.
   // Hold RESERVED with a second native SQLite connection; production store has busyTimeout=120ms, maxRetries=0.
@@ -1067,7 +1130,7 @@ try {
   assert.deepEqual((await openTerminals()).map(t => t.terminalId), liveTerminalIdsBeforeFailure, 'failed settings save does not reconnect/rebuild terminals')
   assert.equal(await page.locator('.xd-term-screen').getAttribute('data-cursor-shape'), 'underline')
   assert.equal(current.errors.length, requestErrorsBefore, 'failed save produces no uncaught page error')
-  console.log('PASS SET-01/2 SQLite write failure: real BEGIN IMMEDIATE lock -> POST /settings 503 STORE_BUSY; UI shows visible role=alert 未保存/修改未提交, draft (confirmOverwrite + showGrid) retained and retry enabled; persisted revision=' + rollbackBootstrap.revision + ' and all 13 values unchanged, old CSS and all 3 live terminals untouched')
+  console.log('PASS SET-01/2 SQLite write failure: real BEGIN IMMEDIATE lock -> POST /settings 503 STORE_BUSY; UI shows visible role=alert 未保存/修改未提交, draft (confirmOverwrite + showGrid) retained and retry enabled; persisted revision=' + rollbackBootstrap.revision + ' and all 18 values unchanged, old CSS and all 3 live terminals untouched')
 
   // Release the real lock, then retry the SAME dirty dialog without reopening or redoing edits.
   blocker.exec('ROLLBACK'); blocker.close(); blocker = null
@@ -1090,7 +1153,7 @@ try {
   assert.ok(alpha(cssAfterRecovery.zoneBorder) > 0.1 && cssAfterRecovery.zoneImage.includes('gradient'), 'showGrid=true becomes immediately effective after retry')
   assert.ok(cssAfterRecovery.durations.every(v => v === 0), 'unrelated reduceMotion=true still effective')
   assert.deepEqual((await openTerminals()).map(t => t.terminalId), liveTerminalIdsBeforeFailure)
-  console.log('PASS SET-01/2 lock released -> same draft retried: POST 200, revision ' + revisionBeforeFailure + '->' + afterRecovery.revision + ', confirmOverwrite=false->true and showGrid=false->true committed, all other 11 valid settings preserved; both immediate effects (border/gradient restored, reduceMotion still no transitions) live without rebuild')
+  console.log('PASS SET-01/2 lock released -> same draft retried: POST 200, revision ' + revisionBeforeFailure + '->' + afterRecovery.revision + ', confirmOverwrite=false->true and showGrid=false->true committed, all other 16 valid settings preserved; both immediate effects (border/gradient restored, reduceMotion still no transitions) live without rebuild')
 
   // Stop the whole runtime/store and damage persisted rows using native SQLite directly (simulating damaged/legacy bad values).
   assert.deepEqual(current.errors, [], 'original browser page had no uncaught errors')
@@ -1105,7 +1168,7 @@ try {
     assert.equal(Number(setRaw.run('"sideways"', 'terminal.cursorStyle').changes), 1)
     assert.equal(Number(setRaw.run('"forever"', 'terminal.keepaliveSeconds').changes), 1)
     assert.equal(Number(setRaw.run('9999', 'monitor.refreshMs').changes), 1)
-    assert.equal(Number(mutator.prepare("SELECT COUNT(*) AS n FROM settings WHERE value_json NOT IN ('null')").get().n), 13)
+    assert.equal(Number(mutator.prepare("SELECT COUNT(*) AS n FROM settings WHERE value_json NOT IN ('null')").get().n), 18)
   } finally { mutator.close() }
 
   // Real cold reopen: store tolerates per-row damage, UI surfaces every warning, defaults are live, good rows survive.
@@ -1117,10 +1180,11 @@ try {
   const recovered = await bootstrap()
   assert.equal(recovered.revision, afterRecovery.revision, 'damaged read does not advance revision')
   assert.deepEqual(recovered.values, {
-    'general.reduceMotion': true, 'layout.autoSelectNewTab': true, 'layout.confirmCloseWindow': true, 'layout.confirmCloseSession': true, 'layout.showGrid': true,
+    'general.addressBarStyle': 'path', 'general.reduceMotion': true, 'layout.autoSelectNewTab': true, 'layout.confirmCloseWindow': true, 'layout.confirmCloseSession': true, 'layout.showGrid': true,
     'terminal.cursorStyle': 'block', 'terminal.encoding': 'utf-8', 'terminal.copyOnSelect': false, 'terminal.rightClickPaste': true, 'terminal.keepaliveSeconds': 30,
-    'transfer.confirmOverwrite': true, 'transfer.concurrent': 4, 'monitor.refreshMs': 2000,
-  }, '4 corrupt rows independently fall back to their own defaults; 9 valid persisted values survive')
+    'transfer.confirmOverwrite': true, 'transfer.concurrent': 4, 'transfer.downloadDirectory': '', 'transfer.askDownloadLocation': false,
+    'editor.program': '', 'editor.arguments': '{file}', 'monitor.refreshMs': 2000,
+  }, '4 corrupt rows independently fall back to their own defaults; 14 valid persisted values survive')
   assert.equal(recovered.warnings.filter(w => w.code === 'INVALID_SETTING').map(w => w.key).sort().join(','), ['monitor.refreshMs', 'terminal.cursorStyle', 'terminal.encoding', 'terminal.keepaliveSeconds'].sort().join(','))
   for (const key of ['monitor.refreshMs', 'terminal.cursorStyle', 'terminal.encoding', 'terminal.keepaliveSeconds']) {
     assert.ok(recovered.warnings.some(w => w.code === 'INVALID_SETTING' && w.key === key && w.message === '设置已损坏，' + key + ' 已回退默认值'), 'per-key warning for ' + key)
@@ -1147,7 +1211,7 @@ try {
     }
   }
   const normalizedUi = Object.fromEntries(Object.entries(uiValues).map(([k, v]) => [k, typeof DEFAULTS[k] === 'number' ? Number(v) : v]))
-  assert.deepEqual(normalizedUi, recovered.values, 'all 14 real dialog controls display sanitized values, not stale draft or false saved values')
+  assert.deepEqual(normalizedUi, recovered.values, 'all 18 real dialog controls display sanitized values, not stale draft or false saved values')
   await closeSettings()
   const cssRecovered = await cssState()
   assert.equal(cssRecovered.grid, 'true'); assert.equal(cssRecovered.reduce, 'true')
@@ -1166,9 +1230,9 @@ try {
   await until(() => monitorRequestsAfterReopen.length >= 3, 'monitor requests using recovered default period', 180, 100)
   const recoveredGaps = monitorRequestsAfterReopen.slice(1, 3).map((at, i) => at - monitorRequestsAfterReopen[i])
   assert.ok(recoveredGaps.every(gap => gap >= 1600 && gap <= 2800), 'recovered monitor default 2000ms actual request gaps=' + JSON.stringify(recoveredGaps))
-  console.log('PASS SET-01/2 damaged native SQLite rows cold reopen: 4 invalid rows -> block/utf-8/keepalive30/refresh2000 independently with 4 INVALID_SETTING + 1 SETTINGS_JSON_CORRUPT warnings; revision still ' + recovered.revision + '; all 9 valid rows retained (incl. reduceMotion=true, concurrent=4, confirmOverwrite=true, confirmSession=true); persistent warning banner shows all 5 warnings; all 14 real controls show sanitized values; recovered terminal=block/utf-8/keepalive30000 and actual monitor gaps=' + JSON.stringify(recoveredGaps))
+  console.log('PASS SET-01/2 damaged native SQLite rows cold reopen: 4 invalid rows -> block/utf-8/keepalive30/refresh2000 independently with 4 INVALID_SETTING + 1 SETTINGS_JSON_CORRUPT warnings; revision still ' + recovered.revision + '; all 14 valid rows retained (incl. reduceMotion=true, concurrent=4, confirmOverwrite=true, confirmSession=true); persistent warning banner shows all 5 warnings; all 18 real controls show sanitized values; recovered terminal=block/utf-8/keepalive30000 and actual monitor gaps=' + JSON.stringify(recoveredGaps))
 
-  // Repair one setting via the real UI. Saving rewrites all 13 effective rows (clears corrupt JSON), preserves every valid value, and updates live monitor cadence immediately.
+  // Repair one setting via the real UI. Saving rewrites all 18 rows (clears corrupt JSON), preserves every valid value, and updates live monitor cadence immediately.
   const beforeRepair = await bootstrap()
   const repairCountBefore = monitorRequestsAfterReopen.length
   const repairStartedAt = Date.now()
@@ -1188,7 +1252,7 @@ try {
   const checkDb = new DatabaseSync(dbPath, { readOnly: true })
   let repairedRows
   try { repairedRows = checkDb.prepare('SELECT key,value_json FROM settings ORDER BY key').all() } finally { checkDb.close() }
-  assert.equal(repairedRows.length, 14)
+  assert.equal(repairedRows.length, 18)
   for (const [key, expected] of Object.entries(afterSave.values)) {
     const row = repairedRows.find(item => item.key === key)
     assert.ok(row); assert.deepEqual(JSON.parse(row.value_json), expected, 'SQLite row '+key+' is valid JSON and equals API value after repair')
@@ -1196,8 +1260,8 @@ try {
   assert.equal(JSON.parse(repairedRows.find(item => item.key === 'terminal.encoding').value_json), 'utf-8')
   assert.equal(JSON.parse(repairedRows.find(item => item.key === 'monitor.refreshMs').value_json), 5000)
   assert.deepEqual(current.errors, [], 'no uncaught browser errors during recovery')
-  console.log('PASS SET-01/2 UI repair: save monitor.refreshMs=5000 -> revision ' + beforeRepair.revision + '->' + afterSave.revision + ', warnings cleared, SQLite all 13 rows valid JSON, only monitor interval changed (other 12 incl. repaired fallbacks and valid reduceMotion/concurrent/confirmOverwrite retained); live monitor resampled after ' + immediateDelay + 'ms then periods ' + JSON.stringify(repairedGaps) + '; same terminal kept')
-  console.log('BROWSER_STAGE01_SETTINGS_OK: SET-01/1 + SET-01/2 — 13 settings UI-backed SQLite/production services/real Chrome')
+  console.log('PASS SET-01/2 UI repair: save monitor.refreshMs=5000 -> revision ' + beforeRepair.revision + '->' + afterSave.revision + ', warnings cleared, SQLite all 18 rows valid JSON, only monitor interval changed (other 17 incl. repaired fallbacks and valid reduceMotion/concurrent/confirmOverwrite retained); live monitor resampled after ' + immediateDelay + 'ms then periods ' + JSON.stringify(repairedGaps) + '; same terminal kept')
+  console.log('BROWSER_STAGE01_SETTINGS_OK: SET-01/1 + SET-01/2 — 18 settings UI-backed SQLite/production services/real Chrome')
 } catch (error) {
   console.error('BROWSER_STAGE01_SETTINGS_FAILED:', error && error.stack ? error.stack : error)
   if (current.page && !current.page.isClosed()) { console.error('PAGE URL', current.page.url()); try { console.error('PAGE ROOT', await current.page.locator('.sd-root').innerText().catch(() => '')) } catch {} }

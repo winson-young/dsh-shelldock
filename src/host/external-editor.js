@@ -1,0 +1,978 @@
+/**
+ * Stage 04.7 (EXT-01 / AC1–AC6) external editor service.
+ *
+ * Wired into the product: an explicit HTTP route set (see api-remote.js) drives this
+ * service, which reuses the Stage 04.0 spike primitives in external-editor-probe.js
+ * (private editable copy, argv-only detached launch, content-hash save detection,
+ * truthful directory removal) and the Stage 04.4 streaming kernel in transfer-kernel.js
+ * (64 KiB chunks + hidden same-directory part file published onto the original path).
+ *
+ * The probe module is unchanged by 04.7: its CLI, `probeInternals` and the five probe
+ * tests keep their 04.0 behaviour. Everything that makes this a product feature rather
+ * than a spike lives here: session identity/ownership, remote kind + size + UTF-8/NUL
+ * gates, live baseline re-check before every write, conflict/failure states with
+ * explicit decisions, connection-owner rebinding and cleanup reporting.
+ */
+import fsp from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { execFile } from 'node:child_process'
+import { TextDecoder } from 'node:util'
+import {
+  createEditableCopy, buildEditorInvocation, launchExternalEditor, fileFingerprint,
+  waitForStableSave, removeEditableDirectory, probeInternals,
+} from './external-editor-probe.js'
+import { replaceRemoteFile, hashRemoteFile, kindFromAttrs, isMissingSftpError, sftpCall, TRANSFER_CHUNK_BYTES } from './transfer-kernel.js'
+
+export const EDITOR_MAX_BYTES = 2 * 1024 * 1024
+export const EDITOR_POLL_MS = 120
+export const EDITOR_SETTLE_MS = 350
+export const EDITOR_TEMP_PREFIX = 'shelldock-editor-'
+export const EDITOR_STATES = Object.freeze(['editing', 'uploading', 'uploaded', 'conflict', 'error', 'ended'])
+export const EDITOR_ACTIONS = Object.freeze(['overwrite', 'reload', 'retry', 'end', 'cleanup'])
+/** How long one idle save-detection wait runs before re-arming with the same baseline. */
+const WATCH_IDLE_MS = 60000
+const MAX_REMOTE_PATH = 4096
+const decodeUtf8 = new TextDecoder('utf-8', { fatal: true })
+const sha256 = probeInternals.sha256
+const REMOTE_CONTENT_GATES = new Set(['EDITOR_TARGET_DIRECTORY', 'EDITOR_TARGET_SYMLINK', 'EDITOR_TARGET_NOT_FILE', 'EDITOR_TOO_LARGE', 'EDITOR_NOT_TEXT', 'EDITOR_NOT_UTF8'])
+
+function editorError(status, code, message, details) {
+  const error = new Error(message)
+  error.status = status
+  error.code = code
+  if (details !== undefined) error.details = details
+  return error
+}
+
+/** Argument templates are an argv list, never a shell string; quotes group one argument. */
+export function parseEditorArguments(template) {
+  const text = typeof template === 'string' ? template : ''
+  const args = []; let current = ''; let quote = null; let started = false
+  for (const ch of text) {
+    if (quote) { if (ch === quote) { quote = null; continue } current += ch; continue }
+    if (ch === '"' || ch === "'") { quote = ch; started = true; continue }
+    if (/\s/.test(ch)) { if (started) { args.push(current); current = ''; started = false } continue }
+    current += ch; started = true
+  }
+  if (quote) throw editorError(400, 'EDITOR_ARGUMENTS_INVALID', '外部编辑器参数模板的引号未闭合，无法解析为参数列表')
+  if (started) args.push(current)
+  return args
+}
+
+function withSftp(client, fn) {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const finish = (error, value) => { if (settled) return; settled = true; if (error) reject(error); else resolve(value) }
+    try {
+      client.sftp((err, sftp) => {
+        if (err) { finish(err); return }
+        Promise.resolve().then(() => fn(sftp)).then(
+          value => { try { sftp.end() } catch { /* channel close is best effort */ }; finish(null, value) },
+          error => { try { sftp.end() } catch { /* channel close is best effort */ }; finish(error) },
+        )
+      })
+    } catch (error) { finish(error) }
+  })
+}
+
+/** Read one remote text file through the current session's SFTP channel, enforcing every AC1 gate. */
+async function readRemoteText(client, remotePath, maxBytes) {
+  return withSftp(client, async sftp => {
+    let attrs
+    try { attrs = await sftpCall(sftp, 'lstat', remotePath) }
+    catch (error) {
+      if (isMissingSftpError(error)) {
+        const missing = editorError(404, 'EDITOR_REMOTE_MISSING', '远端文件不存在：' + remotePath)
+        missing.remoteMissing = true
+        throw missing
+      }
+      throw error
+    }
+    const kind = kindFromAttrs(attrs)
+    if (kind === 'directory') throw editorError(400, 'EDITOR_TARGET_DIRECTORY', '文件夹不能用外部编辑器打开：' + remotePath)
+    if (kind === 'symlink') throw editorError(400, 'EDITOR_TARGET_SYMLINK', '符号链接不能用外部编辑器打开（不跟随链接）：' + remotePath)
+    if (kind !== 'file') throw editorError(400, 'EDITOR_TARGET_NOT_FILE', '只有远端普通文件可以用外部编辑器打开：' + remotePath)
+    const declared = Number(attrs?.size)
+    if (Number.isFinite(declared) && declared > maxBytes) throw editorError(413, 'EDITOR_TOO_LARGE', '远端文件 ' + declared + ' 字节，超过外部编辑上限 ' + maxBytes + ' 字节：' + remotePath)
+    // Read a single opened handle in bounded chunks and fstat that same handle.
+    // A path swapped or grown after lstat therefore cannot smuggle an unbounded
+    // or non-regular object into memory, and the file is never loaded with readFile.
+    let handle = null
+    try {
+      try { handle = await sftpCall(sftp, 'open', remotePath, 'r') }
+      catch (error) {
+        if (isMissingSftpError(error)) {
+          const missing = editorError(404, 'EDITOR_REMOTE_MISSING', '远端文件不存在：' + remotePath)
+          missing.remoteMissing = true
+          throw missing
+        }
+        throw error
+      }
+      // SFTP v3 has no portable O_NOFOLLOW. Recheck the path after opening and
+      // after reading so a symlink left at the name is rejected even though the
+      // protocol may already have followed it. (A hostile swap-and-restore by the
+      // server owner is outside what SFTP v3 can attest; the same-handle checks
+      // still bound exactly which object was read.)
+      const rejectLinkAtPath = async () => {
+        let current
+        try { current = await sftpCall(sftp, 'lstat', remotePath) }
+        catch (error) { if (isMissingSftpError(error)) return; throw error }
+        const currentKind = kindFromAttrs(current)
+        if (currentKind === 'symlink') throw editorError(400, 'EDITOR_TARGET_SYMLINK', '符号链接不能用外部编辑器打开（不跟随链接）：' + remotePath)
+        if (currentKind === 'directory') throw editorError(400, 'EDITOR_TARGET_DIRECTORY', '文件夹不能用外部编辑器打开：' + remotePath)
+        if (currentKind !== 'file') throw editorError(400, 'EDITOR_TARGET_NOT_FILE', '只有远端普通文件可以用外部编辑器打开：' + remotePath)
+      }
+      await rejectLinkAtPath()
+      const opened = await sftpCall(sftp, 'fstat', handle)
+      const openedKind = kindFromAttrs(opened)
+      if (openedKind === 'directory') throw editorError(400, 'EDITOR_TARGET_DIRECTORY', '文件夹不能用外部编辑器打开：' + remotePath)
+      if (openedKind !== 'file') throw editorError(400, 'EDITOR_TARGET_NOT_FILE', '只有远端普通文件可以用外部编辑器打开：' + remotePath)
+      const openedSize = Number(opened?.size)
+      if (Number.isFinite(openedSize) && openedSize > maxBytes) throw editorError(413, 'EDITOR_TOO_LARGE', '远端文件 ' + openedSize + ' 字节，超过外部编辑上限 ' + maxBytes + ' 字节：' + remotePath)
+      const chunks = []
+      let total = 0
+      while (total <= maxBytes) {
+        const want = Math.min(TRANSFER_CHUNK_BYTES, maxBytes + 1 - total)
+        const buffer = Buffer.allocUnsafe(want)
+        const reading = await sftpCall(sftp, 'read', handle, buffer, 0, want, total)
+        const count = typeof reading === 'number' ? reading : Buffer.isBuffer(reading) ? reading.length : Number(reading?.bytesRead ?? 0)
+        if (!Number.isInteger(count) || count < 0 || count > want) throw new RangeError('SFTP returned an invalid read length')
+        if (count === 0) break
+        total += count
+        if (total > maxBytes) throw editorError(413, 'EDITOR_TOO_LARGE', '远端文件读取到超过 ' + maxBytes + ' 字节，超过外部编辑上限，未用外部文本编辑器打开：' + remotePath)
+        chunks.push(Buffer.from(buffer.subarray(0, count)))
+      }
+      await rejectLinkAtPath()
+      const bytes = Buffer.concat(chunks, total)
+      if (bytes.includes(0)) throw editorError(415, 'EDITOR_NOT_TEXT', '远端文件包含 NUL 字节，疑似二进制，未用外部文本编辑器打开：' + remotePath)
+      try { decodeUtf8.decode(bytes) }
+      catch { throw editorError(415, 'EDITOR_NOT_UTF8', '远端文件不能全文解码为 UTF-8 文本，未用外部文本编辑器打开：' + remotePath) }
+      return { bytes, size: bytes.length, sha256: sha256(bytes) }
+    } finally {
+      if (handle !== null) { try { await sftpCall(sftp, 'close', handle) } catch { /* channel cleanup still releases an unclosed handle */ } }
+    }
+  })
+}
+
+function remoteParentOf(remotePath) {
+  const index = remotePath.lastIndexOf('/')
+  if (index <= 0) return '/'
+  return remotePath.slice(0, index)
+}
+
+function remoteNameOf(remotePath) {
+  return remotePath.slice(remotePath.lastIndexOf('/') + 1)
+}
+
+/** Read and validate the exact bytes that will be uploaded. The returned bytes are frozen; no path is reread during publishing. */
+async function readLocalTextCopy(localPath, maxBytes) {
+  let handle
+  try { handle = await fsp.open(localPath, 'r') }
+  catch { throw editorError(409, 'EDITOR_LOCAL_COPY_MISSING', '本地临时副本不可读或已被删除，未回传任何远端内容。') }
+  try {
+    const stat = await handle.stat()
+    if (!stat.isFile()) throw editorError(422, 'EDITOR_LOCAL_COPY_INVALID', '本地临时副本已不再是普通文件，未回传任何远端内容。')
+    if (stat.size > maxBytes) throw editorError(413, 'EDITOR_LOCAL_TOO_LARGE', '本地临时副本为 ' + stat.size + ' 字节，超过外部编辑上限 ' + maxBytes + ' 字节，未回传任何远端内容。')
+    const buffer = Buffer.allocUnsafe(maxBytes + 1)
+    let total = 0
+    while (total < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, total, buffer.length - total, total)
+      if (!bytesRead) break
+      total += bytesRead
+    }
+    if (total > maxBytes) throw editorError(413, 'EDITOR_LOCAL_TOO_LARGE', '本地临时副本超过外部编辑上限 ' + maxBytes + ' 字节，未回传任何远端内容。')
+    const bytes = Buffer.from(buffer.subarray(0, total))
+    if (bytes.includes(0)) throw editorError(415, 'EDITOR_LOCAL_NOT_TEXT', '本地临时副本包含 NUL 字节，疑似二进制，未回传任何远端内容。')
+    try { decodeUtf8.decode(bytes) }
+    catch { throw editorError(415, 'EDITOR_LOCAL_NOT_UTF8', '本地临时副本不能全文解码为 UTF-8 文本，未回传任何远端内容。') }
+    return { bytes, size: bytes.length, sha256: sha256(bytes) }
+  } catch (error) {
+    if (error?.status) throw error
+    throw editorError(409, 'EDITOR_LOCAL_COPY_MISSING', '本地临时副本读取失败，未回传任何远端内容。')
+  } finally { try { await handle.close() } catch { /* the validated snapshot is already in memory */ } }
+}
+
+function invokeExecutable(file, args) {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { windowsHide: true }, (error, stdout) => error ? reject(error) : resolve(String(stdout || '')))
+  })
+}
+
+/** Replace inherited Windows temp-directory ACLs with a single full-control ACE for the current user SID. */
+export async function securePrivateDirectory(directory, { exec = invokeExecutable, systemRoot = process.env.SystemRoot || process.env.windir || 'C:\\Windows' } = {}) {
+  try {
+    // Never resolve whoami.exe/icacls.exe through PATH: DSH's MSYS tools put a
+    // GNU whoami earlier on PATH, which rejects /user and cannot return a SID.
+    const system32 = path.win32.join(systemRoot, 'System32')
+    const who = await exec(path.win32.join(system32, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'])
+    const identity = String(who).trim().split(',').map(part => part.replace(/"/g, '').trim())
+    const account = identity[0] || ''
+    const sid = identity.at(-1)
+    if (!account || !/^S-\d-/.test(sid || '')) throw new Error('SID unavailable')
+    const icacls = path.win32.join(system32, 'icacls.exe')
+    await exec(icacls, [directory, '/inheritance:r', '/grant:r', '*' + sid + ':(OI)(CI)F'])
+    // Exit 0 alone does not prove the effective DACL. Read it back and require
+    // exactly one full-control container/object ACE, with no inherited markers.
+    const effective = String(await exec(icacls, [directory]))
+    const aces = effective.split(/\r?\n/).map(line => line.trim()).filter(line => line.includes(':('))
+    const suffix = ':(OI)(CI)(F)'
+    const principal = aces[0]?.endsWith(suffix) ? aces[0].slice(0, -suffix.length).trim() : ''
+    if (aces.length !== 1 || !principal.toLowerCase().endsWith(' ' + account.toLowerCase())) throw new Error('unexpected effective DACL')
+    return { secured: true }
+  } catch {
+    return { secured: false, error: { code: 'EDITOR_PRIVATE_COPY_FAILED', message: '无法为临时副本目录设置仅当前用户可访问的 Windows 权限' } }
+  }
+}
+
+function localFailureReason(code) {
+  if (code === 'EDITOR_LOCAL_COPY_MISSING') return '本地临时副本不可读或已被删除'
+  if (code === 'EDITOR_LOCAL_COPY_CHANGED' || code === 'EDITOR_LOCAL_COPY_INVALID') return '本地临时副本不是可读取的普通文本文件'
+  if (code === 'EDITOR_LOCAL_TOO_LARGE') return '本地临时副本超过大小上限'
+  if (code === 'EDITOR_LOCAL_NOT_TEXT' || code === 'EDITOR_LOCAL_NOT_UTF8') return '本地临时副本不是有效的 UTF-8 文本'
+  return '本地临时副本校验失败'
+}
+
+function failureReason(code, fallback = '传输失败') {
+  if (code === 'EDITOR_PERMISSION_DENIED') return '远端权限不足'
+  if (code === 'EDITOR_DISCONNECTED') return '连接已断开'
+  if (code === 'EDITOR_REMOTE_MISSING') return '远端文件已不存在'
+  if (code === 'EDITOR_REMOTE_TYPE_CHANGED') return '远端目标已不是普通文件'
+  if (code === 'EDITOR_METADATA_PRESERVE_FAILED') return '无法保留远端原文件的权限或属主，已取消覆盖'
+  if (code === 'EDITOR_LOCAL_COPY_CHANGED' || code === 'EDITOR_LOCAL_COPY_INVALID') return localFailureReason(code)
+  if (code === 'EDITOR_UPLOAD_FAILED' || code === 'EDITOR_RELOAD_FAILED') return fallback
+  return fallback || '服务器未能完成操作'
+}
+
+function classifyFailure(error, fallback = 'EDITOR_UPLOAD_FAILED') {
+  const raw = error?.code
+  const message = String(error?.message || '')
+  if (raw === 3 || raw === 'EACCES' || /permission denied/i.test(message)) return 'EDITOR_PERMISSION_DENIED'
+  if ([6, 7, 8].includes(raw) || /not connected|no connection|connection (?:lost|closed)|sftp session (?:closed|termination)/i.test(message)) return 'EDITOR_DISCONNECTED'
+  return mapFailureCode(raw, fallback)
+}
+
+/** Kernel/SFTP failure codes map onto the external editor's named failure vocabulary. */
+function mapFailureCode(code, fallback = 'EDITOR_UPLOAD_FAILED') {
+  if (code === 'SFTP_PERMISSION_DENIED') return 'EDITOR_PERMISSION_DENIED'
+  if (code === 'SFTP_CONNECTION_LOST' || code === 'NOT_CONNECTED') return 'EDITOR_DISCONNECTED'
+  if (code === 'TRANSFER_TYPE_MISMATCH') return 'EDITOR_REMOTE_TYPE_CHANGED'
+  if (code === 'TRANSFER_SOURCE_CHANGED' || code === 'TRANSFER_SOURCE_INVALID') return 'EDITOR_LOCAL_COPY_CHANGED'
+  if (code === 'TRANSFER_TARGET_MISSING') return 'EDITOR_REMOTE_MISSING'
+  if (code === 'TRANSFER_METADATA_UNAVAILABLE' || code === 'TRANSFER_METADATA_PRESERVE_FAILED') return 'EDITOR_METADATA_PRESERVE_FAILED'
+  if (typeof code === 'string' && /^(?:EDITOR_|CONFLICT_)/.test(code)) return code
+  return fallback
+}
+
+export function createExternalEditorService({
+  connections,
+  getSettings = () => ({}),
+  tempDir = os.tmpdir(),
+  spawnImpl,
+  platform = process.platform,
+  env = process.env,
+  pollMs = EDITOR_POLL_MS,
+  settleMs = EDITOR_SETTLE_MS,
+  maxBytes = EDITOR_MAX_BYTES,
+  now = Date.now,
+  sleepImpl,
+  logger = null,
+  // Test seams. Production always uses the probe primitives and the streaming kernel.
+  createCopy = createEditableCopy,
+  fingerprint = fileFingerprint,
+  launch = launchExternalEditor,
+  watch = waitForStableSave,
+  removeDirectory = removeEditableDirectory,
+  uploadCopy = replaceRemoteFile,
+  secureDirectory = null,
+  exposeLocalPaths = false,
+} = {}) {
+  if (!connections || typeof connections.getSessionClient !== 'function') throw new TypeError('connections is required')
+  const records = new Map()
+  const watchers = new Set()
+  const opening = new Map()
+  let disposed = false
+
+  const stamp = () => new Date(now()).toISOString()
+  const launchOptions = { env, platform, ...(spawnImpl ? { spawnImpl } : {}) }
+  const protectDirectory = secureDirectory || (platform === 'win32' ? securePrivateDirectory : null)
+
+  /** Never expose raw fs errors here: they commonly contain the absolute private copy path. */
+  function cleanupReport(result) {
+    const removed = result?.removed === true
+    const code = typeof result?.error?.code === 'string' && /^[A-Z0-9_]+$/.test(result.error.code) ? result.error.code : 'CLEANUP_FAILED'
+    return {
+      removed,
+      ...(removed ? {} : { error: { code, message: '无法删除本地临时副本，可能仍被外部编辑器占用；请关闭编辑器后重试清理。' } }),
+      attemptedAt: stamp(),
+    }
+  }
+
+  async function removeCopy(directory) {
+    try { return cleanupReport(await removeDirectory(directory)) }
+    catch { return cleanupReport({ removed: false, error: { code: 'CLEANUP_FAILED' } }) }
+  }
+
+  function ownerOf(sessionId) {
+    let transferOwner = null
+    try { transferOwner = typeof connections.getTransferOwner === 'function' ? connections.getTransferOwner(sessionId) : null } catch { transferOwner = null }
+    if (typeof transferOwner === 'string' && transferOwner) return { transferOwner, ownerKey: transferOwner }
+    return { transferOwner: null, ownerKey: 'session:' + sessionId }
+  }
+
+  /** Current connection for a record, following the 04.6 owner key across a same-tab reconnect. */
+  function lookupConnection(record) {
+    if (record.transferOwner && typeof connections.getTransferConnection === 'function') {
+      let current = null
+      try { current = connections.getTransferConnection(record.transferOwner) } catch { current = null }
+      if (current?.client && !current.client.destroyed) return { sessionId: current.sessionId, client: current.client }
+      return null
+    }
+    const client = typeof connections.getSessionClient === 'function' ? connections.getSessionClient(record.sessionId) : null
+    return client && !client.destroyed ? { sessionId: record.sessionId, client } : null
+  }
+
+  function snapshot(record) {
+    const connection = lookupConnection(record)
+    const disconnected = !connection
+    const retryable = record.state === 'error' || ((record.state === 'uploaded' || record.state === 'ended') && Boolean(record.pendingRecovery))
+    const out = {
+      id: record.id,
+      sessionId: connection ? connection.sessionId : record.sessionId,
+      ownerKey: record.transferOwner,
+      remotePath: record.remotePath,
+      remoteDir: record.remoteDir,
+      filename: record.filename,
+      ...(exposeLocalPaths ? { localPath: record.localPath, directory: record.directory } : {}),
+      state: record.state,
+      baseline: { sha256: record.baseline.sha256, size: record.baseline.size },
+      local: { sha256: record.localSha, size: record.localSize },
+      uploadedSha: record.uploadedSha || null,
+      uploadedAt: record.uploadedAt || null,
+      reloadedAt: record.reloadedAt || null,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+      endedAt: record.endedAt || null,
+      conflict: record.conflict ? { ...record.conflict } : null,
+      error: record.error ? { ...record.error } : null,
+      cleanup: record.cleanup ? { ...record.cleanup } : null,
+      lastUpload: record.lastUpload ? { ...record.lastUpload } : null,
+      editor: { ...record.editor },
+      disconnected,
+      canRetry: retryable && !disconnected,
+      retryBlockedReason: retryable && disconnected ? '所属连接已断开，请先在原标签重新连接再重试。' : null,
+      recoveryPending: Boolean(record.pendingRecovery),
+    }
+    return out
+  }
+
+  function serialize(record, task) {
+    const next = record.chain.then(task, task)
+    record.chain = next.then(() => undefined, () => undefined)
+    return next
+  }
+
+  function noteConflict(record, code, message, extra = {}) {
+    record.state = 'conflict'
+    record.conflict = { code, message, ...extra, at: stamp() }
+    record.error = null
+    record.updatedAt = stamp()
+    if (typeof extra.localSha === 'string') record.watchedSha = extra.localSha
+  }
+
+  function noteError(record, code, message) {
+    // Ending an edit is irreversible, including when a later remote-cleanup retry
+    // fails. Keep the ended receipt visible; never revive its watcher or save mode.
+    if (record.state !== 'ended') record.state = 'error'
+    record.error = { code, message, at: stamp() }
+    record.updatedAt = stamp()
+  }
+
+  /** Inspect the remote side of an interrupted transaction after reconnecting. Never overwrite a target whose bytes are not ours. */
+  async function reconcilePending(record, connection) {
+    const pending = record.pendingRecovery
+    // Only a still-acknowledged uploaded save is a cleanup-only pass. Recovering
+    // an error/conflict is a recovery receipt even if readback matched earlier.
+    const keepSavedReceipt = (record.state === 'uploaded' || record.state === 'ended') && Boolean(record.lastUpload)
+    if (!pending) return { resolved: true, committed: false }
+
+    function noteUnresolved(view, network = false) {
+      record.pendingRecovery = view
+      const unknown = view.originalState === 'unknown' || (!view.committed && view.originalState !== 'untouched' && view.originalState !== 'restored')
+      noteError(record, 'EDITOR_RECOVERY_PENDING', network
+        ? '连接已断开，上次回传的恢复或清理尚未完成；未再次写入远端内容，请保持连接后重试。'
+        : unknown
+          ? '上次回传中断后，远端原内容尚未确认恢复，可能仍保存在同目录的隐藏备份中；未再次写入。请由管理员检查并恢复原文件，不要手动覆盖或删除隐藏文件。'
+          : '上次回传留下的隐藏临时文件尚未清理，未再次写入；请保持连接后重试清理。')
+      return { resolved: false, committed: false }
+    }
+
+    let view
+    try {
+      view = await withSftp(connection.client, async sftp => {
+        const next = { ...pending }
+        const statOrNull = async where => {
+          try { return await sftpCall(sftp, 'lstat', where) }
+          catch (error) { if (isMissingSftpError(error)) return null; throw error }
+        }
+        const removeResidual = async (where, key) => {
+          if (!next[key]) return true
+          const attrs = await statOrNull(where)
+          if (!attrs) { next[key] = false; return true }
+          if (kindFromAttrs(attrs) !== 'file') return false
+          try { await sftpCall(sftp, 'unlink', where); next[key] = false; return true }
+          catch { return false }
+        }
+        const clearResiduals = async () => {
+          let ok = await removeResidual(next.backup, 'residualBackup')
+          const partOk = await removeResidual(next.part, 'residualPart')
+          return ok && partOk
+        }
+        const finish = async () => {
+          next.resolved = next.committed || next.originalState === 'untouched' || next.originalState === 'restored'
+            ? await clearResiduals() : false
+          next.needsRecovery = !next.resolved
+          return next
+        }
+        const matches = async (where, expected, maxBytes) => {
+          if (!expected || !Number.isSafeInteger(maxBytes) || maxBytes < 0) return false
+          try { return await hashRemoteFile(sftp, where, maxBytes) === expected } catch { return false }
+        }
+
+        if (next.committed || next.originalState === 'replaced') {
+          const targetAttrs = await statOrNull(next.target)
+          if (!targetAttrs || kindFromAttrs(targetAttrs) !== 'file') { next.resolved = false; next.needsRecovery = true; return next }
+          return finish()
+        }
+        if (next.originalState === 'untouched' || next.originalState === 'restored') return finish()
+
+        const backupAttrs = await statOrNull(next.backup)
+        const targetAttrs = await statOrNull(next.target)
+        if (backupAttrs && kindFromAttrs(backupAttrs) === 'file') {
+          if (!targetAttrs) {
+            try {
+              await sftpCall(sftp, 'rename', next.backup, next.target)
+              next.originalState = 'restored'; next.rolledBack = true; next.backupMoved = false; next.residualBackup = false
+              return finish()
+            } catch { next.resolved = false; next.needsRecovery = true; return next }
+          }
+          if (kindFromAttrs(targetAttrs) !== 'file') { next.resolved = false; next.needsRecovery = true; return next }
+          if (await matches(next.target, next.writtenSha256, next.writtenSize)) {
+            next.committed = true; next.published = true; next.originalState = 'replaced'; next.backupMoved = false
+            // The original is still on disk under the backup name: it must be removed.
+            next.residualBackup = true
+            return finish()
+          }
+          // The target is neither absent nor our exact upload, and the original is
+          // still in the backup. Never destroy either version automatically.
+          next.resolved = false; next.needsRecovery = true; return next
+        }
+        // No backup is visible. A transport error may have hidden a completed
+        // rollback/publish from us, so recognise only exact byte matches.
+        if (targetAttrs && kindFromAttrs(targetAttrs) === 'file') {
+          if (!backupAttrs && await matches(next.target, next.writtenSha256, next.writtenSize)) {
+            next.committed = true; next.published = true; next.originalState = 'replaced'; next.backupMoved = false; next.residualBackup = false
+            return finish()
+          }
+          if (!backupAttrs && await matches(next.target, next.expectedOriginalSha256, next.expectedOriginalSize)) {
+            next.originalState = next.rolledBack ? 'restored' : 'untouched'; next.backupMoved = false; next.residualBackup = false
+            return finish()
+          }
+        }
+        // Explicit overwrite may recreate a file that was absent when the write began.
+        // If the target is still absent, a leftover part is our unpublished bytes;
+        // discard it and return to the original (absent) state.
+        if (!backupAttrs && !targetAttrs && next.targetExisted === false) { next.originalState = 'untouched'; return finish() }
+        if (!backupAttrs && next.rolledBack) { next.originalState = 'restored'; return finish() }
+        next.resolved = false; next.needsRecovery = true; return next
+      })
+    } catch {
+      return noteUnresolved({ ...pending }, true)
+    }
+
+    if (view.resolved) {
+      record.pendingRecovery = null
+      if (view.committed && record.lastUpload) record.lastUpload = { ...record.lastUpload, cleanupPending: false }
+    } else {
+      const result = noteUnresolved(view)
+      return result
+    }
+    if (view.committed) {
+      const wasEnded = record.state === 'ended'
+      const sha = view.writtenSha256
+      record.baseline = { sha256: sha, size: view.writtenSize }
+      record.uploadedSha = sha
+      record.uploadedAt = stamp()
+      // A cleanup-only retry already has an acknowledged save receipt: keep its
+      // mode and other facts while clearing the now-resolved cleanup flag.
+      record.lastUpload = { ...(record.lastUpload || {}), at: record.uploadedAt, sha256: sha, size: view.writtenSize, mode: keepSavedReceipt ? record.lastUpload.mode : 'recovery', verified: true, cleanupPending: false, chunks: Math.ceil(view.writtenSize / TRANSFER_CHUNK_BYTES) }
+      // Reconciliation may finish after the user ended editing; never revive an ended watcher.
+      if (!wasEnded) {
+        record.watchedSha = sha
+        record.localSha = sha
+        record.localSize = view.writtenSize
+        record.state = 'uploaded'
+      }
+      record.error = null; record.conflict = null; record.updatedAt = stamp()
+    }
+    return { resolved: true, committed: view.committed === true }
+  }
+
+  async function attemptUpload(record, localHint, mode) {
+    const connection = lookupConnection(record)
+    if (!connection) {
+      record.watchedSha = localHint?.sha256 || record.watchedSha
+      noteError(record, 'EDITOR_DISCONNECTED', '所属连接已断开，无法回传；请先在原标签重新连接，再重试回传。')
+      return
+    }
+    if (!record.transferOwner && connection.sessionId !== record.sessionId) record.sessionId = connection.sessionId
+
+    // Resolve an interrupted earlier publish/cleanup before allowing another write.
+    const recovery = await reconcilePending(record, connection)
+    if (!recovery.resolved) return
+    // A recovered commit with no newer stable save already is the requested result.
+    if (recovery.committed && mode !== 'overwrite' && localHint?.sha256 === record.uploadedSha) return
+
+    // Validate and freeze the exact local bytes. Nothing below rereads this path.
+    let local
+    try { local = await readLocalTextCopy(record.localPath, maxBytes) }
+    catch (error) {
+      const code = mapFailureCode(error?.code, 'EDITOR_LOCAL_COPY_MISSING')
+      record.watchedSha = localHint?.sha256 || record.watchedSha
+      noteError(record, code, '回传前校验本地临时副本失败（' + localFailureReason(code) + '），未写入任何远端内容，本地副本保留。')
+      return
+    }
+    record.localSha = local.sha256; record.localSize = local.size; record.updatedAt = stamp()
+
+    // AC2/AC3/AC4: compare the live remote baseline immediately before writing.
+    // An explicit overwrite decision is the only path that skips this gate.
+    if (mode !== 'overwrite') {
+      let remote = null
+      try { remote = await readRemoteText(connection.client, record.remotePath, maxBytes) }
+      catch (error) {
+        if (error?.remoteMissing) { noteConflict(record, 'EDITOR_REMOTE_MISSING', '远端文件已不存在，未回传；本地副本保留在临时目录。', { remoteMissing: true, localSha: local.sha256, localSize: local.size }); return }
+        if (REMOTE_CONTENT_GATES.has(error?.code)) {
+          noteConflict(record, 'EDITOR_REMOTE_CHANGED', '远端文件在打开或上次回传后已发生变化，不再能直接回传；请选择重新载入或确认覆盖。', { reasonCode: error.code, localSha: local.sha256, localSize: local.size }); return
+        }
+        const code = classifyFailure(error, 'EDITOR_BASELINE_CHECK_FAILED')
+        record.watchedSha = local.sha256
+        noteError(record, code, '回传前无法读取远端当前内容（' + failureReason(code, '读取失败') + '），未写入任何远端内容，本地副本保留。')
+        return
+      }
+      if (remote.sha256 !== record.baseline.sha256) {
+        noteConflict(record, 'EDITOR_REMOTE_CHANGED', '远端内容在打开或上次回传后已被修改，未回传；本地副本保留在临时目录。', { remoteSha256: remote.sha256, remoteSize: remote.size, localSha: local.sha256, localSize: local.size })
+        return
+      }
+    }
+
+    record.state = 'uploading'
+    record.error = null
+    record.updatedAt = stamp()
+
+    let outcome = null
+    try {
+      outcome = await withSftp(connection.client, sftp => uploadCopy({
+        sftp, bytes: local.bytes, target: record.remotePath, sha256: local.sha256,
+        allowCreate: mode === 'overwrite',
+        expectedOriginal: mode === 'overwrite' ? null : { sha256: record.baseline.sha256, size: record.baseline.size },
+        hooks: { checkpoint: async () => {}, onBytes: async () => {} },
+      }))
+    } catch (error) {
+      const txn = error?.transaction || null
+      if (txn?.needsRecovery) record.pendingRecovery = { ...txn, expectedOriginalSha256: mode === 'overwrite' ? null : record.baseline.sha256, expectedOriginalSize: mode === 'overwrite' ? null : record.baseline.size }
+      record.watchedSha = local.sha256
+      if (error?.code === 'TRANSFER_TARGET_MISSING') {
+        noteConflict(record, 'EDITOR_REMOTE_MISSING', '远端目标文件在写入时已不存在，未替换任何内容；本地副本保留。', { remoteMissing: true, localSha: local.sha256, localSize: local.size }); return
+      }
+      if (error?.code === 'TRANSFER_TYPE_MISMATCH') {
+        noteConflict(record, 'EDITOR_REMOTE_CHANGED', '远端目标在写入时已不再是普通文件，未替换目标；本地副本保留。', { reasonCode: error.code, localSha: local.sha256, localSize: local.size }); return
+      }
+      if (error?.code === 'TRANSFER_BASELINE_CHANGED' && !txn?.needsRecovery) {
+        noteConflict(record, 'EDITOR_REMOTE_CHANGED', '远端文件在回传期间被其他程序更新；已取消覆盖并保留远端较新的内容，本地副本保留。', { reasonCode: error.code, localSha: local.sha256, localSize: local.size }); return
+      }
+      const code = classifyFailure(error, 'EDITOR_UPLOAD_FAILED')
+      const why = failureReason(code)
+      const originalState = txn?.originalState
+      let message
+      if (originalState === 'untouched') message = '回传失败（' + why + '），远端原内容未被替换，本地副本保留。'
+      else if (originalState === 'restored') message = '回传失败（' + why + '），已恢复远端原内容，本地副本保留。' + (txn.needsRecovery ? '部分隐藏临时文件尚未清理，将在重试时继续清理。' : '')
+      else if (originalState === 'unknown') message = '回传中断（' + why + '），远端原内容尚未确认恢复，可能仍保存在同目录的隐藏备份中；未再次写入。请保持连接并重试恢复，不要手动删除隐藏文件；本地副本保留。'
+      else message = '回传结果未确认（' + why + '），无法确认远端原内容是否被替换；请保持连接后重试检查，本地副本保留。'
+      noteError(record, originalState === 'unknown' ? 'EDITOR_RECOVERY_PENDING' : code, message)
+      return
+    }
+
+    const receipt = outcome?.transaction
+    if (!receipt?.committed || receipt.writtenSha256 !== local.sha256 || outcome.bytes !== local.size) {
+      record.watchedSha = local.sha256
+      if (receipt?.needsRecovery) record.pendingRecovery = { ...receipt, expectedOriginalSha256: mode === 'overwrite' ? null : record.baseline.sha256, expectedOriginalSize: mode === 'overwrite' ? null : record.baseline.size }
+      noteError(record, receipt?.originalState === 'unknown' ? 'EDITOR_RECOVERY_PENDING' : 'EDITOR_UPLOAD_FAILED', '服务器未返回与本次冻结内容一致的提交回执，无法确认远端原内容是否被替换；未再次写入，请保持连接后重试检查，本地副本保留。')
+      return
+    }
+    if (receipt.needsRecovery) record.pendingRecovery = { ...receipt }
+
+    const writtenSha = local.sha256
+    const writtenSize = local.size
+    record.baseline = { sha256: writtenSha, size: writtenSize }
+    record.uploadedSha = writtenSha
+    record.uploadedAt = stamp()
+    record.lastUpload = { at: record.uploadedAt, sha256: writtenSha, size: writtenSize, mode, verified: null, chunks: outcome.chunks, cleanupPending: receipt.needsRecovery }
+    record.watchedSha = writtenSha
+    let after = null
+    try { after = await fingerprint(record.localPath, { maxBytes }) } catch { after = null }
+    record.localSha = after && !after.tooLarge ? after.sha256 : null
+    record.localSize = after ? after.size : writtenSize
+    record.updatedAt = stamp()
+
+    let remoteAfter = null
+    let verifyError = null
+    try { remoteAfter = await readRemoteText(connection.client, record.remotePath, maxBytes) }
+    catch (error) { verifyError = error }
+    if (remoteAfter && remoteAfter.sha256 === writtenSha) {
+      record.lastUpload.verified = true
+      record.state = 'uploaded'; record.conflict = null; record.error = null
+    } else if (remoteAfter) {
+      record.lastUpload.verified = false
+      record.state = 'conflict'; record.error = null
+      record.conflict = { code: 'EDITOR_VERIFY_MISMATCH', message: '回传已完成但回读的远端字节与本次回传内容不一致，未自动重写；本地副本保留。', remoteSha256: remoteAfter.sha256, remoteSize: remoteAfter.size, localSha: writtenSha, localSize: writtenSize, at: stamp() }
+    } else {
+      record.state = 'error'
+      const why = failureReason(classifyFailure(verifyError, 'EDITOR_UPLOAD_FAILED'), '读取失败')
+      record.error = { code: 'EDITOR_VERIFY_FAILED', message: '回传写入已完成，但回读远端内容失败（' + why + '），无法确认字节一致；本地副本保留。', at: stamp() }
+    }
+    record.updatedAt = stamp()
+  }
+
+  async function handleStableSave(record, saved) {
+    if (disposed || record.state === 'ended') return
+    record.localSha = saved.tooLarge ? null : saved.sha256
+    record.localSize = saved.size
+    record.updatedAt = stamp()
+    if (saved.sha256 === record.watchedSha) return
+    if (record.state === 'conflict') {
+      // AC3: a later local save stays in conflict; it never overwrites on its own.
+      record.watchedSha = saved.sha256
+      record.conflict = { ...(record.conflict || {}), localSha: saved.tooLarge ? null : saved.sha256, localSize: saved.size }
+      return
+    }
+    if (record.state === 'error') { record.watchedSha = saved.sha256; return }
+    await attemptUpload(record, { sha256: saved.sha256, size: saved.size }, 'save')
+  }
+
+  function startWatcher(record) {
+    const run = (async () => {
+      while (!disposed && !record.abort.signal.aborted && record.state !== 'ended') {
+        const result = await watch({
+          filePath: record.localPath,
+          baseline: { sha256: record.watchedSha },
+          timeoutMs: WATCH_IDLE_MS,
+          pollMs,
+          settleMs,
+          signal: record.abort.signal,
+          maxBytes,
+          now,
+          ...(sleepImpl ? { sleepImpl } : {}),
+        })
+        if (disposed || record.abort.signal.aborted || record.state === 'ended') return
+        if (result.status !== 'saved') continue
+        const saved = result.fingerprint
+        if (!saved || saved.sha256 === record.watchedSha) continue
+        await serialize(record, () => handleStableSave(record, saved))
+      }
+    })().catch(error => { try { logger?.warn?.('external editor watcher stopped: ' + (error?.message || error)) } catch { /* logging is best effort */ } })
+    watchers.add(run)
+    run.then(() => watchers.delete(run), () => watchers.delete(run))
+    record.watcher = run
+  }
+
+  function reuseCandidate(ownerKey, remotePath) {
+    for (const record of records.values()) {
+      if (record.ownerKey === ownerKey && record.remotePath === remotePath && record.state !== 'ended') return record
+    }
+    return null
+  }
+
+  function pruneEnded(ownerKey, remotePath) {
+    for (const [id, record] of records) {
+      if (record.ownerKey !== ownerKey || record.remotePath !== remotePath) continue
+      if (record.state !== 'ended') continue
+      if (record.cleanup?.removed !== true) continue // a leftover copy is still tracked so cleanup can be retried
+      if (record.pendingRecovery) continue // never forget an unresolved remote transaction just because the local editor ended
+      records.delete(id)
+    }
+  }
+
+  async function open({ sessionId, path: remotePath } = {}) {
+    if (disposed) throw editorError(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务已释放')
+    if (typeof sessionId !== 'string' || !sessionId) throw editorError(400, 'INVALID_SESSION', '缺少有效的 sessionId')
+    if (typeof remotePath !== 'string' || !remotePath || remotePath.length > MAX_REMOTE_PATH || remotePath.includes('\0')) throw editorError(400, 'INVALID_PATH', '远端文件路径无效')
+    if (!remotePath.startsWith('/') || remotePath.endsWith('/')) throw editorError(400, 'INVALID_PATH', '外部编辑器只接受以 / 开头的远端普通文件绝对路径')
+    const client = connections.getSessionClient(sessionId)
+    if (!client || client.destroyed) throw editorError(409, 'NOT_CONNECTED', '该会话尚未连接或连接已断开；请重新连接后再打开外部编辑器')
+    const filename = remoteNameOf(remotePath)
+    const remoteDir = remoteParentOf(remotePath)
+    if (!filename || filename === '.' || filename === '..') throw editorError(400, 'INVALID_PATH', '远端文件路径缺少有效的文件名')
+
+    const owner = ownerOf(sessionId)
+    const existing = reuseCandidate(owner.ownerKey, remotePath)
+    if (existing) {
+      existing.sessionId = sessionId
+      existing.updatedAt = stamp()
+      return { session: snapshot(existing), reused: true }
+    }
+
+    // Register before the first await. Double-click / two tabs sharing an owner
+    // must join this open instead of creating and launching a second private copy.
+    const key = owner.ownerKey + '\0' + remotePath
+    const inFlight = opening.get(key)
+    if (inFlight) {
+      const result = await inFlight
+      return { session: result.session, reused: true }
+    }
+    const run = (async () => {
+      const remote = await readRemoteText(client, remotePath, maxBytes)
+      if (disposed) throw editorError(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务已释放')
+
+      let copy
+      try { copy = await createCopy({ bytes: remote.bytes, filename, parentDir: tempDir, ...(protectDirectory ? { protectDirectory } : {}) }) }
+      catch (error) {
+        const code = typeof error?.code === 'string' && /^EDITOR_[A-Z0-9_]+$/.test(error.code) ? error.code : 'EDITOR_COPY_FAILED'
+        if (code === 'EDITOR_PRIVATE_COPY_FAILED') {
+          const cleanup = cleanupReport(error?.cleanup)
+          throw editorError(500, code, '无法为临时副本目录设置仅当前用户可访问的 Windows 权限；未写入明文副本，未启动编辑器。' + (cleanup.removed ? '空的临时目录已清理。' : '空的临时目录清理未完成，请联系管理员清理。'), { cleanup })
+        }
+        const cleanup = cleanupReport(error?.cleanup)
+        const failedCleanup = error?.cleanup && cleanup.removed !== true
+        throw editorError(400, code, '无法创建本地临时副本，未启动编辑器，也未修改远端内容。' + (failedCleanup ? '临时目录清理未完成，请联系管理员清理。' : ''), failedCleanup ? { cleanup } : undefined)
+      }
+      if (disposed) {
+        const cleanup = await removeCopy(copy.directory)
+        throw editorError(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务已释放；' + (cleanup.removed ? '本次临时副本已清理。' : '本次临时副本清理未完成，请联系管理员清理。'), { cleanup })
+      }
+
+      const settings = getSettings() || {}
+      const program = typeof settings['editor.program'] === 'string' ? settings['editor.program'].trim() : ''
+      const template = typeof settings['editor.arguments'] === 'string' ? settings['editor.arguments'] : '{file}'
+      const configured = program || (typeof env?.SHELLDOCK_EXTERNAL_EDITOR === 'string' ? env.SHELLDOCK_EXTERNAL_EDITOR.trim() : '')
+      if (platform === 'win32' && /\.(?:cmd|bat)$/i.test(configured)) {
+        const cleanup = await removeCopy(copy.directory)
+        throw editorError(400, 'EDITOR_UNSAFE_PROGRAM', 'Windows 批处理脚本（.cmd/.bat）不能直接作为外部编辑器启动；请配置可执行程序（例如 .exe），不要通过批处理间接执行。未启动编辑器。' + (cleanup.removed ? '本次临时副本已清理。' : '本次临时副本清理未完成。'), { cleanup })
+      }
+      let args
+      try { args = parseEditorArguments(template) }
+      catch (error) {
+        const cleanup = await removeCopy(copy.directory)
+        throw editorError(400, 'EDITOR_ARGUMENTS_INVALID', error.message + '；未启动编辑器。' + (cleanup.removed ? '本次临时副本已清理。' : '本次临时副本清理未完成。'), { cleanup })
+      }
+      let invocation
+      try { invocation = buildEditorInvocation({ editor: program || null, args, filePath: copy.path, platform, env }) }
+      catch (error) {
+        const cleanup = await removeCopy(copy.directory)
+        const code = typeof error?.code === 'string' && /^EDITOR_[A-Z0-9_]+$/.test(error.code) ? error.code : 'EDITOR_NOT_CONFIGURED'
+        throw editorError(400, code, (error?.message || '外部编辑器配置无效') + '；未启动编辑器。' + (cleanup.removed ? '本次临时副本已清理。' : '本次临时副本清理未完成。'), { cleanup })
+      }
+      if (disposed) {
+        const cleanup = await removeCopy(copy.directory)
+        throw editorError(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务已释放；' + (cleanup.removed ? '本次临时副本已清理。' : '本次临时副本清理未完成，请联系管理员清理。'), { cleanup })
+      }
+      let launched
+      try { launched = await launch(invocation, launchOptions) }
+      catch (error) {
+        const cleanup = await removeCopy(copy.directory)
+        const code = typeof error?.code === 'string' && /^EDITOR_[A-Z0-9_]+$/.test(error.code) ? error.code : 'EDITOR_LAUNCH_FAILED'
+        const reason = cleanup.removed ? '本次临时目录已清理。' : '本次临时目录清理失败：可能仍被外部编辑器占用，请关闭编辑器后重试清理。'
+        throw editorError(502, code, '无法启动外部编辑器；' + reason, { cleanup })
+      }
+      if (disposed) {
+        // launch() already succeeded: the detached editor may have opened the copy.
+        // A service shutdown must never delete a file a live process was handed.
+        const cleanup = { removed: false, retained: true, error: { code: 'EDITOR_RETAINED_FOR_LAUNCHED_EDITOR', message: '外部编辑器已启动，本地副本保留供其使用；服务已释放，不再自动回传或清理。' }, attemptedAt: stamp() }
+        throw editorError(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务已释放，但编辑器已成功启动；本地临时副本保留供该进程使用，不会自动回传，也不会被本次释放删除。请关闭编辑器后由管理员清理该临时副本。', { cleanup, retained: true })
+      }
+
+      pruneEnded(owner.ownerKey, remotePath)
+      const record = {
+        id: 'editor-' + randomUUID(),
+        sessionId,
+        ownerKey: owner.ownerKey,
+        transferOwner: owner.transferOwner,
+        remotePath,
+        remoteDir,
+        filename,
+        directory: copy.directory,
+        localPath: copy.path,
+        baseline: { sha256: remote.sha256, size: remote.size },
+        watchedSha: remote.sha256,
+        localSha: remote.sha256,
+        localSize: remote.size,
+        uploadedSha: null,
+        uploadedAt: null,
+        reloadedAt: null,
+        state: 'editing',
+        conflict: null,
+        error: null,
+        cleanup: null,
+        lastUpload: null,
+        pendingRecovery: null,
+        createdAt: stamp(),
+        updatedAt: stamp(),
+        endedAt: null,
+        editor: { kind: program ? 'configured-program' : (env?.SHELLDOCK_EXTERNAL_EDITOR ? 'configured-program-env' : 'os-default'), command: invocation.command, arguments: invocation.args.length, pid: launched?.pid ?? null, launchedAt: launched?.launchedAt ? new Date(launched.launchedAt).toISOString() : stamp() },
+        chain: Promise.resolve(),
+        abort: new AbortController(),
+      }
+      records.set(record.id, record)
+      startWatcher(record)
+      return { session: snapshot(record), reused: false }
+    })()
+    opening.set(key, run)
+    try { return await run }
+    finally { if (opening.get(key) === run) opening.delete(key) }
+  }
+
+  function list({ sessionId } = {}) {
+    if (typeof sessionId !== 'string' || !sessionId) throw editorError(400, 'INVALID_SESSION', '缺少有效的 sessionId')
+    const owner = ownerOf(sessionId)
+    const out = []
+    for (const record of records.values()) {
+      // Same connection owner (04.6 key) or the exact session that opened it. After a
+      // disconnect the tab keeps its stale session id and still reads its own sessions.
+      if (record.ownerKey !== owner.ownerKey && record.sessionId !== sessionId) continue
+      out.push(snapshot(record))
+    }
+    out.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
+    return out
+  }
+
+  async function actRetry(record) {
+    const cleanupOnly = (record.state === 'uploaded' || record.state === 'ended') && Boolean(record.pendingRecovery)
+    if (record.state !== 'error' && !cleanupOnly) throw editorError(409, 'EDITOR_NOT_FAILED', '只有失败或已提交但待清理的外部编辑会话可以重试；当前状态：' + record.state)
+    const connection = lookupConnection(record)
+    if (!connection) {
+      const message = '所属连接已断开，无法重试回传或清理；请先在原标签重新连接。'
+      if (!cleanupOnly) noteError(record, 'EDITOR_DISCONNECTED', message)
+      throw editorError(409, 'EDITOR_DISCONNECTED', message, { session: snapshot(record) })
+    }
+    // A committed save needing only remote cleanup must not automatically upload
+    // any newer local bytes. Resolve the leftovers, and nothing else.
+    if (cleanupOnly) {
+      await reconcilePending(record, connection)
+      return snapshot(record)
+    }
+    // attemptUpload validates and freezes the local file itself, resolves any
+    // interrupted remote transaction, then re-checks the live remote baseline.
+    await attemptUpload(record, { sha256: record.localSha, size: record.localSize }, 'save')
+    return snapshot(record)
+  }
+
+  async function actOverwrite(record) {
+    if (record.state !== 'conflict') throw editorError(409, 'EDITOR_NOT_CONFLICT', '只有冲突状态的外部编辑会话可以覆盖远端；当前状态：' + record.state)
+    await attemptUpload(record, { sha256: record.localSha, size: record.localSize }, 'overwrite')
+    return snapshot(record)
+  }
+
+  async function actReload(record) {
+    if (record.state !== 'conflict') throw editorError(409, 'EDITOR_NOT_CONFLICT', '只有冲突状态的外部编辑会话可以重新载入远端；当前状态：' + record.state)
+    const connection = lookupConnection(record)
+    if (!connection) {
+      const message = '所属连接已断开，无法重新载入远端内容；请先在原标签重新连接。'
+      record.conflict = { ...(record.conflict || {}), code: 'EDITOR_DISCONNECTED', message, at: stamp() }
+      record.updatedAt = stamp()
+      throw editorError(409, 'EDITOR_DISCONNECTED', message, { session: snapshot(record) })
+    }
+    let remote
+    try { remote = await readRemoteText(connection.client, record.remotePath, maxBytes) }
+    catch (error) {
+      const why = REMOTE_CONTENT_GATES.has(error?.code) ? '远端文件已不适合作为可编辑文本重新载入' : failureReason(classifyFailure(error, 'EDITOR_RELOAD_FAILED'), '读取失败')
+      const message = '无法重新载入远端内容（' + why + '）；本地副本未改写。'
+      record.conflict = { ...(record.conflict || {}), code: 'EDITOR_RELOAD_FAILED', message, at: stamp() }
+      record.updatedAt = stamp()
+      throw editorError(error?.status && error.status < 500 ? error.status : 409, 'EDITOR_RELOAD_FAILED', message, { session: snapshot(record) })
+    }
+    try { await fsp.writeFile(record.localPath, remote.bytes) }
+    catch (error) {
+      const message = '无法用远端内容重写本地副本，可能仍被外部编辑器占用；本地副本可能未完整更新，请关闭外部编辑器后重试。'
+      record.conflict = { ...(record.conflict || {}), code: 'EDITOR_RELOAD_FAILED', message, at: stamp() }
+      record.updatedAt = stamp()
+      throw editorError(409, 'EDITOR_RELOAD_FAILED', message, { session: snapshot(record) })
+    }
+    record.baseline = { sha256: remote.sha256, size: remote.size }
+    record.watchedSha = remote.sha256
+    record.localSha = remote.sha256
+    record.localSize = remote.size
+    record.reloadedAt = stamp()
+    record.conflict = null
+    record.error = null
+    record.state = 'editing'
+    record.updatedAt = stamp()
+    return snapshot(record)
+  }
+
+  async function attemptCleanup(record) {
+    record.cleanup = await removeCopy(record.directory)
+    record.cleanupAttempts = (record.cleanupAttempts || 0) + 1
+    record.updatedAt = stamp()
+    return snapshot(record)
+  }
+
+  async function actEnd(record) {
+    if (record.state === 'ended') return snapshot(record)
+    try { record.abort.abort() } catch { /* the watcher is already gone */ }
+    record.state = 'ended'
+    record.endedAt = stamp()
+    record.updatedAt = stamp()
+    return attemptCleanup(record)
+  }
+
+  async function actCleanup(record) {
+    if (record.state !== 'ended') throw editorError(409, 'EDITOR_NOT_ENDED', '请先结束编辑，再清理临时副本；不会删除仍在编辑中的副本。')
+    if (record.cleanup?.removed === true) return snapshot(record)
+    return attemptCleanup(record)
+  }
+
+  async function act({ id, action, confirm = false } = {}) {
+    if (typeof id !== 'string' || !id) throw editorError(400, 'INVALID_EDITOR_SESSION_ID', '缺少外部编辑器会话 id')
+    if (!EDITOR_ACTIONS.includes(action)) throw editorError(400, 'INVALID_EDITOR_ACTION', '外部编辑器动作只能是 ' + EDITOR_ACTIONS.join(' / '))
+    const record = records.get(id)
+    if (!record) throw editorError(404, 'EDITOR_SESSION_NOT_FOUND', '外部编辑器会话不存在或已释放')
+    if ((action === 'overwrite' || action === 'reload') && confirm !== true) {
+      throw editorError(409, 'EDITOR_CONFIRMATION_REQUIRED', action === 'overwrite'
+        ? '覆盖远端需要显式确认；未写入任何远端内容。'
+        : '重新载入会放弃本地未回传的修改，需要显式确认；未改写本地副本。')
+    }
+    return serialize(record, async () => {
+      if (action === 'retry') return actRetry(record)
+      if (action === 'overwrite') return actOverwrite(record)
+      if (action === 'reload') return actReload(record)
+      if (action === 'end') return actEnd(record)
+      return actCleanup(record)
+    })
+  }
+
+  async function dispose() {
+    if (disposed) return
+    disposed = true
+    for (const record of records.values()) { try { record.abort.abort() } catch { /* ignore */ } }
+    // Let every already-registered open settle before taking the final inventory;
+    // a late open may clean its own copy and reject with EDITOR_UNAVAILABLE.
+    await Promise.allSettled([...opening.values()])
+    await Promise.allSettled([...watchers])
+    for (const record of records.values()) {
+      await Promise.allSettled([record.chain])
+      if (record.pendingRecovery) {
+        const connection = lookupConnection(record)
+        if (connection) {
+          try { await reconcilePending(record, connection) }
+          catch { try { logger?.warn?.('external editor: remote recovery could not be completed during dispose') } catch { /* logging is best effort */ } }
+        }
+        if (record.pendingRecovery) { try { logger?.warn?.('external editor: unresolved remote recovery remains; local hidden backup may require administrator inspection') } catch { /* logging is best effort */ } }
+      }
+      // Only retry removal for sessions the user already ended; an open editor keeps its copy.
+      if (record.state === 'ended' && record.cleanup && record.cleanup.removed !== true) await attemptCleanup(record).catch(() => {})
+    }
+    records.clear()
+  }
+
+  return { open, list, act, dispose }
+}

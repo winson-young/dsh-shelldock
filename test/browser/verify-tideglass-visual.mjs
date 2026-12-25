@@ -81,7 +81,7 @@ try {
   check(desktop.pane.width >= 600 && desktop.info.width >= 240 && desktop.desc.width >= 240 && desktop.desc.height < 70, 'Settings text column is readable at desktop width', 'pane=' + desktop.pane.width + ' desc=' + JSON.stringify([desktop.desc.width, desktop.desc.height]))
   check(desktop.message.width >= 80 && desktop.message.height < 70 && desktop.footer.top >= desktop.main.bottom - 1 && desktop.footer.width >= 800, 'Settings status and actions occupy a full-width footer below main', JSON.stringify({ message: desktop.message.rect, footer: desktop.footer.rect, mainBottom: desktop.main.bottom }))
   await page.locator('#sd-tab-general').focus()
-  const expected = [[1, 'general'], [4, 'layout'], [5, 'terminal'], [2, 'transfer'], [1, 'monitor']]
+  const expected = [[2, 'general'], [4, 'layout'], [5, 'terminal'], [6, 'transfer'], [1, 'monitor']]
   for (const [count, id] of expected) { const m = await readSettings(); check(m.controls === count && m.selectedTab === 'sd-tab-' + id, 'Settings keyboard view ' + id + ' renders ' + count + ' real control(s)', 'active=' + m.activeId) ; await page.keyboard.press('ArrowDown') }
   check((await readSettings()).activeId === 'sd-tab-general', 'Settings tablist arrow navigation wraps to first group', (await readSettings()).activeId)
   await page.keyboard.press('Escape'); await page.locator('.sd-modal').waitFor({ state: 'detached' })
@@ -109,7 +109,7 @@ try {
   }), 'Exec checkbox is compact and vertically centered alongside the label')
   await editor.getByRole('button', { name:'关闭连接编辑器' }).click()
   await editor.waitFor({ state:'detached' })
-  await page.keyboard.press('Escape'); await folderManager.waitFor({ state: 'detached' })
+  await folderManager.focus(); await page.keyboard.press('Escape'); await folderManager.waitFor({ state: 'detached' })
   await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(200); await aside.evaluate(e => { e.style.display = 'none' }); await page.waitForTimeout(200)
   await options.click(); await page.locator('.sd-modal').waitFor(); await page.waitForTimeout(350)
   const mobile = await readSettings()

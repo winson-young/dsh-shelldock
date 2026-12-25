@@ -1,5 +1,7 @@
 /* Stage 04.1 FILE-01 and Stage 04.2 FILE-02: session-scoped SFTP dual-pane browsing, address bar, sorting and filtering. */
 .xd-files.xd-tool { height:100%; min-height:0; overflow:hidden; }
+/* Keep the workbench root anchored: toolbar/footer never shrink, the main SFTP pane absorbs remaining height. */
+ .xd-files > .xd-files-toolbar, .xd-files > .xd-files-foot { flex:none; }
 .xd-files .xd-files-toolbar { align-items:center; gap:5px; }
 .xd-files .xd-files-toolbar .sd-btn { min-height:28px; padding:2px 8px; white-space:nowrap; }
 .xd-files .xd-pathform { flex:1 1 230px; min-width:150px; }
@@ -61,6 +63,9 @@
 .xd-files .xd-context-item:hover, .xd-files .xd-context-item:focus-visible { background:#24bfa821; border-color:#24bfa866; outline:none; color:#effffb; }
 .xd-files .xd-context-item.danger { color:#ffabb5; }
 .xd-files .xd-context-item.danger:hover, .xd-files .xd-context-item.danger:focus-visible { background:#ff8e9e18; border-color:#ff8e9e55; color:#ffd0d6; }
+ .xd-files .xd-context-item[aria-disabled="true"] { color:#8299a6; opacity:.78; cursor:not-allowed; }
+ .xd-files .xd-context-item[aria-disabled="true"]:hover { color:#94acb8; background:#ffffff08; border-color:transparent; }
+ .xd-files .xd-context-item[aria-disabled="true"]:focus-visible { opacity:1; color:#cfe3ec; background:#24bfa821; border-color:#24bfa866; outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }
 .xd-files .xd-delete-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }
 .xd-files .xd-delete-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
 .xd-files .xd-delete-notice-text strong { color:#dffdf6; font-weight:650; }
@@ -177,4 +182,41 @@
   .xd-directory-dialog .sd-dialog-foot { padding:10px 14px; }
   .xd-directory-path { flex-wrap:wrap; }
   .xd-directory-input { flex-basis:100%; order:-1; }
+}
+
+/* Stage 04.7 external editor sessions: per-file marker, readable state panel and explicit actions. */
+.xd-editor-mark { display:inline-block; margin-left:7px; padding:1px 6px; border:1px solid #64d8cc66; border-radius:999px; background:#0f2b3044; color:#9fe6d8; font-size:10px; line-height:1.6; white-space:nowrap; vertical-align:middle; }
+.xd-editor-mark[data-editor-state="uploaded"] { border-color:#7ee0a466; color:#9df0bb; }
+.xd-editor-mark[data-editor-state="conflict"], .xd-editor-mark[data-editor-state="error"] { border-color:#ff7d8777; color:#ffb0ba; background:#2a141a55; }
+.xd-editor-mark[data-editor-state="uploading"] { border-color:#f0b96577; color:#ffd79b; }
+/* Session stack has its own bounded scroller so many editors never push the file table out of the pane. */
+.xd-files .xd-editor-panel { flex:0 1 auto; min-height:0; max-height:min(38%,280px); display:flex; flex-direction:column; gap:6px; margin-top:6px; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.xd-files .xd-editor-session { flex:none; border:1px solid #83b9c544; border-radius:8px; padding:7px 9px; background:#07131fcc; display:flex; flex-direction:column; gap:4px; }
+/* Low windows: keep a usable work area and let the workbench itself scroll past wrapped tools/footer. Otherwise flex shrinking can erase both the table and session panel. */
+@media (max-height:640px) {
+  .xd-files.xd-tool { overflow-x:hidden; overflow-y:auto; }
+  .xd-files .xd-files-main { flex:1 0 340px; min-height:340px; }
+  /* Leave the controls and both scrolling regions real space; the root scrolls to any wrapped tools/notices. */
+  .xd-files .xd-files-pane > .xd-hint { display:none; }
+  .xd-files .xd-files-current { flex-wrap:nowrap; }
+  .xd-files .xd-files-current code { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; overflow-wrap:normal; }
+  .xd-files .xd-files-current > .xd-dim { flex:none; }
+  .xd-files .xd-editor-panel { min-height:52px; }
+}
+.xd-files .xd-editor-session.xd-editor-conflict, .xd-files .xd-editor-session.xd-editor-error { border-color:#ff7d8766; background:#1d0f16cc; }
+.xd-files .xd-editor-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.xd-files .xd-editor-name { font-size:12px; color:#dff1f6; overflow-wrap:anywhere; }
+.xd-files .xd-editor-state { font-size:10.5px; padding:1px 6px; border-radius:999px; border:1px solid #64d8cc66; color:#9fe6d8; }
+.xd-files .xd-editor-conflict .xd-editor-state, .xd-files .xd-editor-error .xd-editor-state, .xd-files .xd-editor-ended .xd-editor-state { border-color:#ff7d8777; color:#ffb0ba; }
+.xd-files .xd-editor-path { font-family:'Cascadia Mono',Consolas,monospace; font-size:10.5px; color:#89a8ae; overflow-wrap:anywhere; }
+.xd-files .xd-editor-message { font-size:11.5px; line-height:1.6; color:#cfe3ec; overflow-wrap:anywhere; }
+.xd-files .xd-editor-blocked { font-size:11px; color:#ffd79b; overflow-wrap:anywhere; }
+.xd-files .xd-editor-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.xd-files .xd-editor-action { flex:none; min-height:27px; padding:3px 10px; }
+.xd-files .xd-editor-confirm-dialog .sd-dialog-head { padding:13px 16px; }
+.xd-files .xd-editor-confirm-dialog .xd-dialog-actions { gap:8px; }
+.xd-editor-confirm-overlay { z-index:10250; }
+@media (max-width:620px) {
+  .xd-files .xd-editor-panel { gap:5px; }
+  .xd-files .xd-editor-actions { gap:4px; }
 }

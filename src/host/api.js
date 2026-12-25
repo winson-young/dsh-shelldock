@@ -5,6 +5,7 @@ import { listLocalFiles } from './local-files.js'
 import { MAX_IMPORT_BYTES } from './connection-import.js'
 import { handleRemoteApi } from './api-remote.js'
 import { handleStorageApi } from './api-storage.js'
+import { createExternalEditorService } from './external-editor.js'
 const PREFIX = '/shelldock/api'
 const MAX_JSON = 256 * 1024
 const MAX_ARCHIVE = 16 * 1024 * 1024
@@ -42,8 +43,11 @@ function decodeArchiveBase64(raw) {
   return Buffer.from(raw, 'base64')
 }
 
-export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger = null, connections = null, getCredentials = null, terminal = null, transfers = null, monitor = null, openLocal = undefined }) {
+export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger = null, connections = null, getCredentials = null, terminal = null, transfers = null, monitor = null, editor = null, openLocal = undefined }) {
   const catalog = connections || createConnectionService({ store, getCredentials })
+  // Stage 04.7: the external editor service reads editor.program / editor.arguments at every
+  // open, so no settings push is needed here; tests may inject a service of their own.
+  const editorService = editor || createExternalEditorService({ connections: catalog, getSettings: () => store.settingsSnapshot().values, logger })
   const listeners = new Set(); let eventSequence = 0
   const pendingExec = new Set()
   const publish = (type, payload) => {
@@ -69,6 +73,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
   const closeEvents = () => {
     unsubscribeSessions?.()
     for (const job of pendingExec) job.cancel()
+    try { void editorService?.dispose?.() } catch { /* editor cleanup is best effort on shutdown */ }
     for (const client of listeners) { try { client.end() } catch {} }
     listeners.clear()
   }
@@ -97,12 +102,12 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
           const found = store.readArchive(id, rawVersion === null ? undefined : Number(rawVersion)); return send(res, 200, { ok: true, id: found.id, version: found.version, sha256: found.sha256, state: found.state, dataBase64: found.data.toString('base64') })
         }
         if (await handleStorageApi({ req, res, route, url, method: req.method, send, readJson, logger, store })) return
-        if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec, ...(openLocal ? { openLocal } : {}) })) return
+        if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, editor: editorService, pendingExec, ...(openLocal ? { openLocal } : {}) })) return
         return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: '未知的 ShellDock 接口' } })
       }
       if (req.method === 'PUT') {
         // The only write accepted by PUT is the raw octet-stream upload staging endpoint; never expose POST handlers to PUT.
-        if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec, ...(openLocal ? { openLocal } : {}) })) return
+        if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, editor: editorService, pendingExec, ...(openLocal ? { openLocal } : {}) })) return
         return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅传输暂存文件接口支持 PUT' } })
       }
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅支持 GET 与 POST' } })
@@ -128,7 +133,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
         if (!catalog.onSessionEvent && result.disconnected) clearSession(body.sessionId)
         return send(res, 200, { ok: true, ...result })
       }
-      if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, pendingExec, ...(openLocal ? { openLocal } : {}) })) return
+      if (await handleRemoteApi({ req, res, route, url, method: req.method, send, readJson, logger, connections: catalog, terminal, transfers, monitor, editor: editorService, pendingExec, ...(openLocal ? { openLocal } : {}) })) return
       if (await handleStorageApi({ req, res, route, url, method: req.method, send, readJson, logger, store })) return
       return send(res, 404, { ok: false, error: { code: 'NOT_FOUND', message: '未知的 ShellDock 接口' } })
     } catch (error) { const info = errorInfo(error); if (info.status >= 500) logger?.warn?.(`shelldock api: ${error?.stack || error}`); send(res, info.status, { ok: false, error: { code: info.code, message: info.message, ...(info.details ? { details: info.details } : {}) } }) }
