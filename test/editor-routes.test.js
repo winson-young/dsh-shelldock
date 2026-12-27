@@ -6,6 +6,7 @@ import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
+import { createHash } from 'node:crypto'
 import { openShellDockStore } from '../src/host/storage.js'
 import { createApiHandler, SHELLDOCK_API_PREFIX } from '../src/host/api.js'
 import { handleRemoteApi } from '../src/host/api-remote.js'
@@ -65,8 +66,11 @@ class RouteSftp {
 
 function createConnections(sftp) {
   const sessions = new Map()
+  const hostIds = new Map()
   const client = () => ({ destroyed: false, sftp: callback => queueMicrotask(() => callback(null, sftp.channel())) })
   return {
+    setHostId(sessionId, hostId) { hostIds.set(sessionId, hostId); return this },
+    getSessionHostId(sessionId) { return hostIds.get(sessionId) || null },
     connect(sessionId, transferKey = null) { sessions.set(sessionId, { transferKey, client: client() }); return this },
     disconnect(sessionId) { sessions.delete(sessionId); return this },
     getSessionClient(sessionId) { return sessions.get(sessionId)?.client || null },
@@ -76,7 +80,7 @@ function createConnections(sftp) {
   }
 }
 
-async function setup(t, { sftp = new RouteSftp().dir('/remote').put('/remote/note.txt', 'route original\n') } = {}) {
+async function setup(t, { sftp = new RouteSftp().dir('/remote').put('/remote/note.txt', 'route original\n'), managed = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-editor-routes-'))
   const store = openShellDockStore({ dataDir: dir })
   const connections = createConnections(sftp).connect('S1', 'tab-1')
@@ -86,7 +90,9 @@ async function setup(t, { sftp = new RouteSftp().dir('/remote').put('/remote/not
     connections, getSettings: () => store.settingsSnapshot().values, tempDir: editorTemp,
     exposeLocalPaths: true, secureDirectory: async () => ({ secured: true }), logger: { warn() {} },
   })
-  const handler = createApiHandler({ store, connections, editor, logger: { warn() {} } })
+  const handler = managed
+    ? createApiHandler({ store, connections, workspaceRoot: path.join(dir, 'managed-workspace'), logger: { warn() {} } })
+    : createApiHandler({ store, connections, editor, logger: { warn() {} } })
   const server = http.createServer(handler)
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
   t.after(async () => {
@@ -95,7 +101,7 @@ async function setup(t, { sftp = new RouteSftp().dir('/remote').put('/remote/not
     store.close()
     await fsp.rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 30 })
   })
-  return { store, sftp, connections, base: 'http://127.0.0.1:' + server.address().port + SHELLDOCK_API_PREFIX }
+  return { store, sftp, connections, dir, base: 'http://127.0.0.1:' + server.address().port + SHELLDOCK_API_PREFIX }
 }
 
 async function call(base, method, route, body) {
@@ -269,4 +275,49 @@ test('04.7 routes: conflict and failure decisions stay explicit over HTTP and un
   await assert.rejects(handleRemoteApi({ req: {}, res: {}, route: '/editor/list', url: new URL('http://local/editor/list?sessionId=S1'), method: 'GET', send, readJson: async () => ({}), logger: null, connections: null, editor: null }), error => error.status === 503 && error.code === 'EDITOR_UNAVAILABLE')
   await assert.rejects(handleRemoteApi({ req: {}, res: {}, route: '/editor/open', url: new URL('http://local/editor/open'), method: 'POST', send, readJson: async () => ({ sessionId: 'S1', path: '/remote/note.txt' }), logger: null, connections: null, editor: null }), error => error.status === 503 && error.code === 'EDITOR_UNAVAILABLE')
   assert.equal(captured.length, 0, 'unavailable editor routes never send a success body')
+})
+
+test('LINK-02 production API: /editor uses durable private workspace by default, persists verified baseline updates, and releases only an explicitly ended copy', async t => {
+  const hostId = 'cccccccc-3333-4333-8333-333333333333'
+  const original = Buffer.from('route managed baseline\n')
+  const edited = Buffer.from('route managed local save\n'.repeat(8))
+  const sftp = new RouteSftp().dir('/remote').put('/remote/note.txt', original)
+  const fixture = await setup(t, { sftp, managed: true })
+  const { base, store, connections, dir } = fixture
+  connections.setHostId('S1', hostId)
+  const helper = path.join(dir, 'managed-noop-editor.cjs')
+  await fsp.writeFile(helper, 'process.exit(0)\n')
+  const saved = await call(base, 'POST', '/settings', { baseRevision: store.settingsSnapshot().revision, values: { 'editor.program': process.execPath, 'editor.arguments': helper + ' {file}' } })
+  assert.equal(saved.status, 200)
+  const opened = await call(base, 'POST', '/editor/open', { sessionId: 'S1', path: '/remote/note.txt' })
+  assert.equal(opened.status, 200, opened.text)
+  assert.equal(opened.data.session.state, 'editing')
+  assert.equal(opened.data.session.localPath, undefined, 'the browser does not receive the host-local path by default')
+  assert.equal(opened.data.session.directory, undefined)
+  const rows = () => store.db.prepare('SELECT * FROM workspace_mappings').all().map(row => ({ ...row }))
+  let mappings = rows()
+  assert.equal(mappings.length, 1, 'the production handler created a durable mapping without tests injecting a service')
+  const mapping = mappings[0]
+  assert.equal(mapping.connection_id, hostId, 'the stable saved connection identity, not its display name, scopes the directory')
+  assert.equal(mapping.canonical_path, '/remote/note.txt'); assert.equal(mapping.copy_state, 'copy_present')
+  assert.equal(mapping.baseline_sha256, createHash('sha256').update(original).digest('hex'))
+  const managedRoot = path.join(dir, 'managed-workspace')
+  const markerName = fs.readdirSync(managedRoot).find(name => name.startsWith('.') && name !== '.' && name !== '..' && name !== 'connections')
+  assert.ok(markerName, 'an app-owned marker exists alongside connection directories')
+  assert.ok(mapping.local_rel_path.startsWith('connections/' + hostId + '/'))
+  const localPath = path.join(managedRoot, ...mapping.local_rel_path.split('/'))
+  assert.deepEqual(await fsp.readFile(localPath), original)
+  assert.equal(JSON.stringify(mappings).includes('route managed baseline'), false, 'the database row retains metadata only')
+  await fsp.writeFile(localPath, edited)
+  const uploaded = await until(async () => { const response = await call(base, 'GET', '/editor/list?sessionId=S1'); return response.data.sessions[0]?.state === 'uploaded' ? response.data.sessions[0] : null }, 'production API reports verified upload')
+  assert.equal(uploaded.baseline.sha256, createHash('sha256').update(edited).digest('hex'))
+  assert.ok(sftp.value('/remote/note.txt').equals(edited))
+  mappings = rows(); assert.equal(mappings[0].copy_state, 'copy_present')
+  assert.equal(mappings[0].baseline_sha256, uploaded.baseline.sha256, 'durable mapping baseline follows the real verified write-back')
+  assert.equal(mappings[0].baseline_size, edited.length)
+  const ended = await call(base, 'POST', '/editor/action', { id: opened.data.session.id, action: 'end' })
+  assert.equal(ended.status, 200); assert.equal(ended.data.session.state, 'ended'); assert.equal(ended.data.session.cleanup.removed, true)
+  assert.equal(fs.existsSync(localPath), false)
+  mappings = rows(); assert.equal(mappings[0].copy_state, 'copy_removed'); assert.equal(mappings[0].id, mapping.id)
+  assert.equal(mappings[0].baseline_sha256, uploaded.baseline.sha256, 'ending keeps the committed baseline and stable mapping identity')
 })

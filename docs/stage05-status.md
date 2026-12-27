@@ -1,46 +1,55 @@
-# Stage 05 状态 — LINK-01 修订口径已实现，同步链路待做
+# Stage 05 状态 — LINK-01 修订与 LINK-02 已交付，LINK-03–07 待做
 
-**2026-12-27 · LINK-01R 6/6 项独立验收已在源码、自动化及隔离真实 Chrome 中通过。LINK-02–07 未实现。** 本轮按用户修订取消编辑器预设要求，原始 Stage 05 的 21 条基线没有被改写，也没有把修订结果回填为原始 AC 通过。全仓最终 DSH Desktop 成品签收仍为 **0/421**。
+**2026-12-28。** LINK-02 已按原始 3 条 AC 交付源码与自动化证据；[LINK-01 的用户修订口径](#link-01r-逐条证据)保持独立 6/6。原始 Stage 05 基线目前计 **3/21**（仅 LINK-02 的 3 条），不能把它与 LINK-01R 的独立结果相加回填原始 LINK-01。LINK-03–07 共 6 项 / 18 条仍为 planned。全仓最终 DSH Desktop 成品签收仍为 **0/421**。
 
 ## 进度口径
 
-- 原始 Stage 05：LINK-01–07 共 7 项 / 21 条。按原始条目 **0/21** 记；LINK-01 的预设 POC 等旧要求经用户修订不再作为本轮交付，亦不宣称原 3 条逐条通过。
-- 本轮新增独立验收口径 **LINK-01R：6/6**。它记录用户 2026-12-27 的决定与实际证据，不增改[需求目录](requirements/catalog.json)，不计入原 21 条，也不计入 421 条成品签收。
-- LINK-02–07 共 6 项 / 18 条仍为 planned，没有持久化映射、自动监看上传、冲突三路、离线重试、备份或崩溃恢复的新增实现。Stage 01–04 的已记录结果不变，见[阶段计划与修订口径](stage05-plan.md)。
+- 原始 Stage 05 基线：LINK-01–07 每项 3 条，共 21。原始 LINK-01 的预设 POC 等旧要求经用户修订不再作为本轮交付，仍不宣称原 3 条通过；LINK-02 的原始 3 条有本页链接的实现与自动化证据。
+- **LINK-01R：6/6** 是用户 2026-12-27 决定的独立验收口径，只记录实际交付，不增改[需求目录](requirements/catalog.json)，不计入原 21 条或 421 条成品签收。
+- LINK-03–07 的完整同步范围未实现：现有 04.7 普通外部编辑的普通保存监看/回传和本轮受管映射底座，不替代这些批次的逐项验收。Stage 01–04 的已记录结果不变，见[分批计划与修订口径](stage05-plan.md)。
 
-## LINK-01R 逐条证据
+## LINK-02 原始三条验收结果
+
+完整实现说明、样本与测试名称见 [LINK-02 验收证据](stage05-link02-acceptance.md)。
+
+| 原始 AC | 结果与关键证据 |
+| --- | --- |
+| 1 · 两台不同身份连接同路径的本地路径、基线、上传目标不串；同主机同路径重开复用 | **通过（自动化）**。[外置编辑器服务测试](../test/external-editor.test.js) 以两个已保存连接 UUID、两套 FakeSftp 分别编辑保存，断言各自目标只收到各自新字节、各自 SQLite 基线更新，第三个标签同 A 复用 A 的槽与最新本地候选；[HTTP 路由测试](../test/editor-routes.test.js) 通过真实 `createApiHandler` 默认受管服务打开/保存/结束，核对私有文件、基线与只清副本。 |
+| 2 · 遍历、绝对注入、UNC、Windows 保留名、超长 UTF-8 样本不越界且映射稳定 | **通过（自动化）**。[受管工作区测试](../test/managed-workspace.test.js) 验证危险/无效远端路径明确拒绝不落盘、合法路径规范化与原拼写/链接目标/解析目标保留、Windows 保留名/非法基名/长 UTF-8 本地名的确定性哈希替代及真实长名槽位于受管根内。 |
+| 3 · 预置同名文件/外部链接不覆盖、不带出；仅当前用户可读写；日志无正文/密码 | **通过（自动化）**。同测试文件的真实 Windows ACL/文件系统测试覆盖预置普通文件、指向外部的 junction、外来/损坏所有权标记、权限保护失败、跨存档隔离、私有文件与根哈希；[外置编辑器服务测试](../test/external-editor.test.js) 的托管流程注入持久化错误并用含正文、凭据、原始错误、本地及根路径的样本核对 logger 警告不含敏感值。 |
+
+### LINK-02 实现摘要
+
+- [managed-workspace.js](../src/host/managed-workspace.js) 新增 `normalizeRemotePath`、`localFilenameFor`、`createManagedWorkspace`：默认应用数据根、所有权标记、仅当前用户目录 ACL/权限、按连接 UUID 隔离的哈希映射、符号链接元数据、独占/校验/复用受管副本、持久基线与副本释放。
+- [storage.js](../src/host/storage.js) 新增 `workspace_mappings` 表与索引；只存映射与基线元数据，不存正文、凭据或私钥。[connections.js](../src/host/connections.js) 提供会话所属已保存连接的稳定 ID；[api.js](../src/host/api.js) 在正常有 SQLite 时默认创建并注入受管工作区，显式注入测试替身不覆盖。
+- [external-editor.js](../src/host/external-editor.js) 默认打开走受管 `prepareCopy`；上传核验、重新载入后更新 SQLite 基线；结束清理成功后仅标副本移除而非删映射；启动失败保留已有脏副本，复用脏候选不自动上传，远端变化而本地候选不同报 `WORKSPACE_REMOTE_CHANGED` 并保留双方；敏感内容不进入托管警告日志。
+- 本批不新增界面；浏览器 LINK-01 的验证仍是 2026-12-27 的独立证据，LINK-02 普通宿主/HTTP 集成由 Node 全套回归覆盖。
+
+### LINK-02 验证记录（2026-12-28）
+
+| 命令 | 最终结果 |
+| --- | --- |
+| `npm run check` | 通过；检查列表已加入受管工作区、其测试及 LINK-01 新增测试/浏览器脚本。 |
+| `npm test` | **304 项，303 通过，0 失败，1 项平台跳过**；跳过是 Windows 的 POSIX 执行位实测，不涉及 LINK-02 的 Windows ACL 用例。包含新增受管工作区、外置编辑器服务/默认生产 API 与全量既有回归。 |
+| `node --test test/managed-workspace.test.js test/external-editor.test.js test/editor-routes.test.js test/stage03-exec.test.js` | 定向回归通过；首次全量暴露的纯协议测试缺少 store 问题已在 API 入口修复并有全量结果支持。 |
+
+## LINK-01R 逐条证据（2026-12-27）
 
 | 编号 | 修订验收点 | 结果与证据 |
 | --- | --- | --- |
-| R1 | Windows 默认、手工程序与 argv 入口 | 通过源码核对与自动化。`editor.program` 默认空，Windows 仍落到 `notepad.exe`；手填字段、`editor.arguments` 默认 `{file}`、程序直接作为 argv[0] 不经 shell 的既有行为保留。[外置编辑器单测](../test/external-editor.test.js)、[路由测试](../test/editor-routes.test.js)、[浏览器设置回归](../test/browser/verify-stage01-settings.mjs)。未实际启动记事本做人工保存。 |
-| R2 | 只浏览宿主机、候选过滤与不合格拒绝 | 通过。`listLocalPrograms` 列目录及 Windows `.exe`（大小写不敏感），不返回正文；指向不合格普通文件报 `PROGRAM_NOT_SUPPORTED`。生产 API 的 `/local-programs` 经认证，保持原 `/local-files` 行为。[纯函数与列表测试](../test/local-programs.test.js)、[认证路由断言](../test/stage02-fixes.test.js)、[Chrome 选择器验证](../test/browser/verify-stage05-link01.mjs)。 |
-| R3 | 草稿、恢复默认、保存与重开 | 通过。点击程序只填草稿，不自动保存；恢复默认只清程序并保留参数；保存后 SQLite 持久，关闭重开设置仍保留，选择器再开能在对应目录预选完整程序路径；Esc 只关选择器并把焦点还给“浏览…”。[Chrome 选择器验证](../test/browser/verify-stage05-link01.mjs)。 |
-| R4 | 失败可理解、无泄露且可重选 | 通过。`externalEditorLaunchReason` 对 ENOENT、EACCES/EPERM、ENOTDIR/EISDIR、启动确认超时及未知启动错误给出可理解原因，并导向“浏览…”或“恢复默认”；不拼接原始底层错误。启动失败仍为 502 `EDITOR_LAUNCH_FAILED`，清理临时目录、不建会话。浏览器脚本验证无效 `.txt` 路径的拒绝/错误及改选有效 `.exe` 后恢复。[本地程序与错误测试](../test/local-programs.test.js)、[外置编辑器单测](../test/external-editor.test.js)。错误映射由注入/构造的启动错误验证，未把浏览到的假 `.exe` 真正拉起。 |
-| R5 | local 作用域、启动仅监看、副本保留可见 | 通过。设置说明、右键入口标题、打开/复用 toast 与会话面板常驻说明均指出程序在运行 DSH 的宿主电脑而非浏览器设备；启动成功只表示交付副本并开始监看，不保证上传成功，离线/冲突/失败等未同步副本保留。见 [设置页](../src/client/app.js)、[文件浏览入口与面板](../src/client/file-browser.js) 及两份真实 Chrome 验证中的新增断言。 |
-| R6 | 保存对下一次打开生效、现有会话不换程序 | 通过。[外置编辑器单测](../test/external-editor.test.js) 加强为：内存设置切到新程序后，仍开着的同路径会话 `reused=true`、会话 ID/编辑器不变、启动次数仍为 1；下一次打开另一路径才采用新设置。SQLite 保存与重开由 [Chrome 选择器验证](../test/browser/verify-stage05-link01.mjs) 覆盖。两段证据分别验证持久化与生效边界，未声称真实记事本人工编辑。 |
+| R1 | Windows 默认、手工程序与 argv 入口 | 通过源码核对与自动化。`editor.program` 默认空，Windows 落到 `notepad.exe`；手填字段、`editor.arguments` 默认 `{file}`、argv[0] 不经 shell 保留。[外置编辑器单测](../test/external-editor.test.js)、[路由测试](../test/editor-routes.test.js)、[浏览器设置回归](../test/browser/verify-stage01-settings.mjs)。未实际启动记事本人工保存。 |
+| R2 | 只浏览宿主机、候选过滤与不合格拒绝 | 通过。`listLocalPrograms` 列目录及 Windows `.exe`（大小写不敏感），不返回正文；不合格普通文件 `PROGRAM_NOT_SUPPORTED`。认证 `/local-programs` 与 `/local-files` 原行为见[纯函数与列表测试](../test/local-programs.test.js)、[认证路由断言](../test/stage02-fixes.test.js)、[Chrome 选择器验证](../test/browser/verify-stage05-link01.mjs)。 |
+| R3 | 草稿、恢复默认、保存与重开 | 通过。点击程序只填草稿，恢复默认只清程序保留参数；保存写 SQLite，重开设置保留，选择器对应目录预选完整路径；Esc 只关选择器并归还焦点。[Chrome 选择器验证](../test/browser/verify-stage05-link01.mjs)。 |
+| R4 | 失败可理解、无泄露且可重选 | 通过。`externalEditorLaunchReason` 对 ENOENT、EACCES/EPERM、ENOTDIR/EISDIR、启动确认超时及未知启动错误给可理解原因并导向浏览/恢复默认，不拼接原始错误；失败为 502 `EDITOR_LAUNCH_FAILED`，清理新临时副本、不建会话。[本地程序与错误测试](../test/local-programs.test.js)、[外置编辑器单测](../test/external-editor.test.js)、[Chrome 选择器验证](../test/browser/verify-stage05-link01.mjs)。错误由注入/构造验证，未把占位 `.exe` 真正拉起。 |
+| R5 | local 作用域、启动仅监看、副本保留可见 | 通过。设置说明、右键标题、打开/复用提示与会话面板常驻说明均指出宿主电脑运行而非浏览器设备；启动成功只交付副本并开始监看，不保证回传；未同步副本保留。[设置页](../src/client/app.js)、[文件浏览入口与面板](../src/client/file-browser.js) 及真实 Chrome 验证。 |
+| R6 | 保存对下一次打开生效、现有会话不换程序 | 通过。单测切新设置后已开路径仍 `reused=true`、同会话/编辑器，启动数不变；另一路径下次打开才用新设置。SQLite 保存与重开由 Chrome 验证；两段证据分别覆盖生效边界与持久化。 |
 
-## 实现摘要
+### LINK-01R 验证与边界记录（2026-12-27）
 
-- 宿主浏览：[local-files.js](../src/host/local-files.js) 新增 `isLocalProgram`、`listLocalPrograms`，[api.js](../src/host/api.js) 新增已认证 `GET /local-programs`。Windows 只列普通 `.exe` 文件；POSIX 规则为普通文件且有执行位。列表最多 500 项，超出有 `truncated` 提示。只按文件名/执行位筛选，不验证 PE/ELF、签名或是否可实际运行；实际启动失败走可理解错误。
-- 设置页：[app.js](../src/client/app.js) 新增宿主程序选择器与程序草稿操作；[polish.css](../src/client/polish.css) 增加行布局、状态、选择器与 520px 窄屏适配。取消/Esc 不改草稿，不自动保存，不修改已开会话。
-- 启动错误：[external-editor.js](../src/host/external-editor.js) 新增 `externalEditorLaunchReason`，拒绝文案指回“选项中心 → 传输 → 外部编辑器程序”的浏览/恢复默认；维护临时目录清理与不留待上传语义。
-- 语义提示：[file-browser.js](../src/client/file-browser.js)、[file-browser.css](../src/client/file-browser.css) 补清宿主机作用域、启动只开始监看、副本保留；未改现有编辑状态机与既有失败恢复行为。
+- 构建 `npm run build:client` 和 `npm run check` 通过；`npm test` 为 290 项、289 通过、1 项跳过；`verify-stage05-link01.mjs`、`verify-stage01-settings.mjs` 与 `verify-stage04-file-browser.mjs`（`checks=353`）在隔离 Chrome 中通过。上述是 LINK-01 交付时计数，不替代本次 LINK-02 的 304 项全量结果。
+- 未在真实 macOS/Linux 宿主做浏览/启动集成实测；POSIX 候选规则纯函数测试，NTFS 跳过执行位实测不计通过；不解析可执行文件内部格式或签名。真实记事本人工保存和最终 DSH Desktop 签收未做。
 
-## 本轮验证记录（2026-12-27）
+## 下一步与未签收边界
 
-| 命令 | 结果 |
-| --- | --- |
-| `npm run build:client` | 通过，重新生成 `client.js`。 |
-| `npm run check` | 通过。 |
-| `npm test` | tests 290，pass 289，fail 0，skipped 1。跳过项是 Windows 上不保留 POSIX 执行位的实测用例；同逻辑另有平台无关过滤测试。 |
-| `node --test test/external-editor.test.js test/local-programs.test.js test/stage02-fixes.test.js test/external-editor-probe.test.js test/editor-routes.test.js` | tests 59，pass 58，fail 0，skipped 1。包含新增程序列表/启动错误/下一打开与现有会话断言。 |
-| `node test/browser/verify-stage05-link01.mjs` | 通过，真实系统 Chrome + 生产 API + 临时 SQLite；默认、宿主筛选、草稿、恢复默认、无效路径拒绝/恢复、保存重开、Esc 焦点与 520×760 布局。 |
-| `node test/browser/verify-stage01-settings.mjs` | 通过，原有设置基线无回归（真实 Chrome、生产 API、SQLite）。 |
-| `node test/browser/verify-stage04-file-browser.mjs` | 通过，`checks=353`（原 350 加本轮 3 项入口/提示/面板作用域断言）。 |
-
-## 未做的实测与后续
-
-- 未由人工在最终 DSH Desktop 里用真实 Windows 记事本打开、编辑、保存并签收；本轮新增浏览器脚本用占位 `.exe` 验证宿主列举与设置界面，不实际启动该占位程序。04.7 的启动链路已有注入 launcher/Node 脚本与真实 Chrome 的自动化证据，不替代人工记事本验收。
-- 未在真实 macOS/Linux 宿主做浏览与启动集成实测；POSIX 候选规则通过纯函数测试，NTFS 上跳过的执行位实测不计通过。
-- 浏览与选择不解析/验证可执行文件内部格式，不提供预设清单、自动发现或平台禁用说明；这是用户修订后的范围，不是原 LINK-01 预设条款通过。
-- LINK-02–07 仍未开始实现：当前外置编辑仍使用临时副本和进程内会话，并不具备 Stage 05 要求的受管映射、自动回传、冲突三路、离线重试、私有备份或崩溃恢复。下一步从 LINK-02 开始前，应沿用[计划](stage05-plan.md)的原始约束逐项确认。
+- LINK-03–07 尚待逐项实现：监看已交接映射与防抖/代次等、哈希基线冲突三路、离线重连状态机、稳定快照与原子属性保留/备份、状态明细与崩溃对账/显式清除。当前新增的是隔离受管副本与持久映射，不提前标记后续完成。
+- 本轮未做真实断网/重启掉电人工演练、跨宿主目录共享、真实记事本窗口人工编辑或最终 DSH Desktop 人工验收；Windows ACL 证据是本机真实权限测试，不替代所有远端文件系统属性场景。

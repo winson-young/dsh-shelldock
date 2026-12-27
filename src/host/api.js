@@ -6,6 +6,7 @@ import { MAX_IMPORT_BYTES } from './connection-import.js'
 import { handleRemoteApi } from './api-remote.js'
 import { handleStorageApi } from './api-storage.js'
 import { createExternalEditorService } from './external-editor.js'
+import { createManagedWorkspace } from './managed-workspace.js'
 const PREFIX = '/shelldock/api'
 const MAX_JSON = 256 * 1024
 const MAX_ARCHIVE = 16 * 1024 * 1024
@@ -43,11 +44,16 @@ function decodeArchiveBase64(raw) {
   return Buffer.from(raw, 'base64')
 }
 
-export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger = null, connections = null, getCredentials = null, terminal = null, transfers = null, monitor = null, editor = null, openLocal = undefined }) {
+export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger = null, connections = null, getCredentials = null, terminal = null, transfers = null, monitor = null, editor = null, workspace = null, workspaceRoot = null, openLocal = undefined }) {
   const catalog = connections || createConnectionService({ store, getCredentials })
-  // Stage 04.7: the external editor service reads editor.program / editor.arguments at every
+  // The managed workspace is host-local application data. Supplying editor/workspace stays
+  // an explicit injection point for isolated tests; production defaults to durable copies.
+  // Protocol-only tests may omit the SQLite store and inject unrelated services; keep their legacy scope.
+  // A supplied store is never silently downgraded if it cannot back the private workspace.
+  const managedWorkspace = workspace || (editor ? null : store ? createManagedWorkspace({ store, ...(workspaceRoot ? { root: workspaceRoot } : {}) }) : null)
+  // The external editor service reads editor.program / editor.arguments at every
   // open, so no settings push is needed here; tests may inject a service of their own.
-  const editorService = editor || createExternalEditorService({ connections: catalog, getSettings: () => store.settingsSnapshot().values, logger })
+  const editorService = editor || createExternalEditorService({ connections: catalog, getSettings: () => store.settingsSnapshot().values, logger, workspace: managedWorkspace })
   const listeners = new Set(); let eventSequence = 0
   const pendingExec = new Set()
   const publish = (type, payload) => {

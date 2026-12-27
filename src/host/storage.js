@@ -60,6 +60,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS legacy_imports_source_sha ON legacy_imports(so
 CREATE INDEX IF NOT EXISTS legacy_imports_batch ON legacy_imports(batch_id);
 CREATE TABLE IF NOT EXISTS audit_log (seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, action TEXT NOT NULL, detail_json TEXT NOT NULL DEFAULT '{}');
 CREATE INDEX IF NOT EXISTS audit_log_action ON audit_log(action, seq);
+CREATE TABLE IF NOT EXISTS workspace_mappings (
+  id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, original_path TEXT NOT NULL, canonical_path TEXT NOT NULL, path_hash TEXT NOT NULL,
+  remote_kind TEXT NOT NULL CHECK(remote_kind IN ('file','directory','symlink')), link_target TEXT, resolved_link_target TEXT,
+  local_rel_path TEXT NOT NULL UNIQUE, local_filename TEXT NOT NULL, baseline_sha256 TEXT, baseline_size INTEGER, remote_mtime TEXT,
+  copy_state TEXT NOT NULL CHECK(copy_state IN ('copy_present','copy_removed')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE(connection_id, canonical_path)
+);
+CREATE INDEX IF NOT EXISTS workspace_mappings_connection ON workspace_mappings(connection_id, canonical_path);
 `
 
 const SCHEMA = `

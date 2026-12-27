@@ -296,6 +296,7 @@ export function createExternalEditorService({
   removeDirectory = removeEditableDirectory,
   uploadCopy = replaceRemoteFile,
   secureDirectory = null,
+  workspace = null,
   exposeLocalPaths = false,
 } = {}) {
   if (!connections || typeof connections.getSessionClient !== 'function') throw new TypeError('connections is required')
@@ -319,9 +320,18 @@ export function createExternalEditorService({
     }
   }
 
-  async function removeCopy(directory) {
-    try { return cleanupReport(await removeDirectory(directory)) }
-    catch { return cleanupReport({ removed: false, error: { code: 'CLEANUP_FAILED' } }) }
+  async function removeCopy(directory, { mappingId = null, preserve = false } = {}) {
+    // A copy restored from LINK-02 may contain local work. A launch/configuration
+    // failure must not delete that pre-existing copy; an explicit end still does.
+    if (preserve) return { removed: false, retained: true, error: { code: 'EDITOR_MANAGED_COPY_RETAINED', message: '原有受管副本已保留供后续处理，未删除。' }, attemptedAt: stamp() }
+    let report
+    try { report = cleanupReport(await removeDirectory(directory)) }
+    catch { report = cleanupReport({ removed: false, error: { code: 'CLEANUP_FAILED' } }) }
+    if (report.removed && mappingId && typeof workspace?.releaseMapping === 'function') {
+      try { await workspace.releaseMapping(mappingId) }
+      catch { try { logger?.warn?.('external editor: managed copy removed; mapping release will be reconciled on next open') } catch { /* logging is best effort */ } }
+    }
+    return report
   }
 
   function ownerOf(sessionId) {
@@ -341,6 +351,12 @@ export function createExternalEditorService({
     }
     const client = typeof connections.getSessionClient === 'function' ? connections.getSessionClient(record.sessionId) : null
     return client && !client.destroyed ? { sessionId: record.sessionId, client } : null
+  }
+
+  async function persistManagedBaseline(record) {
+    if (!record.mappingId || typeof workspace?.recordBaseline !== 'function') return
+    try { await workspace.recordBaseline({ id: record.mappingId, sha256: record.baseline.sha256, size: record.baseline.size }) }
+    catch { try { logger?.warn?.('external editor: managed workspace baseline persistence will be reconciled on next open') } catch { /* logging is best effort */ } }
   }
 
   function snapshot(record) {
@@ -525,6 +541,7 @@ export function createExternalEditorService({
         record.state = 'uploaded'
       }
       record.error = null; record.conflict = null; record.updatedAt = stamp()
+      await persistManagedBaseline(record)
     }
     return { resolved: true, committed: view.committed === true }
   }
@@ -642,6 +659,7 @@ export function createExternalEditorService({
     if (remoteAfter && remoteAfter.sha256 === writtenSha) {
       record.lastUpload.verified = true
       record.state = 'uploaded'; record.conflict = null; record.error = null
+      await persistManagedBaseline(record)
     } else if (remoteAfter) {
       record.lastUpload.verified = false
       record.state = 'conflict'; record.error = null
@@ -741,12 +759,19 @@ export function createExternalEditorService({
       return { session: result.session, reused: true }
     }
     const run = (async () => {
+      const managedConnectionId = workspace ? connections.getSessionHostId?.(sessionId) : null
+      if (workspace && (typeof managedConnectionId !== 'string' || !managedConnectionId)) throw editorError(409, 'WORKSPACE_IDENTITY_UNAVAILABLE', '外部编辑器需要已保存连接分配的稳定内部连接 ID，未创建本地副本或启动编辑器。')
       const remote = await readRemoteText(client, remotePath, maxBytes)
       if (disposed) throw editorError(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务已释放')
 
       let copy
-      try { copy = await createCopy({ bytes: remote.bytes, filename, parentDir: tempDir, ...(protectDirectory ? { protectDirectory } : {}) }) }
-      catch (error) {
+      const usingWorkspace = Boolean(workspace)
+      try {
+        if (usingWorkspace) copy = await workspace.prepareCopy({ connectionId: managedConnectionId, remotePath, bytes: remote.bytes, sha256: remote.sha256, size: remote.size })
+        else copy = await createCopy({ bytes: remote.bytes, filename, parentDir: tempDir, ...(protectDirectory ? { protectDirectory } : {}) })
+      } catch (error) {
+        if (error?.code?.startsWith('WORKSPACE_')) throw editorError(error.status || 409, error.code, error.message)
+        if (usingWorkspace) throw editorError(500, 'WORKSPACE_PREPARE_FAILED', '无法创建或复用私有受管工作副本，未启动编辑器，也未修改远端文件；请检查宿主工作区及应用数据权限。')
         const code = typeof error?.code === 'string' && /^EDITOR_[A-Z0-9_]+$/.test(error.code) ? error.code : 'EDITOR_COPY_FAILED'
         if (code === 'EDITOR_PRIVATE_COPY_FAILED') {
           const cleanup = cleanupReport(error?.cleanup)
@@ -756,9 +781,11 @@ export function createExternalEditorService({
         const failedCleanup = error?.cleanup && cleanup.removed !== true
         throw editorError(400, code, '无法创建本地临时副本，未启动编辑器，也未修改远端内容。' + (failedCleanup ? '临时目录清理未完成，请联系管理员清理。' : ''), failedCleanup ? { cleanup } : undefined)
       }
+      const managedCleanup = copy.managed === true ? { mappingId: copy.mappingId, preserve: copy.reusedExisting === true } : {}
+      const managedCleanupNote = cleanup => cleanup?.removed === true ? '本次临时副本已清理。' : cleanup?.retained === true ? '原有受管副本已保留，未删除。' : '本次临时副本清理未完成，请联系管理员清理。'
       if (disposed) {
-        const cleanup = await removeCopy(copy.directory)
-        throw editorError(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务已释放；' + (cleanup.removed ? '本次临时副本已清理。' : '本次临时副本清理未完成，请联系管理员清理。'), { cleanup })
+        const cleanup = await removeCopy(copy.directory, managedCleanup)
+        throw editorError(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务已释放；' + managedCleanupNote(cleanup), { cleanup })
       }
 
       const settings = getSettings() || {}
@@ -766,32 +793,32 @@ export function createExternalEditorService({
       const template = typeof settings['editor.arguments'] === 'string' ? settings['editor.arguments'] : '{file}'
       const configured = program || (typeof env?.SHELLDOCK_EXTERNAL_EDITOR === 'string' ? env.SHELLDOCK_EXTERNAL_EDITOR.trim() : '')
       if (platform === 'win32' && /\.(?:cmd|bat)$/i.test(configured)) {
-        const cleanup = await removeCopy(copy.directory)
-        throw editorError(400, 'EDITOR_UNSAFE_PROGRAM', 'Windows 批处理脚本（.cmd/.bat）不能直接作为外部编辑器启动；请配置可执行程序（例如 .exe），不要通过批处理间接执行。未启动编辑器。' + (cleanup.removed ? '本次临时副本已清理。' : '本次临时副本清理未完成。'), { cleanup })
+        const cleanup = await removeCopy(copy.directory, managedCleanup)
+        throw editorError(400, 'EDITOR_UNSAFE_PROGRAM', 'Windows 批处理脚本（.cmd/.bat）不能直接作为外部编辑器启动；请配置可执行程序（例如 .exe），不要通过批处理间接执行。未启动编辑器。' + managedCleanupNote(cleanup), { cleanup })
       }
       let args
       try { args = parseEditorArguments(template) }
       catch (error) {
-        const cleanup = await removeCopy(copy.directory)
-        throw editorError(400, 'EDITOR_ARGUMENTS_INVALID', error.message + '；未启动编辑器。' + (cleanup.removed ? '本次临时副本已清理。' : '本次临时副本清理未完成。'), { cleanup })
+        const cleanup = await removeCopy(copy.directory, managedCleanup)
+        throw editorError(400, 'EDITOR_ARGUMENTS_INVALID', error.message + '；未启动编辑器。' + managedCleanupNote(cleanup), { cleanup })
       }
       let invocation
       try { invocation = buildEditorInvocation({ editor: program || null, args, filePath: copy.path, platform, env }) }
       catch (error) {
-        const cleanup = await removeCopy(copy.directory)
+        const cleanup = await removeCopy(copy.directory, managedCleanup)
         const code = typeof error?.code === 'string' && /^EDITOR_[A-Z0-9_]+$/.test(error.code) ? error.code : 'EDITOR_NOT_CONFIGURED'
-        throw editorError(400, code, (error?.message || '外部编辑器配置无效') + '；未启动编辑器。' + (cleanup.removed ? '本次临时副本已清理。' : '本次临时副本清理未完成。'), { cleanup })
+        throw editorError(400, code, (error?.message || '外部编辑器配置无效') + '；未启动编辑器。' + managedCleanupNote(cleanup), { cleanup })
       }
       if (disposed) {
-        const cleanup = await removeCopy(copy.directory)
-        throw editorError(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务已释放；' + (cleanup.removed ? '本次临时副本已清理。' : '本次临时副本清理未完成，请联系管理员清理。'), { cleanup })
+        const cleanup = await removeCopy(copy.directory, managedCleanup)
+        throw editorError(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务已释放；' + managedCleanupNote(cleanup), { cleanup })
       }
       let launched
       try { launched = await launch(invocation, launchOptions) }
       catch (error) {
-        const cleanup = await removeCopy(copy.directory)
+        const cleanup = await removeCopy(copy.directory, managedCleanup)
         const code = typeof error?.code === 'string' && /^EDITOR_[A-Z0-9_]+$/.test(error.code) ? error.code : 'EDITOR_LAUNCH_FAILED'
-        const cleanupText = cleanup.removed ? '本次临时目录已清理。' : '本次临时目录清理失败：可能仍被外部编辑器占用，请关闭编辑器后重试清理。'
+        const cleanupText = copy.managed === true ? managedCleanupNote(cleanup) : cleanup.removed ? '本次临时目录已清理。' : cleanup.retained ? '原有受管副本已保留，未删除。' : '本次临时目录清理失败：可能仍被外部编辑器占用，请关闭编辑器后重试清理。'
         throw editorError(502, code, '无法启动外部编辑器：' + externalEditorLaunchReason(error) + '未启动编辑器，未修改远端文件；' + cleanupText, { cleanup })
       }
       if (disposed) {
@@ -812,10 +839,13 @@ export function createExternalEditorService({
         filename,
         directory: copy.directory,
         localPath: copy.path,
-        baseline: { sha256: remote.sha256, size: remote.size },
-        watchedSha: remote.sha256,
-        localSha: remote.sha256,
-        localSize: remote.size,
+        mappingId: copy.mappingId || null,
+        baseline: copy.baseline ? { ...copy.baseline } : { sha256: remote.sha256, size: remote.size },
+        // A restored managed copy may already contain local edits. Its current hash is the watcher's starting point,
+        // not an implicit instruction to upload work merely because the app was reopened.
+        watchedSha: copy.reusedExisting ? copy.sha256 : remote.sha256,
+        localSha: copy.reusedExisting ? copy.sha256 : remote.sha256,
+        localSize: copy.reusedExisting ? copy.size : remote.size,
         uploadedSha: null,
         uploadedAt: null,
         reloadedAt: null,
@@ -916,11 +946,12 @@ export function createExternalEditorService({
     record.error = null
     record.state = 'editing'
     record.updatedAt = stamp()
+    await persistManagedBaseline(record)
     return snapshot(record)
   }
 
   async function attemptCleanup(record) {
-    record.cleanup = await removeCopy(record.directory)
+    record.cleanup = await removeCopy(record.directory, { mappingId: record.mappingId })
     record.cleanupAttempts = (record.cleanupAttempts || 0) + 1
     record.updatedAt = stamp()
     return snapshot(record)

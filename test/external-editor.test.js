@@ -12,6 +12,178 @@ import {
 } from '../src/host/external-editor.js'
 import { launchExternalEditor, createEditableCopy } from '../src/host/external-editor-probe.js'
 import { TRANSFER_CHUNK_BYTES, replaceRemoteFile } from '../src/host/transfer-kernel.js'
+import { openShellDockStore } from '../src/host/storage.js'
+import { createManagedWorkspace } from '../src/host/managed-workspace.js'
+import { WORKSPACE_MARKER } from '../src/host/managed-workspace.js'
+
+
+/** LINK-02 integration helpers: a real SQLite store + managed workspace behind the real editor service. */
+const WS_HOST_A = 'aaaaaaaa-1111-4111-8111-111111111111'
+const WS_HOST_B = 'bbbbbbbb-2222-4222-8222-222222222222'
+const remoteClient = sftp => ({ destroyed: false, sftp: callback => queueMicrotask(() => callback(null, sftp.channel())) })
+async function managedSetup(t, { sftp = new FakeSftp(), beforeService = null, ...options } = {}) {
+  const base = await fsp.mkdtemp(path.join(os.tmpdir(), 'sd-link02-editor-'))
+  const store = openShellDockStore({ dataDir: path.join(base, 'data') })
+  const root = path.join(base, 'managed-workspace')
+  const workspace = createManagedWorkspace({ store, root })
+  if (beforeService) await beforeService({ workspace, base, root, store })
+  const env = await setup(t, { sftp, workspace, ...options })
+  const hosts = new Map([['S1', WS_HOST_A]])
+  env.connections.getSessionHostId = sessionId => hosts.get(sessionId) || null
+  env.addRemoteSession = (sessionId, hostId, otherSftp, transferKey = null) => {
+    hosts.set(sessionId, hostId)
+    env.connections.sessions.set(sessionId, { transferKey, client: remoteClient(otherSftp) })
+  }
+  t.after(async () => { store.close(); await fsp.rm(base, { recursive: true, force: true, maxRetries: 12, retryDelay: 40 }) })
+  return { ...env, workspace, store, root, hosts }
+}
+
+test('LINK-02 service: two saved connection identities keep same remote path isolated; another tab of the same identity reuses its managed copy', async t => {
+  const sftpA = new FakeSftp().dir('/remote').put('/remote/note.txt', 'CONTENT-A-private\n')
+  const sftpB = new FakeSftp().dir('/remote').put('/remote/note.txt', 'CONTENT-B-private\n')
+  const env = await managedSetup(t, { sftp: sftpA })
+  const { service, workspace, connections, store, launches } = env
+  env.addRemoteSession('S2', WS_HOST_B, sftpB, 'tab-B')
+  const first = await service.open({ sessionId: 'S1', path: '/remote/note.txt' })
+  const second = await service.open({ sessionId: 'S2', path: '/remote/note.txt' })
+  assert.equal(first.reused, false); assert.equal(second.reused, false); assert.equal(launches.length, 2)
+  assert.notEqual(first.session.localPath, second.session.localPath)
+  assert.notEqual(first.session.directory, second.session.directory)
+  assert.ok(first.session.localPath.startsWith(path.join(workspace.root, 'connections', WS_HOST_A) + path.sep))
+  assert.ok(second.session.localPath.startsWith(path.join(workspace.root, 'connections', WS_HOST_B) + path.sep))
+  assert.equal(await fsp.readFile(first.session.localPath, 'utf8'), 'CONTENT-A-private\n')
+  assert.equal(await fsp.readFile(second.session.localPath, 'utf8'), 'CONTENT-B-private\n')
+  assert.notEqual(first.session.baseline.sha256, second.session.baseline.sha256)
+  assert.equal(sftpA.value('/remote/note.txt').toString(), 'CONTENT-A-private\n'); assert.equal(sftpB.value('/remote/note.txt').toString(), 'CONTENT-B-private\n')
+  const mapA = await workspace.inspect(WS_HOST_A, '/remote/note.txt'); const mapB = await workspace.inspect(WS_HOST_B, '/remote/note.txt')
+  assert.notEqual(mapA.id, mapB.id); assert.notEqual(mapA.localRelativePath, mapB.localRelativePath)
+  assert.equal(mapA.copyState, 'copy_present'); assert.equal(mapB.copyState, 'copy_present')
+  assert.equal(mapA.baseline.sha256, first.session.baseline.sha256); assert.equal(mapB.baseline.sha256, second.session.baseline.sha256)
+  const persisted = JSON.stringify(store.db.prepare('SELECT * FROM workspace_mappings').all())
+  assert.equal(persisted.includes('CONTENT-A-private') || persisted.includes('CONTENT-B-private'), false, 'mapping rows never store file contents or credentials')
+  assert.deepEqual(store.db.prepare('SELECT connection_id, canonical_path, copy_state FROM workspace_mappings ORDER BY connection_id').all().map(row => ({ ...row })), [
+    { connection_id: WS_HOST_A, canonical_path: '/remote/note.txt', copy_state: 'copy_present' },
+    { connection_id: WS_HOST_B, canonical_path: '/remote/note.txt', copy_state: 'copy_present' },
+  ])
+
+  // Saving from either identity must upload only to its own remote target and advance only its own baseline.
+  const savedA = Buffer.from('LOCAL-A-only-saved\n'); const savedB = Buffer.from('LOCAL-B-only-saved\n')
+  await fsp.writeFile(first.session.localPath, savedA); await fsp.writeFile(second.session.localPath, savedB)
+  const uploadedA = await until(async () => { const item = service.list({ sessionId: 'S1' })[0]; return item?.state === 'uploaded' && item.baseline.sha256 === sha256(savedA) ? item : null }, 'A managed save uploads')
+  const uploadedB = await until(async () => { const item = service.list({ sessionId: 'S2' })[0]; return item?.state === 'uploaded' && item.baseline.sha256 === sha256(savedB) ? item : null }, 'B managed save uploads')
+  assert.equal(uploadedA.lastUpload.verified, true); assert.equal(uploadedB.lastUpload.verified, true)
+  assert.deepEqual(sftpA.value('/remote/note.txt'), savedA, 'A saves only to A target'); assert.deepEqual(sftpB.value('/remote/note.txt'), savedB, 'B saves only to B target')
+  assert.equal((await workspace.inspect(WS_HOST_A, '/remote/note.txt')).baseline.sha256, sha256(savedA))
+  assert.equal((await workspace.inspect(WS_HOST_B, '/remote/note.txt')).baseline.sha256, sha256(savedB))
+
+  // A new tab has a different service owner, but the same saved host identity + remote path resolves to the same local copy.
+  env.addRemoteSession('S3', WS_HOST_A, sftpA)
+  const third = await service.open({ sessionId: 'S3', path: '/remote/note.txt' })
+  assert.equal(third.reused, false, 'it is a separate editor session for a separate tab')
+  assert.notEqual(third.session.id, first.session.id)
+  assert.equal(third.session.localPath, first.session.localPath, 'the managed local path is reused rather than overwritten with a new slot')
+  assert.equal(third.session.baseline.sha256, sha256(savedA), 'the new editor session starts from the latest saved baseline, not the original open snapshot')
+  assert.equal(await fsp.readFile(third.session.localPath, 'utf8'), 'LOCAL-A-only-saved\n')
+  assert.equal((await workspace.inspect(WS_HOST_A, '/remote/note.txt')).id, mapA.id)
+  assert.equal(launches.length, 3)
+})
+
+test('LINK-02 service: a saved stable edit updates the durable baseline, and explicit end removes only the copy while retaining mapping metadata', async t => {
+  const original = Buffer.from('原始远端版本\n')
+  const sftp = new FakeSftp().dir('/remote').put('/remote/note.txt', original)
+  const { service, workspace, tempDir } = await managedSetup(t, { sftp })
+  const opened = await service.open({ sessionId: 'S1', path: '/remote/note.txt' })
+  const localPath = opened.session.localPath
+  assert.ok(localPath.startsWith(workspace.root + path.sep), 'the service uses the managed root, not its ordinary tmp staging root')
+  assert.equal(localPath.startsWith(tempDir + path.sep), false)
+  const before = await workspace.inspect(WS_HOST_A, '/remote/note.txt')
+  assert.equal(before.copyState, 'copy_present'); assert.equal(before.baseline.sha256, sha256(original))
+  const saved = Buffer.from('LOCAL-SAVED-stable\n'.repeat(20))
+  await fsp.writeFile(localPath, saved)
+  const synced = await until(async () => { const item = sessionOf(service); return item.state === 'uploaded' && item.baseline.sha256 === sha256(saved) ? item : null }, 'managed stable save is uploaded')
+  assert.equal(synced.lastUpload.verified, true); assert.ok(sftp.value('/remote/note.txt').equals(saved))
+  const after = await workspace.inspect(WS_HOST_A, '/remote/note.txt')
+  assert.equal(after.id, before.id); assert.equal(after.copyState, 'copy_present')
+  assert.deepEqual(after.baseline, { sha256: sha256(saved), size: saved.length }, 'the durable baseline advances only after verified upload')
+  assert.equal(after.createdAt, before.createdAt)
+  const ended = await service.act({ id: opened.session.id, action: 'end' })
+  assert.equal(ended.state, 'ended'); assert.equal(ended.cleanup.removed, true)
+  assert.equal(fs.existsSync(localPath), false, 'end explicitly removes the managed local copy')
+  const released = await workspace.inspect(WS_HOST_A, '/remote/note.txt')
+  assert.equal(released.copyState, 'copy_removed'); assert.equal(released.id, before.id); assert.deepEqual(released.baseline, after.baseline)
+  assert.ok(sftp.value('/remote/note.txt').equals(saved), 'ending never rolls back the saved remote version')
+})
+
+test('LINK-02 service: a failed first launch removes only its freshly-owned copy and reports that truthfully; a retry reuses the same deterministic slot', async t => {
+  const sftp = new FakeSftp().dir('/remote').put('/remote/note.txt', 'remote stays untouched\n')
+  let launchCalls = 0
+  const launch = async () => { launchCalls += 1; if (launchCalls === 1) throw Object.assign(new Error('spawn missing ENOENT C:/secret-private-path'), { code: 'ENOENT' }); return { pid: 8901, launchedAt: Date.now() } }
+  const { service, workspace, root } = await managedSetup(t, { sftp, launch })
+  await assert.rejects(service.open({ sessionId: 'S1', path: '/remote/note.txt' }), error => error.status === 502 && error.code === 'EDITOR_LAUNCH_FAILED' && /本次临时副本已清理/.test(error.message) && !/secret-private-path/.test(error.message))
+  assert.equal(service.list({ sessionId: 'S1' }).length, 0, 'a failed launch creates no editor session')
+  const released = await workspace.inspect(WS_HOST_A, '/remote/note.txt')
+  assert.equal(released.copyState, 'copy_removed', 'a fresh copy is not left as an unowned local candidate when no editor ever started')
+  assert.equal(released.baseline.sha256, sha256(Buffer.from('remote stays untouched\n')))
+  const firstSlot = path.join(root, ...released.localRelativePath.split('/'))
+  assert.equal(fs.existsSync(firstSlot), false, 'the failed launch has no lingering copy or editor session')
+  assert.equal(sftp.value('/remote/note.txt').toString(), 'remote stays untouched\n')
+  const retried = await service.open({ sessionId: 'S1', path: '/remote/note.txt' })
+  assert.equal(launchCalls, 2); assert.equal(retried.session.localPath, firstSlot); assert.equal(retried.session.state, 'editing')
+  const reopened = await workspace.inspect(WS_HOST_A, '/remote/note.txt')
+  assert.equal(reopened.id, released.id); assert.equal(reopened.copyState, 'copy_present', 'the next launch restores the same stable mapping slot')
+  assert.equal(await fsp.readFile(firstSlot, 'utf8'), 'remote stays untouched\n')
+  assert.equal(fs.existsSync(path.join(root, WORKSPACE_MARKER)), true)
+})
+
+test('LINK-02 service: a failed relaunch preserves an existing dirty managed copy, does not auto-upload it, and restores it without overwriting', async t => {
+  const original = Buffer.from('baseline on both sides\n')
+  const localEdit = Buffer.from('LOCAL-only-existing-managed-candidate\n')
+  const sftp = new FakeSftp().dir('/remote').put('/remote/note.txt', original)
+  let seededPath
+  let launchCalls = 0
+  const launch = async () => { launchCalls += 1; if (launchCalls === 1) throw Object.assign(new Error('spawn missing ENOENT'), { code: 'ENOENT' }); return { pid: 8902, launchedAt: Date.now() } }
+  const { service, workspace, root } = await managedSetup(t, { sftp, launch, beforeService: async ({ workspace: seed }) => {
+    const prepared = await seed.prepareCopy({ connectionId: WS_HOST_A, remotePath: '/remote/note.txt', bytes: original, sha256: sha256(original), size: original.length })
+    seededPath = prepared.path
+    await fsp.writeFile(prepared.path, localEdit)
+  } })
+  const seeded = await workspace.inspect(WS_HOST_A, '/remote/note.txt')
+  assert.equal(seeded.copyState, 'copy_present'); assert.equal(seeded.baseline.sha256, sha256(original))
+  await assert.rejects(service.open({ sessionId: 'S1', path: '/remote/note.txt' }), error => error.status === 502 && error.code === 'EDITOR_LAUNCH_FAILED' && /原有受管副本已保留，未删除/.test(error.message) && !/已清理/.test(error.message) && error.details.cleanup.retained === true && error.details.cleanup.removed === false)
+  assert.equal(launchCalls, 1)
+  assert.equal(service.list({ sessionId: 'S1' }).length, 0)
+  assert.equal((await workspace.inspect(WS_HOST_A, '/remote/note.txt')).copyState, 'copy_present', 'failed relaunch does not release the existing local candidate')
+  assert.deepEqual(await fsp.readFile(seededPath), localEdit, 'the failed attempt never deletes or overwrites the existing dirty copy')
+  const again = await service.open({ sessionId: 'S1', path: '/remote/note.txt' })
+  assert.equal(again.session.localPath, seededPath); assert.equal(again.session.state, 'editing')
+  assert.equal(again.session.baseline.sha256, sha256(original), 'the durable remote baseline is still the old version, not the dirty local candidate')
+  assert.equal(launchCalls, 2, 'the first launch failed; the second created a new editor session for the same preserved copy')
+  await delay(240)
+  assert.ok(sftp.value('/remote/note.txt').equals(original), 'reopening restores a dirty local candidate without automatically uploading it')
+  assert.deepEqual(await fsp.readFile(seededPath), localEdit, 'reopening preserves the existing dirty local bytes')
+  assert.equal((await workspace.inspect(WS_HOST_A, '/remote/note.txt')).copyState, 'copy_present')
+  assert.equal(fs.existsSync(path.join(root, WORKSPACE_MARKER)), true)
+})
+
+test('LINK-02 service: new managed warning logs never include document bodies, credentials, local paths, or raw errors', async t => {
+  const original = Buffer.from('initial private body\n')
+  const sftp = new FakeSftp().dir('/remote').put('/remote/note.txt', original)
+  const logs = []; const logger = { warn: (...parts) => logs.push(parts.map(String).join(' ')) }
+  const { service, workspace } = await managedSetup(t, { sftp, logger })
+  const opened = await service.open({ sessionId: 'S1', path: '/remote/note.txt' })
+  const secretBody = 'LOG-BODY-MUST-NOT-APPEAR'; const secretCredential = 'password=LOG-CREDENTIAL-MUST-NOT-APPEAR'; const secretError = 'password=RAW-ERROR-SECRET'
+  workspace.recordBaseline = async () => { throw new Error(secretError) }
+  await fsp.writeFile(opened.session.localPath, secretBody + '\n' + secretCredential + '\n')
+  await until(async () => service.list({ sessionId: 'S1' })[0]?.state === 'uploaded' ? true : null, 'upload completes despite baseline warning')
+  workspace.releaseMapping = async () => { throw new Error(secretError) }
+  const ended = await service.act({ id: opened.session.id, action: 'end' })
+  assert.equal(ended.cleanup.removed, true)
+  assert.equal(logs.length, 2, 'both best-effort persistence warnings were emitted')
+  const serialized = logs.join('\n')
+  for (const secret of [secretBody, secretCredential, secretError, 'RAW-ERROR-SECRET', opened.session.localPath, workspace.root]) assert.equal(serialized.includes(secret), false, 'managed warnings omit: ' + secret)
+  assert.ok(logs.some(line => /managed workspace baseline persistence will be reconciled/.test(line)))
+  assert.ok(logs.some(line => /managed copy removed; mapping release will be reconciled/.test(line)))
+})
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 const sha256 = bytes => crypto.createHash('sha256').update(bytes).digest('hex')
