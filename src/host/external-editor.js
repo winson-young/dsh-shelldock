@@ -46,6 +46,16 @@ function editorError(status, code, message, details) {
   return error
 }
 
+/** Map OS launch failures to safe, actionable text. Never echo spawn errors or local copy paths. */
+export function externalEditorLaunchReason(error) {
+  const code = error?.cause?.code || error?.code
+  if (code === 'ENOENT') return '找不到该程序。请在“选项中心 → 传输 → 外部编辑器程序”点“浏览…”重新选择运行 ShellDock 的宿主机上的可执行程序（例如 .exe），或点“恢复默认”。'
+  if (code === 'EACCES' || code === 'EPERM') return '没有权限执行该程序，或系统策略阻止了启动。请在“选项中心 → 传输 → 外部编辑器程序”点“浏览…”重新选择宿主机上的可执行程序，或点“恢复默认”。'
+  if (code === 'ENOTDIR' || code === 'EISDIR') return '该路径不是可执行程序。请在“选项中心 → 传输 → 外部编辑器程序”点“浏览…”重新选择宿主机上的可执行程序（例如 .exe），或点“恢复默认”。'
+  if (code === 'EDITOR_LAUNCH_TIMEOUT') return '等待程序启动确认超时。请在“选项中心 → 传输 → 外部编辑器程序”点“浏览…”重新选择宿主机上的可执行程序，或点“恢复默认”。'
+  return '程序无法执行。请在“选项中心 → 传输 → 外部编辑器程序”点“浏览…”重新选择宿主机上的可执行程序（例如 .exe），或点“恢复默认”。'
+}
+
 /** Argument templates are an argv list, never a shell string; quotes group one argument. */
 export function parseEditorArguments(template) {
   const text = typeof template === 'string' ? template : ''
@@ -781,8 +791,8 @@ export function createExternalEditorService({
       catch (error) {
         const cleanup = await removeCopy(copy.directory)
         const code = typeof error?.code === 'string' && /^EDITOR_[A-Z0-9_]+$/.test(error.code) ? error.code : 'EDITOR_LAUNCH_FAILED'
-        const reason = cleanup.removed ? '本次临时目录已清理。' : '本次临时目录清理失败：可能仍被外部编辑器占用，请关闭编辑器后重试清理。'
-        throw editorError(502, code, '无法启动外部编辑器；' + reason, { cleanup })
+        const cleanupText = cleanup.removed ? '本次临时目录已清理。' : '本次临时目录清理失败：可能仍被外部编辑器占用，请关闭编辑器后重试清理。'
+        throw editorError(502, code, '无法启动外部编辑器：' + externalEditorLaunchReason(error) + '未启动编辑器，未修改远端文件；' + cleanupText, { cleanup })
       }
       if (disposed) {
         // launch() already succeeded: the detached editor may have opened the copy.

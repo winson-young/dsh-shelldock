@@ -175,6 +175,11 @@ test('04.7 AC1: open creates a private copy and launches the configured argv; th
   // Settings are read at open time, so a saved program applies to the next open without any push.
   settingsState.values['editor.program'] = 'C:/Program Files/Editor/editor.exe'
   settingsState.values['editor.arguments'] = '--reuse {file} --wait'
+  const stillOpen = await service.open({ sessionId: 'S1', path: '/remote/发布说明.txt' })
+  assert.equal(stillOpen.reused, true, 'changing the saved program does not relaunch or replace an existing session')
+  assert.equal(stillOpen.session.id, first.session.id)
+  assert.deepEqual(stillOpen.session.editor, first.session.editor)
+  assert.equal(launches.length, 1, 'only the next open of a different file uses the new program')
   sftp.put('/remote/其他.txt', 'other\n')
   const other = await service.open({ sessionId: 'S1', path: '/remote/其他.txt' })
   assert.deepEqual(launches.at(-1).invocation, { command: 'C:/Program Files/Editor/editor.exe', args: ['--reuse', other.session.localPath, '--wait'] })

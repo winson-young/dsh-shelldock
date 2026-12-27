@@ -1,7 +1,7 @@
 /** Authenticated named HTTP resource for ShellDock. Secret values are only accepted by POST and never returned. */
 import { ShellDockStorageError, SCHEMA_VERSION } from './storage.js'
 import { createConnectionService } from './connections.js'
-import { listLocalFiles } from './local-files.js'
+import { listLocalFiles, listLocalPrograms } from './local-files.js'
 import { MAX_IMPORT_BYTES } from './connection-import.js'
 import { handleRemoteApi } from './api-remote.js'
 import { handleStorageApi } from './api-storage.js'
@@ -95,6 +95,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
         if (route === '/sessions') return send(res, 200, { ok: true, sessions: catalog.getSessions() })
         if (route === '/known-hosts') return send(res, 200, { ok: true, knownHosts: catalog.listKnownHosts() })
         if (route === '/local-files') return send(res, 200, { ok: true, ...listLocalFiles(url.searchParams.get('directory')) })
+        if (route === '/local-programs') return send(res, 200, { ok: true, ...listLocalPrograms(url.searchParams.get('directory')) })
         if (route === '/credentials/status') return send(res, 200, { ok: true, ...(await catalog.getCredentialStatus()) })
         if (route === '/archive') {
           const id = url.searchParams.get('id'); if (!id) return send(res, 400, { ok: false, error: { code: 'MISSING_ID', message: '缺少存档 id' } }); const rawVersion = url.searchParams.get('version');

@@ -191,6 +191,7 @@
 .xd-editor-mark[data-editor-state="uploading"] { border-color:#f0b96577; color:#ffd79b; }
 /* Session stack has its own bounded scroller so many editors never push the file table out of the pane. */
 .xd-files .xd-editor-panel { flex:0 1 auto; min-height:0; max-height:min(38%,280px); display:flex; flex-direction:column; gap:6px; margin-top:6px; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.xd-files .xd-editor-scope-note { flex:none; padding:6px 9px; border:1px solid #83b9c533; border-radius:7px; background:#0a1b2a99; color:#a8c9ce; font-size:11px; line-height:1.65; overflow-wrap:anywhere; }
 .xd-files .xd-editor-session { flex:none; border:1px solid #83b9c544; border-radius:8px; padding:7px 9px; background:#07131fcc; display:flex; flex-direction:column; gap:4px; }
 /* Low windows: keep a usable work area and let the workbench itself scroll past wrapped tools/footer. Otherwise flex shrinking can erase both the table and session panel. */
 @media (max-height:640px) {

@@ -79,6 +79,12 @@ test('local file browsing is exposed through the authenticated API route handler
   const base = `http://127.0.0.1:${server.address().port}/shelldock/api`; const response = await fetch(base + '/local-files?directory=' + encodeURIComponent(dir)); const data = await response.json()
   assert.equal(response.status, 200); assert.equal(data.ok, true); assert.equal(data.entries.find(x => x.name === 'id_key').kind, 'file'); assert.equal(JSON.stringify(data).includes('DO-NOT-LEAK-CONTENT'), false); assert.equal(JSON.stringify(data).includes('id_key'), true)
   const missing = await fetch(base + '/local-files?directory=' + encodeURIComponent(path.join(dir, 'absent'))); assert.equal(missing.status, 404); assert.equal((await missing.json()).error.code, 'DIRECTORY_NOT_FOUND')
+  const programPath = path.join(dir, 'Tool.EXE'); fs.writeFileSync(programPath, 'NOT-A-PE', { mode: 0o755 })
+  const programs = await fetch(base + '/local-programs?directory=' + encodeURIComponent(dir)); const programData = await programs.json()
+  assert.equal(programs.status, 200); assert.equal(programData.ok, true); assert.ok(programData.entries.some(x => x.name === 'Tool.EXE' && x.kind === 'file')); assert.equal(programData.entries.some(x => x.name === 'id_key'), false); assert.equal(JSON.stringify(programData).includes('NOT-A-PE'), false); assert.equal(JSON.stringify(programData).includes('DO-NOT-LEAK-CONTENT'), false)
+  const picked = await fetch(base + '/local-programs?directory=' + encodeURIComponent(programPath)); const pickedData = await picked.json(); assert.equal(picked.status, 200); assert.equal(pickedData.selectedFile, fs.realpathSync(programPath)); assert.equal(pickedData.requestedKind, 'file')
+  const refused = await fetch(base + '/local-programs?directory=' + encodeURIComponent(path.join(dir, 'id_key'))); assert.equal(refused.status, 422); assert.equal((await refused.json()).error.code, 'PROGRAM_NOT_SUPPORTED')
+  const programsMissing = await fetch(base + '/local-programs?directory=' + encodeURIComponent(path.join(dir, 'absent.exe'))); assert.equal(programsMissing.status, 404); assert.equal((await programsMissing.json()).error.code, 'DIRECTORY_NOT_FOUND')
 })
 test('successful connections at one frozen clock keep a strictly increasing recent order and clear-recent resets it', async t => {
   const hostKey = utils.parseKey(utils.generateKeyPairSync('ed25519').public).getPublicSSH(); const frozen = new Date('2026-12-24T07:00:00.000Z'); let connects = 0;

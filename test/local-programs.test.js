@@ -1,0 +1,67 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { listLocalPrograms, isLocalProgram } from '../src/host/local-files.js'
+import { externalEditorLaunchReason } from '../src/host/external-editor.js'
+
+test('LINK-01 host program filter accepts Windows executables and POSIX executables only', () => {
+  assert.equal(isLocalProgram('C:\\Apps\\Editor.EXE', { isFile: () => true, mode: 0o100644 }, 'win32'), true)
+  assert.equal(isLocalProgram('/opt/editor.exe', { isFile: () => true, mode: 0o100644 }, 'win32'), true)
+  assert.equal(isLocalProgram('C:\\Apps\\notes.txt', { isFile: () => true, mode: 0o100755 }, 'win32'), false)
+  assert.equal(isLocalProgram('C:\\Apps\\folder.exe', { isFile: () => false, mode: 0o040755 }, 'win32'), false)
+  assert.equal(isLocalProgram('/opt/editor', { isFile: () => true, mode: 0o100755 }, 'linux'), true)
+  assert.equal(isLocalProgram('/opt/editor', { isFile: () => true, mode: 0o100644 }, 'linux'), false)
+  assert.equal(isLocalProgram('/opt/folder', { isFile: () => false, mode: 0o040755 }, 'darwin'), false)
+})
+
+test('LINK-01 chooser lists host folders and .exe programs without reading their contents', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-programs-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(dir, 'tools')); fs.mkdirSync(path.join(dir, 'docs.exe'))
+  fs.writeFileSync(path.join(dir, 'Editor.EXE'), 'PRIVATE-BINARY-CONTENT', { mode: 0o755 })
+  fs.writeFileSync(path.join(dir, 'notes.txt'), 'PRIVATE-NOTES', { mode: 0o755 })
+  fs.writeFileSync(path.join(dir, 'README'), 'PRIVATE-README', { mode: 0o644 })
+  fs.writeFileSync(path.join(dir, 'tools', 'nested.exe'), 'PRIVATE-NESTED', { mode: 0o644 })
+  const listing = listLocalPrograms(dir, { platform: 'win32' })
+  assert.equal(listing.directory, fs.realpathSync(dir))
+  assert.equal(listing.requestedKind, 'directory'); assert.equal(listing.selectedFile, null)
+  assert.equal(listing.platform, 'windows'); assert.equal(listing.programFilter, '.exe')
+  assert.deepEqual(listing.entries.map(entry => entry.name), ['docs.exe', 'tools', 'Editor.EXE'])
+  assert.deepEqual(listing.entries.map(entry => entry.kind), ['directory', 'directory', 'file'])
+  assert.equal(JSON.stringify(listing).includes('PRIVATE-'), false, 'chooser never reads or returns file contents')
+  const limited = listLocalPrograms(dir, { platform: 'win32', maxEntries: 2 })
+  assert.deepEqual(limited.entries.map(entry => entry.name), ['docs.exe', 'tools']); assert.equal(limited.truncated, true)
+  const picked = listLocalPrograms(path.join(dir, 'Editor.EXE'), { platform: 'win32' })
+  assert.equal(picked.requestedKind, 'file'); assert.equal(picked.selectedFile, fs.realpathSync(path.join(dir, 'Editor.EXE'))); assert.equal(picked.directory, listing.directory)
+  assert.throws(() => listLocalPrograms(path.join(dir, 'notes.txt'), { platform: 'win32' }), { code: 'PROGRAM_NOT_SUPPORTED', status: 422 })
+  const insideDirectory = listLocalPrograms(path.join(dir, 'docs.exe'), { platform: 'win32' })
+  assert.equal(insideDirectory.requestedKind, 'directory'); assert.equal(insideDirectory.selectedFile, null)
+  assert.throws(() => listLocalPrograms(path.join(dir, 'absent.exe'), { platform: 'win32' }), { code: 'DIRECTORY_NOT_FOUND', status: 404 })
+})
+
+test('LINK-01 chooser honours POSIX execute bits', { skip: process.platform === 'win32' ? 'Windows file modes do not carry POSIX execute bits; covered by the pure filter test above.' : false }, t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-programs-posix-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(dir, 'runnable'), 'not executable on this FS mode alone', { mode: 0o755 })
+  fs.writeFileSync(path.join(dir, 'plain.txt'), 'not a program', { mode: 0o644 })
+  const listing = listLocalPrograms(dir, { platform: 'linux' })
+  assert.equal(listing.platform, 'posix'); assert.equal(listing.programFilter, '可执行文件')
+  assert.deepEqual(listing.entries.map(entry => entry.name), ['runnable'])
+  assert.throws(() => listLocalPrograms(path.join(dir, 'plain.txt'), { platform: 'linux' }), { code: 'PROGRAM_NOT_SUPPORTED', status: 422 })
+})
+
+test('LINK-01 launch failures map to actionable messages without leaking the raw error', () => {
+  const samples = [
+    [Object.assign(new Error('spawn TOP-SECRET-TOKEN'), { code: 'ENOENT' }), /找不到该程序/],
+    [Object.assign(new Error('spawn TOP-SECRET-TOKEN'), { code: 'EACCES' }), /权限/],
+    [Object.assign(new Error('spawn TOP-SECRET-TOKEN'), { cause: { code: 'ENOTDIR' } }), /不是可执行程序/],
+    [Object.assign(new Error('TOP-SECRET-TOKEN'), { code: 'EDITOR_LAUNCH_TIMEOUT' }), /超时/],
+    [new Error('spawn TOP-SECRET-TOKEN'), /无法执行/],
+  ]
+  for (const [failure, expected] of samples) {
+    const message = externalEditorLaunchReason(failure)
+    assert.match(message, expected); assert.match(message, /浏览|恢复默认|重试/); assert.equal(message.includes('TOP-SECRET-TOKEN'), false)
+  }
+})

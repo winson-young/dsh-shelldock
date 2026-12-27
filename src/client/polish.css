@@ -749,6 +749,30 @@
   .sd-root #sd-exec-help { margin-left:0; }
 }
 
+
+/* Stage 05 · host editor program chooser */
+.sd-root .sd-setting.sd-setting-wide { gap:20px; }
+.sd-root .sd-setting-wide .sd-setting-control { flex:1 1 300px; min-width:0; max-width:500px; }
+.sd-root .sd-editor-program-control { display:flex; flex-direction:column; gap:7px; width:100%; min-width:0; }
+.sd-root .sd-program-row { display:flex; flex-wrap:wrap; align-items:center; gap:7px; min-width:0; }
+.sd-root .sd-program-row .sd-string-setting { flex:1 1 240px; width:auto; min-width:180px; max-width:100%; }
+.sd-root .sd-program-row .sd-btn { flex:0 0 auto; min-height:32px; padding:6px 10px; white-space:nowrap; }
+.sd-root .sd-program-status { color:#8aa9ad; font-size:10.5px; line-height:1.65; overflow-wrap:anywhere; }
+.sd-root .sd-program-status[data-program-mode="custom"] { color:#b9d9d6; }
+.sd-root .sd-program-picker { display:flex; flex-direction:column; max-height:min(88vh,720px); min-height:0; }
+.sd-root .sd-program-picker .sd-dialog-body { min-height:0; overflow-y:auto; }
+.sd-root .sd-program-picker-note { margin:0 0 10px; color:#a8c8c8; font-size:12px; line-height:1.7; }
+.sd-root .sd-program-picker button[role="option"] { cursor:pointer; min-height:32px; }
+.sd-root .sd-program-picker button[role="option"]:hover { background:rgba(100,240,207,.075) !important; }
+.sd-root .sd-program-picker button[role="option"]:focus-visible { outline:2px solid var(--sd-focus); outline-offset:-2px; }
+@media (max-width:640px) {
+  .sd-root .sd-setting.sd-setting-wide { gap:10px; }
+  .sd-root .sd-setting-wide .sd-setting-control { flex-basis:100%; max-width:none; }
+  .sd-root .sd-program-row .sd-string-setting { flex-basis:100%; min-width:0; width:100%; }
+  .sd-root .sd-program-row .sd-btn { flex:1 1 auto; }
+  .sd-root .sd-program-picker .sd-dialog-body { padding:14px; }
+}
+
 /* Session tabs and reconnect actions */
 .sd-integer-control { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .sd-integer-control input { width:110px; background:#07111a; color:var(--sd-text,#d8e8ef); border:1px solid var(--sd-border,#1c3040); border-radius:8px; padding:7px 9px; font:inherit; }

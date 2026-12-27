@@ -789,7 +789,7 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIn
     try {
       const res = await api('/editor/open', { method: 'POST', body: { sessionId, path: remotePath } });
       if (res && res.session) merge(res.session);
-      say((res && res.reused ? '该文件已有进行中的外部编辑会话，已复用现有会话（未再次启动）：' : '已用外部编辑器打开：') + remotePath, '');
+      say(res && res.reused ? '已复用现有外部编辑会话（未再次启动外部编辑器）：' + remotePath + '。程序在运行 ShellDock 的宿主电脑上打开本地副本，不是浏览器所在设备；启动成功只表示已交付副本并开始监看，不保证保存一定回传成功。' : '已用外部编辑器打开本地副本并开始监看：' + remotePath + '。程序运行在运行 ShellDock 的宿主电脑上，不是浏览器所在设备；启动成功只表示已交付副本并开始监看，不保证保存一定回传成功，请以下方会话状态为准。', '');
     } catch (error) { say(externalEditorOpenFailure(errorText(error)), 'error'); }
     finally { if (mounted.current) { setBusy(''); setTick(value => value + 1); } }
   }
@@ -824,6 +824,7 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIn
   const byPath = new Map();
   for (const item of sessions) if (item && item.remotePath && item.state !== 'ended') byPath.set(item.remotePath, item);
   const panelView = () => sessions.length === 0 ? null : h('div', { className: 'xd-editor-panel', role: 'region', 'aria-label': '外部编辑器会话', 'data-editor-count': sessions.length },
+    h('div', { className: 'xd-editor-scope-note', 'data-editor-scope-note': '' }, '外部编辑器在运行 ShellDock 的宿主电脑上打开本地副本（不是浏览器所在设备）。启动成功只表示已交付副本并开始监看，不保证自动回传成功；上传中、离线重试、冲突或失败时，请以下方会话状态为准并保留本地副本。'),
     sessions.map(session => h('div', { key: session.id, className: 'xd-editor-session xd-editor-' + String(session.state), 'data-editor-session': session.id, 'data-editor-state': session.state, 'data-editor-path': session.remotePath },
       h('div', { className: 'xd-editor-head' }, h('strong', { className: 'xd-editor-name' }, session.filename || session.remotePath), h('span', { className: 'xd-editor-state' }, externalEditorStateLabel(session)), h('code', { className: 'xd-editor-path', title: session.remotePath }, session.remotePath)),
       h('div', { className: 'xd-editor-message', role: 'status' }, externalEditorMessage(session)),
@@ -1110,7 +1111,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
     if (selected.length > 0) {
       const reason = externalEditorOpenBlockReason(selected);
       const editorReason = reason || (editor.busy ? '另有外部编辑操作正在进行，请稍后再试' : '');
-      items.push({ id: 'external-edit', label: '用外部编辑器打开', disabled: Boolean(editorReason), title: editorReason || '把该远端文件读入本机私有临时副本并用外部编辑器打开，保存后自动回传原路径', ...(editorReason ? { reason: editorReason } : {}) });
+      items.push({ id: 'external-edit', label: '用外部编辑器打开', disabled: Boolean(editorReason), title: editorReason || '把该远端文件读入运行 ShellDock 的宿主电脑私有临时副本（不是浏览器设备），用外部编辑器打开并开始监看；启动成功不表示已回传，保存后会尝试自动回传原路径，冲突或失败时本地副本保留', ...(editorReason ? { reason: editorReason } : {}) });
     }
     if (selected.length === 1) items.push({ id: 'rename', label: '重命名' });
     if (selected.length > 0) { const valid = selected.every(entry => entry && entry.broken !== true && (!entry.type || entry.type === 'file' || entry.type === 'directory')); const invalidReason = valid ? '' : '仅可下载未失效的普通文件或文件夹，所选项目包含失效链接或其他类型'; const downloadBlocked = valid ? {} : { disabled: true, reason: invalidReason, title: '下载（不可用：' + invalidReason + '）' }; items.push({ id: 'download', label: '下载', ...downloadBlocked }, { id: 'download-to', label: '下载到…', ...downloadBlocked }, { id: 'delete', label: '删除', danger: true }); }
