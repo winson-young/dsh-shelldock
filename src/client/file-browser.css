@@ -187,6 +187,7 @@
 
 /* Stage 04.7 external editor sessions: per-file marker, readable state panel and explicit actions. */
 .xd-editor-mark { display:inline-block; margin-left:7px; padding:1px 6px; border:1px solid #64d8cc66; border-radius:999px; background:#0f2b3044; color:#9fe6d8; font-size:10px; line-height:1.6; white-space:nowrap; vertical-align:middle; }
+.xd-editor-mark .sd-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .xd-editor-mark[data-editor-sync-state="uploaded"] { border-color:#7ee0a466; color:#9df0bb; }
 .xd-editor-mark[data-editor-sync-state="conflict"], .xd-editor-mark[data-editor-sync-state="error"] { border-color:#ff7d8777; color:#ffb0ba; background:#2a141a55; }
 /* Session stack has its own bounded scroller so many editors never push the file table out of the pane. */
@@ -216,6 +217,10 @@
 .xd-files .xd-editor-path { font-family:'Cascadia Mono',Consolas,monospace; font-size:10.5px; color:#89a8ae; overflow-wrap:anywhere; }
 .xd-files .xd-editor-message { font-size:11.5px; line-height:1.6; color:#cfe3ec; overflow-wrap:anywhere; }
 .xd-files .xd-editor-blocked { font-size:11px; color:#ffd79b; overflow-wrap:anywhere; }
+.xd-files .xd-editor-details { min-width:0; color:#b9ced5; font-size:11px; line-height:1.6; overflow-wrap:anywhere; }
+.xd-files .xd-editor-details summary { width:fit-content; max-width:100%; cursor:pointer; color:#aae1ec; padding:2px 0; }
+.xd-files .xd-editor-details summary:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:2px; }
+.xd-files .xd-editor-details .xd-editor-version { margin:5px 0; }
 .xd-files .xd-editor-actions { display:flex; flex-wrap:wrap; gap:6px; }
 .xd-files .xd-editor-action { flex:none; min-height:27px; padding:3px 10px; }
 .xd-files .xd-editor-confirm-dialog .sd-dialog-head { padding:13px 16px; }

@@ -2067,6 +2067,11 @@ try {
     else if (mockEditorMode047 === 'cleanup-success') patch = { state: 'ended', error: null, conflict: null, cleanup: { removed: true } }
     else if (mockEditorMode047 === 'uploaded-recovery-cleanup-success') patch = { state: 'uploaded', recoveryPending: false, error: null, conflict: null, cleanup: null, lastUpload: { mode: 'save' } }
     else if (mockEditorMode047 === 'ended-recovery-cleanup-success') patch = { state: 'ended', recoveryPending: false, error: null, conflict: null }
+    else if (mockEditorMode047 === 'managed' && body.action === 'fallback') patch = { state: 'uploaded', syncState: 'uploaded', canFallback: false, error: null, dirty: false, baseline: target.local, lastUpload: { nonAtomic: true } }
+    else if (mockEditorMode047 === 'managed' && body.action === 'restoreBackup') patch = { backup: { id: 'local-export', kind: 'remote', name: 'previous.txt', sha256: target.previousVersion.sha256, size: 12 } }
+    else if (mockEditorMode047 === 'managed' && body.action === 'revealBackup') patch = {}
+    else if (mockEditorMode047 === 'managed' && body.action === 'end') patch = { state: 'ended', syncState: 'ended', cleanup: { removed: false, preserved: true } }
+    else if (mockEditorMode047 === 'managed' && body.action === 'clear') patch = { state: 'ended', syncState: 'ended', dirty: false, canClear: false, previousVersion: null, cleanup: { removed: true } }
     else patch = { state: body.action === 'reload' ? 'editing' : 'uploaded', error: null, conflict: null, cleanup: null }
     if (!target) { await route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { message: 'mock session missing' } }) }); return }
     Object.assign(target, patch)
@@ -2197,6 +2202,54 @@ try {
   await action047(cleanupMock047, 'cleanup').click()
   const cleanupSuccessToast047 = await mockToast047('已清理临时副本。', 'cleanup success is reported only for removed=true')
   check(!cleanupSuccessToast047.className.includes('error') && cleanupSuccessToast047.role === 'status' && await action047(cleanupMock047, 'cleanup').count() === 0, 'cleanup with removed=true reports success once and removes the repeated-cleanup action')
+
+  // LINK-06/07: managed copies are retained on end. The live Stage 04 fixture above uses temporary copies.
+  mockEditorMode047 = 'managed'
+  const managed047 = { id: 'managed-sync', remotePath: EXT_NOTE, managed: true, hostId: 'connection-42', generation: 5, state: 'error', syncState: 'error', dirty: true, canClear: true, canFallback: true,
+    local: { sha256: 'a'.repeat(64), size: 20 }, baseline: { sha256: 'b'.repeat(64), size: 12 }, previousVersion: { id: 'private-4', generation: 4, size: 12, sha256: 'c'.repeat(64) },
+    error: { message: '不支持原子替换。' } }
+  const dirty047 = { ...managed047, id: 'managed-dirty', remotePath: EXT_BIN, canFallback: false, previousVersion: null, error: { message: '恢复未完成。', residualPart: '.part-1', residualBackup: '.bak-1' } }
+  mockSessions047.splice(0, mockSessions047.length, managed047, dirty047)
+  const managedCard047 = session047(managed047.id), dirtyCard047 = session047(dirty047.id)
+  const confirm047 = extConfirm047.locator('.xd-editor-confirm-ok')
+  await managedCard047.locator('summary').click()
+  const detail047 = await managedCard047.locator('details').innerText()
+  check(['connection-42', EXT_NOTE, '第 5 代', '本地落盘副本', '远端同步基线', managed047.local.sha256, managed047.baseline.sha256, managed047.previousVersion.sha256].every(value => detail047.includes(value)), 'LINK-07: expandable details identify the connection, mapped path, generation, and complete hashes')
+  check(await managedCard047.locator('.xd-editor-state[role=status]').count() === 1 && (await extMark047.innerText()).includes('失败') && (await dirtyCard047.innerText()).includes('.part-1、.bak-1') && !await action047(dirtyCard047, 'fallback').count(), 'LINK-06: textual state and residual names are visible; no fallback without host approval')
+  await managedCard047.locator('summary').click()
+  const beforeRisk047 = mockActionBodies047.length
+  await action047(managedCard047, 'fallback').click()
+  await until(async () => (await focusedDialogControl047()).includes('xd-editor-confirm-cancel'), 'non-atomic fallback defaults to cancel')
+  check(/非原子.*短暂不可用.*手动恢复/s.test(await extConfirm047.innerText()), 'LINK-06: the fallback dialog explains the interruption and recovery risk')
+  await page.keyboard.press('Escape')
+  await until(async () => action047(managedCard047, 'fallback').evaluate(el => document.activeElement === el), 'cancelling fallback restores focus')
+  check(mockActionBodies047.length === beforeRisk047, 'cancelling risk confirmation causes no request')
+  await action047(managedCard047, 'fallback').click(); await confirm047.click()
+  await mockToast047('已按确认完成非原子回传', 'the fallback receipt is explicit')
+  assert.deepEqual(mockActionBodies047.at(-1), { id: managed047.id, action: 'fallback', confirm: true, expectedSha: managed047.local.sha256 })
+  check((await extMark047.innerText()).includes('非原子') && !await action047(managedCard047, 'fallback').count(), 'the table marks a confirmed non-atomic result and the one-time action is gone')
+  await until(() => managedCard047.locator('.xd-editor-state').evaluate(el => el === document.activeElement), 'a removed action returns focus to its session status')
+  await action047(managedCard047, 'restoreBackup').click(); await confirm047.click()
+  await mockToast047('previous.txt', 'previous version exported privately')
+  assert.deepEqual(mockActionBodies047.at(-1), { id: managed047.id, action: 'restoreBackup', backupId: 'private-4' })
+  await until(() => action047(managedCard047, 'restoreBackup').evaluate(el => el === document.activeElement), 'a retained action regains focus after success')
+  await action047(managedCard047, 'revealBackup').click(); await mockToast047('定位备份', 'the restored version can be located')
+  assert.equal(mockActionBodies047.at(-1).backupId, 'local-export')
+  await action047(managedCard047, 'end').click(); await mockToast047('受管本地副本已保留', 'end retains synced managed copy')
+  check((await extMark047.innerText()).includes('已结束') && await action047(managedCard047, 'clear').isEnabled(), 'LINK-07: end retains the managed file marker and explicit clear action')
+  await action047(managedCard047, 'clear').click(); await confirm047.click()
+  await mockToast047('已清除受管本地副本', 'confirmed clean clear has its own receipt')
+  assert.deepEqual(mockActionBodies047.at(-1), { id: managed047.id, action: 'clear', confirm: true, expectedSha: managed047.local.sha256 })
+  await action047(dirtyCard047, 'end').click(); await mockToast047('未同步修改已保留', 'ending a dirty copy does not discard it')
+  const beforeDiscard047 = mockActionBodies047.length
+  await action047(dirtyCard047, 'clear').click(); await confirm047.click()
+  await until(async () => (await focusedDialogControl047()).includes('xd-editor-confirm-cancel') && (await extConfirm047.innerText()).includes('永久丢弃'), 'discarding unsynced bytes requires separate confirmation with cancel focused')
+  await page.keyboard.press('Escape')
+  check(mockActionBodies047.length === beforeDiscard047, 'cancelling the second confirmation leaves unsynced content untouched')
+  await action047(dirtyCard047, 'clear').click(); await confirm047.click()
+  await extConfirm047.getByRole('button', { name: '丢弃修改并清除' }).click()
+  await mockToast047('已清除受管本地副本', 'discard confirmed and acknowledged')
+  assert.deepEqual(mockActionBodies047.at(-1), { id: dirty047.id, action: 'clear', confirm: true, expectedSha: dirty047.local.sha256, discard: true })
 
   await page.unroute(actionRoute047); await page.unroute(listRoute047)
   await page.locator('#sd-tool-tab-transfers').click(); await page.locator('#sd-tool-pane .xd-tool.xd-transfers').waitFor({ state: 'visible' })

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage, FILE_SORT_COLUMNS, fileTypeLabel, normalizeFileLocale, compareRemoteEntries, sortRemoteEntries, remoteNameMatches, filterRemoteEntries, nextFileSort, externalEditorOpenBlockReason, externalEditorLinkSelection, externalEditorConflictActions, externalEditorMessage, externalEditorStateLabel, externalEditorActionNotice, externalEditorActionKind, externalEditorOpenFailure, externalEditorRetryOutcome, externalEditorSessionActions } from '../src/client/file-browser.js'
+import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage, FILE_SORT_COLUMNS, fileTypeLabel, normalizeFileLocale, compareRemoteEntries, sortRemoteEntries, remoteNameMatches, filterRemoteEntries, nextFileSort, externalEditorOpenBlockReason, externalEditorLinkSelection, externalEditorConflictActions, externalEditorConfirmation, externalEditorMessage, externalEditorStateLabel, externalEditorActionNotice, externalEditorActionKind, externalEditorOpenFailure, externalEditorRetryOutcome, externalEditorSessionActions } from '../src/client/file-browser.js'
 import { handleRemoteApi } from '../src/host/api-remote.js'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -427,6 +427,71 @@ test('LINK-05: ending unsynced managed edits preserves both copy and pending inf
   const pending = { ...ended, recoveryPending: true }
   assert.deepEqual(externalEditorSessionActions(pending).map(item => item.label), ['重试清理'])
   assert.match(externalEditorMessage(pending), /保留.*远端.*待重试清理/)
+})
+
+test('LINK-06: fallback is opt-in, version-bound and only a non-atomic receipt proves it succeeded', () => {
+  const session = { id: 'a', state: 'error', managed: true, local: { sha256: 'stable' }, canFallback: true }
+  for (const changes of [{ canFallback: false }, { canFallback: undefined }, { local: null }]) {
+    const blocked = { ...session, ...changes }
+    assert.ok(!externalEditorSessionActions(blocked).some(item => item.action === 'fallback'))
+    assert.equal(externalEditorConfirmation(blocked, 'fallback'), null)
+  }
+  assert.match(externalEditorMessage(session), /暂停自动回传.*风险.*非原子/)
+  const choice = externalEditorConfirmation(session, 'fallback')
+  assert.deepEqual(choice.body, { id: 'a', action: 'fallback', confirm: true, expectedSha: 'stable' })
+  assert.match(choice.description, /备份.*非原子.*短暂不可用.*手动恢复.*硬链接.*ACL/)
+  const success = { state: 'uploaded', syncState: 'uploaded', lastUpload: { nonAtomic: true } }
+  assert.match(externalEditorStateLabel(success), /已同步.*非原子/)
+  assert.equal(externalEditorActionKind('fallback', success), '')
+  assert.match(externalEditorActionNotice('fallback', success), /已按确认完成非原子回传/)
+  for (const result of [session, { state: 'uploaded' }, { ...success, syncState: 'queued' }]) {
+    assert.equal(externalEditorActionKind('fallback', result), 'error')
+    assert.match(externalEditorActionNotice('fallback', result), /未确认/)
+  }
+})
+
+test('LINK-06: restore exports only the selected previous version and requires a fresh backup receipt', () => {
+  const session = { id: 'a', state: 'uploaded', managed: true, previousVersion: { id: 'version', sha256: 'before', size: 0, generation: 3 }, backup: { id: 'old' } }
+  assert.equal(externalEditorConfirmation({ ...session, previousVersion: null }, 'restoreBackup'), null)
+  const choice = externalEditorConfirmation(session, 'restoreBackup')
+  assert.deepEqual(choice.body, { id: 'a', action: 'restoreBackup', backupId: 'version' })
+  assert.equal(choice.version.sha256, 'before')
+  assert.match(choice.description, /另存为独立文件.*不会改动受管副本或远端/)
+  assert.equal(externalEditorActionKind('restoreBackup', session, session), 'error')
+  assert.match(externalEditorActionNotice('restoreBackup', session, session), /未确认/)
+  const exported = { ...session, backup: { id: 'new', kind: 'remote', name: 'previous.txt', sha256: 'before' } }
+  assert.equal(externalEditorActionKind('restoreBackup', { ...exported, backup: { ...exported.backup, sha256: 'changed' } }, session), 'error')
+  assert.equal(externalEditorActionKind('restoreBackup', exported, session), '')
+  assert.match(externalEditorActionNotice('restoreBackup', exported, session), /previous.txt.*未改动远端.*定位备份/)
+  assert.ok(externalEditorSessionActions(exported).some(item => item.action === 'revealBackup'))
+})
+
+test('LINK-07: ending monitoring retains a managed copy; only explicit, hash-bound clear can remove it', () => {
+  const session = { id: 'a', managed: true, state: 'uploaded', local: { sha256: 'saved' }, canClear: true, dirty: false }
+  const ended = { ...session, state: 'ended', cleanup: { removed: false, preserved: true } }
+  assert.match(externalEditorMessage(ended), /已停止监视.*未关闭.*受管本地副本已保留/)
+  assert.match(externalEditorMessage({ ...ended, localMissing: true }), /本地副本缺失.*远端文件未删除/)
+  assert.deepEqual(externalEditorSessionActions(ended).map(item => item.action), ['clear'])
+  for (const changes of [{ canClear: false }, { managed: false }, { local: null }]) assert.equal(externalEditorConfirmation({ ...ended, ...changes }, 'clear'), null)
+  const choice = externalEditorConfirmation(ended, 'clear')
+  assert.deepEqual(choice.body, { id: 'a', action: 'clear', confirm: true, expectedSha: 'saved' })
+  assert.match(choice.description, /可清理备份.*不会改动远端/)
+  const dirty = { ...ended, dirty: true }
+  assert.match(externalEditorStateLabel(dirty), /未同步修改已保留/)
+  assert.match(externalEditorMessage(dirty), /未同步修改已保留.*重新打开/)
+  assert.equal(externalEditorConfirmation(dirty, 'clear').body, null)
+  const discard = externalEditorConfirmation(dirty, 'clear', true)
+  assert.match(discard.description, /尚未同步.*永久丢弃.*不会改动远端/)
+  assert.deepEqual(discard.body, { ...choice.body, discard: true })
+  const failed = { ...dirty, cleanup: { removed: false, error: { message: '仍被占用' } } }
+  assert.equal(externalEditorActionKind('clear', failed), 'error')
+  assert.match(externalEditorActionNotice('clear', failed), /未确认清除.*仍被占用/)
+  assert.match(externalEditorActionNotice('clear', { ...failed, cleanup: { removed: false, residual: '.pending-1' } }), /残留文件：.pending-1.*宿主电脑.*远端文件未改动/)
+  assert.ok(!externalEditorSessionActions(failed).some(item => item.action === 'cleanup'))
+  const cleared = { ...ended, canClear: false, cleanup: { removed: true } }
+  assert.equal(externalEditorActionKind('clear', cleared), '')
+  assert.match(externalEditorActionNotice('clear', cleared), /已清除.*远端文件未改动/)
+  assert.deepEqual(externalEditorSessionActions(cleared), [])
 })
 
 test('LINK-03: editor feedback distinguishes missing copies, queued versions and shared sessions', () => {

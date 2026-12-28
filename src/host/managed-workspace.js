@@ -1,4 +1,4 @@
-/** Stage 05 LINK-02/04/05: private copies, remote baselines and durable pending saves. */
+/** Stage 05 LINK-02/04–07: private copies, remote baselines and durable pending saves. */
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -172,6 +172,8 @@ export function createManagedWorkspace({
 
   async function initializeRoot() {
     await createRootChain()
+    // The SQLite DB, WAL and SHM live outside a configurable workspace root.
+    if (store.dir && store.dbPath) await ensurePrivateDirectory(store.dir)
     if (!(await assertRootPhysical())) fail('WORKSPACE_ROOT_UNSAFE', '受管工作区根目录不存在，已停止。', 500)
     const marker = path.join(absoluteRoot, WORKSPACE_MARKER)
     const entries = await fsp.readdir(absoluteRoot)
@@ -321,21 +323,22 @@ export function createManagedWorkspace({
     }, 'workspace-baseline-update')
   }
 
-  async function prepareCopy({ connectionId: rawConnection, remotePath, bytes, sha256, size, mtime = null, linkTarget = null, maxBytes = maxLocalBytes } = {}) {
+  async function prepareCopy({ connectionId: rawConnection, remotePath, bytes, sha256, size, mtime = null, linkTarget = null, maxBytes = maxLocalBytes, recover = false } = {}) {
     if (mtime !== null && !Number.isSafeInteger(mtime)) fail('WORKSPACE_BASELINE_INVALID', '远端修改时间必须是整数秒或空值。', 400)
     const targetPath = typeof linkTarget === 'string' && linkTarget.length ? linkTarget : null
     const remoteKind = targetPath === null ? 'file' : 'symlink'
-    if (!Buffer.isBuffer(bytes) && !(bytes instanceof Uint8Array)) fail('WORKSPACE_BYTES_REQUIRED', '创建受管副本需要已读取的本地字节快照。', 400)
-    const payload = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes)
-    const expectedHash = sha256 || digest(payload)
-    if (!HASH.test(expectedHash) || payload.length !== size || digest(payload) !== expectedHash) fail('WORKSPACE_SOURCE_INVALID', '远端内容快照与摘要不一致，未创建或覆盖本地副本。', 409)
+    const existingOnly = recover && bytes === null
+    if (!existingOnly && !Buffer.isBuffer(bytes) && !(bytes instanceof Uint8Array)) fail('WORKSPACE_BYTES_REQUIRED', '创建受管副本需要已读取的本地字节快照。', 400)
+    const payload = existingOnly ? null : Buffer.from(bytes)
+    const expectedHash = existingOnly ? null : sha256 || digest(payload)
+    if (!existingOnly && (!HASH.test(expectedHash) || payload.length !== size || digest(payload) !== expectedHash)) fail('WORKSPACE_SOURCE_INVALID', '远端内容快照与摘要不一致，未创建或覆盖本地副本。', 409)
     return serialized(async () => {
       const connectionId = validateConnection(rawConnection)
       const ensured = await ensureMappingInternal({ connectionId, remotePath, remoteKind, linkTarget: targetPath })
       const row = store.db.prepare('SELECT * FROM workspace_mappings WHERE id=?').get(ensured.mapping.id)
       const normalized = normalizeRemotePath(remotePath, { kind: remoteKind, linkTarget: targetPath })
       const checked = validateRow(row, connectionId, normalized, planFor(connectionId, normalized))
-      const baseline = makeBaseline(expectedHash, payload.length, mtime)
+      const baseline = existingOnly ? null : makeBaseline(expectedHash, payload.length, mtime)
       const target = leafPath(row)
       const expectedDirectory = path.join(absoluteRoot, 'connections', connectionId, row.id.slice(0, 32))
       if (path.dirname(target) !== expectedDirectory) fail('WORKSPACE_PATH_OUTSIDE_ROOT', '受管副本路径不符合隔离目录规则，已停止。', 409)
@@ -344,7 +347,7 @@ export function createManagedWorkspace({
       if (slotStat && (slotStat.isSymbolicLink() || !slotStat.isDirectory())) fail('WORKSPACE_LINK_UNSAFE', '受管映射目录不是普通目录（可能是链接或联接点），已拒绝使用。', 409)
       let fileStat = null
       if (slotStat) fileStat = await fsp.lstat(target).catch(error => { if (error?.code === 'ENOENT') return null; throw error })
-      if (fileStat && (fileStat.isSymbolicLink() || !fileStat.isFile())) fail('WORKSPACE_FOREIGN_PATH', '受管本地文件路径被符号链接、联接点、目录或其他非普通文件占用；没有读取、跟随或覆盖它。', 409)
+      if (fileStat && (fileStat.isSymbolicLink() || !fileStat.isFile() || fileStat.nlink !== 1)) fail('WORKSPACE_FOREIGN_PATH', '受管本地文件路径被符号链接、联接点、目录或其他非普通文件占用；没有读取、跟随或覆盖它。', 409)
 
       if (fileStat) {
         if (checked.state !== 'copy_present' || !checked.baseline) fail('WORKSPACE_FOREIGN_FILE', '受管元数据未记录此现有文件，或副本已标记清除；不会把预置文件当作自己的副本。', 409)
@@ -356,6 +359,7 @@ export function createManagedWorkspace({
         const existing = { directory: dirs.directory, path: target, filename: row.local_filename, size: actual.size, sha256: actual.sha256, createdAt: row.created_at, managed: true, mappingId: row.id, reusedExisting: true }
         // Reconcile a lost acknowledgement against the original baseline, even if remote now matches local.
         const pending = getPending(row.id)
+        if (recover) return { ...existing, baseline: checked.baseline, pending, sync: syncInfo(row.id) }
         if (pending) return { ...existing, baseline: checked.baseline, pending }
         // A touch refreshes metadata without replacing local edits. Adopt changed content only if already local.
         if (checked.baseline.sha256 === expectedHash || (actual.sha256 === expectedHash && actual.size === payload.length)) {
@@ -365,7 +369,7 @@ export function createManagedWorkspace({
         fail('WORKSPACE_REMOTE_CHANGED', '远端文件在本地副本未打开期间已变化，且与现有受管副本不同；未覆盖任一侧，也未启动编辑器。本地副本和映射已保留。', 409)
       }
 
-      if (getPending(row.id)) fail('WORKSPACE_COPY_MISSING', '待上传的本地副本已缺失，未用远端内容重建；请先恢复本地副本。')
+      if (existingOnly || getPending(row.id) || (recover && syncInfo(row.id))) fail('WORKSPACE_COPY_MISSING', '待上传的本地副本已缺失，未用远端内容重建；请先恢复本地副本。')
       if (slotStat) {
         const entries = await fsp.readdir(expectedDirectory)
         if (entries.length !== 0) fail('WORKSPACE_FOREIGN_PATH', '受管映射目录中有未在本映射元数据中登记的现有内容，已拒绝写入或清理。', 409)
@@ -404,10 +408,29 @@ export function createManagedWorkspace({
     if (typeof id !== 'string' || !HASH.test(id)) fail('WORKSPACE_MAPPING_INVALID', '受管映射 ID 无效。', 400)
   }
 
-  function setPending({ id, sha256, size, generation, state, code = null } = {}) {
+  // A successful handoff is durable even when a crash precedes the first watcher event.
+  // The in-flight revision is independent of the latest observed save.
+  function syncInfo(id) {
+    validateMappingId(id)
+    const row = store.db.prepare('SELECT generation,attempt_sha AS attemptSha,state FROM workspace_sync WHERE mapping_id=?').get(id)
+    if (!row) return null
+    if (!Number.isSafeInteger(row.generation) || row.generation < 0 || (row.attemptSha !== null && !HASH.test(row.attemptSha)) ||
+        !(PENDING_STATES.has(row.state) || row.state === 'synced')) fail('WORKSPACE_METADATA_CORRUPT', '同步记录损坏，已停止自动回传。')
+    return row
+  }
+
+  function markHandedOff(id) {
+    validateMappingId(id)
+    store._tx(() => {
+      store.db.prepare(`INSERT OR IGNORE INTO workspace_sync(mapping_id,generation,state)
+        SELECT id,0,'synced' FROM workspace_mappings WHERE id=? AND copy_state='copy_present'`).run(id)
+    }, 'workspace-handoff')
+  }
+
+  function setPending({ id, sha256, size, generation, state, code = null, attemptSha = null } = {}) {
     validateMappingId(id)
     const pending = { id, sha256, size, generation, state, code }
-    if (!validPending(pending)) fail('WORKSPACE_PENDING_INVALID', '受管副本的待上传元数据无效。', 400)
+    if (!validPending(pending) || (attemptSha !== null && !HASH.test(attemptSha))) fail('WORKSPACE_PENDING_INVALID', '受管副本的待上传元数据无效。', 400)
     return store._tx(() => {
       const row = store.db.prepare('SELECT copy_state,baseline_sha256 FROM workspace_mappings WHERE id=?').get(id)
       if (!row) fail('WORKSPACE_MAPPING_NOT_FOUND', '受管映射不存在，无法登记待上传副本。', 404)
@@ -415,6 +438,9 @@ export function createManagedWorkspace({
       store.db.prepare(`INSERT INTO workspace_pending (mapping_id,sha256,size,generation,state,code,updated_at) VALUES(?,?,?,?,?,?,?)
         ON CONFLICT(mapping_id) DO UPDATE SET sha256=excluded.sha256,size=excluded.size,generation=excluded.generation,
         state=excluded.state,code=excluded.code,updated_at=excluded.updated_at`).run(id, sha256, size, generation, state, code, now())
+      store.db.prepare(`INSERT INTO workspace_sync(mapping_id,generation,attempt_sha,state) VALUES(?,?,?,?)
+        ON CONFLICT(mapping_id) DO UPDATE SET generation=excluded.generation,attempt_sha=excluded.attempt_sha,state=excluded.state`)
+        .run(id, generation, attemptSha, state)
       return pending
     }, 'workspace-pending-set')
   }
@@ -442,6 +468,11 @@ export function createManagedWorkspace({
         if (Number(changes.changes) !== 1) fail('WORKSPACE_MAPPING_NOT_FOUND', '受管映射不存在，无法更新基线。', 404)
         // Explicit reload acknowledges the backed-up local revision, not the remote hash.
         if (clearPending === true) store.db.prepare('DELETE FROM workspace_pending WHERE mapping_id=? AND sha256=?').run(id, replacedSha256 ?? sha256)
+        if (clearPending) {
+          const pending = getPending(id)
+          store.db.prepare('UPDATE workspace_sync SET attempt_sha=NULL,state=? WHERE mapping_id=?').run(pending?.state ?? 'synced', id)
+          if (!pending) store.finishWorkspaceBackups(id)
+        }
       }, 'workspace-baseline-update')
       return { id, baseline: makeBaseline(sha256, size, mtime), updatedAt: stamp }
     })
@@ -502,6 +533,45 @@ export function createManagedWorkspace({
     })
   }
 
+  // Clear exactly the registered leaf. A sibling created by the editor is never ours.
+  async function clearCopy({ id, expectedSha, discard = false }) {
+    validateMappingId(id)
+    return serialized(async () => {
+      await ensureRoot()
+      const row = store.db.prepare('SELECT * FROM workspace_mappings WHERE id=?').get(id)
+      if (row?.copy_state !== 'copy_present') fail('WORKSPACE_COPY_MISSING', '副本已清除或不存在。')
+      const normalized = normalizeRemotePath(row.canonical_path, { kind: row.remote_kind, linkTarget: row.link_target })
+      const connection = validateConnection(row.connection_id)
+      validateRow(row, connection, normalized, planFor(connection, normalized))
+      const target = leafPath(row)
+      await prepareDirectories(connection, publicMapping(row, baselineOf(row)))
+      const stat = await fsp.lstat(target)
+      if (!stat.isFile() || stat.nlink !== 1 || !HASH.test(expectedSha)) fail('WORKSPACE_COPY_CHANGED', '本地副本已变化，请重新确认。')
+      const staged = path.join(path.dirname(target), `.clear-${crypto.randomUUID()}`)
+      await fsp.rename(target, staged)
+      try {
+        const moved = await fsp.lstat(staged)
+        if (moved.ino !== stat.ino || !moved.isFile() || moved.nlink !== 1 || (await fileFingerprint(staged, { maxBytes: maxLocalBytes })).sha256 !== expectedSha) {
+          fail('WORKSPACE_COPY_CHANGED', '确认后本地副本又有修改，未清除。')
+        }
+        store._tx(() => {
+          if (!discard && (getPending(id) || row.baseline_sha256 !== expectedSha)) fail('WORKSPACE_PENDING_EXISTS', '副本仍有未同步内容，请明确确认放弃。')
+          store.db.prepare('DELETE FROM workspace_pending WHERE mapping_id=?').run(id)
+          store.db.prepare('DELETE FROM workspace_sync WHERE mapping_id=?').run(id)
+          store.clearWorkspaceBackups(id)
+          store.db.prepare("UPDATE workspace_mappings SET copy_state='copy_removed',updated_at=? WHERE id=?").run(now(), id)
+        }, 'workspace-clear')
+      } catch (error) {
+        // Exclusive restoration: never overwrite a new save at the original path.
+        try { await fsp.link(staged, target); await fsp.unlink(staged) }
+        catch { fail('WORKSPACE_CLEAR_RECOVERY', '清除未完成，原内容保留在副本目录的 ' + path.basename(staged) + '，请先恢复。') }
+        throw error
+      }
+      try { await fsp.unlink(staged) } catch { return { removed: false, residual: path.basename(staged) } }
+      return { removed: true }
+    })
+  }
+
   async function releaseMapping(id) {
     validateMappingId(id)
     return serialized(async () => {
@@ -526,5 +596,10 @@ export function createManagedWorkspace({
     return publicMapping(row, checked.baseline)
   }
 
-  return { root: absoluteRoot, ensureRoot, ensureMapping, prepareCopy, setPending, getPending, clearPending, recordBaseline, saveConflictCopy, releaseMapping, inspect }
+  return { root: absoluteRoot, ensureRoot, ensureMapping, prepareCopy, setPending, getPending, clearPending, recordBaseline, saveConflictCopy, releaseMapping, inspect,
+    markHandedOff, clearCopy,
+    saveBackup: input => store.saveWorkspaceBackup(input),
+    latestBackup: id => store.latestWorkspaceBackup(id),
+    readBackup: (id, version) => store.readWorkspaceBackup(id, version),
+  }
 }

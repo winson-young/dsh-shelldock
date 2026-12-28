@@ -820,7 +820,7 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       const body = await readJson(req, 16 * 1024)
       if (typeof body.id !== 'string' || !body.id) throw fail(400, 'INVALID_EDITOR_SESSION_ID', '缺少外部编辑器会话 id')
       if (typeof body.action !== 'string' || !body.action) throw fail(400, 'INVALID_EDITOR_ACTION', '缺少外部编辑器动作')
-      const session = await editor.act({ id: body.id, action: body.action, confirm: body.confirm === true, conflictToken: body.conflictToken, backupId: body.backupId })
+      const session = await editor.act({ id: body.id, action: body.action, confirm: body.confirm === true, conflictToken: body.conflictToken, backupId: body.backupId, expectedSha: body.expectedSha, discard: body.discard === true })
       return send(res, 200, { ok: true, session }), true
     }
     if (route === '/commands/run') {

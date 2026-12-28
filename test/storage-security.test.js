@@ -127,6 +127,8 @@ test('secret scanner detects credentials, never echoes them, and ignores placeho
   assert.equal(ok.total, 0)
   assert.equal(ok.redacted, clean)
   assert.equal(scanSecrets(Buffer.from(generic)).clean, false)
+  const prefix = 'q'.repeat(200000) + ' 42.+ssh://user:'
+  assert.equal(redactSecrets(prefix + 'value@example.com'), prefix + '[REDACTED]@example.com')
 })
 
 test('audit trail records redacted actions; exportAudit redacts or rejects credentials injected into the table', () => {

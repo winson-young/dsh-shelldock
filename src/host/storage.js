@@ -1,4 +1,4 @@
-/** ShellDock's local SQLite store. No credentials or remote file bodies belong here. */
+/** ShellDock's local SQLite store. No credentials or working copies; pre-write backups are private. */
 import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -43,6 +43,17 @@ function atomicWriteJson(file, value) { const temp = `${file}.${process.pid}.${c
 function isBusy(error) { return ([5, 6].includes(error?.errcode & 0xff) || /database (?:table )?is locked|SQLITE_BUSY|SQLITE_LOCKED/i.test(String(error?.message))) }
 function sleepSync(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) }
 function safeJoin(root, name) { if (!isValidLegacySourceName(name)) return null; const base = path.resolve(root); const target = path.resolve(base, ...name.split('/')); if (target !== base && !target.startsWith(base + path.sep)) return null; return target }
+// Windows applies a private ACL to the data directory during managed-workspace initialization.
+function assertPrivateBackupStore(dir) {
+  if (process.platform === 'win32') return
+  for (const name of ['', ...DB_SIDECARS]) {
+    const st = fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false })
+    if (!st && name && name !== DB_FILE) continue // WAL/SHM may not exist yet.
+    if (!st || st.uid !== process.geteuid() || (st.mode & 0o077) || (name ? !st.isFile() || st.nlink !== 1 : !st.isDirectory())) {
+      throw new ShellDockStorageError('WORKSPACE_PRIVATE_FAILED', '无法确认受管备份仅当前宿主用户可读写，已停止备份')
+    }
+  }
+}
 function normalizeQuota(input, base = { maxBytes: null, pruneBackups: true }) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new ShellDockStorageError('INVALID_QUOTA', '配额必须是对象')
   const out = { maxBytes: base.maxBytes ?? null, pruneBackups: base.pruneBackups !== false }
@@ -76,6 +87,21 @@ CREATE TABLE IF NOT EXISTS workspace_pending (
   code TEXT CHECK(code GLOB 'EDITOR_[A-Z]*' AND code NOT GLOB '*[^A-Z0-9_]*' AND length(code) <= 96),
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS workspace_sync (
+  mapping_id TEXT PRIMARY KEY REFERENCES workspace_mappings(id) ON DELETE CASCADE,
+  generation INTEGER NOT NULL, attempt_sha TEXT, state TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS workspace_backups (
+  seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, mapping_id TEXT NOT NULL REFERENCES workspace_mappings(id),
+  generation INTEGER NOT NULL CHECK(generation >= 0), whole_sha256 TEXT NOT NULL CHECK(length(whole_sha256)=64),
+  size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0), protected INTEGER NOT NULL DEFAULT 1 CHECK(protected IN (0,1))
+);
+CREATE INDEX IF NOT EXISTS workspace_backups_mapping ON workspace_backups(mapping_id, seq);
+CREATE TABLE IF NOT EXISTS workspace_backup_parts (
+  backup_id TEXT NOT NULL REFERENCES workspace_backups(id) ON DELETE CASCADE, seq INTEGER NOT NULL,
+  hash TEXT NOT NULL REFERENCES blobs(hash) ON DELETE RESTRICT, size_bytes INTEGER NOT NULL, PRIMARY KEY(backup_id, seq)
+);
+CREATE INDEX IF NOT EXISTS workspace_backup_parts_hash ON workspace_backup_parts(hash);
 `
 
 const SCHEMA = `
@@ -171,7 +197,7 @@ export class ShellDockStore {
     if (version < SCHEMA_VERSION) this.migrate(version, existed)
     this._ensureFeatureSchema()
     const savedQuota = this.meta('storage_quota'); if (savedQuota) { try { this.quota = normalizeQuota(JSON.parse(savedQuota), this.quota) } catch {} }
-    secureFile(this.dbPath)
+    for (const suffix of DB_SIDECARS) secureFile(path.join(dir, suffix))
     this.ready = true
   }
 
@@ -318,7 +344,64 @@ export class ShellDockStore {
     if (!rev) throw new ShellDockStorageError('ARCHIVE_NOT_FOUND', '存档不存在'); const rows = this.db.prepare('SELECT hash,size_bytes FROM archive_parts WHERE archive_id=? AND version=? ORDER BY seq').all(id, rev.version); return { data: this._readChunks(rows, rev.size_bytes, rev.whole_sha256), id, version: rev.version, state: rev.state, sha256: rev.whole_sha256 }
   }
   listArchives() { this.assertOpen(); return this.db.prepare('SELECT a.id,a.kind,a.title,r.version,r.whole_sha256 AS sha256,r.size_bytes AS size,r.state,r.created_at AS createdAt FROM archive_revisions r JOIN archives a ON a.id=r.archive_id ORDER BY a.id,r.version').all() }
-  _collectGarbage() { return this.db.prepare("DELETE FROM blobs WHERE NOT EXISTS (SELECT 1 FROM archive_parts p WHERE p.hash=blobs.hash) AND NOT EXISTS (SELECT 1 FROM backup_parts b WHERE b.hash=blobs.hash)").run().changes }
+  // Keep pre-write snapshots out of public archive and database-backup routes. Only the BLOB pool is shared.
+  saveWorkspaceBackup({ mappingId, generation, bytes, sha256: expected } = {}) {
+    this.assertOpen()
+    if (typeof mappingId !== 'string' || !mappingId || !Number.isSafeInteger(generation) || generation < 0 || !(bytes instanceof Uint8Array)) {
+      throw new ShellDockStorageError('WORKSPACE_BACKUP_INVALID', '受管备份的映射、代次或数据无效')
+    }
+    const data = Buffer.from(bytes)
+    if (sha256(data) !== expected) throw new ShellDockStorageError('WORKSPACE_BACKUP_MISMATCH', '远端备份与预期 SHA-256 不符')
+    assertNoSecrets(data, '远端备份')
+    assertPrivateBackupStore(this.dir)
+    return this._tx(() => {
+      const last = this.db.prepare('SELECT id, generation, whole_sha256, protected FROM workspace_backups WHERE mapping_id=? ORDER BY seq DESC LIMIT 1').get(mappingId)
+      // A retry may reuse a protected snapshot, but must still verify its contents before publishing.
+      const retry = last?.protected && last.generation === generation && last.whole_sha256 === expected
+      const id = retry ? last.id : this.random()
+      if (!retry) {
+        this.db.prepare('INSERT INTO workspace_backups(id,mapping_id,generation,whole_sha256,size_bytes) VALUES(?,?,?,?,?)').run(id, mappingId, generation, expected, data.length)
+        const put = this.db.prepare('INSERT INTO workspace_backup_parts(backup_id,seq,hash,size_bytes) VALUES(?,?,?,?)')
+        for (const p of this._storeChunks(data)) put.run(id, p.seq, p.hash, p.size)
+      }
+      // Re-read even deduplicated chunks. A corrupt existing BLOB must abort the whole transaction.
+      if (!this.readWorkspaceBackup(mappingId, id).equals(data)) throw new ShellDockStorageError('WORKSPACE_BACKUP_MISMATCH', '备份读回内容不符')
+      return { id, sha256: expected, size: data.length, generation }
+    }, 'workspace-backup-save')
+  }
+  latestWorkspaceBackup(mappingId) {
+    this.assertOpen()
+    const row = this.db.prepare(`SELECT id, whole_sha256 AS sha256, size_bytes AS size, generation
+      FROM workspace_backups WHERE mapping_id=? ORDER BY seq DESC LIMIT 1`).get(mappingId)
+    return row ? { ...row } : null
+  }
+  readWorkspaceBackup(mappingId, id) {
+    this.assertOpen()
+    const row = this.db.prepare('SELECT size_bytes,whole_sha256 FROM workspace_backups WHERE mapping_id=? AND id=?').get(mappingId, id)
+    if (!row) throw new ShellDockStorageError('WORKSPACE_BACKUP_NOT_FOUND', '该受管副本的备份不存在')
+    const parts = this.db.prepare('SELECT seq,hash,size_bytes FROM workspace_backup_parts WHERE backup_id=? ORDER BY seq').all(id)
+    if (!parts.length || parts.some((p, i) => p.seq !== i)) throw new ShellDockStorageError('ARCHIVE_CORRUPT', '备份分块缺失或顺序错误')
+    return this._readChunks(parts, row.size_bytes, row.whole_sha256)
+  }
+  // Both operations participate in the caller's mapping transaction. Only a confirmed sync releases protection.
+  finishWorkspaceBackups(mappingId) {
+    this.assertOpen()
+    if (this.db.prepare('SELECT 1 FROM workspace_pending WHERE mapping_id=?').get(mappingId)) return
+    this.db.prepare('UPDATE workspace_backups SET protected=0 WHERE mapping_id=? AND protected=1').run(mappingId)
+    const removed = this.db.prepare(`DELETE FROM workspace_backups WHERE mapping_id=? AND protected=0
+      AND seq < (SELECT MAX(seq) FROM workspace_backups WHERE mapping_id=?)`).run(mappingId, mappingId).changes
+    if (removed) this._collectGarbage()
+  }
+  clearWorkspaceBackups(mappingId) {
+    this.assertOpen()
+    const removed = this.db.prepare('DELETE FROM workspace_backups WHERE mapping_id=? AND protected=0').run(mappingId).changes
+    if (removed) this._collectGarbage()
+  }
+  _collectGarbage() {
+    return this.db.prepare(`DELETE FROM blobs WHERE NOT EXISTS (SELECT 1 FROM archive_parts p WHERE p.hash=blobs.hash)
+      AND NOT EXISTS (SELECT 1 FROM backup_parts b WHERE b.hash=blobs.hash)
+      AND NOT EXISTS (SELECT 1 FROM workspace_backup_parts w WHERE w.hash=blobs.hash)`).run().changes
+  }
   deleteArchive(id) { this.assertOpen(); return this._tx(() => { const changes = this.db.prepare('DELETE FROM archives WHERE id=?').run(id).changes; if (!changes) throw new ShellDockStorageError('ARCHIVE_NOT_FOUND', '存档不存在'); const reclaimedBlobs = this._collectGarbage(); this._audit('archive.delete', { id, reclaimedBlobs }); return { deletedArchives: changes, reclaimedBlobs } }, 'archive-delete') }
   /** Only older revisions already marked synced are eligible; pending, conflict and rollback editions are kept. */
   pruneSyncedArchives(id) { this.assertOpen(); return this._tx(() => {
@@ -416,10 +499,12 @@ export class ShellDockStore {
     this.assertOpen()
     const one = sql => Number(this.db.prepare(sql).get().v || 0)
     const archiveBytes = one('SELECT COALESCE(SUM(size_bytes),0) AS v FROM archive_revisions')
-    const backupBytes = one('SELECT COALESCE(SUM(size_bytes),0) AS v FROM backup_records')
+    // A mapping keeps its latest synced snapshot plus all unresolved attempts, even above the byte quota.
+    const workspaceBytes = one('SELECT COALESCE(SUM(size_bytes),0) AS v FROM workspace_backups')
+    const backupBytes = workspaceBytes + one('SELECT COALESCE(SUM(size_bytes),0) AS v FROM backup_records')
     const blobBytes = one('SELECT COALESCE(SUM(size_bytes),0) AS v FROM blobs')
     const backupRecords = one('SELECT COUNT(*) AS v FROM backup_records')
-    const states = {}; let protectedRevisions = 0
+    const states = {}; let protectedRevisions = one('SELECT COUNT(*) AS v FROM workspace_backups WHERE protected=1')
     for (const row of this.db.prepare('SELECT state, COUNT(*) AS c, COALESCE(SUM(size_bytes),0) AS b FROM archive_revisions GROUP BY state').all()) { states[row.state] = { count: Number(row.c), bytes: Number(row.b) }; if (PROTECTED_STATES.includes(row.state)) protectedRevisions += Number(row.c) }
     const backupsDir = path.join(this.dir, 'backups'); let backupFiles = 0, backupFileBytes = 0
     if (fs.existsSync(backupsDir)) for (const name of fs.readdirSync(backupsDir)) { if (!/^shelldock-.*\.sqlite$/.test(name)) continue; const st = fs.statSync(path.join(backupsDir, name)); if (!st.isFile()) continue; backupFiles++; backupFileBytes += st.size }
@@ -524,7 +609,7 @@ export class ShellDockStore {
   /** Re-hash every blob and every archive / backup revision part (and optionally backup files on disk). Read-only. */
   verifyIntegrity(options = {}) {
     this.assertOpen()
-    const errors = []; const checked = { blobs: 0, archiveRevisions: 0, archives: 0, backups: 0, backupFiles: 0 }
+    const errors = []; const checked = { blobs: 0, archiveRevisions: 0, archives: 0, backups: 0, backupFiles: 0, workspaceBackups: 0 }
     const blobs = new Map()
     for (const row of this.db.prepare('SELECT hash,size_bytes,data FROM blobs').all()) {
       checked.blobs++; const bytes = Buffer.from(row.data); const ok = bytes.length === row.size_bytes && sha256(bytes) === row.hash
@@ -553,6 +638,12 @@ export class ShellDockStore {
         if (!parts.length) errors.push({ scope: 'archive', id: archive.id, version: rev.version, reason: '修订没有分块记录' })
         else checkParts(parts, rev.size_bytes, rev.whole_sha256, 'archive', archive.id, rev.version)
       }
+    }
+    for (const rec of this.db.prepare('SELECT id,size_bytes,whole_sha256 FROM workspace_backups').all()) {
+      checked.workspaceBackups++
+      const parts = this.db.prepare('SELECT seq,hash,size_bytes FROM workspace_backup_parts WHERE backup_id=? ORDER BY seq').all(rec.id)
+      if (!parts.length || parts.some((p, i) => p.seq !== i)) errors.push({ scope: 'workspace-backup', id: rec.id, reason: '备份分块缺失或顺序错误' })
+      else checkParts(parts, rec.size_bytes, rec.whole_sha256, 'workspace-backup', rec.id, undefined)
     }
     const backupsDir = path.join(this.dir, 'backups')
     for (const rec of this.db.prepare('SELECT * FROM backup_records ORDER BY id').all()) {
@@ -936,8 +1027,19 @@ export function verifyBackupFile(file) {
       const parts = partsFor('SELECT seq,hash,size_bytes FROM backup_parts WHERE backup_id=? ORDER BY seq', row.id)
       const res = verifyParts(`备份 ${row.id}`, [{ integrity_check: 'ok', parts }], row.size_bytes, row.whole_sha256); if (!res.ok) return res; backups++
     }
+    let workspaceBackups = 0
+    if (tables.has('workspace_backups') !== tables.has('workspace_backup_parts')) return { ok: false, reason: '受管备份表不完整' }
+    if (tables.has('workspace_backups')) {
+      for (const row of db.prepare('SELECT id,whole_sha256,size_bytes FROM workspace_backups').all()) {
+        const parts = partsFor('SELECT seq,hash,size_bytes FROM workspace_backup_parts WHERE backup_id=? ORDER BY seq', row.id)
+        if (!parts.length) return { ok: false, reason: '受管备份没有分块记录' }
+        const res = verifyParts('受管备份', [{ integrity_check: 'ok', parts }], row.size_bytes, row.whole_sha256)
+        if (!res.ok) return res
+        workspaceBackups++
+      }
+    }
     const bytes = fs.readFileSync(file)
-    return { ok: true, schemaVersion, sha256: sha256(bytes), size: bytes.length, checked: { blobs: checkedBlobs, archiveRevisions, backups } }
+    return { ok: true, schemaVersion, sha256: sha256(bytes), size: bytes.length, checked: { blobs: checkedBlobs, archiveRevisions, backups, workspaceBackups } }
   } catch (error) { return { ok: false, reason: String(error.message || error) } } finally { try { db?.close() } catch {} }
 }
 

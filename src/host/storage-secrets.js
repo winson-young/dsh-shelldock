@@ -28,7 +28,9 @@ const RULES = [
   { type: 'token', pattern: /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, replacement: () => '[REDACTED TOKEN]' },
   { type: 'token', pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi, replacement: () => 'Bearer [REDACTED TOKEN]' },
   { type: 'token', pattern: /\bAuthorization\s*:\s*Basic\s+[A-Za-z0-9+/=]{12,}/gi, replacement: () => 'Authorization: Basic [REDACTED TOKEN]' },
-  { type: 'url_credential', pattern: /([a-z][a-z0-9+.-]*:\/\/[^:\s/@]+:)([^@\s/]+)(@)/gi, replacement: (match, head, secret, tail) => looksLikePlaceholder(secret) ? match : head + '[REDACTED]' + tail },
+  // Backup checks run on the save path. Match a scheme run only once, even on long minified lines.
+  // Preserve any leading digits/punctuation in the unchanged head; a letter is still required.
+  { type: 'url_credential', pattern: /(?<![a-z0-9+.-])([0-9+.-]*[a-z][a-z0-9+.-]*:\/\/[^:\s/@]+:)([^@\s/]+)(@)/gi, replacement: (match, head, secret, tail) => looksLikePlaceholder(secret) ? match : head + '[REDACTED]' + tail },
   { type: 'password', pattern: /\b(password|passwd|pwd|passphrase|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret|refresh[_-]?token|auth[_-]?token)\b(["']?\s*[:=]\s*["']?)([^\s"'`,;]{6,})("?)/gi, replacement: (match, key, sep, value) => looksLikePlaceholder(value) ? match : key + sep + '[REDACTED]' + (match.endsWith('"') ? '"' : '') },
 ]
 

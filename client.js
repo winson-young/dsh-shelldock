@@ -1843,10 +1843,18 @@
   function editorSyncState(session) {
     return session?.syncState || session?.state;
   }
+  var EDITOR_ICONS = { editing: "\u270E", saved: "\u2713", queued: "\u25F7", uploading: "\u2191", uploaded: "\u2713", offline: "\u2161", error: "!", conflict: "\u21C4", ended: "\u25A0" };
+  function editorStatusIcon(h, session) {
+    const icon = session.localMissing ? "!" : EDITOR_ICONS[editorSyncState(session)] || "\xB7";
+    return h("span", { "aria-hidden": true }, icon + " ");
+  }
   function externalEditorStateLabel(session) {
     if (!session) return "";
     const state = editorSyncState(session);
     if (state === "ended") {
+      if (session.managed && session.cleanup?.removed) return "\u5DF2\u7ED3\u675F \xB7 \u672C\u5730\u526F\u672C\u5DF2\u6E05\u9664";
+      if (session.managed && session.localMissing) return "\u5DF2\u7ED3\u675F \xB7 \u672C\u5730\u7F3A\u5931";
+      if (session.managed && session.cleanup?.preserved && session.dirty) return "\u5DF2\u7ED3\u675F \xB7 \u672A\u540C\u6B65\u4FEE\u6539\u5DF2\u4FDD\u7559";
       if (session.cleanup?.preserved) return session.recoveryPending ? "\u5DF2\u7ED3\u675F\uFF08\u672C\u5730\u5DF2\u4FDD\u7559\xB7\u8FDC\u7AEF\u5F85\u6E05\u7406\uFF09" : "\u5DF2\u7ED3\u675F\uFF08\u672C\u5730\u5DF2\u4FDD\u7559\uFF09";
       const localFailed = session.cleanup && session.cleanup.removed === false;
       if (session.recoveryPending === true) return localFailed ? "\u5DF2\u7ED3\u675F\uFF08\u6E05\u7406\u5931\u8D25\xB7\u8FDC\u7AEF\u5F85\u6E05\u7406\uFF09" : "\u5DF2\u7ED3\u675F\uFF08\u8FDC\u7AEF\u5F85\u6E05\u7406\uFF09";
@@ -1856,7 +1864,7 @@
     if (state === "offline") return session.autoRetry ? "\u79BB\u7EBF \xB7 \u7B49\u5F85\u91CD\u8BD5" : "\u79BB\u7EBF \xB7 \u9700\u624B\u52A8\u91CD\u8BD5";
     const label = (session.syncState ? EDITOR_SYNC_LABELS : EDITOR_STATE_LABELS)[state] || String(state || "\u672A\u77E5\u72B6\u6001");
     if (session.pendingSave && state === "uploading") return label + " \xB7 \u65B0\u7248\u5F85\u56DE\u4F20";
-    if (state === "uploaded" && session.recoveryPending) return label + "\uFF08\u5F85\u6E05\u7406\uFF09";
+    if (state === "uploaded") return label + (session.lastUpload?.nonAtomic ? " \xB7 \u975E\u539F\u5B50" : "") + (session.recoveryPending ? "\uFF08\u5F85\u6E05\u7406\uFF09" : "");
     return label;
   }
   function externalEditorMessage(session) {
@@ -1866,6 +1874,12 @@
       const cleanup = session.cleanup || {};
       if (cleanup.shared) return "\u672C\u6807\u7B7E\u5DF2\u7ED3\u675F\u7F16\u8F91\u3002\u5176\u4ED6\u6807\u7B7E\u4ECD\u5728\u4F7F\u7528\u8BE5\u526F\u672C\uFF0C\u5C06\u7EE7\u7EED\u76D1\u770B\u3002";
       const remotePending = session.recoveryPending === true ? "\u4E0A\u6B21\u56DE\u4F20\u7684\u8FDC\u7AEF\u4E34\u65F6\u5907\u4EFD/\u6062\u590D\u4E8B\u52A1\u4ECD\u5F85\u91CD\u8BD5\u6E05\u7406\uFF0C\u4E0D\u4F1A\u91CD\u65B0\u542F\u52A8\u76D1\u89C6\u6216\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002" : "";
+      if (session.managed && cleanup.residual) return "\u6E05\u9664\u672A\u5B8C\u6210\u3002\u672C\u5730\u6B8B\u7559\u6587\u4EF6\uFF1A" + cleanup.residual + "\u3002\u8BF7\u5728\u5BBF\u4E3B\u7535\u8111\u4E0A\u6838\u5BF9\u5E76\u5904\u7406\u3002\u8FDC\u7AEF\u6587\u4EF6\u672A\u6539\u52A8\u3002";
+      if (session.managed && cleanup.removed) return "\u5DF2\u6E05\u9664\u53D7\u7BA1\u672C\u5730\u526F\u672C\uFF0C\u8FDC\u7AEF\u6587\u4EF6\u672A\u6539\u52A8\u3002" + remotePending;
+      if (session.managed && cleanup.preserved) {
+        const next = session.localMissing ? "\u672C\u5730\u526F\u672C\u7F3A\u5931\uFF0C\u8BF7\u6838\u5BF9\u539F\u4FDD\u5B58\u4F4D\u7F6E\u3002\u8FDC\u7AEF\u6587\u4EF6\u672A\u5220\u9664\u3002" : session.dirty ? "\u672A\u540C\u6B65\u4FEE\u6539\u5DF2\u4FDD\u7559\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u540C\u4E00\u8DEF\u5F84\u7EE7\u7EED\u5904\u7406\u3002" : "\u53D7\u7BA1\u672C\u5730\u526F\u672C\u5DF2\u4FDD\u7559\uFF0C\u53EF\u91CD\u65B0\u6253\u5F00" + (session.canClear ? "\u6216\u5355\u72EC\u6E05\u9664\u3002" : "\u3002");
+        return "\u5DF2\u505C\u6B62\u76D1\u89C6\uFF0C\u672A\u5173\u95ED\u5916\u90E8\u7F16\u8F91\u5668\u3002" + next + remotePending;
+      }
       if (cleanup.preserved) return "\u5DF2\u7ED3\u675F\u7F16\u8F91\uFF0C\u672C\u5730\u526F\u672C\u548C\u5F85\u4E0A\u4F20\u4FE1\u606F\u5DF2\u4FDD\u7559\u3002\u5DF2\u505C\u6B62\u76D1\u770B\uFF0C\u4E0D\u4F1A\u7EE7\u7EED\u4E0A\u4F20\u3002" + remotePending;
       if (cleanup.removed === true) return "\u5DF2\u7ED3\u675F\u7F16\u8F91\u5E76\u6E05\u7406\u4E34\u65F6\u526F\u672C\u3002" + remotePending;
       if (cleanup.removed === false) return "\u5DF2\u7ED3\u675F\u7F16\u8F91\uFF0C\u4F46\u6E05\u7406\u4E34\u65F6\u526F\u672C\u5931\u8D25\uFF1A" + (cleanup.error && cleanup.error.message || "\u672A\u77E5\u539F\u56E0") + "\uFF08\u4E34\u65F6\u76EE\u5F55\u5DF2\u4FDD\u7559\uFF0C\u53EF\u518D\u6B21\u6E05\u7406\uFF09\u3002" + remotePending;
@@ -1884,6 +1898,7 @@
       const detail = session.error?.message || (session.dirty ? "\u540C\u6B65\u5931\u8D25\uFF0C\u672C\u5730\u526F\u672C\u4FDD\u7559\u3002" : "\u540C\u6B65\u5931\u8D25\u3002");
       if (session.error?.code === "EDITOR_AUTH_FAILED") return detail + " \u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002\u8BF7\u6838\u5BF9\u9274\u6743\u51ED\u636E\uFF0C\u91CD\u65B0\u8FDE\u63A5\u540E\u624B\u52A8\u91CD\u8BD5\u3002";
       if (session.error?.code === "EDITOR_PERMISSION_DENIED") return detail + " \u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002\u8BF7\u786E\u8BA4\u5199\u5165\u6743\u9650\u540E\u624B\u52A8\u91CD\u8BD5\u3002";
+      if (session.canFallback) return detail + " \u5DF2\u6682\u505C\u81EA\u52A8\u56DE\u4F20\u3002\u8BF7\u4F18\u5148\u6062\u590D\u539F\u5B50\u5199\u5165\u6761\u4EF6\u540E\u91CD\u8BD5\uFF0C\u6216\u786E\u8BA4\u98CE\u9669\u540E\u4EC5\u672C\u6B21\u4F7F\u7528\u975E\u539F\u5B50\u56DE\u4F20\u3002";
       return detail;
     }
     if (state === "saved") return "\u4FEE\u6539\u5DF2\u4FDD\u5B58\u5230\u672C\u5730\u526F\u672C\uFF0C\u5C1A\u672A\u4E0A\u4F20\u5230\u8FDC\u7AEF\u3002";
@@ -1893,7 +1908,7 @@
     if (state === "uploaded" && session.recoveryPending === true) return "\u8FDC\u7AEF\u5185\u5BB9\u5DF2\u53D1\u5E03\uFF0C\u4E34\u65F6\u5907\u4EFD\u6E05\u7406\u5F85\u91CD\u8BD5\uFF1B\u4E0D\u4F1A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002\u8BF7\u4FDD\u6301\u8FDE\u63A5\u540E\u91CD\u8BD5\u6E05\u7406\u3002" + (session.uploadedAt ? "\u6700\u8FD1\u56DE\u4F20\uFF1A" + String(session.uploadedAt) : "");
     if (state === "uploaded" && session.lastUpload?.mode === "recovery") return "\u5DF2\u6838\u5BF9\u8FDC\u7AEF\u5185\u5BB9\u4E0E\u672C\u5730\u4FDD\u5B58\u7684\u7248\u672C\u4E00\u81F4\uFF0C\u672A\u91CD\u590D\u56DE\u4F20\u3002\u7EE7\u7EED\u89C2\u5BDF\u540E\u7EED\u4FDD\u5B58\u3002";
     if (state === "uploaded") return "\u5DF2\u56DE\u4F20\u8FDC\u7AEF\u5E76\u66F4\u65B0\u57FA\u7EBF\uFF0C\u7EE7\u7EED\u89C2\u5BDF\u540E\u7EED\u4FDD\u5B58\u3002" + (session.uploadedAt ? "\u6700\u8FD1\u56DE\u4F20\uFF1A" + String(session.uploadedAt) : "");
-    return "\u7B49\u5F85\u5916\u90E8\u7F16\u8F91\u5668\u4FDD\u5B58\u3002\u5185\u5BB9\u53D8\u5316\u540E\u7EA6 " + (session.debounceMs || 500) + " \u6BEB\u79D2\u5185\u6CA1\u6709\u65B0\u4FEE\u6539\uFF0C\u5C31\u4F1A\u5C1D\u8BD5\u81EA\u52A8\u56DE\u4F20\u3002";
+    return "\u7B49\u5F85\u5916\u90E8\u7F16\u8F91\u5668\u4FDD\u5B58\u5230\u78C1\u76D8\u3002\u5185\u5BB9\u53D8\u5316\u540E\u7EA6 " + (session.debounceMs || 500) + " \u6BEB\u79D2\u5185\u6CA1\u6709\u65B0\u4FEE\u6539\uFF0C\u5C31\u4F1A\u5C1D\u8BD5\u81EA\u52A8\u56DE\u4F20\u3002";
   }
   function externalEditorOpenBlockReason(selectedEntries) {
     const entries = Array.isArray(selectedEntries) ? selectedEntries.filter(Boolean) : [];
@@ -1924,6 +1939,10 @@
     const backup = session?.backup;
     return session?.state === "conflict" && backup?.kind === "saveAs" && backup.id && backup.id !== previous?.backup?.id;
   }
+  function savedPreviousVersion(session, previous) {
+    const backup = session?.backup;
+    return backup?.kind === "remote" && backup.id && backup.id !== previous?.backup?.id && backup.sha256 && backup.sha256 === previous?.previousVersion?.sha256;
+  }
   function externalEditorRetryOutcome(session, previousSession) {
     const state = editorSyncState(session);
     const previousCleanupOnly = previousSession?.recoveryPending === true && ["uploaded", "ended"].includes(editorSyncState(previousSession));
@@ -1942,6 +1961,9 @@
     const label = externalEditorStateLabel(session);
     if (action === "saveAs") return savedConflictCopy(session, previousSession) ? "\u5DF2\u53E6\u5B58\u672C\u5730\u51B2\u7A81\u526F\u672C\u300C" + session.backup.name + "\u300D\u3002\u8FDC\u7AEF\u548C\u57FA\u7EBF\u672A\u66F4\u6539\uFF0C\u4F1A\u8BDD\u4ECD\u5904\u4E8E\u51B2\u7A81\u72B6\u6001\u3002" : "\u672A\u786E\u8BA4\u53E6\u5B58\u6210\u529F\uFF0C\u8BF7\u91CD\u65B0\u67E5\u770B\u5DEE\u5F02\u3002" + externalEditorMessage(session);
     if (action === "revealBackup") return "\u5DF2\u8BF7\u6C42\u5728\u8FD0\u884C ShellDock \u7684\u5BBF\u4E3B\u7535\u8111\u4E0A\u5B9A\u4F4D\u5907\u4EFD\u3002";
+    if (action === "restoreBackup") return savedPreviousVersion(session, previousSession) ? "\u5DF2\u5C06\u8FDC\u7AEF\u524D\u7248\u53E6\u5B58\u4E3A\u5BBF\u4E3B\u79C1\u6709\u6587\u4EF6\u300C" + session.backup.name + "\u300D\u3002\u672A\u6539\u52A8\u8FDC\u7AEF\u6216\u53D7\u7BA1\u526F\u672C\uFF0C\u53EF\u5B9A\u4F4D\u5907\u4EFD\u67E5\u770B\u3002" : "\u672A\u786E\u8BA4\u524D\u7248\u53E6\u5B58\u6210\u529F\uFF0C\u8BF7\u6838\u5BF9\u540C\u6B65\u8BE6\u60C5\u3002";
+    if (action === "clear") return state === "ended" && session.cleanup?.removed === true ? "\u5DF2\u6E05\u9664\u53D7\u7BA1\u672C\u5730\u526F\u672C\uFF0C\u8FDC\u7AEF\u6587\u4EF6\u672A\u6539\u52A8\u3002" : "\u672A\u786E\u8BA4\u6E05\u9664\u6210\u529F\u3002" + (session.cleanup?.error?.message || externalEditorMessage(session));
+    if (action === "fallback") return state === "uploaded" && session.lastUpload?.nonAtomic === true ? "\u5DF2\u6309\u786E\u8BA4\u5B8C\u6210\u975E\u539F\u5B50\u56DE\u4F20\u3002" + externalEditorMessage(session) : "\u672A\u786E\u8BA4\u975E\u539F\u5B50\u56DE\u4F20\u6210\u529F\u3002" + externalEditorMessage(session);
     if (action === "overwrite") {
       if (state === "uploaded" && session.lastUpload?.mode === "recovery") return externalEditorMessage(session);
       if (state === "uploaded" && previousSession?.conflict?.remoteMissing) return "\u5DF2\u7528\u672C\u5730\u526F\u672C\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\uFF0C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002";
@@ -1985,6 +2007,9 @@
     const state = editorSyncState(session);
     if (action === "saveAs") return savedConflictCopy(session, previousSession) ? "" : "error";
     if (action === "revealBackup") return "";
+    if (action === "restoreBackup") return savedPreviousVersion(session, previousSession) ? "" : "error";
+    if (action === "clear") return state === "ended" && session.cleanup?.removed === true ? "" : "error";
+    if (action === "fallback") return state === "uploaded" && session.lastUpload?.nonAtomic === true && !session.recoveryPending ? "" : "error";
     if (action === "overwrite") return state === "uploaded" ? "" : "error";
     if (action === "retry") return (state === "uploaded" || state === "ended") && session.recoveryPending !== true ? "" : "error";
     if (action === "reload") return state === "editing" ? "" : "error";
@@ -2010,6 +2035,8 @@
       list.push({ action: "review", label: "\u67E5\u770B\u5DEE\u5F02 / \u5904\u7406\u51B2\u7A81", className: "primary", title: "\u53EA\u8BFB\u6BD4\u8F83\u672C\u5730\u526F\u672C\u4E0E\u8FDC\u7AEF\u5185\u5BB9\uFF0C\u9009\u62E9\u5982\u4F55\u5904\u7406\u51B2\u7A81" });
     }
     if (session.backup?.id) list.push({ action: "revealBackup", label: "\u5B9A\u4F4D\u5907\u4EFD", title: "\u5728\u5BBF\u4E3B\u7535\u8111\u4E0A\u5B9A\u4F4D\u300C" + session.backup.name + "\u300D" });
+    if (session.previousVersion?.id) list.push({ action: "restoreBackup", label: "\u53E6\u5B58\u8FDC\u7AEF\u524D\u7248\u2026", title: "\u4ECE\u79C1\u6709\u5907\u4EFD\u4E2D\u6062\u590D\u524D\u7248\u5230\u72EC\u7ACB\u672C\u5730\u6587\u4EF6\uFF0C\u4E0D\u6539\u52A8\u8FDC\u7AEF\u6216\u53D7\u7BA1\u526F\u672C" });
+    if (session.canFallback === true && session.local?.sha256) list.push({ action: "fallback", label: "\u975E\u539F\u5B50\u56DE\u4F20\u2026", className: "danger", title: "\u5148\u5907\u4EFD\u8FDC\u7AEF\uFF0C\u518D\u5BF9\u672C\u6B21\u4FDD\u5B58\u964D\u7EA7\u56DE\u4F20\uFF0C\u53EF\u80FD\u77ED\u6682\u4E2D\u65AD\u8BBF\u95EE" });
     const cleanupOnly = session.recoveryPending === true && (state === "uploaded" || state === "ended");
     if (state === "error" || state === "offline" || cleanupOnly) {
       const blockedReason = editorRetryBlockedReason(session, state, cleanupOnly);
@@ -2022,11 +2049,12 @@
       });
     }
     if (state === "ended") {
-      if (session.cleanup?.removed === false && !session.cleanup.preserved) list.push({ action: "cleanup", label: "\u518D\u6B21\u6E05\u7406", title: "\u91CD\u65B0\u5C1D\u8BD5\u5220\u9664\u672C\u6B21\u672C\u5730\u4E34\u65F6\u526F\u672C\u76EE\u5F55" });
+      if (!session.managed && session.cleanup?.removed === false && !session.cleanup.preserved) list.push({ action: "cleanup", label: "\u518D\u6B21\u6E05\u7406", title: "\u91CD\u65B0\u5C1D\u8BD5\u5220\u9664\u672C\u6B21\u672C\u5730\u4E34\u65F6\u526F\u672C\u76EE\u5F55" });
     } else {
       const waiting = Boolean(session.pendingSave && (!session.syncState || state === "uploading"));
-      list.push({ action: "end", label: "\u7ED3\u675F\u7F16\u8F91", disabled: waiting, title: waiting ? "\u8BF7\u7B49\u5F85\u5F53\u524D\u4E0A\u4F20\u5B8C\u6210" : "\u7ED3\u675F\u672C\u6807\u7B7E\u7684\u7F16\u8F91\uFF0C\u4E0D\u5173\u95ED\u5916\u90E8\u7F16\u8F91\u5668\u3002\u6700\u540E\u4E00\u4E2A\u6807\u7B7E\u7ED3\u675F\u540E\u5C06\u505C\u6B62\u76D1\u770B\u548C\u81EA\u52A8\u91CD\u8BD5\u3002" });
+      list.push({ action: "end", label: session.managed ? "\u7ED3\u675F\u76D1\u89C6" : "\u7ED3\u675F\u7F16\u8F91", disabled: waiting, title: waiting ? "\u8BF7\u7B49\u5F85\u5F53\u524D\u4E0A\u4F20\u5B8C\u6210" : "\u7ED3\u675F\u672C\u6807\u7B7E\u7684\u7F16\u8F91\uFF0C\u4E0D\u5173\u95ED\u5916\u90E8\u7F16\u8F91\u5668\u3002\u6700\u540E\u4E00\u4E2A\u6807\u7B7E\u7ED3\u675F\u540E\u5C06\u505C\u6B62\u76D1\u770B\u548C\u81EA\u52A8\u91CD\u8BD5\u3002" + (session.managed ? "\u4FDD\u7559\u53D7\u7BA1\u526F\u672C\u3002" : "") });
     }
+    if (session.managed && session.canClear === true && session.local?.sha256) list.push({ action: "clear", label: "\u6E05\u9664\u672C\u5730\u526F\u672C\u2026", className: "danger", title: "\u4EC5\u5220\u9664\u5BBF\u4E3B\u4E0A\u7684\u53D7\u7BA1\u526F\u672C\u53CA\u53EF\u6E05\u7406\u5907\u4EFD\uFF0C\u4E0D\u5220\u9664\u8FDC\u7AEF\u6587\u4EF6" });
     return list;
   }
   function externalEditorOpenFailure(errorText5) {
@@ -3101,6 +3129,68 @@
       } }, header, body)
     );
   }
+  function EditorSyncDetails({ h, session }) {
+    const { hostId, generation, baseline, local, previousVersion, lastUpload } = session;
+    if (!session.managed || session.cleanup?.removed || session.cleanup?.residual) return null;
+    function version(label, data, missing = false) {
+      return h(
+        "div",
+        { className: "xd-editor-version" },
+        h("strong", null, label),
+        missing ? " \xB7 \u7F3A\u5931" : Number.isFinite(data?.size) ? " \xB7 " + data.size + " \u5B57\u8282" : null,
+        Number.isFinite(data?.mtime) ? " \xB7 " + new Date(data.mtime * 1e3).toLocaleString() : null,
+        !missing && data?.sha256 ? h("code", null, "SHA-256 " + data.sha256) : null
+      );
+    }
+    return h(
+      "details",
+      { className: "xd-editor-details" },
+      h("summary", null, "\u540C\u6B65\u8BE6\u60C5 \xB7 \u7B2C " + generation + " \u4EE3" + (session.dirty ? " \xB7 \u6709\u672A\u540C\u6B65\u4FEE\u6539" : "")),
+      h("div", { className: "xd-editor-path" }, "\u8FDE\u63A5 ID\uFF1A", hostId, " \xB7 \u8FDC\u7AEF\u8DEF\u5F84\uFF1A", session.remotePath),
+      version("\u672C\u5730\u843D\u76D8\u526F\u672C", local, session.localMissing),
+      version("\u8FDC\u7AEF\u540C\u6B65\u57FA\u7EBF", baseline),
+      previousVersion ? version("\u8FDC\u7AEF\u524D\u7248\u5907\u4EFD \xB7 \u7B2C " + previousVersion.generation + " \u4EE3", previousVersion) : null,
+      lastUpload?.nonAtomic ? h("div", { className: "xd-editor-blocked" }, "\u6700\u8FD1\u4E00\u6B21\u56DE\u4F20\u91C7\u7528\u975E\u539F\u5B50\u66FF\u6362\u3002") : null,
+      h("div", null, "\u8DE8\u6587\u4EF6\u66FF\u6362\u4E0D\u80FD\u4FDD\u8BC1\u4FDD\u7559\u786C\u94FE\u63A5\u5173\u7CFB\u3001ACL\u3001SELinux \u6807\u7B7E\u6216\u6269\u5C55\u5C5E\u6027\u3002")
+    );
+  }
+  function externalEditorConfirmation(session, action, discard = false) {
+    if (!session?.id || !externalEditorSessionActions(session).some((item) => item.action === action && !item.disabled)) return null;
+    const body = { id: session.id, action };
+    if (action === "restoreBackup") return {
+      title: "\u5C06\u8FDC\u7AEF\u524D\u7248\u53E6\u5B58\u5230\u672C\u5730\uFF1F",
+      label: "\u786E\u8BA4\u53E6\u5B58\u524D\u7248",
+      description: "\u5C06\u4ECE\u5BBF\u4E3B\u79C1\u6709\u5907\u4EFD\u4E2D\u53D6\u51FA\u7B2C " + session.previousVersion.generation + " \u4EE3\u7684\u8FDC\u7AEF\u524D\u7248\uFF0C\u53E6\u5B58\u4E3A\u72EC\u7ACB\u6587\u4EF6\u3002\u4E0D\u4F1A\u6539\u52A8\u53D7\u7BA1\u526F\u672C\u6216\u8FDC\u7AEF\u6587\u4EF6\u3002",
+      version: session.previousVersion,
+      body: { ...body, backupId: session.previousVersion.id }
+    };
+    const confirmed = { ...body, confirm: true, expectedSha: session.local?.sha256 };
+    if (action === "fallback") return {
+      title: "\u786E\u8BA4\u975E\u539F\u5B50\u56DE\u4F20\uFF1F",
+      label: "\u63A5\u53D7\u98CE\u9669\u5E76\u56DE\u4F20",
+      danger: true,
+      description: "\u4EC5\u672C\u6B21\u964D\u7EA7\uFF1A\u5148\u5907\u4EFD\u5F53\u524D\u8FDC\u7AEF\u6587\u4EF6\uFF0C\u518D\u7528\u672C\u5730\u5DF2\u4FDD\u5B58\u7248\u672C\u66FF\u6362\u3002\u975E\u539F\u5B50\u64CD\u4F5C\u53EF\u80FD\u4F7F\u539F\u8DEF\u5F84\u77ED\u6682\u4E0D\u53EF\u7528\uFF0C\u4E2D\u65AD\u540E\u53EF\u80FD\u9700\u8981\u624B\u52A8\u6062\u590D\u3002\u65E0\u6CD5\u4FDD\u8BC1\u4FDD\u7559\u786C\u94FE\u63A5\u5173\u7CFB\u3001ACL\u3001SELinux \u6807\u7B7E\u6216\u6269\u5C55\u5C5E\u6027\u3002",
+      version: session.local,
+      body: confirmed
+    };
+    if (action === "clear" && session.dirty && discard) return {
+      title: "\u653E\u5F03\u672A\u540C\u6B65\u7684\u4FEE\u6539\uFF1F",
+      label: "\u4E22\u5F03\u4FEE\u6539\u5E76\u6E05\u9664",
+      danger: true,
+      description: "\u672C\u5730\u5DF2\u4FDD\u5B58\u7684\u4FEE\u6539\u5C1A\u672A\u540C\u6B65\u3002\u7EE7\u7EED\u5C06\u6C38\u4E45\u4E22\u5F03\u8FD9\u4E9B\u4FEE\u6539\uFF0C\u4E0D\u4F1A\u4E0A\u4F20\uFF0C\u4E5F\u4E0D\u4F1A\u6539\u52A8\u8FDC\u7AEF\u6587\u4EF6\u3002\u5982\u9700\u4FDD\u7559\uFF0C\u8BF7\u53D6\u6D88\u5E76\u5148\u53E6\u5B58\u3002",
+      version: session.local,
+      body: { ...confirmed, discard: true }
+    };
+    if (action === "clear") return {
+      title: "\u6E05\u9664\u672C\u5730\u526F\u672C\uFF1F",
+      label: session.dirty ? "\u7EE7\u7EED\u786E\u8BA4\u4E22\u5F03\u2026" : "\u786E\u8BA4\u6E05\u9664",
+      danger: true,
+      description: "\u5C06\u5220\u9664\u5BBF\u4E3B\u4E0A\u7684\u53D7\u7BA1\u672C\u5730\u526F\u672C\u53CA\u53EF\u6E05\u7406\u5907\u4EFD\uFF0C\u4E0D\u4F1A\u6539\u52A8\u8FDC\u7AEF\u6587\u4EF6\u3002\u8BF7\u5148\u5173\u95ED\u7F16\u8F91\u5668\u4E2D\u7684\u8BE5\u6587\u4EF6\u3002" + (session.dirty ? "\u8FD8\u6709\u672A\u540C\u6B65\u7684\u4FEE\u6539\uFF0C\u4E0B\u4E00\u6B65\u9700\u5355\u72EC\u786E\u8BA4\u4E22\u5F03\u3002" : ""),
+      version: session.local,
+      body: session.dirty ? null : confirmed
+    };
+    return null;
+  }
   function EditorComparison({ h, session }) {
     const { conflict, baseline } = session;
     const { diff, localSha, localSize, remoteSha256, remoteSize: remoteSize2, remoteMissing } = conflict;
@@ -3144,7 +3234,7 @@
     );
   }
   function EditorConfirmDialog({ h, R, request, onCancel, onConfirm }) {
-    const [action, setAction] = R.useState("review");
+    const [action, setAction] = R.useState(request.action || "review");
     const ref = R.useRef(null);
     const cancelRef = R.useRef(null);
     const cancelFn = R.useRef(onCancel);
@@ -3180,9 +3270,17 @@
     }, [action]);
     const { session } = request;
     const review = action === "review", overwrite = action === "overwrite";
-    const recreate = session.conflict.remoteMissing;
-    const title = review ? "\u67E5\u770B\u5DEE\u5F02 / \u5904\u7406\u51B2\u7A81" : overwrite ? recreate ? "\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\uFF1F" : "\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF\u6587\u4EF6\uFF1F" : "\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165\u8FDC\u7AEF\u5185\u5BB9\uFF1F";
-    const description = overwrite ? (recreate ? "\u8FDC\u7AEF\u6587\u4EF6\u5DF2\u5220\u9664\u3002\u5C06\u7528\u5DF2\u6838\u5BF9\u7684\u672C\u5730\u526F\u672C\u5728\u539F\u8DEF\u5F84\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\u3002" : "\u5C06\u5148\u5907\u4EFD\u5F53\u524D\u8FDC\u7AEF\u6587\u4EF6\uFF0C\u518D\u7528\u5DF2\u6838\u5BF9\u7684\u672C\u5730\u526F\u672C\u8986\u76D6\u8FDC\u7AEF\u3002") + "\u5199\u5165\u524D\u4F1A\u518D\u6B21\u68C0\u67E5\uFF1B\u53D7\u670D\u52A1\u5668\u80FD\u529B\u9650\u5236\uFF0C\u6539\u540D\u65F6\u4ECD\u53EF\u80FD\u77ED\u6682\u4E2D\u65AD\u8BBF\u95EE\u6216\u4E0E\u5176\u4ED6\u5199\u5165\u51B2\u7A81\u3002" : "\u5C06\u5148\u5907\u4EFD\u672C\u5730\u5DF2\u4FDD\u5B58\u7684\u4FEE\u6539\uFF0C\u518D\u7528\u8FDC\u7AEF\u5185\u5BB9\u91CD\u5199\u53D7\u7BA1\u526F\u672C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002\u65E0\u6CD5\u8BFB\u53D6\u7F16\u8F91\u5668\u4E2D\u5C1A\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\uFF0C\u8BF7\u5148\u81EA\u884C\u4FDD\u7559\uFF1B\u5B8C\u6210\u540E\u8BF7\u5728\u5916\u90E8\u7F16\u8F91\u5668\u4E2D\u91CD\u65B0\u52A0\u8F7D\u6587\u4EF6\u3002";
+    const recreate = session.conflict?.remoteMissing;
+    const choice = request.action && externalEditorConfirmation(session, request.action, action === "discard");
+    const danger = overwrite || choice?.danger;
+    const title = choice?.title || (review ? "\u67E5\u770B\u5DEE\u5F02 / \u5904\u7406\u51B2\u7A81" : overwrite ? recreate ? "\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\uFF1F" : "\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF\u6587\u4EF6\uFF1F" : "\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165\u8FDC\u7AEF\u5185\u5BB9\uFF1F");
+    const label = choice?.label || (overwrite ? recreate ? "\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA" : "\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF" : "\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165");
+    const description = choice?.description || (overwrite ? (recreate ? "\u8FDC\u7AEF\u6587\u4EF6\u5DF2\u5220\u9664\u3002\u5C06\u7528\u5DF2\u6838\u5BF9\u7684\u672C\u5730\u526F\u672C\u5728\u539F\u8DEF\u5F84\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\u3002" : "\u5C06\u5148\u5907\u4EFD\u5F53\u524D\u8FDC\u7AEF\u6587\u4EF6\uFF0C\u518D\u7528\u5DF2\u6838\u5BF9\u7684\u672C\u5730\u526F\u672C\u8986\u76D6\u8FDC\u7AEF\u3002") + "\u5199\u5165\u524D\u4F1A\u518D\u6B21\u68C0\u67E5\uFF1B\u53D7\u670D\u52A1\u5668\u80FD\u529B\u9650\u5236\uFF0C\u6539\u540D\u65F6\u4ECD\u53EF\u80FD\u77ED\u6682\u4E2D\u65AD\u8BBF\u95EE\u6216\u4E0E\u5176\u4ED6\u5199\u5165\u51B2\u7A81\u3002" : "\u5C06\u5148\u5907\u4EFD\u672C\u5730\u5DF2\u4FDD\u5B58\u7684\u4FEE\u6539\uFF0C\u518D\u7528\u8FDC\u7AEF\u5185\u5BB9\u91CD\u5199\u53D7\u7BA1\u526F\u672C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002\u65E0\u6CD5\u8BFB\u53D6\u7F16\u8F91\u5668\u4E2D\u5C1A\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\uFF0C\u8BF7\u5148\u81EA\u884C\u4FDD\u7559\uFF1B\u5B8C\u6210\u540E\u8BF7\u5728\u5916\u90E8\u7F16\u8F91\u5668\u4E2D\u91CD\u65B0\u52A0\u8F7D\u6587\u4EF6\u3002");
+    function accept(event) {
+      if (action === "discard" && event.detail > 1) return;
+      if (choice && !choice.body) setAction("discard");
+      else onConfirm(request.action || action, action === "discard");
+    }
     return h(
       "div",
       { className: "sd-overlay2 xd-dialog-overlay xd-editor-confirm-overlay", "data-editor-confirm": action, onMouseDown: (event) => {
@@ -3190,14 +3288,15 @@
       } },
       h(
         "div",
-        { ref, className: "sd-dialog xd-file-dialog " + (review ? "xd-editor-review-dialog" : "small xd-editor-confirm-dialog"), role: review ? "dialog" : "alertdialog", "aria-modal": "true", "aria-labelledby": "xd-editor-confirm-title", "aria-describedby": "xd-editor-confirm-desc", onKeyDown: (event) => event.stopPropagation() },
-        h("header", { className: "sd-dialog-head" }, h("span", { id: "xd-editor-confirm-title" }, title), h("button", { type: "button", className: "sd-iconbtn", "aria-label": "\u53D6\u6D88\u5E76\u5173\u95ED\u51B2\u7A81\u5BF9\u8BDD\u6846", onClick: onCancel }, "\u2715")),
+        { ref, className: "sd-dialog xd-file-dialog " + (review ? "xd-editor-review-dialog" : "small xd-editor-confirm-dialog"), role: review ? "dialog" : "alertdialog", "aria-modal": "true", "aria-labelledby": "xd-editor-confirm-title", "aria-describedby": "xd-editor-confirm-path xd-editor-confirm-desc", onKeyDown: (event) => event.stopPropagation() },
+        h("header", { className: "sd-dialog-head" }, h("span", { id: "xd-editor-confirm-title" }, title), h("button", { type: "button", className: "sd-iconbtn", "aria-label": "\u53D6\u6D88\u5E76\u5173\u95ED\u5BF9\u8BDD\u6846", onClick: onCancel }, "\u2715")),
         h(
           "div",
           { key: action, className: "sd-dialog-body xd-file-dialog-body" },
-          h("code", { className: "xd-editor-path" }, session.remotePath, session.resolvedLinkTarget ? " \u2192 " + session.resolvedLinkTarget : ""),
-          review ? h(EditorComparison, { h, session }) : h("p", { id: "xd-editor-confirm-desc", className: overwrite ? "xd-dialog-danger" : "xd-dialog-desc" }, description),
-          h("p", { className: "xd-dialog-hint" }, "\u53D6\u6D88\u6216\u6309 Esc \u4E0D\u4F1A\u5199\u5165\u4EFB\u4F55\u6587\u4EF6\uFF0C\u4F1A\u8BDD\u4FDD\u6301\u51B2\u7A81\u72B6\u6001\u3002")
+          h("code", { id: "xd-editor-confirm-path", className: "xd-editor-path" }, session.hostId ? "\u8FDE\u63A5 " + session.hostId + " \xB7 " : "", session.remotePath, session.resolvedLinkTarget ? " \u2192 " + session.resolvedLinkTarget : ""),
+          review ? h(EditorComparison, { h, session }) : h("p", { id: "xd-editor-confirm-desc", className: danger ? "xd-dialog-danger" : "xd-dialog-desc" }, description),
+          choice ? h("code", { className: "xd-editor-path" }, "SHA-256 ", choice.version.sha256) : null,
+          h("p", { className: "xd-dialog-hint" }, choice ? "\u53D6\u6D88\u6216\u6309 Esc \u4E0D\u6267\u884C\u6B64\u64CD\u4F5C\u3002" : "\u53D6\u6D88\u6216\u6309 Esc \u4E0D\u4F1A\u5199\u5165\u4EFB\u4F55\u6587\u4EF6\uFF0C\u4F1A\u8BDD\u4FDD\u6301\u51B2\u7A81\u72B6\u6001\u3002")
         ),
         h(
           "footer",
@@ -3210,7 +3309,7 @@
             "data-editor-action": item.action,
             disabled: item.disabled,
             onClick: () => item.action === "saveAs" ? onConfirm(item.action) : setAction(item.action)
-          }, item.label)) : h("button", { type: "button", className: "sd-btn " + (overwrite ? "danger" : "primary") + " xd-editor-confirm-ok", onClick: () => onConfirm(action) }, overwrite ? recreate ? "\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA" : "\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF" : "\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165")
+          }, item.label)) : h("button", { type: "button", className: "sd-btn " + (danger ? "danger" : "primary") + " xd-editor-confirm-ok", onClick: accept }, label)
         )
       )
     );
@@ -3228,6 +3327,15 @@
     const [tick, setTick] = R.useState(0);
     const seq = R.useRef(0);
     const mounted = R.useRef(true);
+    const returnFocus = R.useRef(null);
+    R.useEffect(() => {
+      if (busy || confirm || !returnFocus.current) return;
+      const { trigger, card } = returnFocus.current;
+      returnFocus.current = null;
+      if (document.activeElement !== document.body && document.activeElement !== trigger) return;
+      const target = trigger?.isConnected && !trigger.disabled ? trigger : card?.querySelector(".xd-editor-state");
+      target?.focus({ preventScroll: true });
+    }, [busy, confirm, tick]);
     R.useEffect(() => {
       mounted.current = true;
       return () => {
@@ -3281,10 +3389,15 @@
         }
       }
     }
-    async function run(session, action, trigger) {
+    async function run(session, action, trigger, discard = false) {
       if (!session?.id || busy) return;
       const body = { id: session.id, action };
-      if (["overwrite", "reload", "saveAs"].includes(action)) {
+      if (["clear", "restoreBackup", "fallback"].includes(action)) {
+        if (session !== confirm?.session || action !== confirm.action) return;
+        const choice = externalEditorConfirmation(session, action, discard);
+        if (!choice?.body) return;
+        Object.assign(body, choice.body);
+      } else if (["overwrite", "reload", "saveAs"].includes(action)) {
         if (session !== confirm?.session || !externalEditorConflictActions(session).some((item) => item.action === action && !item.disabled)) return;
         body.confirm = true;
         body.conflictToken = session.conflict.token;
@@ -3301,13 +3414,13 @@
         }
         merge(updated);
         const kind = externalEditorActionKind(action, updated, session);
-        const stale = body.confirm && kind === "error" && updated.state === "conflict";
+        const stale = body.conflictToken && kind === "error" && updated.state === "conflict";
         say(externalEditorActionNotice(action, updated, session) + (stale ? "\u8BF7\u91CD\u65B0\u67E5\u770B\u5DEE\u5F02\u540E\u518D\u9009\u62E9\u3002" : ""), kind);
       } catch (error) {
         if (!mounted.current) return;
         const updated = error?.details?.session;
         if (updated?.id === session.id) merge(updated);
-        const stale = body.confirm && (error?.status === 409 || updated?.state === "conflict");
+        const stale = body.conflictToken && (error?.status === 409 || updated?.state === "conflict");
         say("\u5916\u90E8\u7F16\u8F91\u64CD\u4F5C\u672A\u5B8C\u6210\uFF1A" + errorText2(error) + (stale ? "\u8BF7\u91CD\u65B0\u67E5\u770B\u5DEE\u5F02\u540E\u518D\u9009\u62E9\u3002" : ""), "error");
       } finally {
         if (mounted.current) {
@@ -3318,33 +3431,54 @@
     }
     function request(session, action, trigger) {
       if (!session || busy || confirm) return;
+      if (externalEditorConfirmation(session, action)) {
+        setConfirm({ key: ++seq.current, session, trigger, action });
+        return;
+      }
       void run(session, action, trigger);
     }
     function cancelConfirm() {
       setConfirm(null);
-      say("\u5DF2\u53D6\u6D88\uFF1A\u672A\u8986\u76D6\u8FDC\u7AEF\uFF0C\u4E5F\u672A\u6539\u5199\u672C\u5730\u526F\u672C\uFF1B\u4F1A\u8BDD\u4FDD\u6301\u51B2\u7A81\u72B6\u6001\u3002", "");
+      say(confirm?.action ? "\u5DF2\u53D6\u6D88\uFF0C\u672A\u6267\u884C\u6B64\u64CD\u4F5C\u3002" : "\u5DF2\u53D6\u6D88\uFF1A\u672A\u8986\u76D6\u8FDC\u7AEF\uFF0C\u4E5F\u672A\u6539\u5199\u672C\u5730\u526F\u672C\uFF1B\u4F1A\u8BDD\u4FDD\u6301\u51B2\u7A81\u72B6\u6001\u3002", "");
     }
-    function acceptConfirm(action) {
-      if (confirm) {
-        setConfirm(null);
-        void run(confirm.session, action);
-      }
+    function acceptConfirm(action, discard) {
+      if (!confirm) return;
+      const { trigger, session } = confirm;
+      returnFocus.current = { trigger, card: trigger?.closest("[data-editor-session]") };
+      setConfirm(null);
+      void run(session, action, trigger, discard);
+    }
+    function residualNotice(session) {
+      const recovery = session.recovery || session.error;
+      const paths = [recovery?.residualPart, recovery?.residualBackup].filter(Boolean);
+      return paths.length ? h(
+        "div",
+        { className: "xd-editor-blocked", role: "status" },
+        "\u8FDC\u7AEF\u6B8B\u7559\uFF1A",
+        paths.join("\u3001"),
+        "\u3002\u8BF7\u5148\u6838\u5BF9\u6062\u590D\u72B6\u6001\uFF0C\u4E0D\u8981\u76F4\u63A5\u5220\u9664\u3002"
+      ) : null;
     }
     function buttons(session) {
       return externalEditorSessionActions(session).map((item) => h("button", { key: item.action, type: "button", className: "sd-btn " + (item.className || "ghost") + " xd-editor-action", "data-editor-action": item.action, disabled: Boolean(busy || item.disabled), title: item.title || item.label, onClick: (event) => request(session, item.action, event.currentTarget) }, item.label));
     }
     const byPath = /* @__PURE__ */ new Map();
-    for (const item of sessions) if (item && item.remotePath && item.state !== "ended") byPath.set(item.remotePath, item);
+    for (const item of sessions) {
+      if (!item?.remotePath) continue;
+      if (item.state !== "ended" || item.managed && item.cleanup?.preserved && !byPath.has(item.remotePath)) byPath.set(item.remotePath, item);
+    }
     const panelView = () => sessions.length === 0 ? null : h(
       "div",
       { className: "xd-editor-panel", role: "region", "aria-label": "\u5916\u90E8\u7F16\u8F91\u5668\u4F1A\u8BDD", "data-editor-count": sessions.length },
       h("div", { className: "xd-editor-scope-note", "data-editor-scope-note": "" }, "\u5916\u90E8\u7F16\u8F91\u5668\u5728\u8FD0\u884C ShellDock \u7684\u5BBF\u4E3B\u7535\u8111\u4E0A\u6253\u5F00\u672C\u5730\u526F\u672C\uFF08\u4E0D\u662F\u6D4F\u89C8\u5668\u6240\u5728\u8BBE\u5907\uFF09\u3002\u542F\u52A8\u6210\u529F\u53EA\u8868\u793A\u5DF2\u4EA4\u4ED8\u526F\u672C\u5E76\u5F00\u59CB\u76D1\u770B\uFF0C\u4E0D\u4FDD\u8BC1\u81EA\u52A8\u56DE\u4F20\u6210\u529F\u3002\u53EA\u4FDD\u62A4\u5DF2\u843D\u76D8\u7684\u5185\u5BB9\uFF0C\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\u7531\u7F16\u8F91\u5668\u6062\u590D\u3002\u79BB\u7EBF\u3001\u51B2\u7A81\u6216\u5931\u8D25\u65F6\uFF0C\u8BF7\u4FDD\u7559\u672C\u5730\u526F\u672C\u3002"),
       sessions.map((session) => h(
         "div",
-        { key: session.id, className: "xd-editor-session xd-editor-" + editorSyncState(session), "data-editor-session": session.id, "data-editor-state": session.state, "data-editor-sync-state": editorSyncState(session), "data-editor-dirty": session.dirty, "data-local-missing": session.localMissing || void 0, "data-editor-path": session.remotePath },
-        h("div", { className: "xd-editor-head" }, h("strong", { className: "xd-editor-name" }, session.filename || session.remotePath), h("span", { className: "xd-editor-state" }, externalEditorStateLabel(session)), h("code", { className: "xd-editor-path", title: session.remotePath }, session.remotePath)),
+        { key: session.id, role: "group", "aria-label": (session.hostId ? "\u8FDE\u63A5 " + session.hostId + " \xB7 " : "") + session.remotePath, className: "xd-editor-session xd-editor-" + editorSyncState(session), "data-editor-session": session.id, "data-editor-state": session.state, "data-editor-sync-state": editorSyncState(session), "data-editor-dirty": session.dirty, "data-local-missing": session.localMissing || void 0, "data-editor-path": session.remotePath },
+        h("div", { className: "xd-editor-head" }, h("strong", { className: "xd-editor-name" }, session.filename || session.remotePath), h("span", { className: "xd-editor-state", role: "status", tabIndex: -1, "aria-atomic": true }, editorStatusIcon(h, session), externalEditorStateLabel(session)), h("code", { className: "xd-editor-path", title: session.remotePath }, session.remotePath)),
         h("div", { className: "xd-editor-message", role: "status" }, externalEditorMessage(session)),
+        residualNotice(session),
         session.resolvedLinkTarget ? h("div", { className: "xd-editor-path" }, "\u7F16\u8F91\u94FE\u63A5\u76EE\u6807\uFF1A", session.resolvedLinkTarget) : null,
+        h(EditorSyncDetails, { h, session }),
         session.backup?.id ? h("div", { className: "xd-editor-backup" }, session.backup.kind === "saveAs" ? "\u53E6\u5B58\u7684\u51B2\u7A81\u526F\u672C" : session.backup.kind === "remote" ? "\u8986\u76D6\u524D\u7684\u8FDC\u7AEF\u5907\u4EFD" : "\u91CD\u8F7D\u524D\u7684\u672C\u5730\u5907\u4EFD", "\uFF1A", session.backup.name, " \xB7 ", session.backup.size, " \u5B57\u8282") : null,
         session.retryBlockedReason ? h("div", { className: "xd-editor-blocked", role: "status", "data-editor-blocked": "retry" }, session.retryBlockedReason) : null,
         h("div", { className: "xd-editor-actions" }, buttons(session))
@@ -4072,7 +4206,7 @@
       if (selected.length > 0) {
         const reason = externalEditorOpenBlockReason(selected);
         const editorReason = reason || (editor.busy ? "\u53E6\u6709\u5916\u90E8\u7F16\u8F91\u64CD\u4F5C\u6B63\u5728\u8FDB\u884C\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5" : "");
-        items.push({ id: "external-edit", label: "\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00", disabled: Boolean(editorReason), title: editorReason || "\u628A\u8BE5\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u5165\u8FD0\u884C ShellDock \u7684\u5BBF\u4E3B\u7535\u8111\u79C1\u6709\u4E34\u65F6\u526F\u672C\uFF08\u4E0D\u662F\u6D4F\u89C8\u5668\u8BBE\u5907\uFF09\uFF0C\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u5E76\u5F00\u59CB\u76D1\u770B\uFF1B\u542F\u52A8\u6210\u529F\u4E0D\u8868\u793A\u5DF2\u56DE\u4F20\uFF0C\u4FDD\u5B58\u540E\u4F1A\u5C1D\u8BD5\u81EA\u52A8\u56DE\u4F20\u539F\u8DEF\u5F84\uFF0C\u51B2\u7A81\u6216\u5931\u8D25\u65F6\u672C\u5730\u526F\u672C\u4FDD\u7559", ...editorReason ? { reason: editorReason } : {} });
+        items.push({ id: "external-edit", label: "\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00", disabled: Boolean(editorReason), title: editorReason || "\u628A\u8BE5\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u5165\u8FD0\u884C ShellDock \u7684\u5BBF\u4E3B\u7535\u8111\u79C1\u6709\u672C\u5730\u526F\u672C\uFF08\u4E0D\u662F\u6D4F\u89C8\u5668\u8BBE\u5907\uFF09\uFF0C\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u5E76\u5F00\u59CB\u76D1\u770B\uFF1B\u542F\u52A8\u6210\u529F\u4E0D\u8868\u793A\u5DF2\u56DE\u4F20\uFF0C\u4FDD\u5B58\u540E\u4F1A\u5C1D\u8BD5\u81EA\u52A8\u56DE\u4F20\u539F\u8DEF\u5F84\uFF0C\u51B2\u7A81\u6216\u5931\u8D25\u65F6\u672C\u5730\u526F\u672C\u4FDD\u7559", ...editorReason ? { reason: editorReason } : {} });
       }
       if (link) items.push({ id: "external-edit-target", label: "\u7F16\u8F91\u94FE\u63A5\u76EE\u6807\uFF1A" + link.linkTarget, disabled: Boolean(editor.busy), title: "\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u5E76\u56DE\u4F20\u5230\u94FE\u63A5\u76EE\u6807\u300C" + link.linkTarget + "\u300D\uFF0C\u4E0D\u66FF\u6362\u94FE\u63A5\u672C\u8EAB" });
       if (selected.length === 1) items.push({ id: "rename", label: "\u91CD\u547D\u540D" });
@@ -4364,7 +4498,20 @@
                     event.stopPropagation();
                     if (entry.type === "directory") controller.navigate(joinRemotePath(snapshot.data.path, entry.name));
                   } }, entry.type === "directory" ? "\u{1F4C1} " : entry.type === "symlink" ? "\u{1F517} " : "\u{1F4C4} ", entry.name, entry.linkTarget ? " \u2192 " + entry.linkTarget : ""),
-                  editorSession ? h("span", { className: "xd-editor-mark", "data-editor-state": editorSession.state, "data-editor-sync-state": editorSyncState(editorSession), "data-local-missing": editorSession.localMissing || void 0, "data-editor-session": editorSession.id, title: "\u5916\u90E8\u7F16\u8F91\u72B6\u6001\uFF1A" + externalEditorStateLabel(editorSession) }, "\u5916\u90E8\u7F16\u8F91 \xB7 " + externalEditorStateLabel(editorSession)) : null
+                  editorSession ? h(
+                    "span",
+                    {
+                      className: "xd-editor-mark",
+                      "data-editor-state": editorSession.state,
+                      "data-editor-sync-state": editorSyncState(editorSession),
+                      "data-local-missing": editorSession.localMissing || void 0,
+                      "data-editor-session": editorSession.id,
+                      title: "\u5916\u90E8\u7F16\u8F91\u72B6\u6001\uFF1A" + externalEditorStateLabel(editorSession) + " \xB7 " + (editorSession.hostId || sessionId) + " \xB7 " + editorSession.remotePath
+                    },
+                    editorStatusIcon(h, editorSession),
+                    "\u5916\u90E8\u7F16\u8F91 \xB7 " + externalEditorStateLabel(editorSession),
+                    editorSession.hostId ? h("span", { className: "sd-sr-only" }, "\uFF0C\u8FDE\u63A5 " + editorSession.hostId + "\uFF0C\u8FDC\u7AEF\u8DEF\u5F84 " + editorSession.remotePath) : null
+                  ) : null
                 ),
                 h("td", { className: "xd-file-size" }, entry.type === "directory" || broken ? "\u2014" : fmtBytes(entry.size)),
                 h("td", { className: "xd-file-type" }, fileTypeLabel(entry, snapshot.locale)),
@@ -5929,6 +6076,7 @@
 
 /* Stage 04.7 external editor sessions: per-file marker, readable state panel and explicit actions. */
 .xd-editor-mark { display:inline-block; margin-left:7px; padding:1px 6px; border:1px solid #64d8cc66; border-radius:999px; background:#0f2b3044; color:#9fe6d8; font-size:10px; line-height:1.6; white-space:nowrap; vertical-align:middle; }
+.xd-editor-mark .sd-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .xd-editor-mark[data-editor-sync-state="uploaded"] { border-color:#7ee0a466; color:#9df0bb; }
 .xd-editor-mark[data-editor-sync-state="conflict"], .xd-editor-mark[data-editor-sync-state="error"] { border-color:#ff7d8777; color:#ffb0ba; background:#2a141a55; }
 /* Session stack has its own bounded scroller so many editors never push the file table out of the pane. */
@@ -5958,6 +6106,10 @@
 .xd-files .xd-editor-path { font-family:'Cascadia Mono',Consolas,monospace; font-size:10.5px; color:#89a8ae; overflow-wrap:anywhere; }
 .xd-files .xd-editor-message { font-size:11.5px; line-height:1.6; color:#cfe3ec; overflow-wrap:anywhere; }
 .xd-files .xd-editor-blocked { font-size:11px; color:#ffd79b; overflow-wrap:anywhere; }
+.xd-files .xd-editor-details { min-width:0; color:#b9ced5; font-size:11px; line-height:1.6; overflow-wrap:anywhere; }
+.xd-files .xd-editor-details summary { width:fit-content; max-width:100%; cursor:pointer; color:#aae1ec; padding:2px 0; }
+.xd-files .xd-editor-details summary:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:2px; }
+.xd-files .xd-editor-details .xd-editor-version { margin:5px 0; }
 .xd-files .xd-editor-actions { display:flex; flex-wrap:wrap; gap:6px; }
 .xd-files .xd-editor-action { flex:none; min-height:27px; padding:3px 10px; }
 .xd-files .xd-editor-confirm-dialog .sd-dialog-head { padding:13px 16px; }

@@ -45,7 +45,7 @@ class RouteSftp {
           const take = Math.max(0, Math.min(length, item.bytes.length - position)); if (take) item.bytes.copy(buffer, 0, position, position + take); return cb(null, take)
         }
         if (method === 'close') { self.handles.delete(args[0]); return cb(null) }
-        if (method === 'rename') { if (!node) return cb(missing()); if (self.nodes.has(args[1])) return cb(Object.assign(new Error('Target exists'), { code: 4 })); self.nodes.set(args[1], node); self.nodes.delete(target); return cb(null) }
+        if (method === 'rename' || method === 'ext_openssh_rename') { if (!node) return cb(missing()); if (method === 'rename' && self.nodes.has(args[1])) return cb(Object.assign(new Error('Target exists'), { code: 4 })); self.nodes.set(args[1], node); self.nodes.delete(target); return cb(null) }
         if (method === 'unlink') { if (!node) return cb(missing()); self.nodes.delete(target); return cb(null) }
         if (method === 'setstat') {
           if (!node) return cb(missing())
@@ -58,7 +58,7 @@ class RouteSftp {
         cb(new Error('Unexpected SFTP method ' + method))
       })
     }
-    for (const method of ['lstat', 'readFile', 'open', 'fstat', 'read', 'write', 'close', 'rename', 'unlink', 'setstat']) channel[method] = (...args) => { const cb = args.pop(); call(method, args, cb) }
+    for (const method of ['lstat', 'readFile', 'open', 'fstat', 'read', 'write', 'close', 'rename', 'ext_openssh_rename', 'unlink', 'setstat']) channel[method] = (...args) => { const cb = args.pop(); call(method, args, cb) }
     channel.end = () => channel.emit('close'); channel.destroy = () => channel.emit('close')
     return channel
   }
@@ -292,7 +292,7 @@ test('04.7 routes: conflict and failure decisions stay explicit over HTTP and un
   assert.equal(captured.length, 0, 'unavailable editor routes never send a success body')
 })
 
-test('LINK-02 production API: /editor uses durable private workspace by default, persists verified baseline updates, and releases only an explicitly ended copy', async t => {
+test('LINK-02 production API: /editor uses durable private workspace by default, persists verified baseline updates, and releases only an explicitly cleared copy', async t => {
   const hostId = 'cccccccc-3333-4333-8333-333333333333'
   const original = Buffer.from('route managed baseline\n')
   const edited = Buffer.from('route managed local save\n'.repeat(8))
@@ -331,7 +331,14 @@ test('LINK-02 production API: /editor uses durable private workspace by default,
   assert.equal(mappings[0].baseline_sha256, uploaded.baseline.sha256, 'durable mapping baseline follows the real verified write-back')
   assert.equal(mappings[0].baseline_size, edited.length)
   const ended = await call(base, 'POST', '/editor/action', { id: opened.data.session.id, action: 'end' })
-  assert.equal(ended.status, 200); assert.equal(ended.data.session.state, 'ended'); assert.equal(ended.data.session.cleanup.removed, true)
+  assert.equal(ended.status, 200); assert.equal(ended.data.session.state, 'ended'); assert.equal(ended.data.session.cleanup.preserved, true)
+  assert.equal(fs.existsSync(localPath), true)
+  const restore = await call(base, 'POST', '/editor/action', { id: uploaded.id, action: 'restoreBackup', backupId: uploaded.previousVersion.id })
+  assert.equal(restore.data.session.backup.sha256, mapping.baseline_sha256)
+  const clear = { id: uploaded.id, action: 'clear', expectedSha: uploaded.local.sha256 }
+  assert.equal((await call(base, 'POST', '/editor/action', clear)).status, 409)
+  const cleared = await call(base, 'POST', '/editor/action', { ...clear, confirm: true })
+  assert.equal(cleared.data.session.cleanup.removed, true)
   assert.equal(fs.existsSync(localPath), false)
   mappings = rows(); assert.equal(mappings[0].copy_state, 'copy_removed'); assert.equal(mappings[0].id, mapping.id)
   assert.equal(mappings[0].baseline_sha256, uploaded.baseline.sha256, 'ending keeps the committed baseline and stable mapping identity')

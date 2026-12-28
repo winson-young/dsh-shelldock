@@ -371,7 +371,35 @@ function unsupportedAtomicRename(error) {
     || (error?.code == null && /^(?:Server does not support this extended request|Operation (?:not supported|unsupported)|unsupported)$/i.test(error?.message))
 }
 
-export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, hooks = {}, allowCreate = false, expectMissing = false, expectedOriginal = null, preferAtomic = false }) {
+function requiredFileMetadata(attrs, expected = null) {
+  if (!attrs || ![attrs.uid, attrs.gid].every(id => Number.isInteger(id) && id >= 0 && id < 0xffffffff)
+    || !Number.isInteger(attrs.mode) || attrs.mode < 0 || attrs.mode > 0o177777) {
+    throw kernelError('TRANSFER_METADATA_UNAVAILABLE', '远端未提供完整的权限、属主和属组，取消发布')
+  }
+  const type = attrs.mode & 0o170000
+  if (kindFromAttrs(attrs) !== 'file' || (type && type !== 0o100000)) {
+    throw kernelError('TRANSFER_TYPE_MISMATCH', '远端目标或临时文件已不是普通文件')
+  }
+  const actual = { uid: attrs.uid, gid: attrs.gid, mode: attrs.mode & 0o7777 }
+  if (expected && (actual.uid !== expected.uid || actual.gid !== expected.gid || (expected.mode !== undefined && actual.mode !== expected.mode))) {
+    throw kernelError('TRANSFER_METADATA_PRESERVE_FAILED', '远端权限、属主或属组已变化或未能保留，取消发布')
+  }
+  return actual
+}
+
+async function setPartMetadata(sftp, part, attrs) {
+  try { await sftpCall(sftp, 'setstat', part, attrs) }
+  catch (cause) {
+    const error = kernelError('TRANSFER_METADATA_PRESERVE_FAILED', '无法在发布前保留远端原文件的权限或属主，取消覆盖')
+    Object.defineProperty(error, 'cause', { value: cause })
+    throw error
+  }
+}
+
+export async function replaceRemoteFile({
+  sftp, bytes, target, sha256 = null, hooks = {}, allowCreate = false, expectMissing = false,
+  expectedOriginal = null, preferAtomic = false, strictAtomic = false, allowNonAtomic = false,
+}) {
   if (!Buffer.isBuffer(bytes)) throw kernelError('TRANSFER_SOURCE_INVALID', '回传内容必须是已读取的字节快照')
   const checkpoint = typeof hooks.checkpoint === 'function' ? hooks.checkpoint : async () => {}
   const onBytes = typeof hooks.onBytes === 'function' ? hooks.onBytes : async () => {}
@@ -394,6 +422,10 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
       || /not connected|no connection|no response from server|connection (?:lost|closed|reset)|sftp session (?:closed|termination)/i.test(String(error?.message || ''))
   }
   try {
+    const candidate = strictAtomic ? createHash('sha256') : null
+    if (strictAtomic && (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256))) {
+      throw kernelError('TRANSFER_SOURCE_INVALID', '安全回传需要候选字节的 SHA-256')
+    }
     handle = await sftpCall(sftp, 'open', part, 'wx', { mode: 0o600 })
     opened = true
     let position = 0
@@ -401,6 +433,7 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
       await checkpoint()
       const end = Math.min(bytes.length, position + TRANSFER_CHUNK_BYTES)
       const chunk = bytes.subarray(position, end)
+      candidate?.update(chunk)
       await writeAllChunks(sftp, handle, chunk, chunk.length, position)
       position = end
       await onBytes(chunk.length)
@@ -410,6 +443,18 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
     await sftpCall(sftp, 'close', handle)
     handle = null
     txn.partWritten = true
+    if (strictAtomic && candidate.digest('hex') !== sha256) {
+      throw kernelError('TRANSFER_SOURCE_CHANGED', '回传字节与已确认候选不一致，取消发布')
+    }
+
+    // Verify the closed, private file before chown/chmod could remove read access.
+    let stagedMetadata = null
+    if (strictAtomic) {
+      stagedMetadata = requiredFileMetadata(await sftpCall(sftp, 'lstat', part))
+      if (await hashRemoteFile(sftp, part, bytes.length) !== sha256) {
+        throw kernelError('TRANSFER_SOURCE_CHANGED', '远端临时文件与已确认候选不一致，取消发布')
+      }
+    }
 
     let previous = null
     try { previous = await sftpCall(sftp, 'lstat', target) }
@@ -419,34 +464,47 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
       else throw error
     }
     txn.targetExisted = previous !== null
+    let originalMetadata = null
     if (previous !== null) {
       if (expectMissing) throw kernelError('TRANSFER_BASELINE_CHANGED', '远端目标已重新出现，取消创建')
       if (kindFromAttrs(previous) !== 'file') throw kernelError('TRANSFER_TYPE_MISMATCH', '远端目标已不是普通文件')
       if (typeof previous.mode !== 'number' || !Number.isFinite(previous.mode)) throw kernelError('TRANSFER_METADATA_UNAVAILABLE', '远端未提供可保留的文件权限，取消覆盖')
       const attrs = { mode: previous.mode & 0o7777 }
-      let staged = null
-      let stagedKnown = false
-      try { staged = await sftpCall(sftp, 'lstat', part); stagedKnown = true } catch { staged = null }
-      // chown is only requested when the staging file actually differs from the
-      // original. Many servers refuse even a no-op chown by a non-root user.
-      if (Number.isFinite(previous.uid) && (!stagedKnown || (Number.isFinite(staged?.uid) && previous.uid !== staged.uid))) attrs.uid = previous.uid
-      if (Number.isFinite(previous.gid) && (!stagedKnown || (Number.isFinite(staged?.gid) && previous.gid !== staged.gid))) attrs.gid = previous.gid
-      try { await sftpCall(sftp, 'setstat', part, attrs) }
-      catch (cause) {
-        const error = kernelError('TRANSFER_METADATA_PRESERVE_FAILED', '无法在发布前保留远端原文件的权限或属主，取消覆盖')
-        Object.defineProperty(error, 'cause', { value: cause })
-        throw error
+      if (strictAtomic) {
+        originalMetadata = requiredFileMetadata(previous)
+        const staged = requiredFileMetadata(await sftpCall(sftp, 'lstat', part), stagedMetadata)
+        // ssh2 encodes uid and gid as a pair. Apply ownership before mode because
+        // chown may clear setuid/setgid; avoid no-op chown on unprivileged servers.
+        if (previous.uid !== staged.uid || previous.gid !== staged.gid) {
+          const owner = { uid: previous.uid, gid: previous.gid }
+          await setPartMetadata(sftp, part, owner)
+          requiredFileMetadata(await sftpCall(sftp, 'lstat', part), owner)
+        }
+        stagedMetadata = originalMetadata
+      } else {
+        let staged = null
+        let stagedKnown = false
+        try { staged = await sftpCall(sftp, 'lstat', part); stagedKnown = true } catch { staged = null }
+        if (Number.isFinite(previous.uid) && (!stagedKnown || (Number.isFinite(staged?.uid) && previous.uid !== staged.uid))) attrs.uid = previous.uid
+        if (Number.isFinite(previous.gid) && (!stagedKnown || (Number.isFinite(staged?.gid) && previous.gid !== staged.gid))) attrs.gid = previous.gid
       }
+      await setPartMetadata(sftp, part, attrs)
     }
 
     const beforePublish = async () => {
       await checkpoint()
       if (expectedOriginal) await checkRemoteOriginal(sftp, target, expectedOriginal)
       await hooks.beforePublish?.()
+      if (strictAtomic) {
+        requiredFileMetadata(await sftpCall(sftp, 'lstat', part), stagedMetadata)
+        if (originalMetadata) requiredFileMetadata(await sftpCall(sftp, 'lstat', target), originalMetadata)
+      }
     }
     await beforePublish()
     if (previous !== null) {
-      if (preferAtomic && typeof sftp.ext_openssh_rename === 'function') {
+      const canDegrade = strictAtomic === true && allowNonAtomic === true
+      const unsupported = () => kernelError('TRANSFER_ATOMIC_UNSUPPORTED', '远端不支持 posix-rename 原子替换，未覆盖原文件')
+      if ((strictAtomic || preferAtomic) && typeof sftp.ext_openssh_rename === 'function') {
         try {
           await sftpCall(sftp, 'ext_openssh_rename', part, target)
           txn.published = true; txn.committed = true; txn.originalState = 'replaced'
@@ -457,9 +515,10 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
             if (ambiguous(error)) { txn.originalState = 'unknown'; txn.residualPart = true; txn.needsRecovery = true; handled = true }
             throw error
           }
+          if (strictAtomic && !canDegrade) throw unsupported()
           await beforePublish()
         }
-      }
+      } else if (strictAtomic && !canDegrade) throw unsupported()
       try { await sftpCall(sftp, 'rename', target, backup) }
       catch (error) {
         if (isMissingSftpError(error) && !txn.backupMoved) throw kernelError('TRANSFER_TARGET_MISSING', '远端目标文件已不存在')
@@ -480,6 +539,10 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
       // the old target is moved aside, verify those exact backup bytes in bounded
       // chunks before replacing it. A writer racing that window is restored, not lost.
       if (previous !== null && expectedOriginal) await checkRemoteOriginal(sftp, backup, expectedOriginal)
+      if (originalMetadata) {
+        requiredFileMetadata(await sftpCall(sftp, 'lstat', backup), originalMetadata)
+        requiredFileMetadata(await sftpCall(sftp, 'lstat', part), stagedMetadata)
+      }
       // Standard SFTP rename must refuse a concurrent creation at the final name.
       await sftpCall(sftp, 'rename', part, target)
       txn.published = true; txn.committed = true; txn.originalState = previous === null ? 'created' : 'replaced'
@@ -519,7 +582,10 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
       try { await sftpCall(sftp, 'unlink', backup); txn.residualBackup = false }
       catch (cleanupError) { txn.residualBackup = true; txn.needsRecovery = true; txn.cleanupFailure = normalizeFailure(cleanupError) }
     }
-    return { bytes: bytes.length, chunks: Math.ceil(bytes.length / TRANSFER_CHUNK_BYTES), transaction: snapshotTransaction(txn) }
+    return {
+      bytes: bytes.length, chunks: Math.ceil(bytes.length / TRANSFER_CHUNK_BYTES), transaction: snapshotTransaction(txn),
+      ...(strictAtomic && previous !== null ? { nonAtomic: true } : {}),
+    }
   } catch (error) {
     if (handle !== null) {
       try { await sftpCall(sftp, 'close', handle) }

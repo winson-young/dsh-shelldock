@@ -6,7 +6,9 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { FakeSftp } from './fixtures/editor-sftp.js'
 import {
   createExternalEditorService, parseEditorArguments, EDITOR_MAX_BYTES, EDITOR_POLL_MS, EDITOR_SETTLE_MS,
   EDITOR_ACTIONS, EDITOR_STATES, EDITOR_TEMP_PREFIX, securePrivateDirectory,
@@ -90,7 +92,7 @@ test('LINK-02 service: two saved connection identities keep same remote path iso
   assert.equal(launches.length, 3)
 })
 
-test('LINK-02 service: a saved stable edit updates the durable baseline, and explicit end removes only the copy while retaining mapping metadata', async t => {
+test('LINK-02 service: a saved stable edit updates the durable baseline, and explicit clear removes only the copy while retaining mapping metadata', async t => {
   const original = Buffer.from('原始远端版本\n')
   const sftp = new FakeSftp().dir('/remote').put('/remote/note.txt', original)
   const { service, workspace, tempDir } = await managedSetup(t, { sftp })
@@ -109,8 +111,11 @@ test('LINK-02 service: a saved stable edit updates the durable baseline, and exp
   assert.deepEqual(after.baseline, { sha256: sha256(saved), size: saved.length }, 'the durable baseline advances only after verified upload')
   assert.equal(after.createdAt, before.createdAt)
   const ended = await service.act({ id: opened.session.id, action: 'end' })
-  assert.equal(ended.state, 'ended'); assert.equal(ended.cleanup.removed, true)
-  assert.equal(fs.existsSync(localPath), false, 'end explicitly removes the managed local copy')
+  assert.equal(ended.state, 'ended'); assert.equal(ended.cleanup.preserved, true)
+  assert.equal(fs.existsSync(localPath), true, 'end keeps even a synced copy')
+  const cleared = await service.act({ id: ended.id, action: 'clear', confirm: true, expectedSha: ended.local.sha256 })
+  assert.equal(cleared.cleanup.removed, true)
+  assert.equal(fs.existsSync(localPath), false)
   const released = await workspace.inspect(WS_HOST_A, '/remote/note.txt')
   assert.equal(released.copyState, 'copy_removed'); assert.equal(released.id, before.id); assert.deepEqual(released.baseline, after.baseline)
   assert.ok(sftp.value('/remote/note.txt').equals(saved), 'ending never rolls back the saved remote version')
@@ -157,7 +162,7 @@ test('LINK-02 service: a failed relaunch preserves an existing dirty managed cop
   assert.equal((await workspace.inspect(WS_HOST_A, '/remote/note.txt')).copyState, 'copy_present', 'failed relaunch does not release the existing local candidate')
   assert.deepEqual(await fsp.readFile(seededPath), localEdit, 'the failed attempt never deletes or overwrites the existing dirty copy')
   const again = await service.open({ sessionId: 'S1', path: '/remote/note.txt' })
-  assert.equal(again.session.localPath, seededPath); assert.equal(again.session.state, 'editing')
+  assert.equal(again.session.localPath, seededPath); assert.equal(again.session.error.code, 'EDITOR_PENDING_REVIEW')
   assert.equal(again.session.baseline.sha256, sha256(original), 'the durable remote baseline is still the old version, not the dirty local candidate')
   assert.equal(launchCalls, 2, 'the first launch failed; the second created a new editor session for the same preserved copy')
   await delay(240)
@@ -184,12 +189,11 @@ test('LINK-02 service: new managed warning logs never include document bodies, c
   assert.equal(ended.cleanup.preserved, true, 'failed durable baseline must not discard the pending copy')
   sftp.put('/remote/clean.txt', 'clean')
   const clean = await service.open({ sessionId: 'S1', path: '/remote/clean.txt' })
-  assert.equal((await service.act({ id: clean.session.id, action: 'end' })).cleanup.removed, true)
-  assert.equal(logs.length, 2, 'both best-effort persistence warnings were emitted')
+  assert.equal((await service.act({ id: clean.session.id, action: 'end' })).cleanup.preserved, true)
+  assert.equal(logs.length, 1, 'ending retains a clean mapping without attempting to release it')
   const serialized = logs.join('\n')
   for (const secret of [secretBody, secretCredential, secretError, 'RAW-ERROR-SECRET', opened.session.localPath, workspace.root]) assert.equal(serialized.includes(secret), false, 'managed warnings omit: ' + secret)
   assert.ok(logs.some(line => /managed workspace baseline persistence will be reconciled/.test(line)))
-  assert.ok(logs.some(line => /managed copy removed; mapping release will be reconciled/.test(line)))
 })
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -199,94 +203,10 @@ const until = async (check, label, limit = 6000) => {
   while (Date.now() < deadline) { try { last = await check(); if (last) return last } catch (error) { last = error } await delay(12) }
   throw new Error('Timed out: ' + label + '; last=' + (last && last.stack ? last.stack : last))
 }
-const defaultMode = node => node.kind === 'directory' ? 0o040755 : node.kind === 'symlink' ? 0o120777 : 0o100644
-const attrs = node => ({ mtime: node.mtime, mode: node.mode ?? defaultMode(node), size: node.bytes?.length || 0, ...(node.uid !== undefined ? { uid: node.uid } : {}), ...(node.gid !== undefined ? { gid: node.gid } : {}), isDirectory: () => node.kind === 'directory', isFile: () => node.kind === 'file', isSymbolicLink: () => node.kind === 'symlink' })
-const gone = () => Object.assign(new Error('No such file'), { code: 2, level: 'server' })
-
-
 async function decide(service, id, action) {
   const review = await service.act({ id, action: 'review' })
   return service.act({ id, action, confirm: true, conflictToken: review.conflict.token })
 }
-/** In-memory SFTP fixture for the editor service: real readFile/lstat semantics and injectable failures. */
-class FakeSftp {
-  constructor() { this.nodes = new Map([['/', { kind: 'directory' }]]); this.handles = new Map(); this.next = 1; this.failures = new Map(); this.prefixFailures = []; this.whereFailures = []; this.afterFailures = []; this.calls = []; this.afterRead = null; this.afterOpenRead = null; this.user = { uid: 1000, gid: 1000 } }
-  ensureParents(target) { const parts = target.split('/').filter(Boolean); let at = ''; for (let i = 0; i < parts.length - 1; i += 1) { at += '/' + parts[i]; if (!this.nodes.has(at)) this.nodes.set(at, { kind: 'directory' }) } }
-  put(target, value, meta = {}) { this.ensureParents(target); this.nodes.set(target, { kind: 'file', bytes: Buffer.from(value), mode: meta.mode ?? 0o100644, uid: meta.uid ?? this.user.uid, gid: meta.gid ?? this.user.gid }); return this }
-  dir(target) { this.ensureParents(target); this.nodes.set(target, { kind: 'directory' }); return this }
-  link(target) { this.nodes.set(target, { kind: 'symlink' }); return this }
-  remove(target) { this.nodes.delete(target); return this }
-  value(target) { return this.nodes.get(target)?.bytes }
-  names(directory) { const prefix = directory + '/'; return [...this.nodes.keys()].filter(key => key.startsWith(prefix) && !key.slice(prefix.length).includes('/')).map(key => key.slice(prefix.length)).sort() }
-  fail(method, target, code) { this.failures.set(method + ' ' + target, code); return this }
-  failPrefix(method, prefix, code) { this.prefixFailures.push([method, prefix, code]); return this }
-  /** Fail only when the method's arguments match, so a rollback rename keeps working. */
-  failWhere(method, predicate, code) { this.whereFailures.push([method, predicate, code]); return this }
-  /** Apply the operation on the server, then lose the response (ambiguous transport failure). */
-  failAfter(method, predicate, code) { this.afterFailures.push([method, predicate, code]); return this }
-  clearFailures() { this.failures.clear(); this.prefixFailures = []; this.whereFailures = []; this.afterFailures = []; return this }
-  methods() { return this.calls.map(call => call[0]) }
-  channel() {
-    const channel = new EventEmitter(); const self = this
-    const call = (method, args, cb) => {
-      self.calls.push([method, ...args]); const target = args[0]
-      const node = typeof target === 'string' ? self.nodes.get(target) : null
-      const missing = () => { const error = gone(); error.message += ': ' + method + ' ' + String(target); return error }
-      const injected = self.failures.get(method + ' ' + target)
-        ?? self.prefixFailures.find(([name, prefix]) => name === method && typeof target === 'string' && target.startsWith(prefix))?.[2]
-        ?? self.whereFailures.find(([name, predicate]) => name === method && predicate(args))?.[2]
-      if (injected !== undefined) return queueMicrotask(() => cb(Object.assign(new Error(method + ' failed: ' + target), { code: injected })))
-      const respond = () => {
-        if (method === 'lstat') return node ? cb(null, attrs(node)) : cb(missing())
-        if (method === 'readFile') { if (!node || node.kind !== 'file') return cb(missing()); return cb(null, Buffer.from(node.bytes)) }
-        if (method === 'open') {
-          const flag = args[1]
-          if (!flag.includes('w') && !flag.includes('x')) { if (!node || node.kind !== 'file') return cb(missing()); const handle = 'r' + self.next++; self.handles.set(handle, { path: target, node, mode: 'r' }); if (self.afterOpenRead) self.afterOpenRead(handle, target, self); return cb(null, handle) }
-          if (node && flag.includes('x')) return cb(Object.assign(new Error('File exists'), { code: 4 }))
-          self.ensureParents(target); self.nodes.set(target, { kind: 'file', bytes: Buffer.alloc(0), mode: args[2]?.mode ?? 0o600, uid: self.user.uid, gid: self.user.gid }); const handle = 'w' + self.next++; self.handles.set(handle, { path: target, mode: 'w' }); const lost = self.afterFailures.find(([name, predicate]) => name === 'open' && predicate(args)); return cb(lost ? Object.assign(new Error(method + ' response lost: ' + target), { code: lost[2] }) : null, lost ? undefined : handle)
-        }
-        if (method === 'write') {
-          const [handle, buffer, offset, length, position] = args; const entry = self.handles.get(handle)
-          if (!entry || entry.mode !== 'w') return cb(Object.assign(new Error('Bad handle'), { code: 4 }))
-          const item = self.nodes.get(entry.path); const end = position + length
-          if (item.bytes.length < end) { const grown = Buffer.alloc(end); item.bytes.copy(grown); item.bytes = grown }
-          buffer.copy(item.bytes, position, offset, offset + length); return cb(null, length)
-        }
-        if (method === 'fstat') { const entry = self.handles.get(args[0]); const item = entry && (entry.node || self.nodes.get(entry.path)); return item ? cb(null, attrs(item)) : cb(missing()) }
-        if (method === 'read') {
-          const [handle, buffer, , length, position] = args; const entry = self.handles.get(handle); const item = entry && (entry.node || self.nodes.get(entry.path))
-          if (!item || item.kind !== 'file') return cb(missing())
-          const take = Math.max(0, Math.min(length, item.bytes.length - position)); if (take) item.bytes.copy(buffer, 0, position, position + take); if (take && self.afterRead) self.afterRead(item, self, take); return cb(null, take)
-        }
-        if (method === 'close') { if (!self.handles.has(args[0])) return cb(Object.assign(new Error('Bad handle'), { code: 4 })); self.handles.delete(args[0]); return cb(null) }
-        if (method === 'mkdir') { if (node) return cb(Object.assign(new Error('Already exists'), { code: 4 })); self.ensureParents(target); self.nodes.set(target, { kind: 'directory' }); return cb(null) }
-        if (method === 'rename') {
-          const dest = args[1]; if (!node) return cb(gone()); if (self.nodes.has(dest)) return cb(Object.assign(new Error('Target exists'), { code: 4 }))
-          self.nodes.set(dest, node); self.nodes.delete(target)
-          const after = self.afterFailures.find(([name, predicate]) => name === method && predicate(args))
-          return cb(after ? Object.assign(new Error(method + ' response lost: ' + target), { code: after[2] }) : null)
-        }
-        if (method === 'unlink') { if (!node) return cb(missing()); if (node.kind === 'directory') return cb(Object.assign(new Error('Is directory'), { code: 4 })); self.nodes.delete(target); return cb(null) }
-        if (method === 'setstat') {
-          if (!node) return cb(missing())
-          const update = args[1] || {}
-          if (update.mode !== undefined) node.mode = (node.mode & ~0o7777) | (update.mode & 0o7777)
-          if (update.uid !== undefined) node.uid = update.uid
-          if (update.gid !== undefined) node.gid = update.gid
-          return cb(null)
-        }
-        if (method === 'readdir') { if (!node || node.kind !== 'directory') return cb(missing()); return cb(null, self.names(target).map(filename => ({ filename }))) }
-        cb(new Error('Unexpected SFTP method ' + method))
-      }
-      queueMicrotask(respond)
-    }
-    for (const method of ['lstat', 'readFile', 'open', 'fstat', 'read', 'write', 'close', 'mkdir', 'rename', 'unlink', 'readdir', 'setstat']) channel[method] = (...args) => { const cb = args.pop(); call(method, args, cb) }
-    channel.end = () => channel.emit('close')
-    channel.destroy = () => channel.emit('close')
-    return channel
-  }
-}
-
 /** Connection service double exposing the same accessors the host provides (04.6 owner key口径). */
 function createConnections(sftp) {
   const sessions = new Map()
@@ -528,7 +448,7 @@ test('04.7 service: constants, action list and argv templates without a shell', 
   assert.equal(EDITOR_SETTLE_MS, 350)
   assert.equal(EDITOR_TEMP_PREFIX, 'shelldock-editor-')
   assert.deepEqual([...EDITOR_STATES], ['editing', 'uploading', 'uploaded', 'conflict', 'error', 'ended'])
-  assert.deepEqual([...EDITOR_ACTIONS], ['overwrite', 'reload', 'retry', 'end', 'cleanup', 'review', 'saveAs', 'revealBackup'])
+  assert.deepEqual([...EDITOR_ACTIONS], ['overwrite', 'reload', 'retry', 'end', 'cleanup', 'review', 'saveAs', 'revealBackup', 'clear', 'restoreBackup', 'fallback'])
   assert.deepEqual(parseEditorArguments('{file}'), ['{file}'])
   assert.deepEqual(parseEditorArguments('--reuse "{file}" --wait'), ['--reuse', '{file}', '--wait'])
   assert.deepEqual(parseEditorArguments("--flag ' spaced arg ' {file}"), ['--flag', ' spaced arg ', '{file}'])
@@ -914,7 +834,7 @@ test('LINK-04 AC1: external touch, same-size edit, deletion and retargeting of a
   const other = '/remote/other.txt'
   const regular = '/remote/plain.txt'
   const writes = []
-  const attrsOf = st => ({ size: st.size, mode: st.mode, mtime: Math.floor(st.mtimeMs / 1000) })
+  const attrsOf = st => ({ uid: st.uid, gid: st.gid, size: st.size, mode: st.mode, mtime: Math.floor(st.mtimeMs / 1000) })
   const sftp = { channel: () => ({
     end() {},
     lstat(name, cb) { fs.lstat(at(name), (err, st) => cb(err, st && (name === alias ? { mode: 0o120777 } : attrsOf(st)))) },
@@ -925,6 +845,7 @@ test('LINK-04 AC1: external touch, same-size edit, deletion and retargeting of a
     read: fs.read, write: fs.write, close: fs.close,
     setstat(name, attrs, cb) { fs.chmod(at(name), attrs.mode, cb) },
     rename(from, to, cb) { fs.rename(at(from), at(to), cb) },
+    ext_openssh_rename(from, to, cb) { fs.rename(at(from), at(to), cb) },
     unlink(name, cb) { fs.unlink(at(name), cb) },
   }) }
   const change = (name, op) => execFileSync(process.execPath, ['-e', [
@@ -1018,6 +939,7 @@ test('LINK-04 AC2/3: bounded read-only review, cancel, private save-as and confi
   const saved = await decide(service, session.id, 'overwrite')
   assert.equal(saved.state, 'uploaded')
   assert.equal(saved.backup.kind, 'remote')
+  assert.equal(saved.previousVersion.sha256, sha256('one\nthem\nthree\n'))
   assert.equal(sftp.value(note).toString(), 'one\nmine\nthree\n')
   await fsp.writeFile(session.localPath, 'edited after resolution')
   await until(() => sftp.value(note)?.toString() === 'edited after resolution', 'new edits upload normally')
@@ -1330,6 +1252,7 @@ test('04.7 a committed upload with backup cleanup pending stays uploaded and cle
   assert.equal(sftp.value('/remote/note.txt').toString(), second)
   assert.equal(hiddenFiles(sftp).length, 1)
   assert.ok(hiddenFiles(sftp)[0].endsWith('.part.bak'))
+  assert.deepEqual(committed.recovery, { residualBackup: '/remote/' + hiddenFiles(sftp)[0] })
 
   assert.equal(committed.canRetry, true)
   assert.equal(committed.retryBlockedReason, null)
@@ -1337,6 +1260,7 @@ test('04.7 a committed upload with backup cleanup pending stays uploaded and cle
   const cleaned = await service.act({ id: opened.session.id, action: 'retry' })
   assert.equal(cleaned.state, 'uploaded', 'cleanup-only retry keeps the acknowledged upload')
   assert.equal(cleaned.recoveryPending, false)
+  assert.equal(cleaned.recovery, null)
   assert.equal(cleaned.lastUpload.cleanupPending, false)
   assert.equal(cleaned.lastUpload.mode, 'save')
   assert.equal(cleaned.canRetry, false)
@@ -1866,7 +1790,7 @@ test('LINK-05 AC3: failed local journal blocks publication; manual retry still r
 for (const target of ['published', 'base', 'third', 'newer']) {
   test('LINK-05 AC2: lost publish acknowledgement, retry with ' + target, async t => {
     const { remote, sftp, connections, current, reconnect, pending, save, session, service } = await offlineEditor(t)
-    sftp.failAfter('rename', args => args[0].endsWith('.part') && args[1] === remote, 7)
+    sftp.failAfter('ext_openssh_rename', args => args[0].endsWith('.part') && args[1] === remote, 7)
     await save('published')
     await until(() => current().syncState === 'offline' && current().recoveryPending, 'lost acknowledgement')
     connections.disconnect('S1'); sftp.clearFailures(); sftp.calls.length = 0
@@ -1920,7 +1844,7 @@ for (const [raw, code] of [['EROFS', 'EDITOR_PERMISSION_DENIED'], ['AUTH_FAILED'
   })
 }
 
-test('LINK-05 AC3: end inside debounce retains file and pending row; reopening requires manual review', async t => {
+test('LINK-05 AC3: end inside debounce retains file and pending row; reopening resumes only after stable recheck', async t => {
   const { session, service, save, pending, sftp, remote } = await offlineEditor(t, { debounceMs: 1000 })
   await save('last saved bytes')
   const ended = await service.act({ id: session.id, action: 'end' })
@@ -1929,9 +1853,10 @@ test('LINK-05 AC3: end inside debounce retains file and pending row; reopening r
   assert.equal(pending().sha256, sha256('last saved bytes'))
   assert.equal(await fsp.readFile(session.localPath, 'utf8'), 'last saved bytes')
   const reopened = await service.open({ sessionId: 'S1', path: remote })
-  assert.equal(reopened.session.canRetry, true); assert.equal(reopened.session.autoRetry, false)
+  assert.equal(reopened.session.dirty, true)
   assert.equal(sftp.value(remote).toString(), 'base')
-  assert.equal((await service.act({ id: reopened.session.id, action: 'retry' })).syncState, 'uploaded')
+  await until(() => sessionOf(service).syncState === 'uploaded', 'reopened stable revision resumes')
+  assert.equal(sftp.value(remote).toString(), 'last saved bytes')
   assert.equal(pending(), null)
 })
 
@@ -1949,3 +1874,95 @@ test('LINK-05 AC3: shutdown before debounce keeps the real SQLite journal and lo
     assert.equal(await fsp.readFile(session.localPath, 'utf8'), 'shutdown')
   } finally { reopened.close() }
 })
+
+test('LINK-06 AC2/3: unsupported extension pauses, explicit fallback is version-bound and restores only a private copy', async t => {
+  const { sftp, service, session, save, remote, current } = await offlineEditor(t)
+  sftp.failWhere('ext_openssh_rename', () => true, 8)
+  await save('change')
+  await until(() => current().canFallback, 'unsupported atomic rename')
+  assert.equal(sftp.value(remote).toString(), 'base')
+  assert.ok(!sftp.methods().includes('rename'))
+  assert.deepEqual(hiddenFiles(sftp), [])
+  const action = { id: session.id, action: 'fallback', expectedSha: sha256('change') }
+  await assert.rejects(service.act(action), { code: 'EDITOR_CONFIRMATION_REQUIRED' })
+  await assert.rejects(service.act({ ...action, confirm: true, expectedSha: sha256('stale') }), { code: 'EDITOR_CONFLICT_STALE' })
+  const saved = await service.act({ ...action, confirm: true })
+  assert.equal(saved.state, 'uploaded'); assert.equal(saved.lastUpload.nonAtomic, true)
+  assert.equal(sftp.value(remote).toString(), 'change')
+  const restore = backupId => service.act({ id: session.id, action: 'restoreBackup', backupId })
+  await assert.rejects(restore('unknown'), { code: 'EDITOR_BACKUP_STALE' })
+  const exported = await restore(saved.previousVersion.id)
+  assert.equal(await fsp.readFile(exported.backup.path, 'utf8'), 'base')
+  assert.equal(await fsp.readFile(session.localPath, 'utf8'), 'change')
+  assert.equal(sftp.value(remote).toString(), 'change')
+})
+
+test('LINK-06 AC1/3: SQLite backup fails before staging; retry preserves special bits and owner', async t => {
+  const { sftp, store, remote, save, current, retry } = await offlineEditor(t)
+  sftp.put(remote, 'base', { uid: 321, gid: 654, mode: 0o107751 })
+  store.failNext('workspace-backup-save')
+  await save('change')
+  await until(() => current().error?.code === 'EDITOR_BACKUP_FAILED', 'private backup failure')
+  assert.deepEqual(publishedWrites(sftp), [])
+  assert.equal(sftp.value(remote).toString(), 'base')
+  const result = await retry()
+  assert.equal(result.state, 'uploaded'); assert.equal(result.lastUpload.nonAtomic, false)
+  const node = sftp.nodes.get(remote)
+  assert.deepEqual([node.mode & 0o7777, node.uid, node.gid], [0o7751, 321, 654])
+})
+
+test('LINK-07 AC2/3: manual session close stops auto-upload; stale and unconfirmed clear cannot discard a later save', async t => {
+  const { service, connections, session, remote, save, sftp, pending, reconnect } = await offlineEditor(t)
+  connections.disconnect('S1').emit({ status: 'disconnected', reason: 'disconnected', sessionId: 'S1' })
+  await until(() => sessionOf(service).state === 'ended', 'closed session stopped watcher')
+  await save('after close'); reconnect(); await delay(200)
+  const action = { id: session.id, action: 'clear', confirm: true, expectedSha: session.local.sha256 }
+  await assert.rejects(service.act({ ...action, discard: true }), { code: 'EDITOR_CANDIDATE_CHANGED' })
+  action.expectedSha = sha256('after close')
+  await assert.rejects(service.act(action), { code: 'EDITOR_DISCARD_REQUIRED' })
+  const sibling = path.join(session.directory, 'editor-sidecar')
+  await fsp.writeFile(sibling, 'keep')
+  assert.equal((await service.act({ ...action, discard: true })).cleanup.removed, true)
+  assert.equal(fs.existsSync(session.localPath), false)
+  assert.equal(await fsp.readFile(sibling, 'utf8'), 'keep')
+  assert.equal(pending(), null)
+  assert.equal(sftp.value(remote).toString(), 'base')
+  assert.deepEqual(publishedWrites(sftp), [])
+})
+
+for (const phase of ['queued', 'uploading', 'offline', 'conflict', 'published', 'newer', 'rollback', 'debounce', 'remoteOnly']) {
+  test('LINK-07 AC1/2: restart after forced process exit at ' + phase, async t => {
+    const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'sd-link07-'))
+    const remote = '/remote/note.txt'
+    let store
+    t.after(async () => { store?.close(); await fsp.rm(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 }) })
+    const script = fileURLToPath(new URL('./fixtures/link07-crash.mjs', import.meta.url))
+    const exit = spawnSync(process.execPath, [script, dir, phase, WS_HOST_A, remote], { stdio: 'inherit', timeout: 18000 })
+    assert.ifError(exit.error); assert.ok(exit.signal === 'SIGKILL' || (process.platform === 'win32' && exit.status !== 0))
+    const sftp = new FakeSftp().put(remote, await fsp.readFile(path.join(dir, 'remote-after-crash')))
+    store = openShellDockStore({ dataDir: dir })
+    const workspace = createManagedWorkspace({ store })
+    const { id } = await workspace.inspect(WS_HOST_A, remote)
+    if (phase === 'rollback') {
+      assert.equal(workspace.getPending(id).state, 'queued')
+      assert.equal(store.db.prepare('SELECT generation FROM workspace_sync WHERE mapping_id=?').get(id).generation, 1)
+    }
+    const { service, connections } = await setup(t, { sftp, workspace })
+    connections.getSessionHostId = () => WS_HOST_A
+    const { session } = await service.open({ sessionId: 'S1', path: remote })
+    const expected = phase === 'remoteOnly' ? 'base' : phase === 'newer' ? 'newer' : 'saved'
+    assert.equal(await fsp.readFile(session.localPath, 'utf8'), expected)
+    if (phase === 'conflict' || phase === 'remoteOnly') {
+      assert.equal(session.syncState, 'conflict')
+      assert.equal(sftp.value(remote).toString(), 'third')
+      assert.deepEqual(publishedWrites(sftp), [])
+    } else {
+      await until(() => sessionOf(service).syncState === 'uploaded', 'recover ' + phase)
+      assert.equal(sftp.value(remote).toString(), expected)
+      assert.equal(sftp.methods().filter(x => x === 'write').length, phase === 'published' ? 0 : 1)
+      assert.equal(workspace.getPending(id), null)
+      assert.equal((await workspace.inspect(WS_HOST_A, remote)).baseline.sha256, sha256(expected))
+    }
+    await service.dispose()
+  })
+}
