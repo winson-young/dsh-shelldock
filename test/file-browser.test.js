@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import { openFreshSftp } from '../src/host/directory-channel.js'
+import { createMonitorService } from '../src/host/monitor.js'
 import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage, FILE_SORT_COLUMNS, fileTypeLabel, normalizeFileLocale, compareRemoteEntries, sortRemoteEntries, remoteNameMatches, filterRemoteEntries, nextFileSort, externalEditorOpenBlockReason, externalEditorLinkSelection, externalEditorConflictActions, externalEditorConfirmation, externalEditorMessage, externalEditorStateLabel, externalEditorActionNotice, externalEditorActionKind, externalEditorOpenFailure, externalEditorRetryOutcome, externalEditorSessionActions, showEditorInFiles, editorVisitBaseline, editorTimeHighlights } from '../src/client/file-browser.js'
 import { handleRemoteApi } from '../src/host/api-remote.js'
 
@@ -111,6 +114,127 @@ test('FILE-01 registry invalidates by session and rejects late results after dis
   const pending = deferred(); const api = () => pending.promise; const c = getFileBrowserController(api, 'registry-session'); assert.equal(getFileBrowserController(api, 'registry-session'), c)
   const loading = c.ensureLoaded(); invalidateFileBrowser('registry-session', 'SSH 连接已断开，旧目录结果已清除。'); pending.resolve({ ok: true, path: '/old', entries: [entry('old.txt')] }); await loading; assert.equal(c.getSnapshot().data, null); assert.equal(c.getSnapshot().error.code, 'NOT_CONNECTED'); assert.match(c.getSnapshot().error.message, /旧目录结果已清除/)
   const fresh = getFileBrowserController(api, 'registry-session'); assert.notEqual(fresh, c); fresh.dispose()
+})
+
+test('FILE-01 double-click keeps sorted rows until a new listing or sort change', async t => {
+  let entries = [entry('b'), entry('a', 'directory')]
+  const controller = createFileBrowserController({ api: async () => ({ path: '/work', entries }), sessionId: 'fast' })
+  t.after(() => controller.dispose())
+  await controller.ensureLoaded()
+  const rows = controller.getSnapshot().visibleEntries
+  controller.clickEntry(rows[0])
+  const selected = controller.getSnapshot()
+  assert.equal(selected.visibleEntries, rows)
+  controller.clickEntry(rows[0])
+  assert.equal(controller.getSnapshot(), selected)
+  controller.toggleSort('size')
+  assert.notEqual(controller.getSnapshot().visibleEntries, rows)
+  entries = [entry('new.txt')]
+  await controller.refresh()
+  assert.deepEqual(controller.getSnapshot().selectedNames, [])
+  assert.deepEqual(controller.getSnapshot().visibleEntries, entries)
+})
+
+function listingClient() {
+  const client = new EventEmitter()
+  const channels = []
+  client.sftp = cb => {
+    const channel = Object.assign(new EventEmitter(), {
+      ended: 0, reads: 0,
+      realpath: (path, done) => done(null, path),
+      readdir(path, done) { done(null, [{ filename: path.slice(1) + ++this.reads }]) },
+      end() { this.ended++; this.emit('close') },
+    })
+    channels.push(channel)
+    cb(null, channel)
+  }
+  return { client, channels, getSessionClient: () => client }
+}
+
+test('FILE-01 reuse is exclusive, scoped to the SSH client and never caches remote entries', async t => {
+  const a = listingClient(), b = listingClient()
+  t.after(() => { a.client.emit('close'); b.client.emit('close') })
+  assert.equal((await list(a, '/dir')).data.entries[0].name, 'dir1')
+  assert.equal((await list(a, '/dir')).data.entries[0].name, 'dir2')
+  assert.equal((await list(b, '/dir')).data.entries[0].name, 'dir1')
+  assert.equal(a.channels.length, 1)
+  const both = await Promise.all([list(a, '/one'), list(a, '/two')])
+  assert.deepEqual(both.map(r => r.data.path), ['/one', '/two'])
+  assert.equal(a.channels.length, 2)
+  assert.equal(a.channels.filter(c => !c.ended).length, 1)
+  a.client.emit('close')
+  assert.deepEqual(a.channels.map(c => c.ended), [1, 1])
+  assert.equal(b.channels[0].ended, 0)
+})
+
+test('FILE-01 idle channel expires, drops on error and yields to independent SFTP writes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const host = listingClient()
+  await list(host, '/dir')
+  t.mock.timers.tick(8100)
+  assert.equal(host.channels[0].ended, 1)
+  await list(host, '/dir')
+  host.channels[1].emit('error', new Error('channel lost'))
+  assert.equal(host.channels[1].ended, 1)
+  await list(host, '/dir')
+  openFreshSftp(host.client, (err, channel) => {
+    assert.ifError(err)
+    assert.equal(host.channels[2].ended, 1)
+    assert.equal(channel, host.channels[3])
+    channel.end()
+  })
+  assert.equal(host.client.listenerCount('close'), 0)
+})
+
+test('FILE-01 retries an interrupted idle channel once and never retries access denial', async () => {
+  const host = listingClient()
+  await list(host, '/dir')
+  host.channels[0].readdir = (_, cb) => cb(new Error('No response from server'))
+  assert.equal((await list(host, '/new')).data.path, '/new')
+  assert.equal(host.channels.length, 2)
+  host.channels[1].readdir = (_, cb) => cb({ code: 3 })
+  await assert.rejects(list(host, '/private'), { code: 'SFTP_PERMISSION_DENIED' })
+  assert.deepEqual(host.channels.map(c => c.ended), [1, 1])
+})
+
+test('FILE-01 link metadata overlaps within a bounded request budget and stays paired', async t => {
+  const host = listingClient()
+  t.after(() => host.client.emit('close'))
+  await list(host, '/dir')
+  const ch = host.channels[0]
+  let pending = 0, peak = 0
+  ch.readdir = (_, cb) => cb(null, Array.from({ length: 17 }, (_, i) => ({ filename: 'link' + i, attrs: { mode: 0o120777 } })))
+  function probe(path, cb, value) {
+    peak = Math.max(peak, ++pending)
+    setImmediate(() => { pending--; cb(null, value) })
+  }
+  ch.readlink = (path, cb) => probe(path, cb, 'target:' + path)
+  ch.stat = (path, cb) => probe(path, cb, { mode: 0o100600 })
+  const { data } = await list(host, '/dir')
+  assert.ok(peak > 2 && peak <= 8)
+  assert.equal(pending, 0)
+  assert.equal(data.entries.length, 17)
+  for (const item of data.entries) {
+    assert.equal(item.linkTarget, 'target:/dir/' + item.name)
+    assert.equal(item.targetType, 'file')
+  }
+})
+
+test('FILE-01 a rejected monitor channel can reclaim the idle slot only once', async t => {
+  const host = listingClient()
+  const monitor = createMonitorService({ connections: host })
+  t.after(() => { monitor.dispose(); host.client.emit('close') })
+  await list(host, '/dir')
+  let attempts = 0
+  host.client.exec = (_, cb) => {
+    attempts++
+    cb(Object.assign(new Error('Channel open failure'), { reason: 4 }))
+  }
+  await monitor.sample('S1')
+  assert.equal(attempts, 2)
+  assert.equal(host.channels[0].ended, 1)
+  await monitor.sample('S1')
+  assert.equal(attempts, 3)
 })
 
 function fakeRemote() {

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { openLocalTarget } from './local-open.js'
+import { openFreshSftp, releaseIdleDirectory, withDirectorySftp } from './directory-channel.js'
 
 export const MAX_TRANSFER_BYTES = 32 * 1024 * 1024
 export const SFTP_DELETE_CONCURRENCY = 16
@@ -64,7 +65,7 @@ function withSftp(client, fn) {
       if (error) reject(error); else resolve(value)
     }
     try {
-      client.sftp((err, sftp) => {
+      openFreshSftp(client, (err, sftp) => {
         if (err) { finish(err); return }
         Promise.resolve().then(() => fn(sftp)).then(
           value => { try { sftp.end() } catch {}; finish(null, value) },
@@ -405,12 +406,13 @@ async function listFiles(connections, url) {
   const client = requireClient(connections, sessionId)
   const requested = normalizeRemotePath(url.searchParams.get('path'), '.')
   try {
-    const raw = await withSftp(client, async sftp => {
+    const raw = await withDirectorySftp(client, async sftp => {
       let canonical = await sftpCall(sftp, 'realpath', requested)
       if (typeof canonical !== 'string' || !canonical) throw fail(502, 'SFTP_UNAVAILABLE', '远端 SFTP 未能解析当前目录路径')
       if (!canonical.startsWith('/')) canonical = '/' + canonical.replace(/^\.\//, '')
       const entries = await sftpCall(sftp, 'readdir', canonical)
       const out = []
+      const links = []
       for (const entry of entries) {
         if (!entry || entry.filename === '.' || entry.filename === '..') continue
         const attrs = entry.attrs || {}
@@ -422,18 +424,26 @@ async function listFiles(connections, url) {
           mtime: Number.isFinite(attrs.mtime) ? new Date(attrs.mtime * 1000).toISOString() : null,
           permissions: (Number(attrs.mode) & 0o777).toString(8).padStart(3, '0'),
         }
-        if (type === 'symlink') {
-          const linkPath = canonical.replace(/\/+$/, '') + '/' + entry.filename
-          try { item.linkTarget = await sftpCall(sftp, 'readlink', linkPath) } catch {}
-          try {
-            const target = await sftpCall(sftp, 'stat', linkPath)
-            item.targetType = entryType(target && target.mode)
-          } catch (error) {
-            if (isMissingSymlinkTarget(error)) item.broken = true
-          }
-        }
+        if (type === 'symlink') links.push(item)
         out.push(item)
       }
+      // Bound link probes to four entries (eight requests). Wait for all metadata
+      // before returning so a broken link never briefly looks selectable as a file.
+      let next = 0
+      async function probeLinks() {
+        while (next < links.length && sftp.readable !== false) {
+          const item = links[next++]
+          const linkPath = canonical.replace(/\/+$/, '') + '/' + item.name
+          const [link, target] = await Promise.allSettled([
+            sftpCall(sftp, 'readlink', linkPath),
+            sftpCall(sftp, 'stat', linkPath),
+          ])
+          if (link.status === 'fulfilled') item.linkTarget = link.value
+          if (target.status === 'fulfilled') item.targetType = entryType(target.value?.mode)
+          else if (isMissingSymlinkTarget(target.reason)) item.broken = true
+        }
+      }
+      if (links.length) await Promise.all(Array.from({ length: Math.min(links.length, 4) }, probeLinks))
       return { path: canonical, entries: out }
     })
     raw.entries.sort((a, b) => (a.type === 'directory' ? 0 : 1) - (b.type === 'directory' ? 0 : 1) || a.name.localeCompare(b.name))
@@ -463,6 +473,7 @@ function execRemote(client, command, { sessionId, pendingExec, timeoutMs = 30000
     }, timeoutMs)
     timer.unref?.()
     try {
+      releaseIdleDirectory(client)
       client.exec(command, (err, channel) => {
         if (done) { try { channel?.close?.() } catch {}; return }
         if (err) { finish(null, err); return }

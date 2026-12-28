@@ -3,6 +3,7 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
+import { openFreshSftp } from './directory-channel.js'
 import {
   TRANSFER_CHUNK_BYTES, TRANSFER_POLICIES, sftpCall, normalizeRelativePath, normalizeManifest,
   manifestRoots, manifestSubtree, manifestBytes, remoteJoin, localJoin, collectRemoteConflicts,
@@ -270,7 +271,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     const { client } = live
     rec.sessionId = live.sessionId
     const sftp = await new Promise((resolve, reject) => {
-      try { client.sftp((error, channel) => error ? reject(error) : resolve(channel)) } catch (error) { reject(error) }
+      try { openFreshSftp(client, (error, channel) => error ? reject(error) : resolve(channel)) } catch (error) { reject(error) }
     })
     if (rec.settled) { try { sftp.end?.() } catch { /* ignore */ } throw transferError(409, 'TRANSFER_CANCELLED', 'Transfer was cancelled') }
     attachSftp(rec, sftp)
@@ -577,7 +578,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     rec.sessionId = live.sessionId
     const client = live.client
     return new Promise((resolve, reject) => {
-      try { client.sftp((error, channel) => error ? reject(normalizeKernelError(error)) : resolve(channel)) } catch (error) { reject(normalizeKernelError(error)) }
+      try { openFreshSftp(client, (error, channel) => error ? reject(normalizeKernelError(error)) : resolve(channel)) } catch (error) { reject(normalizeKernelError(error)) }
     })
   }
   async function previewConflicts(args) {

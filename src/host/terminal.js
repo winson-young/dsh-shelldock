@@ -1,6 +1,7 @@
 /** SSH interactive terminals: one independent shell channel per terminal with a bounded replay buffer. */
 import crypto from 'node:crypto'
 import { StringDecoder } from 'node:string_decoder'
+import { releaseIdleDirectory } from './directory-channel.js'
 
 export const MAX_TERMINAL_BUFFER_BYTES = 1024 * 1024
 const MIN_SIZE = 2
@@ -287,6 +288,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
       }
       attachStream(term, stream)
     }
+    releaseIdleDirectory(client)
     try { client.shell(pty, onOpen) } catch {
       settled = true
       throw new TerminalError('NOT_CONNECTED', 'SSH 连接不可用，无法打开终端', 409)

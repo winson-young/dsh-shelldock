@@ -17,6 +17,7 @@ import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { normalizeRemotePath } from './managed-workspace.js'
+import { openFreshSftp } from './directory-channel.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { conflictDiff } from './editor-conflict.js'
 import { openLocalTarget } from './local-open.js'
@@ -81,7 +82,7 @@ function withSftp(client, fn) {
     let settled = false
     const finish = (error, value) => { if (settled) return; settled = true; if (error) reject(error); else resolve(value) }
     try {
-      client.sftp((err, sftp) => {
+      openFreshSftp(client, (err, sftp) => {
         if (err) { finish(err); return }
         Promise.resolve().then(() => fn(sftp)).then(
           value => { try { sftp.end() } catch { /* channel close is best effort */ }; finish(null, value) },

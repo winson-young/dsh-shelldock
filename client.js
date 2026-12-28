@@ -2105,8 +2105,11 @@
     const doc = typeof document !== "undefined" ? document : null;
     return normalizeFileLocale(doc && doc.documentElement && doc.documentElement.lang);
   }
+  var fileCollators = /* @__PURE__ */ new Map();
   function fileCollator(locale) {
-    return new Intl.Collator(normalizeFileLocale(locale) === "en" ? "en" : "zh-CN", { sensitivity: "base", usage: "sort" });
+    const key = normalizeFileLocale(locale);
+    if (!fileCollators.has(key)) fileCollators.set(key, new Intl.Collator(key === "en" ? "en" : "zh-CN", { sensitivity: "base", usage: "sort" }));
+    return fileCollators.get(key);
   }
   function fileTypeLabel(entry, locale = "zh-CN") {
     const kind = entry && entry.type === "directory" ? "directory" : entry && entry.broken === true ? "broken" : entry && entry.type === "symlink" ? "symlink" : "file";
@@ -2258,10 +2261,13 @@
     }
     const publish = (patch) => {
       if (disposed) return;
+      const previous = state;
       state = { ...state, ...patch };
       state.treeItems = buildTreeItems();
       state.treeLoading = Array.from(loading);
-      state.visibleEntries = visibleEntriesOf(state);
+      if (state.data !== previous.data || state.sort !== previous.sort || state.locale !== previous.locale || state.filter !== previous.filter) {
+        state.visibleEntries = visibleEntriesOf(state);
+      }
       for (const listener of listeners) {
         try {
           listener(state);
@@ -2344,17 +2350,19 @@
         const entries = Array.isArray(res && res.entries) ? res.entries : [];
         if (background && canonical !== state.path) return false;
         applyListing(canonical, entries, background);
-        const visibleNames = new Set(visibleEntriesOf({ data: { entries }, filter: state.filter, sort: state.sort, locale: state.locale }).map((entry) => entry.name));
         let selectedNames = [];
         let activeName = null;
-        if (revealName !== null) {
-          if (visibleNames.has(revealName)) {
-            selectedNames = [revealName];
-            activeName = revealName;
+        if (revealName !== null || preserveSelection) {
+          const visibleNames = new Set(filterRemoteEntries(entries, state.filter).map((entry) => entry.name));
+          if (revealName !== null) {
+            if (visibleNames.has(revealName)) {
+              selectedNames = [revealName];
+              activeName = revealName;
+            }
+          } else {
+            selectedNames = state.selectedNames.filter((name) => visibleNames.has(name));
+            activeName = state.activeName && visibleNames.has(state.activeName) ? state.activeName : selectedNames[0] || null;
           }
-        } else if (preserveSelection) {
-          selectedNames = state.selectedNames.filter((name) => visibleNames.has(name));
-          activeName = state.activeName && visibleNames.has(state.activeName) ? state.activeName : selectedNames[0] || null;
         }
         publish({ status: "ready", path: canonical, inputPath: background ? state.inputPath : canonical, data: { ...res || {}, path: canonical, entries }, error: null, selectedNames, activeName });
         return true;
@@ -2622,7 +2630,8 @@
         const exists = names.includes(entry.name);
         return selectNames(exists ? names.filter((name) => name !== entry.name) : names.concat(entry.name), entry.name);
       }
-      selectNames([entry.name], entry.name);
+      if (currentActive === entry.name && names.length === 1 && names[0] === entry.name) return;
+      publish({ selectedNames: [entry.name], activeName: entry.name });
     }
     function keyboardMove(index, key, count) {
       if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Home" && key !== "End") return null;
@@ -3785,6 +3794,24 @@
     const deleteSeqRef = R.useRef(0);
     const wrapRef = R.useRef(null);
     const savedScrollRef = R.useRef({ path: null, top: 0 });
+    const [paintedVisit, setPaintedVisit] = R.useState(null);
+    const pendingFocus = R.useRef(null);
+    const firstRows = 64;
+    const deferRows = snapshot.status === "ready" && snapshot.visibleEntries.length > firstRows && paintedVisit !== snapshot.visit && !snapshot.activeName && !(savedScrollRef.current.path === snapshot.path && savedScrollRef.current.top > 0);
+    R.useEffect(() => {
+      if (!deferRows) return void 0;
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => setPaintedVisit(snapshot.visit));
+      });
+      return () => cancelAnimationFrame(frame);
+    }, [deferRows, snapshot.visit]);
+    R.useLayoutEffect(() => {
+      const target = pendingFocus.current;
+      pendingFocus.current = null;
+      if (target && target.visit === snapshot.visit && target.name === snapshot.activeName) {
+        wrapRef.current?.querySelector('tr[data-file-index="' + target.index + '"]')?.focus();
+      }
+    }, [snapshot.visit, snapshot.activeName]);
     const searchBoxRef = R.useRef(null);
     const searchInputRef = R.useRef(null);
     const searchButtonRef = R.useRef(null);
@@ -4469,8 +4496,9 @@
       if (next !== null) {
         event.preventDefault();
         const nextEntry = visibleEntries[next];
-        controller.selectNames([nextEntry.name], nextEntry.name);
         const row = event.currentTarget.parentElement?.querySelector('tr[data-file-index="' + next + '"]');
+        if (!row) pendingFocus.current = { visit: snapshot.visit, index: next, name: nextEntry.name };
+        controller.selectNames([nextEntry.name], nextEntry.name);
         row?.focus();
         return;
       }
@@ -4485,6 +4513,7 @@
         else controller.clickEntry(entry);
       }
     };
+    const renderedEntries = deferRows ? visibleEntries.slice(0, firstRows) : visibleEntries;
     const focusIndex = Math.max(0, visibleEntries.findIndex((entry) => entry.name === (snapshot.activeName || visibleEntries[0]?.name)));
     const sortState = snapshot.sort || { key: "name", dir: "asc" };
     const sortDir = sortState.dir === "desc" ? "desc" : "asc";
@@ -4585,7 +4614,7 @@
                 h("button", { type: "button", className: "xd-sort-button" + (active ? " active" : ""), "data-sort-key": key, "aria-label": "\u6309" + label + "\u6392\u5E8F" + (active ? "\uFF08\u5F53\u524D" + (sortDir === "asc" ? "\u5347\u5E8F" : "\u964D\u5E8F") + "\uFF0C\u70B9\u51FB\u5207\u6362\u4E3A" + nextDirection + "\uFF09" : "\uFF0C\u70B9\u51FB\u5347\u5E8F"), title: "\u6309" + label + "\u6392\u5E8F\uFF0C\u70B9\u51FB\u5207\u6362\u4E3A" + nextDirection, onClick: () => controller.toggleSort(key) }, h("span", { className: "xd-sort-label" }, label), active ? h("span", { className: "xd-sort-arrow", "aria-hidden": "true" }, sortDir === "asc" ? "\u2191" : "\u2193") : null)
               );
             }))),
-            h("tbody", null, visibleEntries.map((entry, index) => {
+            h("tbody", null, renderedEntries.map((entry, index) => {
               const selected = snapshot.selectedNames.includes(entry.name);
               const broken = entry.broken === true;
               const path = joinRemotePath(snapshot.data.path, entry.name);

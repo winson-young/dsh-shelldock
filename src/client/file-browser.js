@@ -379,7 +379,12 @@ export function documentFileLocale() {
   const doc = typeof document !== 'undefined' ? document : null;
   return normalizeFileLocale(doc && doc.documentElement && doc.documentElement.lang);
 }
-function fileCollator(locale) { return new Intl.Collator(normalizeFileLocale(locale) === 'en' ? 'en' : 'zh-CN', { sensitivity: 'base', usage: 'sort' }); }
+const fileCollators = new Map();
+function fileCollator(locale) {
+  const key = normalizeFileLocale(locale);
+  if (!fileCollators.has(key)) fileCollators.set(key, new Intl.Collator(key === 'en' ? 'en' : 'zh-CN', { sensitivity: 'base', usage: 'sort' }));
+  return fileCollators.get(key);
+}
 export function fileTypeLabel(entry, locale = 'zh-CN') {
   const kind = entry && entry.type === 'directory' ? 'directory' : entry && entry.broken === true ? 'broken' : entry && entry.type === 'symlink' ? 'symlink' : 'file';
   return FILE_TYPE_LABELS[normalizeFileLocale(locale)][kind];
@@ -469,7 +474,17 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
       if (isExpanded) for (const child of childs) visit(child, depth + 1);
     }; visit('/', 0); return items;
   }
-  const publish = patch => { if (disposed) return; state = { ...state, ...patch }; state.treeItems = buildTreeItems(); state.treeLoading = Array.from(loading); state.visibleEntries = visibleEntriesOf(state); for (const listener of listeners) { try { listener(state); } catch {} } };
+  const publish = patch => {
+    if (disposed) return;
+    const previous = state;
+    state = { ...state, ...patch };
+    state.treeItems = buildTreeItems(); state.treeLoading = Array.from(loading);
+    // Selection and draft input do not change the ordered rows. A new listing always does.
+    if (state.data !== previous.data || state.sort !== previous.sort || state.locale !== previous.locale || state.filter !== previous.filter) {
+      state.visibleEntries = visibleEntriesOf(state);
+    }
+    for (const listener of listeners) { try { listener(state); } catch {} }
+  };
   const applyListing = (canonical, entries, keepExpansion = false) => {
     if (!keepExpansion) { addAncestorChain(canonical); expandAncestors(canonical); }
     loaded.add(canonical);
@@ -513,10 +528,12 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
       if (token !== generation || !active || disposed) return false; const canonical = res && res.path || resolved || '/'; const entries = Array.isArray(res && res.entries) ? res.entries : [];
       if (background && canonical !== state.path) return false;
       applyListing(canonical, entries, background);
-      const visibleNames = new Set(visibleEntriesOf({ data: { entries }, filter: state.filter, sort: state.sort, locale: state.locale }).map(entry => entry.name));
       let selectedNames = []; let activeName = null;
-      if (revealName !== null) { if (visibleNames.has(revealName)) { selectedNames = [revealName]; activeName = revealName; } }
-      else if (preserveSelection) { selectedNames = state.selectedNames.filter(name => visibleNames.has(name)); activeName = state.activeName && visibleNames.has(state.activeName) ? state.activeName : (selectedNames[0] || null); }
+      if (revealName !== null || preserveSelection) {
+        const visibleNames = new Set(filterRemoteEntries(entries, state.filter).map(entry => entry.name));
+        if (revealName !== null) { if (visibleNames.has(revealName)) { selectedNames = [revealName]; activeName = revealName; } }
+        else { selectedNames = state.selectedNames.filter(name => visibleNames.has(name)); activeName = state.activeName && visibleNames.has(state.activeName) ? state.activeName : (selectedNames[0] || null); }
+      }
       publish({ status: 'ready', path: canonical, inputPath: background ? state.inputPath : canonical, data: { ...(res || {}), path: canonical, entries }, error: null, selectedNames, activeName }); return true;
     } catch (error) {
       if (background || token !== generation || !active || disposed) return false; publish({ status: 'error', path: resolved, inputPath: requestPath || raw, data: null, error: { code: error && error.code || 'REQUEST_FAILED', message: (error && error.message) || String(error) }, selectedNames: [], activeName: null }); return false;
@@ -674,7 +691,9 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     if (!state.data || !entry) return; const entries = state.visibleEntries; if (!entries.some(item => item.name === entry.name)) return; const names = state.selectedNames.slice(); const currentActive = state.activeName;
     if (range && currentActive) { const a = entries.findIndex(item => item.name === currentActive), b = entries.findIndex(item => item.name === entry.name); if (a >= 0 && b >= 0) { const slice = entries.slice(Math.min(a, b), Math.max(a, b) + 1).map(item => item.name); return selectNames(toggle ? names.concat(slice) : slice, entry.name); } }
     if (toggle) { const exists = names.includes(entry.name); return selectNames(exists ? names.filter(name => name !== entry.name) : names.concat(entry.name), entry.name); }
-    selectNames([entry.name], entry.name);
+    // A double click fires two click events before dblclick. Do not redraw the same selection twice.
+    if (currentActive === entry.name && names.length === 1 && names[0] === entry.name) return;
+    publish({ selectedNames: [entry.name], activeName: entry.name });
   }
   function keyboardMove(index, key, count) {
     if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') return null; if (!count) return null;
@@ -1270,6 +1289,27 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
   }, []);
   const menuSeqRef = R.useRef(0); const dialogSeqRef = R.useRef(0); const deleteSeqRef = R.useRef(0);
   const wrapRef = R.useRef(null); const savedScrollRef = R.useRef({ path: null, top: 0 });
+  // Paint a screenful first. Keep the full sorted model for search, selection and keyboard navigation.
+  const [paintedVisit, setPaintedVisit] = R.useState(null);
+  const pendingFocus = R.useRef(null);
+  const firstRows = 64;
+  const deferRows = snapshot.status === 'ready' && snapshot.visibleEntries.length > firstRows &&
+    paintedVisit !== snapshot.visit && !snapshot.activeName &&
+    !(savedScrollRef.current.path === snapshot.path && savedScrollRef.current.top > 0);
+  R.useEffect(() => {
+    if (!deferRows) return undefined;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setPaintedVisit(snapshot.visit));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [deferRows, snapshot.visit]);
+  R.useLayoutEffect(() => {
+    const target = pendingFocus.current;
+    pendingFocus.current = null;
+    if (target && target.visit === snapshot.visit && target.name === snapshot.activeName) {
+      wrapRef.current?.querySelector('tr[data-file-index="' + target.index + '"]')?.focus();
+    }
+  }, [snapshot.visit, snapshot.activeName]);
   const searchBoxRef = R.useRef(null); const searchInputRef = R.useRef(null); const searchButtonRef = R.useRef(null); const wasSearchOpenRef = R.useRef(false);
   R.useEffect(() => { if (!controller) return undefined; const unsubscribe = controller.subscribe(setSnapshot); controller.ensureLoaded(); return unsubscribe; }, [controller]);
   R.useEffect(() => {
@@ -1548,10 +1588,18 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
       openTableMenu({ preventDefault() {}, stopPropagation() {}, clientX: rect.left + 8, clientY: rect.bottom, currentTarget: event.currentTarget }, entry); return;
     }
     const next = controller.keyboardMove(index, event.key, visibleEntries.length);
-    if (next !== null) { event.preventDefault(); const nextEntry = visibleEntries[next]; controller.selectNames([nextEntry.name], nextEntry.name); const row = event.currentTarget.parentElement?.querySelector('tr[data-file-index="' + next + '"]'); row?.focus(); return; }
+    if (next !== null) {
+      event.preventDefault();
+      const nextEntry = visibleEntries[next];
+      const row = event.currentTarget.parentElement?.querySelector('tr[data-file-index="' + next + '"]');
+      if (!row) pendingFocus.current = { visit: snapshot.visit, index: next, name: nextEntry.name };
+      controller.selectNames([nextEntry.name], nextEntry.name);
+      row?.focus(); return;
+    }
     if (event.key === ' ' || event.key === 'Spacebar') { event.preventDefault(); controller.clickEntry(entry, { toggle: true }); return; }
     if (event.key === 'Enter') { event.preventDefault(); if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); else controller.clickEntry(entry); }
   };
+  const renderedEntries = deferRows ? visibleEntries.slice(0, firstRows) : visibleEntries;
   const focusIndex = Math.max(0, visibleEntries.findIndex(entry => entry.name === (snapshot.activeName || visibleEntries[0]?.name)));
   const sortState = snapshot.sort || { key: 'name', dir: 'asc' }; const sortDir = sortState.dir === 'desc' ? 'desc' : 'asc';
   const countText = snapshot.status === 'ready' ? (snapshot.filter ? '共 ' + entries.length + ' 项 · 匹配 ' + visibleEntries.length + ' 项' : '共 ' + entries.length + ' 项') : '';
@@ -1607,7 +1655,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
         !loading && !errorInfo && snapshot.data && visibleEntries.length > 0 ? h('div', { ref: wrapRef, className: 'xd-tablewrap xd-files-tablewrap', onKeyDown: onTableKeyDown, onScroll: event => { savedScrollRef.current = { path: snapshot.path, top: event.currentTarget.scrollTop }; } }, h('table', { className: 'xd-table xd-files-table', 'aria-label': '远端目录内容', 'aria-multiselectable': 'true' },
           h('thead', null, h('tr', null, FILE_SORT_HEADERS.map(([key, label]) => { const active = sortState.key === key; const nextDirection = active && sortDir === 'asc' ? '降序' : '升序'; return h('th', { key, scope: 'col', className: 'xd-sort-col xd-sort-col-' + key, 'aria-sort': active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none' },
             h('button', { type: 'button', className: 'xd-sort-button' + (active ? ' active' : ''), 'data-sort-key': key, 'aria-label': '按' + label + '排序' + (active ? '（当前' + (sortDir === 'asc' ? '升序' : '降序') + '，点击切换为' + nextDirection + '）' : '，点击升序'), title: '按' + label + '排序，点击切换为' + nextDirection, onClick: () => controller.toggleSort(key) }, h('span', { className: 'xd-sort-label' }, label), active ? h('span', { className: 'xd-sort-arrow', 'aria-hidden': 'true' }, sortDir === 'asc' ? '↑' : '↓') : null)); }))),
-          h('tbody', null, visibleEntries.map((entry, index) => { const selected = snapshot.selectedNames.includes(entry.name); const broken = entry.broken === true; const path = joinRemotePath(snapshot.data.path, entry.name);
+          h('tbody', null, renderedEntries.map((entry, index) => { const selected = snapshot.selectedNames.includes(entry.name); const broken = entry.broken === true; const path = joinRemotePath(snapshot.data.path, entry.name);
             const session = editorByPath.get(path);
             const editorSession = showEditorInFiles(session) ? session : null;
             const highlighted = !editorSession && matchesBaseline(entry, highlights.get(path));

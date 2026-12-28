@@ -9,6 +9,7 @@
  * 非 Linux 或远端命令失败时返回 available:false 的安全默认值，只有未连接或服务已释放才抛错。
  */
 import net from 'node:net'
+import { releaseIdleDirectory } from './directory-channel.js'
 
 export const MONITOR_DEFAULTS = Object.freeze({ timeoutMs: 8000, maxOutputBytes: 1024 * 1024, statIntervalMs: 80 })
 const MAX_STAT_INTERVAL_MS = 250
@@ -315,9 +316,18 @@ function execOnClient(client, command, { timeoutMs, maxOutputBytes, signal }) {
     try {
       // ssh2 1.x: exec() 返回的是 Client 自身（EventEmitter），真正的 exec 通道只通过回调交付。
       // 仅以回调参数为准；若回调同步交付则 attach 会立即绑定，返回的 Client 不可误当通道。
-      client.exec(command, (error, stream) => {
+      const onOpen = (error, stream) => {
         if (error) { fail(error); return }
         attach(stream)
+      }
+      client.exec(command, (error, stream) => {
+        // Periodic samples should not evict the directory channel on every tick.
+        // A numeric ssh2 OPEN_FAILURE means the server never started this command.
+        if (!settled && Number.isInteger(error?.reason) && releaseIdleDirectory(client)) {
+          try { client.exec(command, onOpen) } catch (retryError) { fail(retryError) }
+          return
+        }
+        onOpen(error, stream)
       })
     } catch (error) {
       fail(error)
