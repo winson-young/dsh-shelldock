@@ -584,6 +584,12 @@ try {
   await go(SORT_ROOT)
   await expectPath(SORT_ROOT, "navigate to the deterministic sorting/filtering fixture")
   await waitRows(NAME_ASC, "default name ascending rows with directories pinned first")
+  const fileHelp = pane.locator('.xd-files-help')
+  check(!await fileHelp.evaluate(el => el.open), 'file help leaves space for the list by default')
+  await fileHelp.locator('summary').press('Enter')
+  check((await fileHelp.innerText()).includes('F2 重命名') && (await fileHelp.innerText()).includes('根目录不可改名或删除'), 'keyboard users can reveal shortcuts and root protection')
+  await fileHelp.locator('summary').press('Enter')
+  check(!await fileHelp.evaluate(el => el.open), 'keyboard users can collapse file help without changing folders')
   let heads = await sortState()
   check(heads.map(item => item.label).join("|") === "名称|大小|类型|修改时间|权限" && heads[0].sort === "ascending" && heads[0].arrow === "↑" && heads.slice(1).every(item => item.sort === "none" && item.arrow === ""), "table defaults to directories-first name ascending with one accessible active sort arrow")
   const alphaRow = pane.locator('tr[data-file-name="Alpha.txt"]')
@@ -2117,6 +2123,15 @@ try {
   check(allActionsReachable047, 'every action button of all ten sessions is reachable by scrolling the panel, including the bottom retry and end buttons')
   await page.setViewportSize({ width: 480, height: 540 }); await sleep(180)
   const smallPanel047 = await panelLayout047()
+  const buttonsFit = await pane.locator('.xd-files-toolbar').evaluate(bar => {
+    const bounds = bar.getBoundingClientRect()
+    const buttons = [...bar.querySelectorAll('.xd-files-transfers button')]
+    return buttons.length === 4 && buttons.every(button => {
+      const rect = button.getBoundingClientRect()
+      return rect.width > 0 && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 && button.scrollWidth <= button.clientWidth + 1
+    })
+  })
+  check(buttonsFit, 'at 480px all four upload and download actions fit the file toolbar without clipping')
   check(smallPanel047.overflowY === 'auto' && smallPanel047.height > 0 && smallPanel047.height <= 281 && smallPanel047.height <= smallPanel047.paneHeight * 0.38 + 2 && smallPanel047.scrollHeight > smallPanel047.clientHeight, 'at a 480x540 viewport the session panel remains bounded to its share of the pane: ' + JSON.stringify(smallPanel047))
   const smallTable047 = await tableWrap047.boundingBox()
   await tableWrap047.evaluate(el => { el.scrollTop = 0 })

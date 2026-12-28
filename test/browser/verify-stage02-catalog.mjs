@@ -134,9 +134,14 @@ try {
   await post('/hosts/clear-recent',{}); const goneCatalog = await get('/catalog?includeDeleted=1'); assert.equal(goneCatalog.hosts.filter(h => !h.deletedAt).length,0); assert.ok(goneCatalog.hosts.every(h => h.lastConnectAt === null));
   await boot(); const goneQuick = page.locator('.sd-quick'); await until(async () => (await goneQuick.innerText()).includes('还没有保存的主机'),'empty quick after deleting all hosts');
   const goneSearch = goneQuick.locator('input[type=search]'); await goneSearch.fill('anything'); await until(async () => (await goneQuick.innerText()).includes('尚无连接'),'empty search after deleting all hosts'); assert.ok((await goneQuick.innerText()).includes('当前没有可搜索的主机')); assert.equal(await goneQuick.locator('[role=option]').count(),0);
-  const emptyState = goneQuick.locator('.sd-empty'); for (const label of ['新建连接','打开连接管理器','导入连接…']) assert.equal(await emptyState.getByRole('button',{ name:label }).isEnabled(),true,label);
+  const emptyState = goneQuick;
+  for (const label of ['新建连接','连接管理器','导入连接…']) {
+    const action = emptyState.getByRole('button', { name:label, exact:true });
+    assert.equal(await action.count(), 1, 'single empty-state entry: ' + label);
+    assert.equal(await action.isEnabled(), true, label);
+  }
   const beforeEmptyActions = await get('/catalog?includeDeleted=1'); await emptyState.getByRole('button',{ name:'新建连接' }).click(); let emptyEditor = page.getByRole('dialog',{ name:'新建连接' }); await emptyEditor.waitFor(); await emptyEditor.getByRole('button',{ name:'取消',exact:true }).click(); await emptyEditor.waitFor({ state:'detached' }); assert.deepEqual(await get('/catalog?includeDeleted=1'),beforeEmptyActions);
-  await emptyState.getByRole('button',{ name:'打开连接管理器' }).click(); manager = page.getByRole('dialog',{ name:'连接管理器' }); await manager.waitFor(); await manager.getByRole('button',{ name:'关闭连接管理器' }).click(); await manager.waitFor({ state:'detached' });
+  await emptyState.getByRole('button',{ name:'连接管理器' }).click(); manager = page.getByRole('dialog',{ name:'连接管理器' }); await manager.waitFor(); await manager.getByRole('button',{ name:'关闭连接管理器' }).click(); await manager.waitFor({ state:'detached' });
   await emptyState.getByRole('button',{ name:'导入连接…' }).click(); const emptyImport = page.getByRole('dialog',{ name:'导入连接' }); await emptyImport.waitFor(); assert.ok((await emptyImport.innerText()).includes('先预览、再选择')); await until(async () => await page.evaluate(() => document.activeElement?.getAttribute('type')) === 'file','import picker receives initial focus'); await page.keyboard.press('Escape'); await emptyImport.waitFor({ state:'detached' }); assert.deepEqual(await get('/catalog?includeDeleted=1'),beforeEmptyActions); assert.equal(await goneSearch.inputValue(),'anything');
   assert.equal(await manager.count(),0); console.log('PASS CON-04 AC3 all hosts deleted and recency cleared; searched empty copy and all three entry actions work, with no unintended writes from cancel/notice');
   assert.deepEqual(errors,[]);

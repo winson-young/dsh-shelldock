@@ -230,7 +230,8 @@
 .sd-root .sd-terminal > .sd-body, .sd-root .sd-zone > .sd-tools-body, .sd-root .sd-zone > .sd-sessions-body {
   display: flex; flex-direction: column; padding: 0;
 }
-.sd-root .sd-zone-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-root .sd-zone-actions, .sd-root .sd-zone-title > svg { flex: none; }
+.sd-root .sd-zone-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sd-root .sd-zone {
   position: relative;
   border: 1px solid rgba(160, 225, 220, .135);
@@ -344,8 +345,13 @@
 .sd-root .sd-session-connect .sd-empty > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 21px; height: 21px; color: #73e8d2; opacity: .75; filter: drop-shadow(0 0 7px rgba(100, 240, 207, .24)); }
 .sd-root .sd-session-connect .sd-empty strong { color: #c9e8e4; font-size: 11.5px; font-weight: 600; letter-spacing: .025em; }
 .sd-root .sd-session-connect .sd-empty > span { color: #789aa1; font-size: 10.5px; line-height: 1.55; }
-.sd-root .sd-quick { gap: 5px; min-height: 110px; }
-.sd-root .sd-session-connect .sd-quick-head { gap: 6px; align-items: center; }
+.sd-root .sd-quick { gap:5px; min-height:110px; container:quick / inline-size; }
+.sd-root .sd-session-connect .sd-quick-head { flex:none; gap:5px; }
+.sd-root .sd-quick-head > .sd-btn { flex:1 0 82px; justify-content:center; white-space:nowrap; }
+@container quick (max-width:350px) {
+  .sd-root .sd-quick-head:has(> button:nth-of-type(4)) > .sd-btn { flex-basis:40%; }
+}
+.sd-root .sd-session-connect .sd-quick-list { min-height:56px; }
 .sd-root .sd-quick-head input { flex: 1 1 100%; width: 100%; min-width: 0; height: 29px; padding: 0 8px; border-radius: 7px; }
 .sd-root .sd-session-connect .sd-quick-head .sd-btn { min-height: 27px; padding: 4px 8px; gap: 4px; border: 1px solid rgba(151, 222, 217, .13); border-radius: 8px; background: rgba(141, 219, 214, .045); color: #9ac5c6; font-size: 10.5px; font-weight: 500; letter-spacing: .015em; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035); }
 .sd-root .sd-session-connect .sd-quick-head .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .29); background: rgba(100, 240, 207, .1); color: #e7fff9; }
@@ -496,6 +502,16 @@
 .sd-root .xd-tool.xd-placeholder strong { color: #def3f0; font: 600 13.5px/1.55 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }
 .sd-root .xd-tool.xd-placeholder p { max-width: 450px; color: #84a5ab; font-size: 11.5px; line-height: 1.85; }
 .sd-root .xd-toolbar { gap: 5px; }
+/* Reserve the trailing action; only the descriptive text needs to wrap. */
+.sd-root :is(.xd-queue-summary, .xd-processes > .xd-toolbar, .xd-network > .xd-toolbar, .xd-term-status) > :first-child { flex:1 1 9rem; min-width:0; overflow-wrap:anywhere; }
+.sd-root :is(.xd-toolbar, .xd-term-status, .sd-layout-actions, .sd-actions) .sd-btn { flex:none; white-space:nowrap; }
+.sd-root .sd-layout-actions > span { flex:1 1 16rem; }
+.sd-root .sd-layout-actions > [role=group] { margin-inline-start:auto; justify-content:flex-end; }
+.sd-root :is(.sd-banner, .sd-toast, .xd-hint, .xd-transfers td) { overflow-wrap:anywhere; }
+.sd-root .xd-transfers :is(.xd-transfer-direction, .sd-btn) { white-space:nowrap; }
+.sd-root .xd-transfers .xd-transfer-local-actions { display:flex; flex-wrap:wrap; gap:4px; }
+.sd-root .xd-transfers .xd-transfer-actions .sd-btn { padding:4px 8px; min-height:28px; }
+.sd-root .xd-transfers .xd-transfer-progress progress { max-width:100%; }
 .sd-root .xd-dim, .sd-root .xd-hint { color: #7e9ca3; font-size: 10.5px; line-height: 1.65; }
 .sd-root .xd-quickcmd { padding: 3px 8px; border: 1px solid rgba(147, 214, 217, .075); border-radius: 6px; background: rgba(132, 203, 218, .055); color: #a8c9d2; font-family: "Cascadia Code", Consolas, monospace; }
 .sd-root .xd-result { max-height: 230px; padding: 9px 11px; border: 1px solid rgba(147, 220, 217, .12); border-radius: 11px; background: linear-gradient(155deg, rgba(3, 14, 22, .81), rgba(8, 24, 33, .62)); box-shadow: inset 0 1px 16px rgba(0, 0, 0, .17); }
@@ -543,8 +559,14 @@
 .sd-root .sd-modal-message { color: #85a5ab; font-size: 10.5px; line-height: 1.65; }
 .sd-root .sd-modal-message.error { color: #ffacb7; }
 .sd-root .sd-modal-message.ok { color: #88e6d5; }
-.sd-root .sd-dialog-foot { align-items: center; }
-.sd-root .sd-confirm-body { padding: 20px 22px; color: #b9d3d3; font-size: 12.5px; line-height: 1.8; }
+.sd-root :is(.sd-modal-head, .sd-dialog-head) { overflow-wrap:anywhere; }
+.sd-root :is(.sd-modal-head, .sd-dialog-head) > :is(button, .sd-iconbtn) { flex:none; }
+.sd-root :is(.sd-modal-foot, .sd-dialog-foot) { flex:none; flex-wrap:wrap; align-items:center; justify-content:flex-end; }
+.sd-root .sd-modal-foot > :is(span, .sd-modal-message), .sd-root .sd-dialog-foot > span { flex:1 1 12rem; min-width:0; overflow-wrap:anywhere; max-height:18vh; overflow:auto; }
+.sd-root .sd-modal-actions { max-width:100%; justify-content:flex-end; }
+.sd-root :is(.sd-modal-foot, .sd-dialog-foot) .sd-btn { flex:none; max-width:100%; justify-content:center; overflow-wrap:anywhere; }
+.sd-root .sd-modal.small { max-height:100%; }
+.sd-root .sd-confirm-body { min-height:0; overflow:auto; overflow-wrap:anywhere; padding: 20px 22px; color: #b9d3d3; font-size: 12.5px; line-height: 1.8; }
 .sd-root .sd-confirm-count { color: #8df8e1; font-family: "Bahnschrift", "DIN Alternate", "Microsoft YaHei UI", sans-serif; font-size: 27px; font-weight: 700; margin-right: 5px; text-shadow: 0 0 18px rgba(100, 240, 207, .34); }
 
 /* Settings */
@@ -555,10 +577,17 @@
 .sd-root .sd-settings-pane { padding: 19px 24px 22px; background: radial-gradient(ellipse 52% 48% at 100% 0%, rgba(100, 240, 207, .045), transparent 70%); }
 .sd-root .sd-pane-title { margin: 0 0 5px; color: #e9faf6; font: 600 17px/1.45 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }
 .sd-root .sd-pane-sub { margin-bottom: 12px; color: #83a3a9; font-size: 11px; line-height: 1.75; }
-.sd-root .sd-setting { align-items: flex-start; gap: 24px; padding: 14px 0; border-bottom: 1px solid rgba(165, 226, 220, .075); }
-.sd-root .sd-setting-label { margin-bottom: 4px; color: #d3ece9; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }
+.sd-root .sd-setting { align-items: flex-start; flex-wrap:wrap; gap:8px 24px; padding: 14px 0; border-bottom: 1px solid rgba(165, 226, 220, .075); }
+.sd-root .sd-setting-label { color: #d3ece9; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }
 .sd-root .sd-setting-desc { max-width: 540px; color: #819fa6; font-size: 10.5px; line-height: 1.72; }
-.sd-root .sd-setting-control { padding-top: 2px; gap: 7px; }
+
+.sd-root .sd-setting-info { flex:1 1 14rem; overflow-wrap:anywhere; }
+.sd-root .sd-setting-heading { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 9px; margin-bottom:4px; }
+
+.sd-root .sd-setting-control { padding-top:2px; max-width:100%; gap:7px; }
+.sd-root .sd-setting-text .sd-setting-control { flex:1 1 100%; min-width:0; }
+.sd-root .sd-setting-text .sd-string-setting { width:100%; min-width:0; }
+.sd-root .sd-setting-text .sd-setting-desc { max-width:none; }
 .sd-root .sd-setting select { min-width: 110px; height: 32px; padding: 5px 10px; border: 1px solid rgba(155, 221, 218, .18); border-radius: 9px; background: rgba(5, 19, 28, .78); color: #dcefef; font-size: 11.5px; transition: border-color .18s ease, box-shadow .18s ease; }
 .sd-root .sd-setting select:hover { border-color: rgba(141, 229, 221, .35); }
 .sd-root .sd-setting select:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; border-color: rgba(100, 240, 207, .52); }
@@ -695,7 +724,7 @@
   .sd-root .sd-modal, .sd-root .sd-dialog { border-radius: 17px; }
   .sd-root .sd-modal-main { grid-template-rows: auto minmax(0, 1fr); align-content: normal; }
   .sd-root .sd-dialog-head { font-size: 15px; }
-  .sd-root .sd-setting { gap: 14px; padding: 12px 0; }
+  .sd-root .sd-setting { gap: 8px 14px; padding: 12px 0; }
   .sd-root .sd-x-tool, .sd-root .xd-tool { padding: 6px 7px; }
 }
 /* The in-product preference covers decorative pseudo-elements too (not only real elements). */
@@ -715,7 +744,7 @@
 .sd-root .sd-exec-toggle { display:flex; align-items:center; gap:9px; width:fit-content; color:var(--sd-text); font-size:14px; font-weight:600; cursor:pointer; }
 .sd-root #sd-exec-help { margin:8px 0 0 24px; color:var(--sd-muted); font-size:12px; line-height:1.7; }
 .sd-root #sd-exec-help p { margin:4px 0 0; }
-.sd-root .sd-dialog-foot { flex-wrap:wrap; }
+
 .sd-root .sd-dialog.sd-manager { position:relative; width:min(1180px,100%); min-width:0; max-height:100%; }
 .sd-root .sd-manager .sd-menu { position:absolute; max-height:calc(100% - 8px); overflow:auto; }
 .sd-root .sd-manager-toolbar { flex:none; max-height:36vh; overflow:auto; gap:9px 16px; }
@@ -744,15 +773,14 @@
 }
 @media (max-width:560px) {
   .sd-root .sd-form-grid { grid-template-columns:minmax(0,1fr); }
-  .sd-root .sd-dialog-foot .sd-btn { white-space:normal; }
+  .sd-root .sd-dialog-foot > span { flex-basis:100%; }
   .sd-root .sd-manager-toolbar { max-height:32vh; }
   .sd-root #sd-exec-help { margin-left:0; }
 }
 
 
 /* Stage 05 · host editor program chooser */
-.sd-root .sd-setting.sd-setting-wide { gap:20px; }
-.sd-root .sd-setting-wide .sd-setting-control { flex:1 1 300px; min-width:0; max-width:500px; }
+
 .sd-root .sd-editor-program-control { display:flex; flex-direction:column; gap:7px; width:100%; min-width:0; }
 .sd-root .sd-program-row { display:flex; flex-wrap:wrap; align-items:center; gap:7px; min-width:0; }
 .sd-root .sd-program-row .sd-string-setting { flex:1 1 240px; width:auto; min-width:180px; max-width:100%; }
@@ -766,8 +794,7 @@
 .sd-root .sd-program-picker button[role="option"]:hover { background:rgba(100,240,207,.075) !important; }
 .sd-root .sd-program-picker button[role="option"]:focus-visible { outline:2px solid var(--sd-focus); outline-offset:-2px; }
 @media (max-width:640px) {
-  .sd-root .sd-setting.sd-setting-wide { gap:10px; }
-  .sd-root .sd-setting-wide .sd-setting-control { flex-basis:100%; max-width:none; }
+
   .sd-root .sd-program-row .sd-string-setting { flex-basis:100%; min-width:0; width:100%; }
   .sd-root .sd-program-row .sd-btn { flex:1 1 auto; }
   .sd-root .sd-program-picker .sd-dialog-body { padding:14px; }

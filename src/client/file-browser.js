@@ -995,7 +995,8 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIn
     try {
       const res = await api('/editor/open', { method: 'POST', body: { sessionId, path: remotePath, ...(linkTarget ? { linkTarget } : {}) } });
       if (res && res.session) merge(res.session);
-      say(res && res.reused ? '已复用现有外部编辑会话（未再次启动外部编辑器）：' + remotePath + '。程序在运行 ShellDock 的宿主电脑上打开本地副本，不是浏览器所在设备；启动成功只表示已交付副本并开始监看，不保证保存一定回传成功。' : '已用外部编辑器打开本地副本并开始监看：' + remotePath + '。程序运行在运行 ShellDock 的宿主电脑上，不是浏览器所在设备；启动成功只表示已交付副本并开始监看，不保证保存一定回传成功，请以下方会话状态为准。', '');
+      const opened = res && res.reused ? '已复用现有外部编辑会话' : '已用外部编辑器打开本地副本';
+      say(opened + '：' + remotePath + '。编辑器在宿主电脑上运行。启动成功只表示已交付副本并开始监看，不保证保存一定回传成功。', '');
     } catch (error) { say(externalEditorOpenFailure(errorText(error)), 'error'); }
     finally { if (mounted.current) { setBusy(''); setTick(value => value + 1); } }
   }
@@ -1062,9 +1063,11 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIn
     if (item.state !== 'ended' || (item.managed && item.cleanup?.preserved && !byPath.has(item.remotePath))) byPath.set(item.remotePath, item);
   }
   const panelView = () => sessions.length === 0 ? null : h('div', { className: 'xd-editor-panel', role: 'region', 'aria-label': '外部编辑器会话', 'data-editor-count': sessions.length },
-    h('div', { className: 'xd-editor-scope-note', 'data-editor-scope-note': '' }, '外部编辑器在运行 ShellDock 的宿主电脑上打开本地副本（不是浏览器所在设备）。启动成功只表示已交付副本并开始监看，不保证自动回传成功。只保护已落盘的内容，未保存的修改由编辑器恢复。离线、冲突或失败时，请保留本地副本。'),
+    h('details', { className: 'xd-editor-scope-note', 'data-editor-scope-note': '' },
+      h('summary', null, '宿主机（不是浏览器所在设备）· 离线、冲突或失败时保留本地副本。'),
+      '启动不代表回传成功。仅保护已落盘的内容，未保存的修改由编辑器恢复。'),
     sessions.map(session => h('div', { key: session.id, role: 'group', 'aria-label': (session.hostId ? '连接 ' + session.hostId + ' · ' : '') + session.remotePath, className: 'xd-editor-session xd-editor-' + editorSyncState(session), 'data-editor-session': session.id, 'data-editor-state': session.state, 'data-editor-sync-state': editorSyncState(session), 'data-editor-dirty': session.dirty, 'data-local-missing': session.localMissing || undefined, 'data-editor-path': session.remotePath },
-      h('div', { className: 'xd-editor-head' }, h('strong', { className: 'xd-editor-name' }, session.filename || session.remotePath), h('span', { className: 'xd-editor-state', role: 'status', tabIndex: -1, 'aria-atomic': true }, editorStatusIcon(h, session), externalEditorStateLabel(session)), h('code', { className: 'xd-editor-path', title: session.remotePath }, session.remotePath)),
+      h('div', { className: 'xd-editor-head' }, h('strong', { className: 'xd-editor-name', title: session.filename || session.remotePath }, session.filename || session.remotePath), h('span', { className: 'xd-editor-state', role: 'status', tabIndex: -1, 'aria-atomic': true }, editorStatusIcon(h, session), externalEditorStateLabel(session)), h('code', { className: 'xd-editor-path', title: session.remotePath }, session.remotePath)),
       h('div', { className: 'xd-editor-message', role: 'status' }, externalEditorMessage(session)),
       residualNotice(session),
       session.resolvedLinkTarget ? h('div', { className: 'xd-editor-path' }, '编辑链接目标：', session.resolvedLinkTarget) : null,
@@ -1459,23 +1462,25 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
   const localPhaseLabel = localActivity ? ({ creating: '正在创建私有暂存…', writing: '正在读取并写入私有暂存', cancelling: '正在取消并清理私有暂存…', committing: '正在提交到传输队列；此阶段等待服务器确认…' }[localActivity.phase] || '正在准备上传…') : '';
   return h('div', { className: 'xd-tool xd-files' + (dragTarget !== null ? ' xd-upload-dragging' : ''), 'data-upload-state': busy || 'idle', onDragOver: event => acceptDrag(event, currentDir()), onDragLeave: event => leaveDrag(event), onDrop: event => dropUpload(event, null) },
     h('div', { className: 'xd-toolbar xd-files-toolbar' },
-      h('button', { type: 'button', className: 'sd-btn ghost xd-files-up', onClick: () => controller.up(), disabled: !snapshot.path || loading, title: '返回上级目录' }, '上一级'),
-      h('button', { type: 'button', className: 'sd-btn ghost xd-files-refresh', onClick: () => controller.refresh(), disabled: loading }, loading ? '载入中…' : '刷新'),
-      h(AddressBar, { h, R, controller, snapshot, settings }),
-      snapshot.searchOpen ? h('div', { ref: searchBoxRef, className: 'xd-file-search', role: 'search', 'aria-label': '筛选当前目录文件名' },
-        h('input', { ref: searchInputRef, type: 'text', className: 'sd-input xd-file-search-input', 'aria-label': '筛选当前目录文件名', placeholder: '筛选当前目录文件名…', value: snapshot.searchText || '', spellCheck: false, autoComplete: 'off', onChange: event => controller.setSearchText(event.target.value), onKeyDown: onSearchKeyDown, onBlur: event => { const box = event.currentTarget.closest('.xd-file-search'); if (box && !box.contains(event.relatedTarget)) controller.blurSearch(); } }),
-        h('button', { type: 'button', className: 'sd-btn ghost xd-file-search-clear', 'aria-label': '清空筛选并收起搜索', title: '清空筛选并收起搜索（Esc）', onClick: closeSearchAndFocus }, '×'))
-      : h('button', { ref: searchButtonRef, type: 'button', className: 'sd-btn ghost xd-files-search-toggle', 'aria-label': '搜索当前目录文件名', title: '筛选当前目录文件名', onClick: () => controller.openSearch() }, '搜索'),
+      h('div', { className: 'xd-files-navigation', role: 'group', 'aria-label': '目录导航与搜索' },
+        h('button', { type: 'button', className: 'sd-btn ghost xd-files-up', onClick: () => controller.up(), disabled: !snapshot.path || loading, title: '返回上级目录' }, '上一级'),
+        h('button', { type: 'button', className: 'sd-btn ghost xd-files-refresh', onClick: () => controller.refresh(), disabled: loading }, loading ? '载入中…' : '刷新'),
+        h(AddressBar, { h, R, controller, snapshot, settings }),
+        snapshot.searchOpen ? h('div', { ref: searchBoxRef, className: 'xd-file-search', role: 'search', 'aria-label': '筛选当前目录文件名' },
+          h('input', { ref: searchInputRef, type: 'text', className: 'sd-input xd-file-search-input', 'aria-label': '筛选当前目录文件名', placeholder: '筛选当前目录文件名…', value: snapshot.searchText || '', spellCheck: false, autoComplete: 'off', onChange: event => controller.setSearchText(event.target.value), onKeyDown: onSearchKeyDown, onBlur: event => { const box = event.currentTarget.closest('.xd-file-search'); if (box && !box.contains(event.relatedTarget)) controller.blurSearch(); } }),
+          h('button', { type: 'button', className: 'sd-btn ghost xd-file-search-clear', 'aria-label': '清空筛选并收起搜索', title: '清空筛选并收起搜索（Esc）', onClick: closeSearchAndFocus }, '×'))
+        : h('button', { ref: searchButtonRef, type: 'button', className: 'sd-btn ghost xd-files-search-toggle', 'aria-label': '搜索当前目录文件名', title: '筛选当前目录文件名', onClick: () => controller.openSearch() }, '搜索')),
       h('input', { ref: fileRef, type: 'file', multiple: true, className: 'xd-file-input', 'aria-label': '选择要上传的本机文件', style: { display: 'none' }, onChange: event => uploadFiles(event.target.files) }),
       h('input', { ref: folderRef, type: 'file', multiple: true, className: 'xd-folder-input', 'aria-label': '选择要上传的本机文件夹', webkitdirectory: '', directory: '', style: { display: 'none' }, onChange: event => uploadFiles(event.target.files) }),
-      h('button', { ref: uploadButtonRef, type: 'button', className: 'sd-btn xd-files-upload', onClick: chooseUploadFiles, onContextMenu: openUploadMenu, disabled: uploadUnavailable(), 'aria-busy': ['reading', 'checking', 'staging', 'uploading'].includes(busy), title: '先只读检查同名冲突，确认后以原始文件流写入私有暂存，再提交传输队列；右键可选择上传文件或文件夹及粘贴' }, uploadButtonLabel),
-      h('button', { type: 'button', className: 'sd-btn xd-files-upload-folder', onClick: chooseUploadFolder, disabled: uploadUnavailable(), title: '选择本机文件夹：递归保留多级目录与空目录，不跟随目录外内容' }, busy === 'uploading' ? '上传队列进行中…' : '上传文件夹…'),
-      h('button', { ref: downloadButtonRef, type: 'button', className: 'sd-btn primary xd-files-download', onClick: () => downloadSelected('standard'), disabled: !canDownload || uploadUnavailable(), title: '下载所选的普通文件或文件夹（文件夹含子项与空目录）。有同名冲突时先确认，不修改未确认的本机目标' }, downloadBusy ? '检查下载目标…' : '下载所选'),
-      h('button', { ref: downloadToButtonRef, type: 'button', className: 'sd-btn xd-files-download-to', onClick: () => downloadSelected('choose'), disabled: !canDownload || uploadUnavailable(), title: '右键另存：选择本机目标目录后检查冲突并加入下载队列；取消不会创建任何内容' }, '下载到…')),
+      h('div', { className: 'xd-files-transfers', role: 'group', 'aria-label': '上传与下载' },
+        h('button', { ref: uploadButtonRef, type: 'button', className: 'sd-btn xd-files-upload', onClick: chooseUploadFiles, onContextMenu: openUploadMenu, disabled: uploadUnavailable(), 'aria-busy': ['reading', 'checking', 'staging', 'uploading'].includes(busy), title: '先只读检查同名冲突，确认后以原始文件流写入私有暂存，再提交传输队列；右键可选择上传文件或文件夹及粘贴' }, uploadButtonLabel),
+        h('button', { type: 'button', className: 'sd-btn xd-files-upload-folder', onClick: chooseUploadFolder, disabled: uploadUnavailable(), title: '选择本机文件夹：递归保留多级目录与空目录，不跟随目录外内容' }, busy === 'uploading' ? '上传队列进行中…' : '上传文件夹…'),
+        h('button', { ref: downloadButtonRef, type: 'button', className: 'sd-btn primary xd-files-download', onClick: () => downloadSelected('standard'), disabled: !canDownload || uploadUnavailable(), title: '下载所选的普通文件或文件夹（文件夹含子项与空目录）。有同名冲突时先确认，不修改未确认的本机目标' }, downloadBusy ? '检查下载目标…' : '下载所选'),
+        h('button', { ref: downloadToButtonRef, type: 'button', className: 'sd-btn xd-files-download-to', onClick: () => downloadSelected('choose'), disabled: !canDownload || uploadUnavailable(), title: '右键另存：选择本机目标目录后检查冲突并加入下载队列；取消不会创建任何内容' }, '下载到…'))),
     h('div', { className: 'xd-files-main' },
       h(DirectoryTree, { h, controller, snapshot, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }),
       h('section', { className: 'xd-files-pane' + (dragTarget !== null && dragTarget === currentDir() ? ' xd-drop-target' : ''), 'data-drop-target': dragTarget !== null && dragTarget === currentDir() ? 'true' : undefined, tabIndex: -1, 'aria-label': '当前会话文件', onContextMenu: openCurrentDirMenu, onDragOver: event => acceptDrag(event, currentDir()), onDragLeave: event => leaveDrag(event, currentDir()), onDrop: event => dropUpload(event, null) },
-        h('div', { className: 'xd-files-current' }, h('strong', null, '当前目录'), h('code', { 'aria-label': '当前远端目录' }, snapshot.path || '等待远端解析…'), h('span', { className: 'xd-dim', 'aria-live': 'polite' }, countText)),
+        h('div', { className: 'xd-files-current' }, h('strong', null, '当前目录'), h('code', { 'aria-label': '当前远端目录', title: snapshot.path || undefined }, snapshot.path || '等待远端解析…'), h('span', { className: 'xd-dim', 'aria-live': 'polite' }, countText)),
         editor.panelView({ h }),
         deleteNotice ? h('div', { className: 'xd-delete-notice', role: 'status', 'data-delete-status': deleteNotice.status }, h('div', { className: 'xd-delete-notice-text' }, h('strong', null, deleteNotice.title + '：'), h('span', null, deleteNotice.text), deleteNotice.detail ? h('span', null, ' ' + deleteNotice.detail) : null), h('button', { type: 'button', className: 'sd-btn ghost xd-delete-notice-close', 'aria-label': '关闭删除结果提示', onClick: () => setDeleteNotice(null) }, '关闭')) : null,
         uploadNotice ? h('div', { className: 'xd-transfer-notice', role: uploadNotice.status === 'failed' || uploadNotice.status === 'error' || uploadNotice.status === 'uncertain' ? 'alert' : 'status', 'data-transfer-status': uploadNotice.status },
@@ -1505,8 +1510,12 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
               }, editorStatusIcon(h, editorSession), '外部编辑 · ' + externalEditorStateLabel(editorSession),
               editorSession.hostId ? h('span', { className: 'sd-sr-only' }, '，连接 ' + editorSession.hostId + '，远端路径 ' + editorSession.remotePath) : null) : null),
             h('td', { className: 'xd-file-size' }, entry.type === 'directory' || broken ? '—' : fmtBytes(entry.size)), h('td', { className: 'xd-file-type' }, fileTypeLabel(entry, snapshot.locale)), h('td', { className: 'xd-file-mtime', title: entry.mtime ? String(entry.mtime) : undefined }, formatFileMtime(entry.mtime)), h('td', { className: 'xd-file-perms' }, entry.permissions || '—')); })))) : null,
-        h('div', { className: 'xd-hint' }, '仅操作此 SSH 会话的 SFTP 目录；切换会话后各页保留目录。右键项目或目录树可新建、重命名、删除（/ 不可改名或删除）。选中后 F2 重命名，Delete（macOS ⌘⌫）删除。点列头排序，搜索仅筛选当前目录且不递归。双击目录或按 Enter 进入，Ctrl/⌘ 多选，Shift 连选。'))),
-    h('div', { className: 'xd-hint xd-files-foot' }, '当前目录：' + ((snapshot.data && snapshot.data.path) || snapshot.path || '—') + ' · 上传/下载通过传输队列执行，不阻塞终端。'),
+        h('details', { className: 'xd-hint xd-files-help' },
+          h('summary', null, '文件操作与快捷键'),
+          h('div', null, '双击或按 Enter 进入目录。点列头排序，搜索只筛选当前目录。'),
+          h('div', null, 'Ctrl/⌘ 多选，Shift 连选。右键文件或目录树可新建、重命名、删除。'),
+          h('div', null, 'F2 重命名，Delete（macOS ⌘⌫）删除。根目录不可改名或删除。'),
+          h('div', null, '每个 SSH 会话保留自己的目录。上传和下载在传输队列中执行，不阻塞终端。')))),
     menu ? h(FileContextMenu, { h, R, menu, onClose: closeMenu, onAction: handleMenuAction }) : null,
     entryDialog ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: (snapshot.data && snapshot.data.path) || snapshot.path || '/', api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
     deleteJob ? h(DeleteDialog, { key: deleteJob.key, h, R, job: deleteJob, api, sessionId, controller, onClose: onDeleteClose, onFinished: onDeleteFinished }) : null,
