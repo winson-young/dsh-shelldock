@@ -7,6 +7,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import {
   openShellDockStore,
+  DEFAULT_LAYOUT,
   LegacyImportError,
   ShellDockStorageError,
   parseLegacySource,
@@ -123,7 +124,7 @@ test('legacy directory import applies settings/layout/hosts, stores redacted dra
     assert.equal(Object.hasOwn(snap.values, 'general.language'), false)
     assert.equal(snap.values['terminal.cursorStyle'], 'block')
     assert.equal(snap.revision, 1)
-    assert.deepEqual(store.layoutSnapshot().value, LAYOUT_VALUE)
+    assert.deepEqual(store.layoutSnapshot().value, { ...DEFAULT_LAYOUT, ...LAYOUT_VALUE, slots: { ...DEFAULT_LAYOUT.slots } })
     // Drafts and history land as pending archives, redacted before storage.
     assert.equal(result.imported.drafts.ids.length, 2)
     for (const id of result.imported.drafts.ids) {

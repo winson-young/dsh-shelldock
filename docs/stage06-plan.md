@@ -1,0 +1,65 @@
+# Stage 06 · 我的驾驶舱 — 第一阶段分批计划
+
+**计划建立：2026-12-28。** 范围依据[开发旅程](shelldock-journey.html)第六站与[原始需求目录](requirements/catalog.json)。需求目录原文不改；本阶段 13 项 / 39 条 AC，本文件只规划先交付的第一阶段【工作台长得随手】= WS-03、WS-04、WS-05、WS-06、WS-08；SES-04/05/09/10/11/12、SET-02/03 留待后续批次，不在这次标为已交付。
+
+## 范围基线
+
+| 批次 | 原始范围 | 交付要点（AC） | 当前状态 |
+| --- | --- | --- | --- |
+| WS-03 | 五落位重排 | 监控/会话可进左上、左下、右上、右下；工具可进终端下方、右上、右下；占用交换与被挤出块回退；一栏为空隐藏空栏和分隔条；右键菜单、布局页同一纯函数，拖拽也走同一入口 | 第一阶段已交付 |
+| WS-04 | 布局预设与恢复默认 | 功能蓝本默认、会话列表在上、面板在右、监控在右；只匹配者 `aria-pressed=true`；预设只改落位不改尺寸；恢复默认恢复位置、栏宽与比例；每块有位置下拉框 | 第一阶段已交付 |
+| WS-05 | 工具面板收起/展开 | 标签行箭头、右键菜单、快捷键收起；只保留标签行，终端占剩余高度；点标签或监控里的“进程/网络”展开并选中；收起状态与恢复高度写入本机 SQLite；放大、全屏不丢控制入口 | 第一阶段已交付 |
+| WS-06 | 工具停靠右侧与隐藏 | 标签行右键在“移到右侧/移到底部”切换；右侧默认约 460 DIP，窗口缩放主要压缩中央终端；标签横向滚动；隐藏右栏显示可点击窄条，可展开右栏或直接打开某个工具页；重启保留停靠侧、宽度、选中页与隐藏状态 | 第一阶段已交付 |
+| WS-08 | 面板放大与终端全屏 | 标签行“放大面板/还原面板”占满右侧内容区并隐藏终端，按会话保留、重启不保留；全屏快捷键只显示终端；从命令页“放入命令输入框”先退出放大/全屏再填入不发送并聚焦 | 第一阶段已交付 |
+
+边界：WS-07 的终端≥300、底部工具区≥420、右栏各模式独立下限、窗口变窄优先缩右栏、尺寸跟栏位走、分隔条拖动/方向键/双击复位与 SQLite 持久化不得回归。TERM-03/CMD 只做上述最小闭环，不扩展为独立命令面板或复杂窗口管理。
+
+## 布局模型（对 WS-03/04/06 的统一口径）
+
+- **三列模型**：左列两个槽 `lt`（终端左上）、`lb`（终端左下）；主列固定顶部为终端、下方为 `bottom`（终端下方）；右停靠列两个槽 `rt`（终端右上）、`rb`（终端右下）。默认 `slots={monitor:'lt',sessions:'lb',tools:'bottom'}`，与既有视觉一致。
+- **合法落位**：监控、会话 `['lt','lb','rt','rb']`；工具 `['bottom','rt','rb']`。纯函数 `moveBlock(layout, block, target)` 拒绝非法落点；目标为空则移动；被占时占位块能回源槽则交换，否则被挤出块去 `lt,lb,rt,rb,bottom` 扫描序中首个合法空位；无空位拒绝。它只改 `slots`，不碰尺寸、收起/放大状态。
+- **预设**：仅改 `slots`：功能蓝本默认 `{monitor:'lt',sessions:'lb',tools:'bottom'}`；会话列表在上 `{sessions:'lt',monitor:'lb',tools:'bottom'}`；面板在右 `{monitor:'lt',sessions:'lb',tools:'rt'}`；监控在右 `{sessions:'lt',monitor:'rt',tools:'bottom'}`。
+- **持久状态**：`slots`、`toolsCollapsed`、`toolsSavedHeight`、`toolsDockWidth`（默认 460）、`dockHidden` 加入 SQLite 布局记录（并保留旧 5 键兼容旧存档）。面板放大按会话只存内存，重启清空；收起/隐藏/停靠写 SQLite，不进同步。
+- **栏宽**：右停靠列使用 `toolsDockWidth`，下限取当前工具 `min`（默认 460），上限 960；`rightWidth` 继续服务既有旧语义与测试。窗口变窄先保证终端最小宽度，再压右停靠列至工具下限，右栏不随窗口任意拉宽。
+
+## 分批交付与实现落点
+
+### 批次 6.1 布局底座与五落位（WS-03）
+- 源码落点：[app.js](../src/client/app.js) 的 `SLOT_IDS`/`BLOCK_SLOTS`/`DEFAULT_SLOTS`/`normalizeSlots`/`moveBlock`/`solveLayout`/`applyMove`/`applySlots`；[storage.js](../src/host/storage.js) 的 `DEFAULT_LAYOUT` 与 `validateLayout`。
+- 渲染：默认位置保留左列监控+会话、主列终端+工具 DOM（兼容旧验证）；新右停靠列带独立分隔条与宽度；空列连同分隔条一起隐藏；窄屏继续上下堆叠并显示 `sep-columns-stacked`。
+- 入口：右键面板落位菜单、布局页每块位置下拉框、面板头部 HTML5 拖拽到已占用合法区域（高亮/拒绝非法），三者统一走 `moveBlock`。
+
+### 批次 6.2 预设、恢复默认与布局页（WS-04）
+- 源码落点：[app.js](../src/client/app.js) 的 `LAYOUT_PRESETS`/`matchPreset` 与 `#sd-layout-panel` 的 `.sd-layout-presets`、`.sd-layout-positions`。保留旧 4 个 `.sd-layout-field` 范围控件与旧顺序、标签和 `全部恢复默认` 按钮。
+- 预设按钮显示 `aria-pressed`；下拉框按合法落位生成；恢复默认重置 `slots`、尺寸和隐藏/收起等布局字段，重新启动仍一致。
+
+### 批次 6.3 收起、右停靠、隐藏与恢复（WS-05/06）
+- 源码落点：[app.js](../src/client/app.js) 的 `toggleToolsCollapsed`、`openTool`、`selectTool`、标签行折叠按钮、`隐藏右栏`/`.sd-dock-strip`、`sep-dock`；[monitor-view.js](../src/client/monitor-view.js) 的 `onJump` 进程/网络入口；[polish.css](../src/client/polish.css) 新布局样式。
+- 收起只保留标签行，主列行模板回到终端占满；展开与跨区跳转恢复 `toolsCollapsed:false` 和原 `activeTool`；`toolsSavedHeight` 记录收起前工具区高度。
+- 隐藏右停靠列后最右显示约 40px 窄条，点击窄条显示右侧栏（保留停靠侧、宽度、选中页与隐藏状态）；监控里的“查看进程/查看网络”可跨区打开具体页并恢复右栏；标签行右键可在终端右上、右下、终端下方之间切换；快捷键 `Alt+Shift+T` 收起/展开、`Alt+Shift+R` 显示/隐藏右栏。
+
+### 批次 6.4 面板放大、终端全屏与命令放入（WS-08）
+- 源码落点：[app.js](../src/client/app.js) 的 `maxByTab`（按 `activeTab` 或空白页键）、`terminalFullscreen`、`tools-maximize`、全屏渲染分支；[tools.js](../src/client/tools.js) 的命令行“放入命令输入框”；[terminal-view.js](../src/client/terminal-view.js) 的 `commandInsert` 草稿填入与聚焦；[polish.css](../src/client/polish.css) 全屏/最大化样式。
+- `放大面板/还原面板` 占满右侧内容区并隐藏终端，切会话保留、重启清空；`Ctrl/Cmd+Shift+Enter` 全屏只显示终端，空页/断开/无 shell 时 Esc 退出，连接中 Esc 交给终端。
+- 命令页“放入命令输入框”先退出全屏与放大，再填入单行命令文本（不自动发送）并聚焦命令输入框。
+
+## 验收与证据
+
+- 单元测试：[test/stage06-workbench.test.js](../test/stage06-workbench.test.js) 覆盖落位合法性、交换/回退/拒绝、预设匹配、从默认/停靠/隐藏/窄屏几何推导、新布局字段校验与旧 5 键存档兼容；更新受新默认字段影响的既有布局断言。
+- 浏览器验证：[test/browser/verify-stage06-workbench.mjs](../test/browser/verify-stage06-workbench.mjs) 覆盖 WS-03/04/05/06/08 的落位、预设、收起与跨区跳转、停靠/隐藏/恢复、按会话放大与命令放入、重启持久化；已加入 [test/browser/run.mjs](../test/browser/run.mjs)。
+- 回归：`npm run build:client && npm run check && npm test`；再跑 `verify.mjs`、`verify-stage01-accessibility.mjs` 与 `verify-stage03-extensions.mjs`。WS-07 已交付数值与分隔条语义保持；旧 `面板顺序` 按钮保留兼容映射（左侧映射到会话/监控上下交换；右侧映射工具在右栏与底部之间切换）。
+- 构建纪律：只改 `src/client/*` 与宿主源码，`client.js` 必须由 `scripts/build-client.mjs` 生成，不手改。
+
+## 交付记录（2026-12-28）
+
+- **交付范围**：第一阶段的 WS-03、WS-04、WS-05、WS-06、WS-08 全部实现并完成浏览器验收；SES-04/05/09/10/11/12 与 SET-02/03 未包含在本批次。
+- **主要改动**：
+  - [src/client/app.js](../src/client/app.js)：三列布局模型、`moveBlock`、四预设、`solveLayout`、布局页位置下拉与拖拽落位、工具收起与高度备份、右停靠/隐藏窄条、按会话最大化、终端全屏与命令草稿接入、右键菜单和快捷键。
+  - [src/client/tools.js](../src/client/tools.js) / [src/client/monitor-view.js](../src/client/monitor-view.js) / [src/client/terminal-view.js](../src/client/terminal-view.js)：命令页“放入命令输入框”、监控跨区跳转、终端草稿填入与离线只读输入框。
+  - [src/client/polish.css](../src/client/polish.css)：拖拽高亮、标签行横向滚动、收起/最大化/全屏、右栏窄条与布局页样式。
+  - [src/host/storage.js](../src/host/storage.js)：新布局字段校验与旧存档兼容；[client.js](../client.js) 由 `npm run build:client` 重新生成。
+  - 更新 `test/storage-legacy.test.js`、`test/storage-set10.test.js` 对新增布局字段合并断言；旧存档原始 JSON 不改写。
+- **构建与单元测试**：`npm run build:client && npm run check && npm test` 退出码 0；`npm test` 共 411 项，410 通过，1 跳过，0 失败。
+- **浏览器验收**：`node test/browser/verify-stage06-workbench.mjs` 退出码 0，23 组通过，输出 `BROWSER_STAGE06_WORKBENCH_OK 23 groups (isolated host-contract emulation; no real DSH profile or SSH session)`；覆盖默认三列、四预设/自定义/恢复默认持久化、全部合法与非法落位、占用交换/首空位挤出、空列无空白分隔条、右键菜单与下拉一致、拖拽高亮与非法拒绝、工具收起/高度恢复/点击标签与监控跳转、右键与快捷键收起、右栏默认 460 与缩放优先压终端、隐藏窄条与网络恢复、重启保留停靠宽/选中页/隐藏状态、按会话放大/全屏/命令放入与重启清空、未连接会话仍可操作。
+- **既有回归**：`verify.mjs` 通过（`BROWSER_HARNESS_OK`）；`verify-stage01-accessibility.mjs` 通过（9/9 groups、321 assertions、`BROWSER_STAGE01_ACCESSIBILITY_OK`）；`verify-stage01-settings.mjs` 通过（`BROWSER_STAGE01_SETTINGS_OK`）。`verify.mjs` 与无障碍脚本是在最终构建后重跑。
+- **既有测试边界（非本批次范围）**：`verify-tideglass-visual.mjs` 在设置“传输”组断言 6 个控件，而基线 `HEAD` 的 `SETTINGS_META` 已有 7 个 transfer 分组设置项，属既有陈旧断言；`verify-stage01-scope.mjs` 单跑时布局滑块/键盘/重置与双 SSH 会话/分屏段均通过，随后超时在真实 SFTP WRITE 夹具（`first upload running and holding a real SFTP WRITE`）；`verify-stage03-extensions.mjs` 超时在 SFTP 上传记录 `done` 夹具，尚未到旧面板顺序断言；`verify-stage02-jump.mjs` 存在基线已不匹配的旧文案断言。以上未阻塞本阶段交付，后续单独清理既有测试。`test/browser/run.mjs` 已接入 Stage06 脚本，但整套 `run.mjs` 当前仍会被上述既有脚本的陈旧/环境问题阻断，需按脚本单独验证。

@@ -21,7 +21,10 @@ const DB_SIDECARS = [DB_FILE, DB_FILE + '-wal', DB_FILE + '-shm']
 const PROTECTED_STATES = ['pending', 'conflict', 'failed_rollback']
 const ARCHIVE_STATES = new Set(['pending', 'synced', 'conflict', 'failed_rollback'])
 const TOOL_MIN_WIDTH = Object.freeze({ files: 420, transfers: 360, tunnels: 340, processes: 320, network: 300, commands: 280 })
-export const DEFAULT_LAYOUT = Object.freeze({ leftWidth: 280, rightWidth: 560, monitorHeight: 190, terminalHeight: 380, activeTool: 'files' })
+export const LAYOUT_SLOTS = Object.freeze(['lt', 'lb', 'rt', 'rb', 'bottom'])
+export const LAYOUT_BLOCK_SLOTS = Object.freeze({ monitor: Object.freeze(['lt', 'lb', 'rt', 'rb']), sessions: Object.freeze(['lt', 'lb', 'rt', 'rb']), tools: Object.freeze(['bottom', 'rt', 'rb']) })
+export const DEFAULT_LAYOUT_SLOTS = Object.freeze({ monitor: 'lt', sessions: 'lb', tools: 'bottom' })
+export const DEFAULT_LAYOUT = Object.freeze({ leftWidth: 280, rightWidth: 560, monitorHeight: 190, terminalHeight: 380, activeTool: 'files', slots: DEFAULT_LAYOUT_SLOTS, toolsCollapsed: false, toolsSavedHeight: 300, toolsDockWidth: 460, dockHidden: false })
 
 export class ShellDockStorageError extends Error { constructor(code, message, options) { super(message, options); this.name = 'ShellDockStorageError'; this.code = code } }
 export class SchemaTooNewError extends ShellDockStorageError { constructor(version) { super('SCHEMA_TOO_NEW', `shelldock.db 的 schema 版本 ${version} 高于本程序支持的 ${SCHEMA_VERSION}；已只读拒绝，不会改写`) ; this.found = version } }
@@ -135,12 +138,19 @@ const MIGRATION_V3 = `ALTER TABLE hosts ADD COLUMN options_json TEXT NOT NULL DE
 
 export function validateLayout(input) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new ShellDockStorageError('INVALID_LAYOUT', '布局必须是对象')
-  const bounds = { leftWidth: [240, 420], rightWidth: [280, 960], monitorHeight: [110, 640], terminalHeight: [300, 1600] }
-  if (Object.keys(input).some(key => key !== 'activeTool' && !Object.hasOwn(bounds, key))) throw new ShellDockStorageError('INVALID_LAYOUT', '布局包含未知字段')
+  const bounds = { leftWidth: [240, 420], rightWidth: [280, 960], monitorHeight: [110, 640], terminalHeight: [300, 1600], toolsSavedHeight: [300, 1600], toolsDockWidth: [280, 960] }
+  const extras = ['activeTool', 'slots', 'toolsCollapsed', 'dockHidden']
+  if (Object.keys(input).some(key => !extras.includes(key) && !Object.hasOwn(bounds, key))) throw new ShellDockStorageError('INVALID_LAYOUT', '布局包含未知字段')
   const out = { ...DEFAULT_LAYOUT, ...input }
   for (const [key, [min, max]] of Object.entries(bounds)) { if (!Number.isInteger(out[key]) || out[key] < min || out[key] > max) throw new ShellDockStorageError('INVALID_LAYOUT', `${key} 必须在 ${min}..${max} 之间`) }
   if (!Object.hasOwn(TOOL_MIN_WIDTH, out.activeTool)) throw new ShellDockStorageError('INVALID_LAYOUT', 'activeTool 必须是六个工具页之一')
-  return { leftWidth: out.leftWidth, rightWidth: out.rightWidth, monitorHeight: out.monitorHeight, terminalHeight: out.terminalHeight, activeTool: out.activeTool }
+  if (typeof out.toolsCollapsed !== 'boolean' || typeof out.dockHidden !== 'boolean') throw new ShellDockStorageError('INVALID_LAYOUT', 'toolsCollapsed 与 dockHidden 必须是布尔值')
+  if (out.slots === null || typeof out.slots !== 'object' || Array.isArray(out.slots)) throw new ShellDockStorageError('INVALID_LAYOUT', 'slots 必须是对象')
+  const blocks = ['monitor', 'sessions', 'tools']
+  if (Object.keys(out.slots).some(key => !blocks.includes(key)) || blocks.some(block => !Object.hasOwn(out.slots, block))) throw new ShellDockStorageError('INVALID_LAYOUT', 'slots 必须且只能包含 monitor、sessions、tools')
+  const used = new Set()
+  for (const block of blocks) { const slot = out.slots[block]; if (!LAYOUT_BLOCK_SLOTS[block].includes(slot)) throw new ShellDockStorageError('INVALID_LAYOUT', `${block} 不能放到 ${String(slot)}；该位置不在允许的落位中`); if (used.has(slot)) throw new ShellDockStorageError('INVALID_LAYOUT', `落位 ${slot} 已被占用，一个位置只能放一个区块`); used.add(slot) }
+  return { leftWidth: out.leftWidth, rightWidth: out.rightWidth, monitorHeight: out.monitorHeight, terminalHeight: out.terminalHeight, activeTool: out.activeTool, slots: { monitor: out.slots.monitor, sessions: out.slots.sessions, tools: out.slots.tools }, toolsCollapsed: out.toolsCollapsed, toolsSavedHeight: out.toolsSavedHeight, toolsDockWidth: out.toolsDockWidth, dockHidden: out.dockHidden }
 }
 
 export function openShellDockStore(options = {}) {
@@ -301,7 +311,7 @@ export class ShellDockStore {
       return { values: effective, revision: next, warnings: [] }
     }, 'settings-save')
   }
-  layoutSnapshot() { this.assertOpen(); const row = this.db.prepare('SELECT value_json,revision FROM layout WHERE id=1').get(); let raw; try { raw = JSON.parse(row.value_json) } catch { raw = null }; let value, warnings = []; try { value = validateLayout(raw ?? DEFAULT_LAYOUT) } catch { value = { ...DEFAULT_LAYOUT }; warnings.push('布局存档损坏，已回退默认四区尺寸') }; return { value, revision: row.revision, warnings } }
+  layoutSnapshot() { this.assertOpen(); const row = this.db.prepare('SELECT value_json,revision FROM layout WHERE id=1').get(); let raw; try { raw = JSON.parse(row.value_json) } catch { raw = null }; let value, warnings = []; try { value = validateLayout(raw ?? DEFAULT_LAYOUT) } catch { value = { ...DEFAULT_LAYOUT, slots: { ...DEFAULT_LAYOUT.slots } }; warnings.push('布局存档损坏，已回退默认四区尺寸') }; return { value, revision: row.revision, warnings } }
   saveLayout(layout, baseRevision) {
     this.assertOpen(); const value = validateLayout(layout); const current = this.layoutSnapshot(); if (baseRevision !== undefined && baseRevision !== current.revision) throw new ShellDockStorageError('REVISION_CONFLICT', '布局已在其他窗口更新')
     return this._tx(() => { const inside = this.layoutSnapshot(); if (baseRevision !== undefined && baseRevision !== inside.revision) throw new ShellDockStorageError('REVISION_CONFLICT', '布局已在其他窗口更新'); const next = inside.revision + 1; this.db.prepare('UPDATE layout SET value_json=?,revision=? WHERE id=1').run(JSON.stringify(value), next); this._audit('layout.save', { revision: next }); return { value, revision: next } }, 'layout-save')

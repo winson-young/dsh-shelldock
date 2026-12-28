@@ -77,7 +77,7 @@ export function applyTerminalOutput(cache, channel, output) {
   if (!output.replay && responses.length) return responses.join('');
 }
 
-export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect }) {
+export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert }) {
   const sessionId = activeSession?.sessionId;
   const connected = Boolean(sessionId && activeSession.status === 'connected');
   const local = R.useRef({});
@@ -279,22 +279,35 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     return () => root.removeEventListener('wheel', wheel);
   }, [cache, hasScreen, paint]);
 
+  R.useEffect(() => {
+    if (secondary || !commandInsert || !commandInsert.text) return;
+    setDraft(commandInsert.text);
+    const timer = setTimeout(() => { try { commandRef.current?.focus?.({ preventScroll: true }); } catch {} }, 0);
+    return () => clearTimeout(timer);
+  }, [secondary, commandInsert?.nonce]);
+
   const submitCommand = event => {
     event.preventDefault();
-    if (!writer.current) return;
+    if (!writer.current || !active) return;
     sendInput(draft + '\r'); setDraft('');
   };
   const focusInput = () => { if (!selectedText()) inputRef.current?.focus({ preventScroll: true }); };
   const sessionStatus = activeSession?.status;
+  const commandId = 'sd-command-input' + (secondary ? '-secondary' : '');
+  const commandBar = show => show ? h('form', { className: 'sd-command-bar xd-term-command', onSubmit: submitCommand },
+    h('label', { htmlFor: commandId, className: 'sd-command-prompt', 'aria-label': '命令输入提示符' }, '❯'),
+    h('input', { ref: commandRef, id: commandId, className: 'sd-command-input', type: 'text', placeholder: active ? '输入命令，Enter 发送' : '连接后可发送；可先准备命令', 'aria-label': '命令输入', title: active ? 'Enter 发送命令；点击终端直接交互' : '终端未连接，可先准备命令；连接后再发送', value: draft, onChange: event => setDraft(event.target.value), readOnly: !active, autoComplete: 'off', spellCheck: false }),
+    h('button', { type: 'submit', className: 'sd-btn', disabled: !active || !draft }, '发送')) : null;
   if (!activeSession || sessionStatus === 'empty') {
-    return h('div', { className: 'sd-screen', role: 'log', 'aria-label': '终端状态', tabIndex: 0 },
-      h('div', { className: 'sd-screen-hint' }, h('span', { className: 'sd-screen-prompt' }, 'shelldock:~$ '), '请在左下快速连接选择主机。'));
+    return h('div', { className: 'xd-term xd-term-idle' },
+      h('div', { className: 'sd-screen', role: 'log', 'aria-label': '终端状态', tabIndex: 0 },
+        h('div', { className: 'sd-screen-hint' }, h('span', { className: 'sd-screen-prompt' }, 'shelldock:~$ '), '请在左下快速连接选择主机。')),
+      commandBar(Boolean(commandInsert?.text)));
   }
   const retry = connected ? status === 'closed' || status === 'reconnecting' : ['failed', 'disconnected'].includes(sessionStatus);
   const message = connected ? error : sessionStatus === 'failed' ? '连接失败：' + (activeSession.error || '请检查主机设置。')
     : sessionStatus === 'disconnected' ? 'SSH 连接已断开。' : '正在验证主机并建立 SSH 会话…';
   const cursorShape = cache.channel?.cursorShape || 'block';
-  const commandId = 'sd-command-input' + (secondary ? '-secondary' : '');
   // Never show a previous shell's prompt as the input target of a new one.
   const visible = active && cache.screen !== cache.channel?.emulator ? null : frame;
   const cursor = visible?.cursor;
@@ -313,8 +326,5 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     message && (hasScreen || retry) ? h('div', { className: 'xd-term-status', role: 'status' },
       h('span', null, message),
       retry && onReconnect && activeSession.hostId ? h('button', { type: 'button', className: 'sd-btn', onClick: () => onReconnect(activeSession) }, '重新连接') : null) : null,
-    active && h('form', { className: 'sd-command-bar xd-term-command', onSubmit: submitCommand },
-      h('label', { htmlFor: commandId, className: 'sd-command-prompt', 'aria-label': '命令输入提示符' }, '❯'),
-      h('input', { ref: commandRef, id: commandId, className: 'sd-command-input', type: 'text', placeholder: '输入命令，Enter 发送', 'aria-label': '命令输入', title: 'Enter 发送命令；点击终端直接交互', value: draft, onChange: event => setDraft(event.target.value), autoComplete: 'off', spellCheck: false }),
-      h('button', { type: 'submit', className: 'sd-btn', disabled: !draft }, '发送')));
+    commandBar(active || Boolean(commandInsert?.text)));
 }

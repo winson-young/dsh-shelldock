@@ -869,3 +869,55 @@
 .sd-tab-menu button:hover:not(:disabled),.sd-tab-menu button:focus-visible { background:#24445e; outline:1px solid #6cc7ff }
 .sd-tab-menu button:disabled { opacity:.42; cursor:default }
 .xd-term-status { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+
+/* Stage 06: workbench layout, docking, collapse, maximize, drag/drop */
+.sd-root .sd-zone-head[draggable="true"], .sd-root .sd-tabs-row[draggable="true"] { cursor: grab; }
+.sd-root .sd-zone.sd-drop-target { outline: 2px dashed var(--sd-accent); outline-offset: -4px; box-shadow: 0 0 0 4px #24bfa824, 0 18px 44px -26px #24bfa8; }
+.sd-root .sd-zone.sd-drop-target::after { content: "交换 / 移到这里"; position: absolute; right: 10px; top: 7px; z-index: 4; font-size: 10px; color: #d7fff6; background: #0e3e3aee; border: 1px solid #2e9d91; border-radius: 6px; padding: 3px 6px; pointer-events: none; }
+.sd-root .sd-tabs-row { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; border-bottom: 1px solid var(--sd-border); background: #ffffff02; }
+.sd-root .sd-tabs-row .sd-tabs { flex: 1 1 auto; min-width: 0; overflow-x: auto; border-bottom: none; }
+.sd-root .sd-tab-tools { display: flex; align-items: center; gap: 4px; flex: none; padding: 0 6px 5px 0; }
+.sd-root .sd-tab-action { padding: 4px 7px; font-size: 10.5px; white-space: nowrap; }
+.sd-root .sd-zone.sd-collapsed .sd-zone-head { display: none; }
+.sd-root .sd-zone.sd-collapsed .sd-tools-body { flex: none; min-height: 0; padding: 0; overflow: hidden; }
+.sd-root .sd-zone.sd-collapsed .sd-tools-body > .sd-body { display: none; }
+.sd-root .sd-zone.sd-collapsed .sd-tabs-row { border-bottom: none; border-radius: 0 0 17px 17px; }
+.sd-root .sd-zone.sd-maximized { height: 100%; }
+.sd-root .sd-zone-maximized .sd-tools-body > .sd-body { flex: 1 1 auto; min-height: 0; }
+.sd-root .sd-dock-col { min-width: 0; }
+.sd-root .sd-dock-strip { appearance: none; border: 1px dashed #3c6470; border-radius: 14px; background: linear-gradient(180deg, #102c35, #071821); color: var(--sd-accent); align-self: stretch; justify-self: stretch; min-width: 0; min-height: 0; padding: 10px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font: inherit; font-size: 13px; }
+.sd-root .sd-dock-strip:hover, .sd-root .sd-dock-strip:focus-visible { border-color: var(--sd-accent); background: #12333d; outline: none; box-shadow: 0 0 0 2px #24bfa833; }
+.sd-root .sd-dock-strip-text { writing-mode: vertical-rl; font-size: 10px; letter-spacing: 2px; color: #9ecac6; }
+.sd-root .sd-grid.stacked .sd-dock-strip { min-height: 46px; flex-direction: row; padding: 0 12px; }
+.sd-root .sd-grid.stacked .sd-dock-strip-text { writing-mode: horizontal-tb; }
+.sd-root .sd-grid.stacked .sd-dock-col { display: flex; flex-direction: column; gap: 8px; }
+.sd-root .sd-grid.stacked .sd-dock-col > .sd-zone { min-height: 200px; }
+.sd-root .sd-maximized > .sd-zone { min-height: 300px; }
+.sd-root .sd-layout-pop { display: grid; gap: 10px; }
+.sd-root .sd-layout-section { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+.sd-root .sd-layout-caption { font-size: 11px; font-weight: 620; color: #c6e8e4; }
+.sd-root .sd-preset-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.sd-root .sd-preset[aria-pressed="true"] { border-color: var(--sd-accent); color: #d6fff8; background: #24bfa81f; box-shadow: inset 0 0 0 1px #24bfa833; }
+.sd-root .sd-preset-note { font-size: 10.5px; color: var(--sd-muted); }
+.sd-root .sd-layout-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; }
+.sd-root .sd-slot-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 8px; }
+.sd-root .sd-slot-field select { width: 100%; box-sizing: border-box; border: 1px solid #38516a; border-radius: 7px; padding: 6px 8px; background: #0b1724; color: var(--sd-text); font-size: 12px; }
+.sd-root .sd-slot-field select:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }
+.sd-root .sd-panel-menu { width: min(238px, 96vw); }
+.sd-root .sd-menu-caption { padding: 7px 10px 4px; font-size: 10.5px; color: #9ebdc0; }
+.sd-root .sd-panel-menu button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sd-root .sd-panel-menu button[aria-current="true"]::after { content: "当前"; font-size: 9px; color: #7ee9d4; border: 1px solid #2b716a; border-radius: 4px; padding: 1px 4px; }
+.sd-root .sd-menu-sep { height: 1px; margin: 5px 4px; background: #ffffff18; }
+.sd-root .xd-monitor-jumps { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.sd-root .xd-monitor-jumps button { appearance: none; border: 1px solid #2c5560; border-radius: 6px; background: #0c2530; color: #bfe9e3; font: inherit; font-size: 10.5px; padding: 4px 8px; cursor: pointer; }
+.sd-root .xd-monitor-jumps button:hover, .sd-root .xd-monitor-jumps button:focus-visible { border-color: var(--sd-accent); color: #e9fff9; outline: none; }
+.sd-root .sd-command-insert { white-space: nowrap; }
+.sd-root .sd-terminal-fullscreen { min-height: 100vh; background: #071019; padding: 0; }
+.sd-root .sd-fullscreen-shell { padding: 0; gap: 0; height: 100vh; width: 100vw; max-width: none; }
+.sd-root .sd-fullscreen-grid { flex: 1; min-height: 0; height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; }
+.sd-root .sd-fullscreen-grid > .sd-terminal { height: 100%; border-radius: 0; border: none; }
+.sd-root .sd-fullscreen-hint { position: fixed; right: 12px; bottom: 8px; z-index: 20; pointer-events: none; padding: 4px 8px; border-radius: 7px; background: #071019cc; border: 1px solid #274455; color: #9fc8cf; font-size: 10.5px; }
+.sd-root .sd-zone-actions-inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sd-root .sd-tabs-list .sd-session-tab.sd-tab-selected { background: color-mix(in srgb, var(--sd-accent) 20%, var(--sd-panel2)); border-color: var(--sd-accent); }
+
+.sd-root .sd-tabs-row .sd-tabs { background-color: var(--sd-panel, #0b1c26); background-image: linear-gradient(180deg, rgba(255,255,255,.018), rgba(2,14,23,.27)); }

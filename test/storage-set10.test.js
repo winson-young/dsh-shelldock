@@ -282,7 +282,7 @@ test('SET-10/2 previous v1 schema upgrades in place, keeps old data, and legacy 
     assert.equal(store.settingsSnapshot().revision, 2)
     assert.equal(store.settingsSnapshot().values['layout.showGrid'], false)
     assert.equal(store.settingsSnapshot().values['terminal.copyOnSelect'], true)
-    assert.deepEqual(store.layoutSnapshot(), { value: OLD_LAYOUT, revision: 2, warnings: [] })
+    assert.deepEqual(store.layoutSnapshot(), { value: { ...DEFAULT_LAYOUT, ...OLD_LAYOUT, slots: { ...DEFAULT_LAYOUT.slots } }, revision: 2, warnings: [] })
     assert.equal(store.readArchive('old.theme').data.equals(OLD_THEME), true)
     assert.equal(store.listArchives().length, 1)
     const backupsDir = path.join(dir, 'backups')

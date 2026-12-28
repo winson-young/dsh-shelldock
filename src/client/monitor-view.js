@@ -1,6 +1,6 @@
 /** Live session monitor panel. CPU / memory / network throughput plus host identity; poll cadence follows the saved monitor.refreshMs setting immediately. */
 import { execDisabledNotice, formatBytes } from './tools.js';
-export function MonitorPanel({ h, R, api, activeSession, settings, onStatus, compact = false }) {
+export function MonitorPanel({ h, R, api, activeSession, settings, onStatus, onJump, compact = false }) {
   const [result, setResult] = R.useState(null);
   const sessionId = activeSession?.sessionId;
   const connected = activeSession?.status === 'connected' && Boolean(sessionId);
@@ -56,5 +56,8 @@ export function MonitorPanel({ h, R, api, activeSession, settings, onStatus, com
       h('div', { className: 'sd-metric xd-cpu-metric' }, h('div', { className: 'sd-metric-label' }, 'CPU'), h('div', { className: 'sd-metric-value' }, cpu, h('small', null, '%'))),
       h('div', { className: 'sd-metric xd-mem-metric' }, h('div', { className: 'sd-metric-label' }, '内存'), h('div', { className: 'sd-metric-value' }, mem, h('small', null, '%'))),
       h('div', { className: 'sd-metric xd-net-metric' }, h('div', { className: 'sd-metric-label' }, compact ? '网络' : '网络 ↓ / ↑'), h('div', { className: 'sd-metric-value xd-netvalue' }, net))),
-    h('div', { className: 'xd-monitor-id', title: identity }, connected ? (error ? '监控异常：' + error : identity) : identity));
+    h('div', { className: 'xd-monitor-id', title: identity }, connected ? (error ? '监控异常：' + error : identity) : identity),
+    onJump ? h('div', { className: 'xd-monitor-jumps', role: 'group', 'aria-label': '从监控跳转到工具页' },
+      h('button', { type: 'button', className: 'sd-btn ghost', 'data-monitor-jump': 'processes', onClick: () => onJump('processes') }, '查看进程'),
+      h('button', { type: 'button', className: 'sd-btn ghost', 'data-monitor-jump': 'network', onClick: () => onJump('network') }, '查看网络')) : null);
 }

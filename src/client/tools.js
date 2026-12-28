@@ -130,13 +130,13 @@ const DEFAULT_COMMANDS = [
 ];
 const COMMANDS_KEY = 'shelldock.quickCommands.v1';
 function loadCommands() { try { const raw = JSON.parse(window.localStorage.getItem(COMMANDS_KEY) || 'null'); if (Array.isArray(raw)) return raw.filter(x => x && typeof x.name === 'string' && typeof x.command === 'string').slice(0, 50); } catch {} return DEFAULT_COMMANDS.map(x => ({ ...x })); }
-function CommandsTool({ h, R, api, sessionId }) {
+function CommandsTool({ h, R, api, sessionId, onInsert }) {
   const [commands, setCommands] = R.useState(loadCommands); const [name, setName] = R.useState(''); const [command, setCommand] = R.useState(''); const [result, setResult] = R.useState(null); const [busy, setBusy] = R.useState(''); const [error, setError] = R.useState('');
   const persist = next => { setCommands(next); try { window.localStorage.setItem(COMMANDS_KEY, JSON.stringify(next)); } catch {} };
   const add = event => { event.preventDefault(); const n = name.trim(), c = command.trim(); if (!n || !c) return; persist([...commands, { name: n, command: c }]); setName(''); setCommand(''); };
   const run = async cmd => { if (!sessionId) return; setBusy(cmd.command); setError(''); try { const res = await api('/commands/run', { method: 'POST', body: { sessionId, command: cmd.command } }); setResult({ ...res, label: cmd.name, command: cmd.command }); } catch (err) { setError(errorText(err)); } finally { setBusy(''); } };
   return h('div', { className: 'xd-tool xd-commands' },
-    h('div', { className: 'xd-quicklist', role: 'list', 'aria-label': '快捷命令' }, commands.map((cmd, index) => h('div', { key: index, className: 'xd-quickrow', role: 'listitem' }, h('button', { type: 'button', className: 'sd-btn', disabled: !sessionId || Boolean(busy), onClick: () => run(cmd), title: cmd.command }, busy === cmd.command ? '执行中…' : '运行 ' + cmd.name), h('code', { className: 'xd-quickcmd' }, cmd.command), h('button', { type: 'button', className: 'sd-iconbtn', 'aria-label': '删除快捷命令 ' + cmd.name, onClick: () => persist(commands.filter((_, i) => i !== index)) }, '×')))),
+    h('div', { className: 'xd-quicklist', role: 'list', 'aria-label': '快捷命令' }, commands.map((cmd, index) => h('div', { key: index, className: 'xd-quickrow', role: 'listitem' }, h('button', { type: 'button', className: 'sd-btn', disabled: !sessionId || Boolean(busy), onClick: () => run(cmd), title: cmd.command }, busy === cmd.command ? '执行中…' : '运行 ' + cmd.name), h('button', { type: 'button', className: 'sd-btn ghost xd-command-insert', 'data-command-insert': cmd.name, disabled: typeof onInsert !== 'function', title: '放入命令输入框，不会自动发送', onClick: () => onInsert?.(cmd.command) }, '放入命令输入框'), h('code', { className: 'xd-quickcmd' }, cmd.command), h('button', { type: 'button', className: 'sd-iconbtn', 'aria-label': '删除快捷命令 ' + cmd.name, onClick: () => persist(commands.filter((_, i) => i !== index)) }, '×')))),
     h('form', { className: 'xd-quickadd', onSubmit: add }, h('input', { className: 'sd-input', 'aria-label': '快捷命令名称', placeholder: '名称', value: name, onChange: event => setName(event.target.value), maxLength: 40 }), h('input', { className: 'sd-input xd-quickadd-cmd', 'aria-label': '快捷命令内容', placeholder: '要执行的命令，例如 uptime', value: command, onChange: event => setCommand(event.target.value), maxLength: 2000, spellCheck: false }), h('button', { type: 'submit', className: 'sd-btn ghost', disabled: !name.trim() || !command.trim() }, '添加快捷命令')),
     h('div', { className: 'xd-hint' }, '快捷命令通过当前 SSH 会话执行并返回退出码与标准输出；完整交互式操作请使用右上终端。'),
     error ? h('div', { className: 'sd-banner error', role: 'status' }, '命令执行失败：' + error) : null,
@@ -169,6 +169,12 @@ export function ToolsPane(props) {
   const { h, tool, activeSession } = props; const sid = activeSession && activeSession.sessionId; const connected = activeSession && activeSession.status === 'connected';
   if (tool.id === 'transfers') return h(TransfersTool, props);
   if (tool.id === 'tunnels') return h(TunnelsTool, props);
+  // 命令页的“放入命令输入框”只编辑当前终端草稿，不依赖 SSH 连接或 exec 通道；
+  // 断线、连接失败、exec 禁用或尚未连接时仍可使用，运行按钮仅在有可用会话时启用。
+  if (tool.id === 'commands' && !(connected && sid && activeSession.execEnabled === true)) {
+    const execDisabled = connected && sid && activeSession.execEnabled !== true;
+    return h('div', { className: 'xd-tool xd-commands-wrap' }, execDisabled ? execDisabledNotice(h, tool.label) : null, h(CommandsTool, { ...props, key: execDisabled ? 'commands-disabled' : 'commands-offline', sessionId: undefined }));
+  }
   if (!connected || !sid) {
     if (sid) return h(SessionUnavailable, props);
     return h('div', { className: 'xd-tool xd-placeholder', role: 'status' }, h('strong', null, tool.label + ' · 等待已连接的 SSH 会话'), h('p', null, tool.hint + '。建立连接后此页自动载入当前会话的数据；尚未连接时不会展示模拟内容。'));
