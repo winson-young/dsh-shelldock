@@ -74,23 +74,11 @@
 }
 .sd-root ::-webkit-scrollbar-thumb:hover { background: rgba(100, 240, 207, .5); background-clip: padding-box; }
 
-/* ── 02 · Masthead, jewel mark and status lamps ─────────────────────── */
+/* ── 02 · Masthead, harbor mark and status lamps ─────────────────────── */
 .sd-root .sd-top { padding: 0 2px; gap: 12px 16px; align-items: center; }
 .sd-root .sd-brand { gap: 12px; }
-.sd-root .sd-mark {
-  position: relative;
-  width: 42px;
-  height: 42px;
-  border-radius: 13px;
-  color: #042c2a;
-  background:
-    radial-gradient(circle at 30% 18%, rgba(255, 255, 255, .7), transparent 36%),
-    linear-gradient(140deg, #9efcea 0%, #52e6ce 34%, #2fc9bd 61%, #288fb9 100%);
-  box-shadow: 0 11px 28px -9px rgba(100, 240, 207, .68), 0 2px 8px rgba(0, 20, 24, .5), inset 0 1px 0 rgba(255, 255, 255, .64), inset 0 -2px 5px rgba(5, 72, 68, .26);
-  transition: transform .32s cubic-bezier(.2, .8, .2, 1), box-shadow .32s ease;
-}
-.sd-root .sd-mark svg { position: relative; z-index: 1; width: 24px; height: 24px; filter: drop-shadow(0 1px 1px rgba(255, 255, 255, .42)); }
-.sd-root .sd-brand:hover .sd-mark { transform: translateY(-2px) rotate(-3deg); box-shadow: 0 15px 34px -8px rgba(100, 240, 207, .8), 0 3px 10px rgba(0, 20, 24, .5), inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 -2px 5px rgba(5, 72, 68, .22); }
+.sd-root .sd-mark { transition: transform .32s cubic-bezier(.2, .8, .2, 1); }
+.sd-root .sd-brand:hover .sd-mark { transform: translateY(-2px) rotate(-3deg); }
 .sd-root .sd-title {
   margin: 0;
   font-family: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
@@ -699,7 +687,7 @@
 @media (max-width: 900px) {
   .sd-root .sd-shell { padding: 7px 8px; gap: 6px; }
   .sd-root .sd-top { padding: 1px 2px 2px; gap: 9px 10px; }
-  .sd-root .sd-mark { width: 38px; height: 38px; border-radius: 12px; }
+  .sd-root .sd-mark { width: 38px; height: 38px; }
   .sd-root .sd-title { font-size: 20px; }
   .sd-root .sd-sub { font-size: 8.5px; letter-spacing: .125em; }
   .sd-root .sd-badge { height: 28px; padding: 0 9px; font-size: 10px; }
@@ -714,8 +702,7 @@
   .sd-root .sd-shell { padding: 6px; }
   .sd-root .sd-brand { align-items: flex-start; gap: 8px; min-width: 0; }
   .sd-root .sd-brand > div:last-child { min-width: 0; }
-  .sd-root .sd-mark { width: 32px; height: 32px; border-radius: 10px; }
-  .sd-root .sd-mark svg { width: 20px; height: 20px; }
+  .sd-root .sd-mark { width: 32px; height: 32px; }
   .sd-root .sd-title { font-size: 17px; line-height: 1.18; letter-spacing: .025em; white-space: normal; overflow-wrap: anywhere; }
   .sd-root .sd-sub { margin-top: 3px; font-size: 8.5px; line-height: 1.5; letter-spacing: .06em; white-space: normal; }
   .sd-root .sd-sub::before { display: none; }

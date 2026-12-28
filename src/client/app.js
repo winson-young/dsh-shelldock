@@ -273,6 +273,9 @@
         return data;
       }
 
+      function BrandIcon({ size = 20, className } = {}) {
+        return h("img", { src: window.__ShellDockExt.brandIcon, width: size, height: size, className, alt: "", "aria-hidden": true, draggable: false });
+      }
       function Icon({ size = 18 }) { return h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true }, h("path", { d: "M3 15c3-1 4-5 7-5s4 3 7 2 3-5 4-7", stroke: "currentColor", strokeWidth: "1.7", strokeLinecap: "round" }), h("path", { d: "M3 19h18M5 19v-4m0 0h9l2-4H5v4Z", stroke: "currentColor", strokeWidth: "1.7", strokeLinejoin: "round" })); }
 
       const STYLE = `
@@ -288,7 +291,7 @@
         .sd-floating{position:absolute;z-index:80;top:calc(100% + 6px);right:0;width:min(620px,100%);max-height:max(120px,calc(100dvh - 180px));overflow:auto;border-radius:15px;box-shadow:0 18px 40px #0008}
         .sd-floating .sd-key-help{background:var(--sd-panel2,#172435)}
 
-.sd-brand{display:flex;align-items:center;gap:10px;min-width:0}.sd-mark{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:#062421;background:linear-gradient(135deg,var(--sd-accent),var(--sd-accent2));box-shadow:0 4px 18px #24bfa833;flex:none}
+.sd-brand{display:flex;align-items:center;gap:10px;min-width:0}.sd-mark{display:block;flex:none}
 .sd-title{margin:0;font-size:17px;letter-spacing:.04em;font-weight:680}.sd-sub{font-size:11px;color:var(--sd-muted);letter-spacing:.06em;margin-top:2px}
 .sd-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sd-badge,.sd-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--sd-border);border-radius:999px;padding:4px 9px;font-size:11px;color:var(--sd-muted);background:#ffffff05;white-space:nowrap}
@@ -1169,7 +1172,7 @@
         return h("div", { className: "sd-root", ref: rootRef, "data-reduce-motion": String(Boolean(settings["general.reduceMotion"])), "data-grid": String(settings["layout.showGrid"]) },
           h("style", null, STYLE + STAGE2_STYLE + (window.__ShellDockExt?.STYLE || "")),
           h("div", { className: "sd-shell" },
-            h("header", { className: "sd-top", ref: headerRef }, h("div", { className: "sd-brand" }, h("div", { className: "sd-mark" }, h(Icon, { size: 22 })), h("div", null, h("h1", { className: "sd-title" }, "远港 · ShellDock"), h("div", { className: "sd-sub" }, "DSH NATIVE WORKBENCH · STAGE 06"))), h("div", { className: "sd-actions" }, h("span", { className: "sd-badge" }, h(StatusDot, { active: connectedCount > 0, label: connectedCount > 0 ? connectedCount + " 个 SSH 会话已连接" : connectingCount > 0 ? "正在建立 SSH 会话" : "尚未连接任何会话" }), liveTabs.length ? liveTabs.length + " 个会话" : "尚未连接"), h("button", { className: "sd-btn ghost", "aria-expanded": layoutPanel, "aria-controls": "sd-layout-panel", onClick: () => setPopover(layoutPanel ? null : "sd-layout-panel") }, "布局与尺寸"), h("button", { className: "sd-btn ghost", "aria-expanded": keyboardHelp, "aria-controls": "sd-keyboard-help", onClick: () => setPopover(keyboardHelp ? null : "sd-keyboard-help") }, "键盘帮助"), h("button", { className: "sd-btn ghost", ref: settingsButtonRef, onClick: event => { setPopover(null); openSettings("general", event.currentTarget); } }, h(IconGear), "选项中心"), h("button", { className: "sd-btn ghost", onClick: () => { setPopover(null); setStorageOpen(true); } }, "存储管理")),
+            h("header", { className: "sd-top", ref: headerRef }, h("div", { className: "sd-brand" }, h(BrandIcon, { className: "sd-mark", size: 42 }), h("div", null, h("h1", { className: "sd-title" }, "远港 · ShellDock"), h("div", { className: "sd-sub" }, "DSH NATIVE WORKBENCH · STAGE 06"))), h("div", { className: "sd-actions" }, h("span", { className: "sd-badge" }, h(StatusDot, { active: connectedCount > 0, label: connectedCount > 0 ? connectedCount + " 个 SSH 会话已连接" : connectingCount > 0 ? "正在建立 SSH 会话" : "尚未连接任何会话" }), liveTabs.length ? liveTabs.length + " 个会话" : "尚未连接"), h("button", { className: "sd-btn ghost", "aria-expanded": layoutPanel, "aria-controls": "sd-layout-panel", onClick: () => setPopover(layoutPanel ? null : "sd-layout-panel") }, "布局与尺寸"), h("button", { className: "sd-btn ghost", "aria-expanded": keyboardHelp, "aria-controls": "sd-keyboard-help", onClick: () => setPopover(keyboardHelp ? null : "sd-keyboard-help") }, "键盘帮助"), h("button", { className: "sd-btn ghost", ref: settingsButtonRef, onClick: event => { setPopover(null); openSettings("general", event.currentTarget); } }, h(IconGear), "选项中心"), h("button", { className: "sd-btn ghost", onClick: () => { setPopover(null); setStorageOpen(true); } }, "存储管理")),
             popover ? h("div", { className: "sd-floating" },
               keyboardHelp ? h("section", { id: "sd-keyboard-help", className: "sd-key-help", role: "region", "aria-label": "键盘操作帮助" }, h("h2", null, "键盘操作"), h("ul", null, h("li", null, "Tab / Shift+Tab：在当前界面内按顺序移动到下一个或上一个控件，Enter 或空格触发按钮。"), h("li", null, "在连接搜索框选中主机后按 Enter 发起连接；首次连接核对中按 Tab 到“核对无误，信任并连接”，再按 Enter。"), h("li", null, "工具页、布局预设与位置选择：方向键或 Home / End 切换选择。"), h("li", null, "「布局与尺寸」内的滑块用方向键调整，分隔条用方向键调整（按住 Shift 加大步长），双击分隔条或按 Enter 恢复默认；区块可拖到另一区块或空槽，也可用右键菜单或位置下拉框完成相同移动。"), h("li", null, "Ctrl+Shift+Enter（macOS 为 Cmd+Enter）切换仅终端全屏，Esc 在无连接时退出；Alt+Shift+T 收起/展开工具标签，Alt+Shift+R 隐藏/恢复右侧栏；布局放大只对当前会话有效。"), h("li", null, "在选项中心或存储管理中按 Esc 关闭；关闭后焦点回到打开它的按钮。终端捕获键盘时，普通 Tab / Shift+Tab 会发送给远端 Shell（补全 / 反向补全）；按 F6 释放键盘捕获，不向远端发送输入，下一次 Tab 可到命令输入和后续控件。"))) : null,
               layoutPanel ? layoutControls : null
@@ -1197,7 +1200,7 @@
       }
 
       function apply(ctx) {
-        ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: -100, label: "远港 ShellDock" }, Icon));
+        ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({ name: "sidebar.panellist", id: PANEL_ID, order: -100, label: "远港 ShellDock" }, BrandIcon));
         ctx.slots.inject("main", function* () {
           yield ctx.slots.register({ name: "main", key: PANEL_ID, label: "远港 ShellDock" }, Workbench);
           let saved = false; try { saved = window.localStorage.getItem("shelldock.activePanel.v1") === "1"; } catch {}
