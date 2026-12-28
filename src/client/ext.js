@@ -8,12 +8,13 @@ import { StoragePanel } from './storage-view.js'
 import STYLE from './ext-style.js'
 import POLISH from './polish.css'
 import FILE_BROWSER from './file-browser.css'
+import { FILE_ICON_STYLE } from './file-icons.js'
 import { invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs } from './file-browser.js'
 
 const ToolsPane = Tools.ToolsPane
 window.__ShellDockExt = Object.freeze({
   EditorProgramPicker,
-  MonitorPanel, TerminalPanel, ToolsPane, StoragePanel, STYLE: STYLE + '\n' + POLISH + '\n' + FILE_BROWSER, invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
+  MonitorPanel, TerminalPanel, ToolsPane, StoragePanel, STYLE: STYLE + '\n' + POLISH + '\n' + FILE_BROWSER + '\n' + FILE_ICON_STYLE, invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
   formatBytes: Tools.formatBytes, formatRate: Tools.formatRate, normalizeTransfer: Tools.normalizeTransfer,
   joinRemote: Tools.joinRemote, parentRemote: Tools.parentRemote, arrayBufferToBase64: Tools.arrayBufferToBase64,
 })

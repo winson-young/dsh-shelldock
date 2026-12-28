@@ -1,6 +1,7 @@
 /** SFTP file browser helpers and UI for Stage 04.1 (FILE-01) and Stage 04.2 (FILE-02). Paths, sorting, filtering and browsing state are session-scoped; the address bar preference is global. */
 
 import { ConflictDialog } from './transfer-dialog.js';
+import { fileIconKind } from './file-icons.js';
 import { collectSelectedFiles, collectDirectoryHandle, collectDataTransfer, collectClipboardItems } from './upload-source.js';
 
 export function remoteParent(path) {
@@ -1256,7 +1257,7 @@ export function LocalDirectoryPicker({ h, R, api, initialPath, onCancel, onSelec
         error ? h('div', { className: 'sd-banner error xd-directory-error', role: 'alert' }, error) : null,
         h('div', { className: 'xd-directory-list', role: 'listbox', 'aria-label': '本机目录内容', 'aria-busy': loading ? 'true' : 'false' },
           !loading && entries.length === 0 ? h('div', { className: 'xd-directory-empty' }, pathKnown ? '此目录为空，可选择它。' : '无法列出目录内容。') : null,
-          entries.map(entry => entry.kind === 'directory' ? h('button', { key: entry.name, type: 'button', className: 'xd-directory-entry', role: 'option', 'aria-selected': 'false', title: join(directory, entry.name), disabled: loading, onClick: () => { dirtyRef.current = false; void load(join(directory, entry.name)); } }, '📁 ', entry.name, ' /') : (entry.kind === 'file' ? h('div', { key: entry.name, className: 'xd-directory-file', role: 'option', 'aria-disabled': 'true' }, '📄 ', entry.name) : null))),
+          entries.map(entry => entry.kind === 'directory' ? h('button', { key: entry.name, type: 'button', className: 'xd-directory-entry', 'data-file-icon': 'folder', role: 'option', 'aria-selected': 'false', title: join(directory, entry.name), disabled: loading, onClick: () => { dirtyRef.current = false; void load(join(directory, entry.name)); } }, entry.name, ' /') : (entry.kind === 'file' ? h('div', { key: entry.name, className: 'xd-directory-file', 'data-file-icon': fileIconKind(entry.name, entry.kind), role: 'option', 'aria-disabled': 'true' }, entry.name) : null))),
         h('p', { className: 'xd-dialog-hint' }, '目标目录必须为绝对路径。确认后才会加入下载队列；已经存在同名项目时先展示冲突决策，取消不会创建下载文件或文件夹。')),
       h('footer', { className: 'sd-dialog-foot xd-dialog-actions' }, h('button', { type: 'button', className: 'sd-btn ghost xd-directory-cancel', onClick: drop }, '取消'), h('button', { type: 'button', className: 'sd-btn primary xd-directory-confirm', disabled: !canChoose, onClick: choose }, '选择此目录'))));
 }
@@ -1660,7 +1661,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
             const editorSession = showEditorInFiles(session) ? session : null;
             const highlighted = !editorSession && matchesBaseline(entry, highlights.get(path));
             return h('tr', { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, 'data-file-name': entry.name, 'data-file-index': index, 'data-file-type': entry.type || 'file', 'data-broken': broken ? 'true' : undefined, 'data-editor-state': editorSession?.state, 'data-editor-sync-state': editorSyncState(editorSession), 'aria-selected': selected, className: (selected ? 'xd-selected' : '') + (broken ? ' xd-broken' : '') + (editorSession ? ' xd-editing' : ''), onClick: event => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onContextMenu: event => openTableMenu(event, entry), onDoubleClick: () => { if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); }, onKeyDown: event => onRowKeyDown(event, entry, index) },
-            h('td', null, h('button', { type: 'button', className: 'xd-filename', tabIndex: -1, title: entry.name + (broken ? '（失效链接）' : ''), onClick: event => { event.stopPropagation(); controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }); }, onDoubleClick: event => { event.stopPropagation(); if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); } }, entry.type === 'directory' ? '📁 ' : entry.type === 'symlink' ? '🔗 ' : '📄 ', entry.name, entry.linkTarget ? ' → ' + entry.linkTarget : ''),
+            h('td', null, h('button', { type: 'button', className: 'xd-filename', 'data-file-icon': fileIconKind(entry.name, entry.type, broken), tabIndex: -1, title: entry.name + (broken ? '（失效链接）' : ''), onClick: event => { event.stopPropagation(); controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }); }, onDoubleClick: event => { event.stopPropagation(); if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); } }, entry.name, entry.linkTarget ? ' → ' + entry.linkTarget : ''),
               editorSession ? h('span', { className: 'xd-editor-mark', 'data-editor-state': editorSession.state, 'data-editor-sync-state': editorSyncState(editorSession),
                 'data-local-missing': editorSession.localMissing || undefined, 'data-editor-session': editorSession.id,
                 title: '外部编辑状态：' + externalEditorStateLabel(editorSession) + ' · ' + (editorSession.hostId || sessionId) + ' · ' + editorSession.remotePath,

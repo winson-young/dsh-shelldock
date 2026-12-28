@@ -612,6 +612,12 @@ try {
   check(alphaMeta.size === "18 B" && alphaMeta.type === "文件" && alphaMeta.perms === "640" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(alphaMeta.mtime) && reportMtime.title === "2024-06-07T08:09:10.000Z" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(reportMtime.text), "rows show formatted size/type/permissions and local full timestamp over raw SFTP mtime")
   const goodRow = pane.locator('tr[data-file-name="good-link.txt"]')
   const brokenRows = pane.locator('tbody tr[data-broken="true"]')
+  const iconOf = node => node.locator('.xd-filename').getAttribute('data-file-icon')
+  check(await iconOf(alphaRow) === 'text' && await iconOf(goodRow) === 'link' && await iconOf(brokenRows.first()) === 'broken', 'folder listing uses distinct text and link icons')
+  check(await alphaRow.locator('.xd-filename').evaluate(el => {
+    const glyph = getComputedStyle(el, '::before')
+    return el.textContent === 'Alpha.txt' && glyph.maskImage !== 'none' && parseFloat(glyph.width) > 0
+  }), 'file glyph is rendered without adding text to names')
   const goodColor = await goodRow.locator(".xd-filename").evaluate(el => getComputedStyle(el).color)
   const brokenColor = await brokenRows.first().locator(".xd-filename").evaluate(el => getComputedStyle(el).color)
   check((await brokenRows.count()) === 2 && JSON.stringify(await brokenRows.evaluateAll(list => list.map(row => row.dataset.fileName))) === JSON.stringify(["broken-a", "broken-z"]) && (await goodRow.locator(".xd-file-type").innerText()) === "链接" && (await goodRow.locator(".xd-filename").innerText()).includes("→ report.txt") && (await goodRow.getAttribute("data-broken")) === null && (await brokenRows.first().locator(".xd-file-type").innerText()) === "失效链接" && (await brokenRows.first().locator(".xd-file-size").innerText()) === "—" && goodColor !== brokenColor, "real SFTP readlink/stat distinguishes valid links from broken links, shows targets and danger styling")
@@ -1602,6 +1608,7 @@ try {
   await row('另存下载.txt').click({ button: 'right' }); await menuItem('下载到…').click(); await picker046Ui.waitFor({ state: 'visible' })
   const pickerInput046b = picker046Ui.locator('.xd-directory-input'); await until(async () => await picker046Ui.locator('.xd-directory-go').isEnabled(), 'save-as picker ready'); await pickerInput046b.fill(picker046); await picker046Ui.locator('.xd-directory-go').click()
   await until(async () => (await picker046Ui.locator('.xd-directory-current').innerText()).includes(picker046), 'save-as picker lists an existing absolute directory')
+  check(await picker046Ui.locator('.xd-directory-entry[data-file-icon=folder]').count() > 0, 'local target picker uses the shared folder glyph')
   const subdirEntry046 = picker046Ui.locator('.xd-directory-entry', { hasText: '另存子目录 乙' }); await subdirEntry046.waitFor({ state: 'visible' }); await subdirEntry046.click()
   await until(async () => (await picker046Ui.locator('.xd-directory-current').innerText()).includes(chooser046) && (await pickerInput046b.inputValue()) === chooser046, 'save-as picker descends into the chosen subdirectory')
   const beforeRightSave046 = (await list046()).map(item => item.id); await picker046Ui.locator('.xd-directory-confirm').click(); await toast046('已加入下载队列：1 项'); await picker046Ui.waitFor({ state: 'detached' })

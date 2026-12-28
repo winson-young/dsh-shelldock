@@ -45,6 +45,14 @@
 .xd-files .xd-files-table td, .xd-files .xd-files-table th { white-space:nowrap; }
 .xd-files .xd-files-table td:first-child { white-space:normal; overflow-wrap:anywhere; }
 .xd-files .xd-files-table tr:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }
+/* Decorative icons keep the button name, click target and keyboard semantics intact. */
+.sd-root [data-file-icon]::before {
+  content:""; display:inline-block; width:16px; height:16px; flex:0 0 16px;
+  vertical-align:-3px; mask-repeat:no-repeat; mask-position:center; mask-size:contain;
+  pointer-events:none;
+}
+.xd-files .xd-filename[data-file-icon]::before { margin-inline-end:5px; }
+.xd-directory-file[data-file-icon]::before { opacity:.7; }
 .xd-files .xd-files-table tr[aria-selected=true] .xd-filename { color:#e2fffa; }
 .xd-files .xd-file-search { display:flex; align-items:center; gap:2px; flex:0 1 204px; min-width:148px; }
 .xd-files .xd-file-search-input { flex:1 1 0; width:auto; min-width:90px; height:30px; padding:2px 8px; }
