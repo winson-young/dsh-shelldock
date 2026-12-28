@@ -73,6 +73,11 @@ try {
   saved = (await get('/bootstrap')).layout.value;
   const monitors = page.locator('[data-testid=sep-monitor]'); await monitors.focus(); await page.keyboard.press('ArrowDown');
   await until(async () => (await get('/bootstrap')).layout.value.monitorHeight === 202, 'monitor keyboard commit');
+  // The terminal height separator belongs to the bottom-tools preset.
+  await page.locator('[aria-controls=sd-layout-panel]').click();
+  await page.locator('[data-preset=blueprint]').click();
+  await page.locator('[aria-controls=sd-layout-panel]').click();
+  await until(async () => (await get('/bootstrap')).layout.value.slots.tools === 'bottom', 'bottom tool preset committed');
   const terminal = page.locator('[data-testid=sep-terminal]'); await terminal.focus(); await page.keyboard.press('ArrowUp');
   await until(async () => (await get('/bootstrap')).layout.value.terminalHeight === 368, 'terminal keyboard commit');
   console.log('PASS four directional keyboard changes accepted by SQLite validation');

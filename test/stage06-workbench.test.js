@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
+import { DEFAULT_LAYOUT, validateLayout } from '../src/host/storage.js'
 
 function browserModule(storage) {
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
@@ -16,15 +17,24 @@ const t = browserModule(undefined).__test
 const base = () => ({ ...t.DEFAULT_LAYOUT, slots: { ...t.DEFAULT_SLOTS } })
 
 test('Stage 06: default layout, slot whitelist and four presets are canonical', () => {
-  assert.deepEqual({ ...t.DEFAULT_LAYOUT.slots }, { monitor: 'lt', sessions: 'lb', tools: 'bottom' })
+  assert.deepEqual(JSON.parse(JSON.stringify(t.DEFAULT_LAYOUT)), DEFAULT_LAYOUT)
+  for (const width of [null, 280, 460, 830, 960]) {
+    const layout = validateLayout({ ...DEFAULT_LAYOUT, toolsDockWidth: width })
+    assert.equal(t.normalizeBootstrap({ layout: { value: layout } }).layout.value.toolsDockWidth, width)
+  }
+  for (const width of [0, 279, 961, 'auto', false]) {
+    assert.throws(() => validateLayout({ toolsDockWidth: width }), { code: 'INVALID_LAYOUT' })
+  }
+  assert.deepEqual({ ...t.DEFAULT_LAYOUT.slots }, { monitor: 'lt', sessions: 'lb', tools: 'rt' })
   for (const key of ['toolsCollapsed','dockHidden']) assert.equal(t.DEFAULT_LAYOUT[key], false)
-  assert.equal(t.DEFAULT_LAYOUT.toolsDockWidth, 460)
+  assert.equal(t.DEFAULT_LAYOUT.toolsDockWidth, null)
+  assert.equal(t.matchPreset(base()).id, 'tools-right')
   assert.equal(t.DEFAULT_LAYOUT.toolsSavedHeight, 300)
   assert.deepEqual([...t.SLOT_IDS], ['lt','lb','rt','rb','bottom'])
   assert.deepEqual([...t.BLOCK_SLOTS.monitor], ['lt','lb','rt','rb'])
   assert.deepEqual([...t.BLOCK_SLOTS.sessions], ['lt','lb','rt','rb'])
   assert.deepEqual([...t.BLOCK_SLOTS.tools], ['bottom','rt','rb'])
-  assert.deepEqual([...t.LAYOUT_PRESETS].map(p => p.label), ['功能蓝本默认','会话列表在上','面板在右','监控在右'])
+  assert.deepEqual([...t.LAYOUT_PRESETS].map(p => p.label), ['面板在下','会话列表在上','面板在右','监控在右'])
   const expected = [{ monitor:'lt', sessions:'lb', tools:'bottom' }, { monitor:'lb', sessions:'lt', tools:'bottom' }, { monitor:'lt', sessions:'lb', tools:'rt' }, { monitor:'rt', sessions:'lt', tools:'bottom' }]
   t.LAYOUT_PRESETS.forEach((preset, index) => {
     assert.deepEqual({ ...preset.slots }, expected[index])
@@ -48,13 +58,13 @@ test('Stage 06: moveBlock rejects illegal targets, swaps occupants and evicts to
   assert.equal(t.moveBlock(base(), 'unknown', 'lt').ok, false)
   const same = t.moveBlock(base(), 'monitor', 'lt')
   assert.deepEqual({ ok: same.ok, changed: same.changed }, { ok: true, changed: false })
-  const empty = t.moveBlock(base(), 'monitor', 'rt')
+  const empty = t.moveBlock(base(), 'monitor', 'rb')
   assert.equal(empty.ok, true)
-  assert.deepEqual({ ...empty.slots }, { monitor:'rt', sessions:'lb', tools:'bottom' })
+  assert.deepEqual({ ...empty.slots }, { monitor:'rb', sessions:'lb', tools:'rt' })
   assert.equal(Object.values(empty.slots).length, 3)
   const swapped = t.moveBlock(base(), 'sessions', 'lt')
   assert.equal(swapped.swapped, 'monitor')
-  assert.deepEqual({ ...swapped.slots }, { monitor:'lb', sessions:'lt', tools:'bottom' })
+  assert.deepEqual({ ...swapped.slots }, { monitor:'lb', sessions:'lt', tools:'rt' })
   const evicted = t.moveBlock({ ...base(), slots: { monitor:'lt', sessions:'rt', tools:'bottom' } }, 'tools', 'rt')
   assert.equal(evicted.evicted, 'sessions')
   assert.equal(evicted.evictedTo, 'lb')
@@ -70,7 +80,7 @@ test('Stage 06: moveBlock rejects illegal targets, swaps occupants and evicts to
       const result = t.moveBlock(base(), block, slot)
       assert.equal(result.ok, true, `${block} -> ${slot}`)
       assert.equal(new Set(Object.values(result.slots)).size, 3, `${block} -> ${slot} leaves no duplicate slot`)
-      assert.equal(Object.values(result.slots).includes('bottom') || block === 'tools' || result.slots.tools === 'bottom', true, `${block} -> ${slot} keeps tools legal`)
+      assert.equal(t.BLOCK_SLOTS.tools.includes(result.slots.tools), true, `${block} -> ${slot} keeps tools legal`)
     }
   }
   const packed = t.moveBlock({ ...base(), slots: { monitor:'rt', sessions:'rb', tools:'bottom' } }, 'tools', 'rt')
@@ -102,8 +112,22 @@ test('Stage 06: sanitizeLayout keeps only known fields and clamps/repairs each i
   assert.deepEqual({ ...goodClean.slots }, { monitor:'rt', sessions:'lb', tools:'bottom' })
 })
 
-test('Stage 06: solveLayout keeps legacy default geometry and lays out docked, hidden, collapsed and stacked states', () => {
-  const layout = { ...base(), terminalHeight: 380, toolsDockWidth: 460 }
+test('Stage 06: automatic dock shares the workspace; saved widths override it', () => {
+  for (const [width, expected] of [[1106, 460], [1440, 490], [1920, 690], [2260, 830], [2800, 830]]) {
+    const plan = t.solveLayout(base(), width, 900)
+    assert.equal(plan.dockWidth, expected)
+    assert.equal(plan.mainRows, 'minmax(0,1fr)')
+    assert.ok(width - plan.leftWidth - 32 - expected >= 300)
+  }
+  const saved = { ...base(), toolsDockWidth: 580 }
+  assert.equal(t.solveLayout(saved, 1920, 900).dockWidth, 580)
+  assert.equal(t.solveLayout(saved, 1050, 900).dockWidth, 438)
+  assert.equal(t.solveLayout(saved, 1920, 900).dockWidth, 580)
+  assert.equal(t.sanitizeLayout(base()).toolsDockWidth, null)
+})
+
+test('Stage 06: solveLayout keeps bottom preset geometry and lays out docked, hidden, collapsed and stacked states', () => {
+  const layout = { ...base(), slots: t.LAYOUT_PRESETS.find(p => p.id === 'blueprint').slots, terminalHeight: 380, toolsDockWidth: 460 }
   const legacy = t.solveLayout(layout, 1360, 760)
   const old = t.solveGeometry(1360, layout)
   assert.equal(legacy.stacked, false)

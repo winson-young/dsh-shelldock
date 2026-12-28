@@ -124,7 +124,7 @@ test('legacy directory import applies settings/layout/hosts, stores redacted dra
     assert.equal(Object.hasOwn(snap.values, 'general.language'), false)
     assert.equal(snap.values['terminal.cursorStyle'], 'block')
     assert.equal(snap.revision, 1)
-    assert.deepEqual(store.layoutSnapshot().value, { ...DEFAULT_LAYOUT, ...LAYOUT_VALUE, slots: { ...DEFAULT_LAYOUT.slots } })
+    assert.deepEqual(store.layoutSnapshot().value, { ...DEFAULT_LAYOUT, ...LAYOUT_VALUE, slots: { ...DEFAULT_LAYOUT.slots, tools: 'bottom' }, toolsDockWidth: 460 })
     // Drafts and history land as pending archives, redacted before storage.
     assert.equal(result.imported.drafts.ids.length, 2)
     for (const id of result.imported.drafts.ids) {

@@ -470,29 +470,29 @@ try {
   assert.equal(layoutBefore.leftWidth, 280)
   assert.equal(layoutBefore.monitorHeight, 190)
   assert.equal(layoutBefore.terminalHeight, 380)
-  const rightSlider = layoutPanel.getByRole("slider", { name: "调整右栏最小宽度", exact: true })
+  const rightSlider = layoutPanel.getByRole("slider", { name: "调整右栏宽度", exact: true })
   assert.equal(await rightSlider.getAttribute("step"), "10")
   await rightSlider.focus()
   await page.keyboard.press("Home")
   const rightMin = Number(await rightSlider.getAttribute("min"))
   const rightStep = Number(await rightSlider.getAttribute("step"))
   const rightExpected = rightMin + rightStep
-  await until(async () => (await getJson("/bootstrap")).layout.value.rightWidth === rightMin, "rightWidth slider Home commits its minimum to SQLite", 150, 80)
+  await until(async () => (await getJson("/bootstrap")).layout.value.toolsDockWidth === rightMin, "toolsDockWidth slider Home commits its minimum to SQLite", 150, 80)
   await page.keyboard.press("ArrowRight")
-  await until(async () => (await getJson("/bootstrap")).layout.value.rightWidth === rightExpected, "rightWidth slider ArrowRight commits min+step to SQLite", 150, 80)
+  await until(async () => (await getJson("/bootstrap")).layout.value.toolsDockWidth === rightExpected, "toolsDockWidth slider ArrowRight commits min+step to SQLite", 150, 80)
   const afterRight = (await getJson("/bootstrap")).layout.value
   assert.equal(afterRight.leftWidth, layoutBefore.leftWidth, "rightWidth keyboard resize must not move the left separator width")
   assert.equal(afterRight.monitorHeight, layoutBefore.monitorHeight, "rightWidth keyboard resize must not change monitor height")
   assert.equal(afterRight.terminalHeight, layoutBefore.terminalHeight, "rightWidth keyboard resize must not change terminal height")
-  assert.equal(normalized(await rightSlider.locator("xpath=ancestor::label[1]").innerText()), "右栏最小宽度 " + rightExpected + " DIP")
+  assert.equal(normalized(await rightSlider.locator("xpath=ancestor::label[1]").innerText()), "右栏宽度 " + rightExpected + " DIP")
   await layoutPanel.getByRole("button", { name: "全部恢复默认", exact: true }).click()
   await until(async () => {
     const v = (await getJson("/bootstrap")).layout.value
-    return v.rightWidth === layoutBefore.rightWidth && v.leftWidth === layoutBefore.leftWidth && v.monitorHeight === layoutBefore.monitorHeight && v.terminalHeight === layoutBefore.terminalHeight
-  }, "reset restores all four layout sizes including rightWidth", 180, 80)
+    return v.toolsDockWidth === layoutBefore.toolsDockWidth && v.leftWidth === layoutBefore.leftWidth && v.monitorHeight === layoutBefore.monitorHeight && v.terminalHeight === layoutBefore.terminalHeight
+  }, "reset restores all four layout sizes including toolsDockWidth", 180, 80)
   await layoutButton.click()
   await until(async () => !(await layoutPanel.isVisible()), "layout panel closes again", 100, 60)
-  console.log("PASS WS-11/2 right-column resize: rightWidth range slider is keyboard operable (Home then ArrowRight), commits exactly min+step to SQLite without changing the other three sizes, updates its DIP output and resets with all four sizes")
+  console.log("PASS WS-11/2 right-column resize: toolsDockWidth range slider is keyboard operable (Home then ArrowRight), commits exactly min+step to SQLite without changing the other three sizes, updates its DIP output and resets with all four sizes")
 
   // (3) Establish two real SSH sessions and a split comparison (primary B, compare A).
   await quick(HOST_A).dblclick()

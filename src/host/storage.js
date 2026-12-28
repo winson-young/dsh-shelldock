@@ -23,8 +23,8 @@ const ARCHIVE_STATES = new Set(['pending', 'synced', 'conflict', 'failed_rollbac
 const TOOL_MIN_WIDTH = Object.freeze({ files: 420, transfers: 360, tunnels: 340, processes: 320, network: 300, commands: 280 })
 export const LAYOUT_SLOTS = Object.freeze(['lt', 'lb', 'rt', 'rb', 'bottom'])
 export const LAYOUT_BLOCK_SLOTS = Object.freeze({ monitor: Object.freeze(['lt', 'lb', 'rt', 'rb']), sessions: Object.freeze(['lt', 'lb', 'rt', 'rb']), tools: Object.freeze(['bottom', 'rt', 'rb']) })
-export const DEFAULT_LAYOUT_SLOTS = Object.freeze({ monitor: 'lt', sessions: 'lb', tools: 'bottom' })
-export const DEFAULT_LAYOUT = Object.freeze({ leftWidth: 280, rightWidth: 560, monitorHeight: 190, terminalHeight: 380, activeTool: 'files', slots: DEFAULT_LAYOUT_SLOTS, toolsCollapsed: false, toolsSavedHeight: 300, toolsDockWidth: 460, dockHidden: false })
+export const DEFAULT_LAYOUT_SLOTS = Object.freeze({ monitor: 'lt', sessions: 'lb', tools: 'rt' })
+export const DEFAULT_LAYOUT = Object.freeze({ leftWidth: 280, rightWidth: 560, monitorHeight: 190, terminalHeight: 380, activeTool: 'files', slots: DEFAULT_LAYOUT_SLOTS, toolsCollapsed: false, toolsSavedHeight: 300, toolsDockWidth: null, dockHidden: false })
 
 export class ShellDockStorageError extends Error { constructor(code, message, options) { super(message, options); this.name = 'ShellDockStorageError'; this.code = code } }
 export class SchemaTooNewError extends ShellDockStorageError { constructor(version) { super('SCHEMA_TOO_NEW', `shelldock.db 的 schema 版本 ${version} 高于本程序支持的 ${SCHEMA_VERSION}；已只读拒绝，不会改写`) ; this.found = version } }
@@ -142,7 +142,15 @@ export function validateLayout(input) {
   const extras = ['activeTool', 'slots', 'toolsCollapsed', 'dockHidden']
   if (Object.keys(input).some(key => !extras.includes(key) && !Object.hasOwn(bounds, key))) throw new ShellDockStorageError('INVALID_LAYOUT', '布局包含未知字段')
   const out = { ...DEFAULT_LAYOUT, ...input }
-  for (const [key, [min, max]] of Object.entries(bounds)) { if (!Number.isInteger(out[key]) || out[key] < min || out[key] > max) throw new ShellDockStorageError('INVALID_LAYOUT', `${key} 必须在 ${min}..${max} 之间`) }
+  // Old SQLite rows and imported layout.json files both used a bottom pane.
+  if (!Object.hasOwn(input, 'slots') && Object.hasOwn(input, 'terminalHeight')) {
+    out.slots = { ...DEFAULT_LAYOUT_SLOTS, tools: 'bottom' }
+    if (!Object.hasOwn(input, 'toolsDockWidth')) out.toolsDockWidth = 460
+  }
+  for (const [key, [min, max]] of Object.entries(bounds)) {
+    if (key === 'toolsDockWidth' && out[key] === null) continue // adaptive until manually resized
+    if (!Number.isInteger(out[key]) || out[key] < min || out[key] > max) throw new ShellDockStorageError('INVALID_LAYOUT', `${key} 必须在 ${min}..${max} 之间`)
+  }
   if (!Object.hasOwn(TOOL_MIN_WIDTH, out.activeTool)) throw new ShellDockStorageError('INVALID_LAYOUT', 'activeTool 必须是六个工具页之一')
   if (typeof out.toolsCollapsed !== 'boolean' || typeof out.dockHidden !== 'boolean') throw new ShellDockStorageError('INVALID_LAYOUT', 'toolsCollapsed 与 dockHidden 必须是布尔值')
   if (out.slots === null || typeof out.slots !== 'object' || Array.isArray(out.slots)) throw new ShellDockStorageError('INVALID_LAYOUT', 'slots 必须是对象')
@@ -311,7 +319,22 @@ export class ShellDockStore {
       return { values: effective, revision: next, warnings: [] }
     }, 'settings-save')
   }
-  layoutSnapshot() { this.assertOpen(); const row = this.db.prepare('SELECT value_json,revision FROM layout WHERE id=1').get(); let raw; try { raw = JSON.parse(row.value_json) } catch { raw = null }; let value, warnings = []; try { value = validateLayout(raw ?? DEFAULT_LAYOUT) } catch { value = { ...DEFAULT_LAYOUT, slots: { ...DEFAULT_LAYOUT.slots } }; warnings.push('布局存档损坏，已回退默认四区尺寸') }; return { value, revision: row.revision, warnings } }
+  layoutSnapshot() {
+    this.assertOpen()
+    const row = this.db.prepare('SELECT value_json,revision FROM layout WHERE id=1').get()
+    const warnings = []
+    let value
+    try {
+      const raw = JSON.parse(row.value_json)
+      // Revision zero is the installation seed, not a user preference.
+      value = validateLayout(raw)
+      if (row.revision === 0) value = validateLayout(DEFAULT_LAYOUT)
+    } catch {
+      value = validateLayout(DEFAULT_LAYOUT)
+      warnings.push('布局存档损坏，已回退默认四区尺寸')
+    }
+    return { value, revision: row.revision, warnings }
+  }
   saveLayout(layout, baseRevision) {
     this.assertOpen(); const value = validateLayout(layout); const current = this.layoutSnapshot(); if (baseRevision !== undefined && baseRevision !== current.revision) throw new ShellDockStorageError('REVISION_CONFLICT', '布局已在其他窗口更新')
     return this._tx(() => { const inside = this.layoutSnapshot(); if (baseRevision !== undefined && baseRevision !== inside.revision) throw new ShellDockStorageError('REVISION_CONFLICT', '布局已在其他窗口更新'); const next = inside.revision + 1; this.db.prepare('UPDATE layout SET value_json=?,revision=? WHERE id=1').run(JSON.stringify(value), next); this._audit('layout.save', { revision: next }); return { value, revision: next } }, 'layout-save')
