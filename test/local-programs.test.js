@@ -4,8 +4,28 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { listLocalPrograms, isLocalProgram, programLocations } from '../src/host/local-files.js'
-import { visitDirectory, programEntries } from '../src/client/program-picker.js'
+import { visitDirectory, programEntries, programDrives, programTarget } from '../src/client/program-picker.js'
 import { externalEditorLaunchReason } from '../src/host/external-editor.js'
+
+test('Windows editor browsing switches drives with a partial or pre-discovery host', () => {
+  const c = 'C:\\'; const d = 'D:\\'
+  const legacy = programDrives('c:\\Users', { unavailable: true, drives: [] })
+  assert.equal(legacy.active, c)
+  assert.deepEqual(legacy.roots, [c])
+  assert.equal(legacy.manual[0], d)
+  assert.equal(new Set([...legacy.roots, ...legacy.manual]).size, 26)
+  assert.equal(programTarget('d:', true), d)
+  assert.equal(programTarget(' "D:" ', true), d)
+  assert.equal(programTarget('D:', false), 'D:')
+  assert.equal(programTarget(legacy.manual[0], true), d)
+  const moved = programDrives(d, { drives: [c], partial: true })
+  assert.deepEqual(programDrives(d, { unavailable: true, drives: [] }, [c, d]).roots, [c, d])
+  assert.equal(moved.active, d)
+  assert.deepEqual(moved.roots, [c, d])
+  assert.ok(!moved.manual.includes(d))
+  assert.deepEqual(programDrives(c, { drives: [c, d] }), { active: c, roots: [c, d], manual: [] })
+  assert.ok(programDrives(c, { drives: [c] }).manual.includes(d))
+})
 
 test('program locations only include available drive roots and installed shortcut folders', async () => {
   const env = { ProgramFiles: 'C:\\Programs', 'ProgramFiles(x86)': 'C:\\Missing', LOCALAPPDATA: 'D:\\Local' }

@@ -961,6 +961,14 @@ try {
   await nameInput.fill("命中 新名.txt"); await dialog.locator('.xd-dialog-submit').click()
   await until(async () => (await dialog.count()) === 0 && fixture.files.has(WORK + "/命中 新名.txt"), "renamed regular file exists under new path")
   await until(async () => JSON.stringify(await selectedInUi()) === JSON.stringify(["命中 新名.txt"]), "renamed file selected at new row")
+  const renamedFileExcludedFromTree = async () => (await treeRow(SOURCE_DIR).count()) === 1 && (await treeRow(WORK + "/命中 新名.txt").count()) === 0
+  check(await renamedFileExcludedFromTree(), "F2 rename does not insert a file beside real directory nodes")
+  await pane.locator("button.xd-files-refresh").click()
+  await row("命中 新名.txt").waitFor({ state: "visible" })
+  check(await renamedFileExcludedFromTree(), "refresh keeps the renamed file out of the tree")
+  await page.locator("#sd-tool-tab-transfers").click(); await pane.waitFor({ state: "hidden" })
+  await page.locator(".sd-tab[data-tool=files]").click(); await row("命中 新名.txt").waitFor({ state: "visible" })
+  check(await renamedFileExcludedFromTree(), "returning from transfers keeps the renamed file out of the tree")
   check(!fixture.files.has(WORK + "/命中 旧名.txt") && fixture.files.get(WORK + "/命中 新名.txt").toString() === "rename-original-content" && Buffer.compare(fixture.files.get(ORIGINAL_FILE), ORIGINAL_BYTES) === 0, "file rename preserves exact bytes and leaves other original content intact")
   await row("原目录 旧名").click(); await row("原目录 旧名").press("F2")
   dialog = entryDialog("rename"); await dialog.waitFor({ state: "visible" }); nameInput = dialog.locator('input[aria-label="名称"]')
@@ -1889,6 +1897,17 @@ try {
   await extChoices047.waitFor({ state: 'visible' })
   await until(async () => extChoices047.locator('.xd-editor-confirm-cancel').evaluate(el => document.activeElement === el), 'the review starts with cancel focused')
   check(await extOverwrite047.isEnabled() && await extReload047.isEnabled() && await extSaveAs047.isEnabled(), 'review offers overwrite, reload or a local conflict copy')
+  const reviewViewport = page.viewportSize()
+  await page.setViewportSize({ width: 1024, height: 720 })
+  await until(async () => extChoices047.evaluate(dialog => {
+    const buttons = [...dialog.querySelectorAll("footer button")]
+    return buttons.length === 4 && buttons.every(button => {
+      const rect = button.getBoundingClientRect()
+      return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight &&
+        button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+    })
+  }), 'all four conflict actions are visible and hit-testable in the compact workbench')
+  await page.setViewportSize(reviewViewport)
   check((await extChoices047.locator('[data-side=local]').innerText()).includes('本地冲突前保存的版本') && (await extChoices047.locator('[data-side=remote]').innerText()).includes('其他通道在远端改的内容'), 'read-only review separates saved local and remote lines')
   await extChoices047.locator('.sd-iconbtn').click()
   await extReview047.click(); await extChoices047.locator('.xd-editor-confirm-cancel').click()

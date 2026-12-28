@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" fill="none">
+  <title>编辑</title>
+  <rect x="1" y="1" width="38" height="38" rx="11" fill="#0b2430" stroke="#ffc57b" stroke-opacity=".45"/>
+  <g stroke="#ffc57b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M19 9h-7a3 3 0 0 0-3 3v16a3 3 0 0 0 3 3h16a3 3 0 0 0 3-3v-7"/>
+    <path d="M15 25l1-5L27 9a2.8 2.8 0 0 1 4 4L20 24Z M24.5 11.5l4 4"/>
+  </g>
+</svg>

@@ -642,8 +642,10 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     if (!active || disposed || !dir || !oldName || !newName) return false;
     const parent = String(dir); const fromName = String(oldName); const toName = String(newName);
     const oldPath = joinRemotePath(parent, fromName); const newPath = joinRemotePath(parent, toName);
-    if (oldPath !== newPath) rewriteTreePaths(oldPath, newPath);
     const current = state.path || '/';
+    // Trust the current listing over cached ancestors. Tree-only parents may not have been listed yet.
+    const isDirectory = listedLinks.get(parent)?.has(oldPath) || (parent !== current && ancestorLinks.get(parent)?.has(oldPath));
+    if (oldPath !== newPath && isDirectory) rewriteTreePaths(oldPath, newPath);
     if (current === oldPath || current.startsWith(oldPath + '/')) {
       const next = current === oldPath ? newPath : newPath + current.slice(oldPath.length);
       return navigate(next, { preserveSearch: true, preserveSelection: true });

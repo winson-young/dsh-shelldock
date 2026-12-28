@@ -246,6 +246,10 @@
   animation: sd-panel-in .48s cubic-bezier(.2, .8, .2, 1) both;
 }
 .sd-root .sd-right .sd-zone { animation-delay: .055s; }
+/* Both the glass filter and the retained transform animation trap fixed
+   dialogs in the clipped panel. Fade the tools in without a transform. */
+.sd-root .sd-zone:has(> .sd-tools-body) { animation-name: sd-tools-in; }
+.sd-root .sd-zone:has(.xd-dialog-overlay) { backdrop-filter: none; }
 .sd-root .sd-zone::before {
   content: "";
   position: absolute;
@@ -659,6 +663,7 @@
   0%, 100% { box-shadow: 0 0 7px rgba(255, 193, 107, .3); opacity: .82; }
   50% { box-shadow: 0 0 11px rgba(255, 193, 107, .55); opacity: 1; }
 }
+@keyframes sd-tools-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sd-panel-in {
   from { opacity: 0; transform: translateY(7px) scale(.996); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -797,7 +802,7 @@
 .sd-root .sd-program-places, .sd-root .sd-program-nav, .sd-root .sd-program-filter { display:flex; align-items:center; gap:6px; }
 .sd-root .sd-program-places { flex-wrap:wrap; color:var(--sd-muted); font-size:12px; }
 .sd-root .sd-program-arrows, .sd-root .sd-program-drives { display:flex; align-items:center; gap:5px; flex:none; }
-.sd-root .sd-program-drives .sd-select { width:auto; max-width:112px; }
+.sd-root .sd-program-nav .sd-select { flex:none; width:72px; min-width:0; height:34px; padding:4px 6px; cursor:pointer; }
 .sd-root .sd-program-places .sd-btn { padding:3px 8px; min-height:30px; font-size:16px; }
 .sd-root .sd-program-place { padding:5px 10px; min-height:30px; border:1px solid var(--sd-border); border-radius:8px; background:var(--sd-field); color:var(--sd-text); font:inherit; cursor:pointer; }
 .sd-root .sd-program-place:hover, .sd-root .sd-program-picker button[role="option"]:hover { background:var(--sd-panel2); }

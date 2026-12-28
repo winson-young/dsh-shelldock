@@ -265,7 +265,11 @@ export async function securePrivateDirectory(directory, { exec = invokeExecutabl
     // Exit 0 alone does not prove the effective DACL. Read it back and require
     // exactly one full-control container/object ACE, with no inherited markers.
     const effective = String(await exec(icacls, [directory]))
-    const aces = effective.split(/\r?\n/).map(line => line.trim()).filter(line => line.includes(':('))
+    // icacls also prints the SACL integrity label. Ignore only its exact
+    // low-integrity no-write-up form, never an arbitrary principal or grant.
+    const lowLabel = /^(?:Mandatory Label\\Low Mandatory Level|强制标签\\低强制级别):(?:\(I\))?\(OI\)\(CI\)\(NW\)$/
+    const aces = effective.split(/\r?\n/).map(line => line.trim())
+      .filter(line => line.includes(':(') && !lowLabel.test(line))
     const suffix = ':(OI)(CI)(F)'
     const principal = aces[0]?.endsWith(suffix) ? aces[0].slice(0, -suffix.length).trim() : ''
     if (aces.length !== 1 || !principal.toLowerCase().endsWith(' ' + account.toLowerCase())) throw new Error('unexpected effective DACL')

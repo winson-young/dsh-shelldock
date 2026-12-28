@@ -10,6 +10,7 @@ import ssh2 from 'ssh2'
 import { openShellDockStore } from '../src/host/storage.js'
 import { createConnectionService } from '../src/host/connections.js'
 import { listLocalFiles } from '../src/host/local-files.js'
+import { programTarget } from '../src/client/program-picker.js'
 import { createApiHandler } from '../src/host/api.js'
 const { utils } = ssh2
 class MemoryCredentials {
@@ -86,6 +87,18 @@ test('local file browsing is exposed through the authenticated API route handler
   assert.ok(places.some(place => place.path === '~'))
   if (process.platform === 'win32') assert.ok(drives.includes(path.parse(dir).root.toUpperCase()))
   else assert.deepEqual(drives, [])
+  if (process.platform === 'win32' && ['C:\\', 'D:\\'].every(root => drives.includes(root))) {
+    for (const target of ['C:', 'd:', 'C:']) {
+      const root = programTarget(target, true)
+      const response = await fetch(base + '/local-programs?directory=' + encodeURIComponent(root))
+      assert.equal(response.status, 200)
+      const listing = await response.json()
+      assert.equal(listing.directory.toUpperCase(), root)
+      assert.equal(listing.parent, null)
+      assert.equal(listing.selectedFile, null)
+    }
+    t.diagnostic('Windows editor picker HTTP: C: → D: → C: passed')
+  }
   const programs = await fetch(base + '/local-programs?directory=' + encodeURIComponent(dir)); const programData = await programs.json()
   assert.equal(programs.status, 200); assert.equal(programData.ok, true); assert.ok(programData.entries.some(x => x.name === 'Tool.EXE' && x.kind === 'file')); assert.equal(programData.entries.some(x => x.name === 'id_key'), false); assert.equal(JSON.stringify(programData).includes('NOT-A-PE'), false); assert.equal(JSON.stringify(programData).includes('DO-NOT-LEAK-CONTENT'), false)
   const picked = await fetch(base + '/local-programs?directory=' + encodeURIComponent(programPath)); const pickedData = await picked.json(); assert.equal(picked.status, 200); assert.equal(pickedData.selectedFile, fs.realpathSync(programPath)); assert.equal(pickedData.requestedKind, 'file')

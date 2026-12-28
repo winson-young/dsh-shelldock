@@ -14,6 +14,34 @@ export function programEntries(listing, query) {
     .map(entry => ({ ...entry, path: prefix + entry.name }))
 }
 
+// A running older host may support directory browsing but not drive discovery.
+// Always send an absolute root: on Windows bare D: means the last directory on D.
+export function programTarget(value, windows) {
+  if (!windows) return value
+  const path = value.trim().replace(/^"(.+)"$/, '$1')
+  return /^[a-z]:$/i.test(path) ? path.toUpperCase() + '\\' : path
+}
+
+const driveOf = path => /^[a-z]:[\\/]/i.test(path) ? path.slice(0, 2).toUpperCase() + '\\' : ''
+
+export function programDrives(directory, locations, visited = []) {
+  const active = driveOf(directory)
+  const known = new Set(locations.drives)
+  if (active) known.add(active)
+  for (const path of visited) {
+    const root = driveOf(path)
+    if (root) known.add(root)
+  }
+  const manual = []
+  if (locations.unavailable || locations.partial || known.size < 2) {
+    for (const letter of 'CDEFGHIJKLMNOPQRSTUVWXYZAB') {
+      const root = letter + ':\\'
+      if (!known.has(root)) manual.push(root)
+    }
+  }
+  return { active, roots: [...known].sort(), manual }
+}
+
 export function EditorProgramPicker({ h, R, api, initialPath, onCancel, onSelect }) {
   const { useState, useRef, useEffect } = R
   const [listing, setListing] = useState({ directory: '', entries: [] })
@@ -33,8 +61,10 @@ export function EditorProgramPicker({ h, R, api, initialPath, onCancel, onSelect
   const focusList = useRef(false)
   const { directory, parent, platform, truncated } = listing
   const entries = programEntries(listing, query)
-  const activeDrive = directory.slice(0, 3).toUpperCase()
-  const load = async (target, index) => {
+  const windows = locations.windows || platform === 'windows' || (!platform && /^[a-z]:/i.test(initialPath))
+  const { active: activeDrive, roots, manual } = windows ? programDrives(directory, locations, history.paths) : {}
+  const load = async (raw, index) => {
+    const target = programTarget(raw, windows || !platform)
     const ticket = ++generation.current
     editing.current = false
     setAddress(target)
@@ -134,11 +164,12 @@ export function EditorProgramPicker({ h, R, api, initialPath, onCancel, onSelect
       },
     }, h('span', { 'aria-hidden': true }, folder ? '📁' : '⚙'), h('span', null, name), h('small', null, folder ? '文件夹' : '可执行程序'))
   }
-  const filter = platform === 'windows' ? '扩展名为 .exe 的程序' : '可执行程序'
+  const filter = windows ? '扩展名为 .exe 的程序' : '可执行程序'
   const { drives, places, busy, partial, unavailable } = locations
-  const windows = locations.windows || platform === 'windows'
-  const feedback = busy ? '正在读取可用位置…' : unavailable ? '快捷位置加载失败，请刷新或输入完整路径。'
-    : partial ? '部分位置响应较慢，可刷新或直接输入路径。' : windows && !drives.length ? '未发现可用盘符，请刷新。' : ''
+  const feedback = busy ? '正在读取可用位置…' : windows && (unavailable || partial || !drives.length)
+    ? '盘符列表可能不完整，可在地址栏左侧选择其他盘符，或输入 D: 回车。'
+    : unavailable && !platform && error ? '可手动输入完整目录路径，例如 Windows 盘符 D:\\，再按回车。'
+    : unavailable || partial ? '快捷位置加载不完整，请刷新或输入完整路径。' : ''
   return h('div', { className: 'sd-overlay2', style: { zIndex: 140 }, 'data-editor-program-picker': '', onMouseDown: e => { if (e.target === e.currentTarget) onCancel() } },
     h('div', { className: 'sd-dialog sd-program-picker', role: 'dialog', 'aria-modal': true, 'aria-label': '选择外部编辑器程序', ref: dialog, onKeyDown: keyDown },
       h('header', { className: 'sd-dialog-head' }, '选择外部编辑器程序',
@@ -146,11 +177,8 @@ export function EditorProgramPicker({ h, R, api, initialPath, onCancel, onSelect
       h('div', { className: 'sd-dialog-body' },
         h('p', { className: 'sd-program-picker-note' }, '浏览的是宿主电脑，不是浏览器所在设备。只显示文件夹和' + filter + '。'),
         h('div', { className: 'sd-program-places', role: 'group', 'aria-label': '常用位置' },
-          windows ? h('div', { className: 'sd-program-drives' }, h('span', null, '盘符'),
-            drives.length > 5 ? h('select', { className: 'sd-select', 'aria-label': '切换盘符', value: '',
-              onChange: e => load(e.target.value) }, h('option', { value: '', disabled: true }, drives.includes(activeDrive) ? activeDrive : '选择盘符'),
-              drives.map(root => h('option', { key: root, value: root }, root)))
-              : drives.map(root => shortcut(root.slice(0, 2), root, true))) : null,
+          windows && drives.length > 0 && drives.length <= 5 ? h('div', { className: 'sd-program-drives' }, h('span', null, '盘符'),
+            drives.map(root => shortcut(root.slice(0, 2), root, true))) : null,
           places.map(item => shortcut(item.label, item.path, false)),
           nav('刷新常用位置', '↻', refreshLocations, busy, '重新读取盘符和常用位置')),
         feedback ? h('small', { role: 'status' }, feedback) : null,
@@ -159,6 +187,12 @@ export function EditorProgramPicker({ h, R, api, initialPath, onCancel, onSelect
             nav('后退', '←', () => travel(-1), history.index <= 0, '后退 (Alt+←)'),
             nav('前进', '→', () => travel(1), history.index + 1 >= history.paths.length, '前进 (Alt+→)'),
             nav('上一级', '↑', () => load(parent), !parent, '上一级 (Alt+↑)')),
+          windows ? h('select', { className: 'sd-select', 'aria-label': '切换盘符', title: '切换盘符', value: activeDrive,
+            onChange: e => load(e.target.value) },
+            !activeDrive ? h('option', { value: '', disabled: true }, '盘符') : null,
+            roots.map(root => h('option', { key: root, value: root }, root)),
+            manual.length ? h('optgroup', { label: '其他盘符（未确认是否可用）' },
+              manual.map(root => h('option', { key: root, value: root }, root))) : null) : null,
           h('input', { ref: input, className: 'sd-input', 'aria-label': '宿主目录路径', placeholder: windows ? '输入盘符、目录或程序完整路径' : '输入目录或程序完整路径',
             spellCheck: false, autoComplete: 'off', value: address, onChange: e => { editing.current = true; setSelected(null); setAddress(e.target.value) } }),
           h('button', { type: 'submit', className: 'sd-btn ghost' }, '前往')),

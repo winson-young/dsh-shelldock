@@ -1448,6 +1448,30 @@ test('04.7 Windows private-directory ACL helper uses the current user SID and sa
   assert.equal(JSON.stringify(malformed).includes(directory), false)
 })
 
+test('04.7 Windows private-directory ACL separates low integrity labels from access grants', async () => {
+  const directory = 'C:\\private copies\\editor'
+  const grant = directory + ' DESKTOP\\alice:(OI)(CI)(F)'
+  const inheritedLabel = 'Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(NW)'
+  const check = (...entries) => securePrivateDirectory(directory, { exec: async (file, args) => {
+    if (file.endsWith('whoami.exe')) return '"desktop\\alice","S-1-5-21-987654321-222-333-1001"'
+    return args.length === 1 ? entries.join('\r\n    ') + '\r\n' : ''
+  } })
+  for (const label of [inheritedLabel, 'Mandatory Label\\Low Mandatory Level:(OI)(CI)(NW)', '强制标签\\低强制级别:(I)(OI)(CI)(NW)']) {
+    assert.deepEqual(await check(grant, label), { secured: true }, label)
+  }
+  for (const entries of [
+    [inheritedLabel],
+    [directory + ' DESKTOP\\alice:(I)(OI)(CI)(F)', inheritedLabel],
+    [directory + ' DESKTOP\\alice:(OI)(CI)(RX)', inheritedLabel],
+    [grant, 'Everyone:(OI)(CI)(R)', inheritedLabel],
+    [grant, 'DESKTOP\\alice:(I)(F)', inheritedLabel],
+    [grant, 'Everyone:(I)(OI)(CI)(NW)'],
+    [grant, 'Mandatory Label\\Low Mandatory Level:(I)(OI)(CI)(F)'],
+  ]) {
+    assert.equal((await check(...entries)).secured, false, entries.join(' / '))
+  }
+})
+
 test('04.7 failed directory protection never launches an editor and removes the private copy', async t => {
   const sftp = new FakeSftp().dir('/remote').put('/remote/note.txt', 'keep me\n')
   const secretDirectory = 'C:\\private-parent-marker\\copy'

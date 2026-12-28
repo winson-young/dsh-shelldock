@@ -70,6 +70,43 @@ test('FILE-01 controllers retain independent directories per session and tree ex
   a.dispose(); b.dispose(); c.dispose()
 })
 
+test('FILE-06 rename keeps regular files and links out of the tree through refresh and tab reuse', async t => {
+  for (const original of [entry('old.txt'), { ...entry('old.txt', 'symlink'), targetType: 'directory' }]) {
+    const sessionId = 'rename-' + original.type
+    let item = original
+    const api = async () => ({ ok: true, path: '/work', entries: [item] })
+    const controller = getFileBrowserController(api, sessionId)
+    t.after(() => controller.dispose())
+    await controller.ensureLoaded()
+    controller.openSearch(); controller.setSearchText('old'); controller.submitSearch()
+    item = { ...original, name: 'new.txt' }
+    assert.equal(await controller.afterRename({ dir: '/work', oldName: original.name, newName: item.name }), true)
+    const assertListing = () => {
+      const snap = controller.getSnapshot()
+      assert.equal(snap.filter, '')
+      assert.deepEqual(snap.selectedNames, [item.name])
+      assert.deepEqual(snap.treeItems.map(node => node.path), ['/', '/work'])
+      assert.equal(snap.treeItems.at(-1).canExpand, false)
+    }
+    assertListing()
+    await controller.refresh(); assertListing()
+    const reopened = getFileBrowserController(api, sessionId)
+    assert.equal(reopened, controller)
+    await reopened.ensureLoaded(); assertListing()
+  }
+})
+
+test('FILE-06 tree rename follows a home ancestor whose parent was never listed', async t => {
+  const api = async route => ({ path: new URL(route, 'http://localhost').searchParams.get('path') || '/old/home', entries: [entry('doc.txt')] })
+  const controller = createFileBrowserController({ api, sessionId: 'rename-ancestor' })
+  t.after(() => controller.dispose())
+  await controller.ensureLoaded()
+  assert.equal(await controller.afterRename({ dir: '/', oldName: 'old', newName: 'new' }), true)
+  const snap = controller.getSnapshot()
+  assert.equal(snap.path, '/new/home')
+  assert.deepEqual(snap.treeItems.map(node => node.path), ['/', '/new', '/new/home'])
+})
+
 test('FILE-01 registry invalidates by session and rejects late results after disconnect', async () => {
   const pending = deferred(); const api = () => pending.promise; const c = getFileBrowserController(api, 'registry-session'); assert.equal(getFileBrowserController(api, 'registry-session'), c)
   const loading = c.ensureLoaded(); invalidateFileBrowser('registry-session', 'SSH 连接已断开，旧目录结果已清除。'); pending.resolve({ ok: true, path: '/old', entries: [entry('old.txt')] }); await loading; assert.equal(c.getSnapshot().data, null); assert.equal(c.getSnapshot().error.code, 'NOT_CONNECTED'); assert.match(c.getSnapshot().error.message, /旧目录结果已清除/)
