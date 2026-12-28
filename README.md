@@ -33,6 +33,14 @@
 
  [Stage 03 的交付](docs/stage03-status.md) 只包含该阶段六项原始需求；当时未扩展到 Stage 04–15。Stage 04 随后已按用户确认的修订计划立项，详见[计划与阶段顺序](docs/stage04-plan.md)，落地状态以各阶段文档为准。未实现跨窗口迁移、终端查找或跨重连历史续接。隧道页仍为能力占位；托管密钥库、代理认证、应用级托盘/退出编排（SET-05/3 明确不交付）、语言翻译、任意跨列自由重排/完整工作台分屏未实现或未交付。存储同步仅单次加密工具，解密应用/网络同步流程未交付。详见状态文档。
 
+## DSH 版本兼容性
+
+ShellDock 保留 DSH `0.3.0-rc.4` 起的 0.3.x 支持，并接受 `0.4.0-rc.1` 起的 0.4.x；不自动放行 0.5.x。按 DSH 运行时版本判断，不按 Desktop 安装目录名判断。
+
+`node --test test/dsh-compatibility.test.js` 检查插件清单、锁文件和版本边界。版本检查通过不等同于在该版本完成 Desktop 功能验收。
+
+已用 `0.3.0-rc.5` 和 `0.4.0-rc.1` 的官方版本检查器核验声明，并用 `0.4.0-rc.1` 的 `SlotCore` 隔离验证侧栏和主面板的注册与卸载，未在新版 Desktop 上做端到端验收。
+
 ## 运行验证
 
 ```bash
@@ -40,7 +48,7 @@ npm ci
 npm run build:client      # 重建客户端后再验证
 npm run check             # 源码、构建产物与回归脚本语法检查
 node --test test/external-editor-probe.test.js # 04.0 离线探针 5 项：参数与副本安全、保存检测/取消、配置程序/故障及真实回环端到端
-npm test                  # 314 项：313 通过、1 项平台相关跳过、0 失败：后端/HTTP/SSE/真实 SSH/终端/SFTP流式内核与冲突/上传/下载/队列/本机打开命令/外置编辑器探针与服务/LINK-01 宿主程序列表与启动错误/LINK-02 受管工作区隔离、映射持久化与默认生产接入/LINK-03 保存监听与合并回传/HTTP 路由/恢复与监视回归(04.7)/监控/存储管理与恢复故障注入
+npm test                  # 315 项：314 通过、1 项平台相关跳过、0 失败：DSH 版本边界/后端/HTTP/SSE/真实 SSH/终端/SFTP流式内核与冲突/上传/下载/队列/本机打开命令/外置编辑器探针与服务/LINK-01 宿主程序列表与启动错误/LINK-02 受管工作区隔离、映射持久化与默认生产接入/LINK-03 保存监听与合并回传/HTTP 路由/恢复与监视回归(04.7)/监控/存储管理与恢复故障注入
 node test/browser/verify-stage05-link01.mjs # LINK-01 修订口径：隔离真实 Chrome + 生产 API/SQLite，宿主浏览/草稿与恢复默认/无效路径拒绝与重选/保存重开/Esc 焦点/520×760 布局通过
 node test/browser/verify-stage01-settings.mjs # Stage 01 SET-01/1、SET-01/2 设置基线与 SQLite 回归通过（真实 Chrome、生产服务）
 node test/browser/verify-stage04-file-browser.mjs # 04.1–04.7 联合专项隔离真实 Chrome：353 项检查通过（含本轮 3 项 LINK-01 作用域/入口/提示断言；外部编辑器等用受控夹具与脚本）
