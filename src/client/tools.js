@@ -51,7 +51,7 @@ function transferView(api) { let view = TRANSFER_VIEWS.get(api); if (!view) { vi
 export function formatDuration(seconds) { if (seconds === null || seconds === undefined || !Number.isFinite(Number(seconds))) return '—'; const s = Math.max(0, Math.ceil(Number(seconds))); if (s < 60) return s + ' 秒'; const m = Math.floor(s / 60); if (m < 60) return m + ' 分 ' + String(s % 60).padStart(2, '0') + ' 秒'; return Math.floor(m / 60) + ' 小时 ' + String(m % 60).padStart(2, '0') + ' 分'; }
 export function transferSpeedText(raw) { const speed = raw && raw.bytesPerSecond; return typeof speed === 'number' && Number.isFinite(speed) && speed >= 0 ? formatBytes(speed) + '/s' : '速度计算中…'; }
 export function transferEtaText(raw) { if (!raw) return 'ETA —'; if (raw.state === 'done') return 'ETA 已完成'; if (raw.state === 'queued') return 'ETA 等待队列'; if (raw.state === 'running') return raw.etaSeconds === null || raw.etaSeconds === undefined ? 'ETA 估算中…' : 'ETA 约 ' + formatDuration(raw.etaSeconds); return 'ETA —'; }
-function TransfersTool({ h, R, api, sessionId, notify, settings }) {
+function TransfersTool({ h, R, api, activeSession, notify, settings }) {
   const view = transferView(api);
   const [items, setItems] = R.useState(() => view.items); const [error, setError] = R.useState(''); const [conflict, setConflict] = R.useState(null); const [retryBusyId, setRetryBusyId] = R.useState(''); const [cancellingId, setCancellingId] = R.useState(''); const [actionError, setActionError] = R.useState(''); const [localBusy, setLocalBusy] = R.useState(''); const retryLockRef = R.useRef(false); const cancelLockRef = R.useRef('');
   const load = R.useCallback(async () => { try { const res = await api('/transfers/list'); const next = (res.transfers || []).map(normalizeTransfer); view.items = next; view.loaded = true; setItems(next); setError(''); } catch (err) { setError(errorText(err)); } }, [api, view]);
@@ -97,6 +97,7 @@ function TransfersTool({ h, R, api, sessionId, notify, settings }) {
             localReady ? h('span', { className: 'xd-transfer-local-actions' }, h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-open', 'data-local-action': 'open', disabled: Boolean(localBusy), onClick: () => openLocal(t, 'open') }, localBusy === t.id + ':open' ? '正在打开…' : '打开'), h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-reveal', 'data-local-action': 'reveal', disabled: Boolean(localBusy), onClick: () => openLocal(t, 'reveal') }, localBusy === t.id + ':reveal' ? '正在定位…' : '在文件夹中显示')) : null,
             t.state === 'failed' || t.state === 'cancelled' ? h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-retry', title: disconnected ? (raw.retryBlockedReason || '所属连接已断开，请重新连接后再重试。') : '重新读取当前目标后再确认处理方式', disabled: retryDisabled, onClick: () => retry(t.id) }, retryBusyId === t.id ? '检查目标…' : '重试') : null, disconnected && (t.state === 'failed' || t.state === 'cancelled') ? h('div', { className: 'xd-dim xd-retry-blocked' }, raw.retryBlockedReason || '所属连接已断开，请重新连接后再重试。') : null))
       })))),
+    activeSession?.sessionId ? h(EditorSessionsPane, { key: activeSession.sessionId, h, R, api, sessionId: activeSession.sessionId, notify, history: true }) : null,
     conflict ? h(ConflictDialog, { h, R, conflicts: conflict.conflicts, direction: conflict.direction, remoteDir: conflict.remoteDir, destinationDir: conflict.destinationDir, retry: true, onChoose: chooseRetry, onCancel: cancelRetry }) : null);
 }
 function TunnelsTool({ h }) {
@@ -159,7 +160,7 @@ function SessionUnavailable(props) {
     // SFTP listing is unavailable; retry is disabled with the disconnect reason until reconnect.
     return h('div', { className: 'xd-tool xd-files xd-files-unavailable', 'data-session-status': activeSession.status },
       h('div', { role: 'status' }, h('strong', null, title), h('p', null, text)),
-      sid ? h(EditorSessionsPane, { h, R, api: props.api, sessionId: sid, notify: props.notify }) : null);
+      sid ? h(EditorSessionsPane, { key: sid, h, R, api: props.api, sessionId: sid, notify: props.notify }) : null);
   }
   return h('div', { className: 'xd-tool xd-placeholder', role: 'status' }, h('strong', null, tool.label + ' · 等待已连接的 SSH 会话'), h('p', null, tool.hint + '。建立连接后此页自动载入当前会话的数据；尚未连接时不会展示模拟内容。'));
 }
@@ -172,7 +173,7 @@ export function ToolsPane(props) {
     if (sid) return h(SessionUnavailable, props);
     return h('div', { className: 'xd-tool xd-placeholder', role: 'status' }, h('strong', null, tool.label + ' · 等待已连接的 SSH 会话'), h('p', null, tool.hint + '。建立连接后此页自动载入当前会话的数据；尚未连接时不会展示模拟内容。'));
   }
-  if (tool.id === 'files') return h(FileBrowser, { ...props, sessionId: sid });
+  if (tool.id === 'files') return h(FileBrowser, { ...props, key: sid, sessionId: sid });
   if (activeSession.execEnabled !== true && ['processes', 'network', 'commands'].includes(tool.id)) {
     return execDisabledNotice(h, tool.label);
   }

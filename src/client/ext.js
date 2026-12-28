@@ -1,6 +1,7 @@
 /** Browser extension entry: bundled to an IIFE and prepended to the hand-written DSH client module by scripts/build-client.mjs. */
 import { createEmulator, encodeKey } from './terminal-core.js'
 import * as Tools from './tools.js'
+import { EditorProgramPicker } from './program-picker.js'
 import { MonitorPanel } from './monitor-view.js'
 import { TerminalPanel } from './terminal-view.js'
 import { StoragePanel } from './storage-view.js'
@@ -11,6 +12,7 @@ import { invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBr
 
 const ToolsPane = Tools.ToolsPane
 window.__ShellDockExt = Object.freeze({
+  EditorProgramPicker,
   MonitorPanel, TerminalPanel, ToolsPane, StoragePanel, STYLE: STYLE + '\n' + POLISH + '\n' + FILE_BROWSER, invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
   formatBytes: Tools.formatBytes, formatRate: Tools.formatRate, normalizeTransfer: Tools.normalizeTransfer,
   joinRemote: Tools.joinRemote, parentRemote: Tools.parentRemote, arrayBufferToBase64: Tools.arrayBufferToBase64,

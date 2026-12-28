@@ -47,8 +47,50 @@ export function listLocalFiles(rawDirectory, { maxEntries = 500 } = {}) {
   return listDirectory(rawDirectory, { maxEntries, platform: process.platform, programsOnly: false })
 }
 
+// The picker asks once per open, independently of the current directory (which may no longer exist).
+export async function programLocations({ platform = process.platform, env = process.env, stat = fs.promises.stat, timeoutMs = 1200 } = {}) {
+  const windows = platform === 'win32'
+  const places = [{ label: '主目录', path: '~' }]
+  const drives = []
+  const candidates = []
+  const add = (label, directory) => {
+    if (directory && !candidates.some(item => item.path.toLowerCase() === directory.toLowerCase())) candidates.push({ label, path: directory })
+  }
+  if (windows) {
+    add('Program Files', env.ProgramW6432 || env.ProgramFiles)
+    add('Program Files (x86)', env['ProgramFiles(x86)'])
+    if (env.LOCALAPPDATA) add('用户程序', path.win32.join(env.LOCALAPPDATA, 'Programs'))
+    for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') add(null, `${letter}:\\`)
+  } else {
+    add('根目录', '/')
+    if (platform === 'darwin') add('应用程序', '/Applications')
+    add('/usr/bin', '/usr/bin')
+    add('/usr/local/bin', '/usr/local/bin')
+  }
+  // Probe only directory metadata, never enumerate the drives' contents. A disconnected
+  // network drive must not hold up the response or block the host event loop.
+  const available = new Set()
+  const probes = Promise.all(candidates.map(async item => {
+    try { if ((await stat(item.path)).isDirectory()) available.add(item) } catch { /* absent or inaccessible */ }
+  }))
+  let timer; let partial = false
+  try { await Promise.race([probes, new Promise(resolve => { timer = setTimeout(() => { partial = true; resolve() }, timeoutMs) })]) }
+  finally { clearTimeout(timer) }
+  for (const item of candidates) {
+    if (!available.has(item)) continue
+    if (item.label) places.push(item)
+    else drives.push(item.path)
+  }
+  return { windows, partial, drives, places }
+}
+
 /** Host-side executables for the external-editor chooser. Never uses a browser upload or lists non-program files. */
 export function listLocalPrograms(rawDirectory, { maxEntries = 500, platform = process.platform } = {}) {
+  // On Windows path.resolve('D:') means the drive's last working directory, not its root.
+  if (platform === 'win32' && typeof rawDirectory === 'string') {
+    rawDirectory = rawDirectory.trim().replace(/^"(.+)"$/, '$1')
+    if (/^[a-z]:$/i.test(rawDirectory)) rawDirectory += '\\'
+  }
   const listing = listDirectory(rawDirectory, { maxEntries, platform, programsOnly: true })
   return { ...listing, platform: platform === 'win32' ? 'windows' : platform === 'darwin' ? 'macos' : 'posix', programFilter: platform === 'win32' ? '.exe' : '可执行文件' }
 }

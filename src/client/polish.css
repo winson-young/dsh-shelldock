@@ -787,12 +787,36 @@
 .sd-root .sd-program-row .sd-btn { flex:0 0 auto; min-height:32px; padding:6px 10px; white-space:nowrap; }
 .sd-root .sd-program-status { color:#8aa9ad; font-size:10.5px; line-height:1.65; overflow-wrap:anywhere; }
 .sd-root .sd-program-status[data-program-mode="custom"] { color:#b9d9d6; }
-.sd-root .sd-program-picker { display:flex; flex-direction:column; max-height:min(88vh,720px); min-height:0; }
-.sd-root .sd-program-picker .sd-dialog-body { min-height:0; overflow-y:auto; }
-.sd-root .sd-program-picker-note { margin:0 0 10px; color:#a8c8c8; font-size:12px; line-height:1.7; }
-.sd-root .sd-program-picker button[role="option"] { cursor:pointer; min-height:32px; }
-.sd-root .sd-program-picker button[role="option"]:hover { background:rgba(100,240,207,.075) !important; }
+.sd-root .sd-program-picker { width:min(760px,96vw); height:min(88vh,670px); min-width:0; min-height:0; }
+.sd-root .sd-program-picker .sd-dialog-body { display:flex; flex-direction:column; gap:10px; overflow-y:auto; min-width:0; }
+.sd-root .sd-program-picker .sd-dialog-body > * { flex:none; min-width:0; }
+.sd-root .sd-program-picker-note, .sd-root .sd-program-selection, .sd-root .sd-program-picker small { margin:0; color:var(--sd-muted); font-size:12px; line-height:1.55; overflow-wrap:anywhere; }
+.sd-root .sd-program-places, .sd-root .sd-program-nav, .sd-root .sd-program-filter { display:flex; align-items:center; gap:6px; }
+.sd-root .sd-program-places { flex-wrap:wrap; color:var(--sd-muted); font-size:12px; }
+.sd-root .sd-program-arrows, .sd-root .sd-program-drives { display:flex; align-items:center; gap:5px; flex:none; }
+.sd-root .sd-program-drives .sd-select { width:auto; max-width:112px; }
+.sd-root .sd-program-places .sd-btn { padding:3px 8px; min-height:30px; font-size:16px; }
+.sd-root .sd-program-place { padding:5px 10px; min-height:30px; border:1px solid var(--sd-border); border-radius:8px; background:var(--sd-field); color:var(--sd-text); font:inherit; cursor:pointer; }
+.sd-root .sd-program-place:hover, .sd-root .sd-program-picker button[role="option"]:hover { background:var(--sd-panel2); }
+.sd-root .sd-program-place[aria-current], .sd-root .sd-program-picker button[role="option"][aria-selected="true"] { border-color:var(--sd-accent); color:var(--sd-accent); background:var(--sd-panel2); }
+.sd-root .sd-program-nav .sd-btn { flex:none; min-width:34px; min-height:34px; padding:5px 9px; }
+.sd-root .sd-program-nav button[type="button"] { font-size:16px; }
+.sd-root .sd-program-nav .sd-input { flex:1 1 0; min-width:0; }
+.sd-root .sd-program-filter span, .sd-root .sd-program-list button span:nth-child(2) { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sd-root .sd-program-filter span { color:var(--sd-muted); font-size:12px; }
+.sd-root .sd-program-filter .sd-input { width:min(52%,190px); min-width:0; height:30px; }
+.sd-root .sd-program-picker .sd-dialog-body > .sd-program-list { flex:1 1 auto; min-height:112px; overflow:auto; padding:4px; border:1px solid var(--sd-border); border-radius:10px; background:var(--sd-field); }
+.sd-root .sd-program-list p { text-align:center; color:var(--sd-muted); font-size:13px; }
+.sd-root .sd-program-picker button[role="option"] { display:flex; align-items:center; text-align:left; width:100%; min-height:34px; gap:10px; padding:6px 9px; background:transparent; color:var(--sd-text); border:1px solid transparent; border-radius:7px; cursor:pointer; font:inherit; font-size:13px; }
+.sd-root .sd-program-list button span:first-child { width:18px; text-align:center; color:var(--sd-accent); }
+.sd-root .sd-program-list button small { flex:none; font-size:11px; }
 .sd-root .sd-program-picker button[role="option"]:focus-visible { outline:2px solid var(--sd-focus); outline-offset:-2px; }
+.sd-root .sd-program-selection { max-height:3.2em; overflow:auto; }
+@media (max-width:480px) {
+  .sd-root .sd-program-nav { flex-wrap:wrap; }
+  .sd-root .sd-program-arrows { flex-basis:100%; }
+  .sd-root .sd-program-picker .sd-dialog-foot { padding:9px 12px; }
+}
 @media (max-width:640px) {
 
   .sd-root .sd-program-row .sd-string-setting { flex-basis:100%; min-width:0; width:100%; }

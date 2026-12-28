@@ -1821,26 +1821,44 @@ try {
   const extSession047 = extPanel047.locator('.xd-editor-session').first()
   const sessionId047 = await extSession047.getAttribute('data-editor-session')
   check(typeof sessionId047 === 'string' && sessionId047.startsWith('editor-'), 'an external editor session appears in the page after open: ' + sessionId047)
-  await until(async () => (await extSession047.getAttribute('data-editor-sync-state')) === 'uploaded', 'the detached script editor save is detected and written back', 600, 100)
+  const synced047 = async id => (await extList047()).some(item => item.id === id && item.syncState === 'uploaded' && item.lastUpload?.verified)
+  const history047 = page.locator('#sd-tool-pane .xd-transfers .xd-editor-history')
+  const historyCard047 = id => history047.locator('.xd-editor-session[data-editor-session="' + id + '"]')
+  const showHistory047 = async id => {
+    await page.locator('#sd-tool-tab-transfers').click()
+    const card = historyCard047(id); await card.waitFor({ state: 'visible' }); return card
+  }
+  const backToFiles047 = async () => {
+    await page.locator('#sd-tool-tab-files').click(); await pane.waitFor({ state: 'visible' })
+    await expectPath(EXT_DIR, 'the editor directory is preserved when switching tools')
+  }
+  await until(() => synced047(sessionId047), 'the detached script editor save is verified', 600, 100)
   const extExpected047 = Buffer.from('EXT 原始第一版\n外部编辑器脚本保存行 EXT。\n')
   check(fixture.files.get(EXT_NOTE).equals(extExpected047), 'the loopback remote file holds the editor-saved copy byte for byte after write-back')
-  check((await extSession047.locator('.xd-editor-state').innerText()).includes('已同步') && (await extSession047.innerText()).includes(EXT_NOTE), 'the session shows 已同步 and the remote path it wrote to')
   const extMark047 = pane.locator('tr[data-file-name="说明文档.txt"] .xd-editor-mark')
-  check((await extMark047.getAttribute('data-editor-sync-state')) === 'uploaded' && (await extMark047.innerText()).includes('已同步'), 'the file table marks the externally edited file with its state')
   const extInfo047 = (await extList047()).find(item => item.id === sessionId047)
   editorTempDirs047.push(extInfo047.directory)
   check(extInfo047.editor.command === process.execPath && extInfo047.editor.arguments === 2 && extInfo047.baseline.size === extExpected047.length && extInfo047.baseline.sha256 === extInfo047.local.sha256 && Boolean(extInfo047.uploadedAt), 'the service launched the configured program with the saved argv, recorded the upload time and updated the baseline')
+  const extRow047 = row('说明文档.txt')
+  const expectedMtime047 = new Date(extInfo047.baseline.mtime * 1000).toISOString()
+  await until(async () => (await extRow047.locator('.xd-file-mtime').getAttribute('title')) === expectedMtime047 &&
+    (await extRow047.locator('.xd-file-size').innerText()) === extExpected047.length + ' B',
+    'confirmed editor save updates the file row time and size without a manual refresh', 100, 100)
+  const highlighted047 = extRow047.locator('.xd-file-mtime.xd-mtime-updated')
+  await highlighted047.waitFor({ state: 'visible' })
+  check(!(await extMark047.count()) && !(await extPanel047.count()), 'only the time is highlighted, without success badge or session card')
+  await pane.locator('button.xd-files-refresh').click(); await expectPath(EXT_DIR, 'manual refresh completes')
+  await until(async () => (await extRow047.locator('.xd-file-mtime').getAttribute('title')) === expectedMtime047 && !(await highlighted047.count()), 'refresh clears the time highlight but keeps the new timestamp')
 
   // AC5: switching tool pages and returning never ends the session or the external editor.
-  await page.locator('#sd-tool-tab-transfers').click(); await page.locator('#sd-tool-pane .xd-tool.xd-transfers').waitFor({ state: 'visible' })
-  await sleep(400)
+  const transferSession047 = await showHistory047(sessionId047)
+  check((await transferSession047.locator('.xd-editor-state').innerText()).includes('已同步') && (await transferSession047.innerText()).includes(EXT_NOTE), 'Transfers keeps the session receipt and remote path')
   const extAcrossTools047 = (await extList047()).find(item => item.id === sessionId047)
   check(extAcrossTools047 && extAcrossTools047.state === 'uploaded' && extAcrossTools047.cleanup === null, 'leaving the files tool page keeps the host session alive and unfinished')
-  await page.locator('#sd-tool-tab-files').click(); await pane.waitFor({ state: 'visible' })
-  await go(EXT_DIR); await expectPath(EXT_DIR, 'files page returns to the external editor fixture')
+  await backToFiles047()
   const extSessionAfterRemount047 = pane.locator('.xd-editor-session[data-editor-session="' + sessionId047 + '"]')
-  await until(async () => await extSessionAfterRemount047.count() === 1 && (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'uploaded', 'a remounted files page re-reads the same host session', 200, 100)
-  check(true, 'returning to the files page resumes the same external editor session')
+  await extRow047.waitFor({ state: 'visible' })
+  check(!(await extSessionAfterRemount047.count()) && !(await extMark047.count()) && !(await highlighted047.count()), 'returning to Files does not replay success')
 
   // AC3: a remote change during editing becomes a visible conflict with explicit, confirmed decisions.
   const extLocalCopy047 = extInfo047.localPath
@@ -1857,10 +1875,12 @@ try {
   const extSaveAs047 = extChoices047.locator('[data-editor-action=saveAs]')
   const extConfirm047 = page.locator('.xd-editor-confirm-dialog[role=alertdialog]')
   const extReveal047 = extSessionAfterRemount047.locator('[data-editor-action=revealBackup]')
-  const verifyBackup047 = async expected => {
+  const verifyBackup047 = async (expected, inHistory = false) => {
+    const reveal = inHistory ? (await showHistory047(sessionId047)).locator('[data-editor-action=revealBackup]') : extReveal047
     const before = openedLocals.length
-    await extReveal047.click()
-    await until(async () => openedLocals.length > before && await extReveal047.isEnabled(), 'the session can locate its backup')
+    await reveal.click()
+    await until(async () => openedLocals.length > before && await reveal.isEnabled(), 'the session can locate its backup')
+    if (inHistory) await backToFiles047()
     const { target, action } = openedLocals.at(-1)
     check(action === 'reveal' && (await readFile(target, 'utf8')) === expected, 'the located backup contains the exact pre-resolution bytes')
   }
@@ -1911,9 +1931,11 @@ try {
   await extReview047.click()
   check((await extChoices047.locator('[data-side=remote]').innerText()).includes('确认期间又更新的远端版本'), 'the next review shows the newer version')
   await extOverwrite047.click(); await extConfirm047.locator('.xd-editor-confirm-ok').click()
-  await until(async () => (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'uploaded', 'a confirmed overwrite writes the local copy back', 200, 100)
+  await until(() => synced047(sessionId047), 'a confirmed overwrite writes the local copy back', 200, 100)
   check(fixture.files.get(EXT_NOTE).equals(Buffer.from('本地冲突前保存的版本\n')), 'the confirmed overwrite replaces the changed remote file with the local copy')
-  await verifyBackup047('确认期间又更新的远端版本\n')
+  await highlighted047.waitFor({ state: 'visible' })
+  await verifyBackup047('确认期间又更新的远端版本\n', true)
+  check(!(await highlighted047.count()), 'switching tools clears a fresh highlight without refreshing the directory')
 
   // AC3 reload: back up the saved local edit and rewrite the managed copy after confirmation.
   fixture.files.set(EXT_NOTE, Buffer.from('远端再次被改动\n'))
@@ -1940,7 +1962,7 @@ try {
   check(await extRetry047.isEnabled(), 'a failure offers retry while the owning connection is alive')
   fixture.clearFailures()
   await extRetry047.click()
-  await until(async () => (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'uploaded', 'retry re-reads the live baseline and writes back', 200, 100)
+  await until(() => synced047(sessionId047), 'retry re-reads the live baseline and writes back', 200, 100)
   check(fixture.files.get(EXT_NOTE).equals(Buffer.from('本地第三版：将被拒绝\n')), 'the retried write-back publishes the newest local copy at the original remote path')
   const extBaseline047 = (await extList047()).find(item => item.id === sessionId047).baseline.sha256
 
@@ -1967,15 +1989,17 @@ try {
   const extReboundInfo047 = (await extList047()).find(item => item.id === sessionId047)
   check(extReboundInfo047.disconnected === false && extReboundInfo047.sessionId !== extOfflineSessionId047 && extReboundInfo047.remotePath === EXT_NOTE && extReboundInfo047.baseline.sha256 === extBaseline047, 'the rebound session keeps its remote path and baseline on the fresh connection')
   await extRebound047.locator('.xd-editor-action[data-editor-action="retry"]').click()
-  await until(async () => (await extRebound047.getAttribute('data-editor-state')) === 'uploaded', 'retry after reconnect writes the local copy back', 300, 100)
+  await until(() => synced047(sessionId047), 'retry after reconnect writes the local copy back', 300, 100)
   check(fixture.files.get(EXT_NOTE).equals(Buffer.from('断线前的失败版本\n')), 'the rebound session retried against the original remote path')
   await go(EXT_DIR); await expectPath(EXT_DIR, 'the reconnected session browses the external editor fixture again')
   await until(async () => (await rows()).includes('说明文档.txt'), 'reconnected session lists the editor fixture rows')
 
   // AC5: ending the edit removes the private copy and reports it; the marker disappears; a new open starts fresh.
-  await extRebound047.locator('.xd-editor-action[data-editor-action="end"]').click()
-  await until(async () => (await extRebound047.getAttribute('data-editor-state')) === 'ended', 'end reports the session as ended', 200, 100)
-  const extEndedText047 = await extRebound047.innerText()
+  const endCard047 = await showHistory047(sessionId047)
+  await endCard047.locator('.xd-editor-action[data-editor-action="end"]').click()
+  await until(async () => (await endCard047.getAttribute('data-editor-state')) === 'ended', 'end reports the session as ended', 200, 100)
+  const extEndedText047 = await endCard047.innerText()
+  await backToFiles047()
   check(extEndedText047.includes('已结束') && extEndedText047.includes('已结束编辑并清理临时副本'), 'ending the edit reports that the private copy was cleaned up')
   check(!existsSync(extInfo047.directory), 'ending the edit removed the private temp copy directory ' + extInfo047.directory)
   check((await pane.locator('tr[data-file-name="说明文档.txt"] .xd-editor-mark').count()) === 0, 'the ended session no longer marks the file row')
@@ -1985,9 +2009,11 @@ try {
   const extSecond047 = (await extList047())[0]
   editorTempDirs047.push(extSecond047.directory)
   check(extSecond047.id !== sessionId047 && extSecond047.state !== 'ended' && fixture.files.get(EXT_NOTE).equals(Buffer.from('断线前的失败版本\n')), 'reopening after an ended edit creates a new session and preserves the remote content')
-  await until(async () => (await pane.locator('.xd-editor-session[data-editor-session="' + extSecond047.id + '"]').getAttribute('data-editor-state')) === 'uploaded', 'the detached script editor save is written back again on the fresh session', 600, 100)
-  await pane.locator('.xd-editor-session[data-editor-session="' + extSecond047.id + '"] .xd-editor-action[data-editor-action="end"]').click()
-  await until(async () => (await pane.locator('.xd-editor-session[data-editor-session="' + extSecond047.id + '"]').getAttribute('data-editor-state')) === 'ended', 'the reopened session is ended too', 200, 100)
+  await until(() => synced047(extSecond047.id), 'the new session writes back again', 600, 100)
+  const secondCard047 = await showHistory047(extSecond047.id)
+  await secondCard047.locator('[data-editor-action=end]').click()
+  await until(async () => (await secondCard047.getAttribute('data-editor-state')) === 'ended', 'the reopened session is ended too', 200, 100)
+  await backToFiles047()
   check(!existsSync(extSecond047.directory) && (await extList047()).every(item => item.cleanup && item.cleanup.removed === true), 'every session ended with its private copy cleaned up; no editor session is left running')
   // Stage 04.7 client-only regressions: focusable aria-disabled menu items, keyboard row menus,
   // honest failure toasts, and a bounded scrollable multi-session editor panel.
@@ -2186,7 +2212,7 @@ try {
   mockEditorMode047 = 'retry-success'
   await action047(firstMock047, 'retry').click()
   const retrySuccessToast047 = await mockToast047('已重新回传并更新基线', 'retry success reports only after uploaded state')
-  check(!retrySuccessToast047.className.includes('error') && retrySuccessToast047.role === 'status' && (await firstMock047.getAttribute('data-editor-state')) === 'uploaded', 'a retry whose resulting state is uploaded is reported as success and clears error severity')
+  check(!retrySuccessToast047.className.includes('error') && retrySuccessToast047.role === 'status' && !(await firstMock047.count()), 'a retry whose resulting state is uploaded is reported as success and clears error severity')
 
   // Stage 04.7 recoveryPending contract: retry only cleans remote backup/recovery state, never re-uploads.
   const pendingUploaded047 = session047('editor-client-regress-05')
@@ -2242,18 +2268,22 @@ try {
   await action047(managedCard047, 'fallback').click(); await confirm047.click()
   await mockToast047('已按确认完成非原子回传', 'the fallback receipt is explicit')
   assert.deepEqual(mockActionBodies047.at(-1), { id: managed047.id, action: 'fallback', confirm: true, expectedSha: managed047.local.sha256 })
-  check((await extMark047.innerText()).includes('非原子') && !await action047(managedCard047, 'fallback').count(), 'the table marks a confirmed non-atomic result and the one-time action is gone')
-  await until(() => managedCard047.locator('.xd-editor-state').evaluate(el => el === document.activeElement), 'a removed action returns focus to its session status')
-  await action047(managedCard047, 'restoreBackup').click(); await confirm047.click()
+  await until(async () => !(await managedCard047.count()) && !(await extMark047.count()), 'a successful fallback also leaves the file list clean')
+  await until(() => pane.locator('.xd-files-refresh').evaluate(el => el === document.activeElement), 'a removed session moves focus to refresh')
+  const managedHistory047 = await showHistory047(managed047.id)
+  check((await managedHistory047.innerText()).includes('非原子') && !await action047(managedHistory047, 'fallback').count(), 'Transfers retains the non-atomic warning and removes the one-time action')
+  await action047(managedHistory047, 'restoreBackup').click(); await confirm047.click()
   await mockToast047('previous.txt', 'previous version exported privately')
   assert.deepEqual(mockActionBodies047.at(-1), { id: managed047.id, action: 'restoreBackup', backupId: 'private-4' })
-  await until(() => action047(managedCard047, 'restoreBackup').evaluate(el => el === document.activeElement), 'a retained action regains focus after success')
-  await action047(managedCard047, 'revealBackup').click(); await mockToast047('定位备份', 'the restored version can be located')
+  await until(() => action047(managedHistory047, 'restoreBackup').evaluate(el => el === document.activeElement), 'a retained action regains focus after success')
+  await action047(managedHistory047, 'revealBackup').click(); await mockToast047('定位备份', 'the restored version can be located')
   assert.equal(mockActionBodies047.at(-1).backupId, 'local-export')
-  await action047(managedCard047, 'end').click(); await mockToast047('受管本地副本已保留', 'end retains synced managed copy')
-  check((await extMark047.innerText()).includes('已结束') && await action047(managedCard047, 'clear').isEnabled(), 'LINK-07: end retains the managed file marker and explicit clear action')
-  await action047(managedCard047, 'clear').click(); await confirm047.click()
+  await action047(managedHistory047, 'end').click(); await mockToast047('受管本地副本已保留', 'end retains synced managed copy')
+  check((await managedHistory047.innerText()).includes('已结束') && await action047(managedHistory047, 'clear').isEnabled(), 'LINK-07: end retains the managed copy and explicit clear action in Transfers')
+  await action047(managedHistory047, 'clear').click(); await confirm047.click()
   await mockToast047('已清除受管本地副本', 'confirmed clean clear has its own receipt')
+  await backToFiles047()
+
   assert.deepEqual(mockActionBodies047.at(-1), { id: managed047.id, action: 'clear', confirm: true, expectedSha: managed047.local.sha256 })
   await action047(dirtyCard047, 'end').click(); await mockToast047('未同步修改已保留', 'ending a dirty copy does not discard it')
   const beforeDiscard047 = mockActionBodies047.length
@@ -2270,11 +2300,10 @@ try {
   await page.locator('#sd-tool-tab-transfers').click(); await page.locator('#sd-tool-pane .xd-tool.xd-transfers').waitFor({ state: 'visible' })
   await page.locator('#sd-tool-tab-files').click(); await pane.waitFor({ state: 'visible' })
   await go(EXT_DIR); await expectPath(EXT_DIR, 'the real files page returns after client regression mocks')
-  // The first cleaned-up ended record is pruned when the same path is reopened; the second
-  // (also ended and cleaned up) remains the only real record. The mock cards must be gone.
-  const restoredReal047 = session047(extSecond047.id)
-  await until(async () => await multiPanel047.count() === 1 && await multiPanel047.getAttribute('data-editor-count') === '1' && await restoredReal047.count() === 1 && await restoredReal047.getAttribute('data-editor-state') === 'ended', 'the real ended session list replaces the mocked cards', 400, 100)
-  check(await multiPanel047.locator('.xd-editor-session').count() === 1 && await session047('editor-client-regress-01').count() === 0 && await session047(cleanupMock047.id).count() === 0, 'the restored real panel shows only the ended real session and no mocked recovery cards')
+  check(!(await multiPanel047.count()), 'no clean history or mock cards remain in Files')
+  const restoredReal047 = await showHistory047(extSecond047.id)
+  check((await restoredReal047.getAttribute('data-editor-state')) === 'ended' && await history047.locator('.xd-editor-session').count() === 1, 'Transfers retains the one real ended record after reopening pruned the old one')
+  await backToFiles047()
 
   fixture.clearFailures(); fixture.operations.writeDelayMs = 0; fixture.operations.readDelayMs = 0
   assert.deepEqual(errors, [], "no uncaught browser page errors")

@@ -3,8 +3,44 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { listLocalPrograms, isLocalProgram } from '../src/host/local-files.js'
+import { listLocalPrograms, isLocalProgram, programLocations } from '../src/host/local-files.js'
+import { visitDirectory, programEntries } from '../src/client/program-picker.js'
 import { externalEditorLaunchReason } from '../src/host/external-editor.js'
+
+test('program locations only include available drive roots and installed shortcut folders', async () => {
+  const env = { ProgramFiles: 'C:\\Programs', 'ProgramFiles(x86)': 'C:\\Missing', LOCALAPPDATA: 'D:\\Local' }
+  const found = new Set(['C:\\', 'D:\\', 'Z:\\', 'C:\\Programs', 'D:\\Local\\Programs'])
+  const stat = async directory => {
+    if (directory === 'E:\\') return new Promise(() => {}) // offline volume
+    if (directory === 'F:\\') throw new Error('access denied')
+    return { isDirectory: () => found.has(directory) }
+  }
+  const { drives, places, partial } = await programLocations({ platform: 'win32', env, stat, timeoutMs: 20 })
+  assert.equal(partial, true)
+  assert.deepEqual(drives, ['C:\\', 'D:\\', 'Z:\\'])
+  assert.deepEqual(places.map(item => item.path), ['~', 'C:\\Programs', 'D:\\Local\\Programs'])
+  const posix = await programLocations({ platform: 'linux', stat: async dir => ({ isDirectory: () => dir === '/' }) })
+  assert.deepEqual(posix.drives, [])
+  assert.deepEqual(posix.places.map(item => item.path), ['~', '/'])
+})
+
+test('program picker navigation keeps forward history until another directory is opened', () => {
+  let history = { paths: [], index: -1 }
+  for (const dir of ['C:\\Users', 'D:\\', 'D:\\Apps']) history = visitDirectory(history, dir)
+  const back = visitDirectory(history, 'D:\\', 1)
+  assert.deepEqual(visitDirectory(back, 'D:\\Apps', 2), history)
+  assert.equal(visitDirectory(back, 'D:\\'), back)
+  assert.deepEqual(visitDirectory(back, 'C:\\'), { paths: ['C:\\Users', 'D:\\', 'C:\\'], index: 2 })
+})
+
+test('program picker filters folder/program names and joins the selected host root correctly', () => {
+  const entries = [{ name: 'Editor Folder', kind: 'directory' }, { name: 'Editor.EXE', kind: 'file' }]
+  const listing = { platform: 'windows', directory: 'D:\\', entries }
+  assert.deepEqual(programEntries(listing, ' editor ').map(x => x.path), ['D:\\Editor Folder', 'D:\\Editor.EXE'])
+  assert.equal(programEntries({ ...listing, directory: '\\\\host\\share\\apps' }, 'EXE')[0].path, '\\\\host\\share\\apps\\Editor.EXE')
+  assert.equal(programEntries({ platform: 'posix', directory: '/', entries }, 'folder')[0].path, '/Editor Folder')
+  assert.deepEqual(programEntries(listing, 'missing'), [])
+})
 
 test('LINK-01 host program filter accepts Windows executables and POSIX executables only', () => {
   assert.equal(isLocalProgram('C:\\Apps\\Editor.EXE', { isFile: () => true, mode: 0o100644 }, 'win32'), true)
@@ -34,6 +70,7 @@ test('LINK-01 chooser lists host folders and .exe programs without reading their
   const limited = listLocalPrograms(dir, { platform: 'win32', maxEntries: 2 })
   assert.deepEqual(limited.entries.map(entry => entry.name), ['docs.exe', 'tools']); assert.equal(limited.truncated, true)
   const picked = listLocalPrograms(path.join(dir, 'Editor.EXE'), { platform: 'win32' })
+  assert.equal(listLocalPrograms(`"${picked.selectedFile}"`, { platform: 'win32' }).selectedFile, picked.selectedFile)
   assert.equal(picked.requestedKind, 'file'); assert.equal(picked.selectedFile, fs.realpathSync(path.join(dir, 'Editor.EXE'))); assert.equal(picked.directory, listing.directory)
   assert.throws(() => listLocalPrograms(path.join(dir, 'notes.txt'), { platform: 'win32' }), { code: 'PROGRAM_NOT_SUPPORTED', status: 422 })
   const insideDirectory = listLocalPrograms(path.join(dir, 'docs.exe'), { platform: 'win32' })

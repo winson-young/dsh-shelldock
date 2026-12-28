@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage, FILE_SORT_COLUMNS, fileTypeLabel, normalizeFileLocale, compareRemoteEntries, sortRemoteEntries, remoteNameMatches, filterRemoteEntries, nextFileSort, externalEditorOpenBlockReason, externalEditorLinkSelection, externalEditorConflictActions, externalEditorConfirmation, externalEditorMessage, externalEditorStateLabel, externalEditorActionNotice, externalEditorActionKind, externalEditorOpenFailure, externalEditorRetryOutcome, externalEditorSessionActions } from '../src/client/file-browser.js'
+import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage, FILE_SORT_COLUMNS, fileTypeLabel, normalizeFileLocale, compareRemoteEntries, sortRemoteEntries, remoteNameMatches, filterRemoteEntries, nextFileSort, externalEditorOpenBlockReason, externalEditorLinkSelection, externalEditorConflictActions, externalEditorConfirmation, externalEditorMessage, externalEditorStateLabel, externalEditorActionNotice, externalEditorActionKind, externalEditorOpenFailure, externalEditorRetryOutcome, externalEditorSessionActions, showEditorInFiles, editorVisitBaseline, editorTimeHighlights } from '../src/client/file-browser.js'
 import { handleRemoteApi } from '../src/host/api-remote.js'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -278,6 +278,123 @@ test('FILE-02 controller refresh keeps sort, language, open search, committed fi
   controller.toggleSort('name'); const navigating = controller.navigate('/work/Reports')
   assert.equal(controller.getSnapshot().filter, '', 'entering a directory clears the search'); assert.equal(controller.getSnapshot().searchOpen, false); assert.equal(controller.getSnapshot().searchText, ''); assert.deepEqual(controller.getSnapshot().selectedNames, [])
   await navigating
+  controller.dispose()
+})
+
+test('external edit: only fresh verified uploads in this directory highlight the time, never historical receipts', async () => {
+  const save = (at, name = 'a') => ({ id: name, remotePath: '/work/' + name, state: 'uploaded',
+    lastUpload: { verified: true, at, sha256: 'v' + at }, baseline: { mtime: at, size: 10 } })
+  const controller = createFileBrowserController({ sessionId: 'visit', api: async () => ({
+    path: '/work', entries: [{ ...entry('a'), mtime: 2000 }] }) })
+  await controller.ensureLoaded()
+  const first = controller.getSnapshot().visit
+  const initial = editorVisitBaseline([save(1)])
+  const paths = (sessions, start = initial) => [...editorTimeHighlights(sessions, start, '/work').keys()]
+  assert.deepEqual(paths([save(1)]), [])
+  assert.deepEqual(paths([save(2)], null), [])
+  const latest = [save(2), save(2, 'b')]
+  assert.deepEqual(paths(latest), ['/work/a', '/work/b'])
+  assert.deepEqual(paths(latest, editorVisitBaseline(latest)), [], 'remount starts with the current receipts')
+  const link = { ...save(2), remotePath: '/else/link', resolvedLinkTarget: '/work/a' }
+  assert.deepEqual(paths([link]), ['/work/a'])
+  assert.deepEqual(paths([{ ...link, resolvedLinkTarget: '/else/a' }]), [])
+  assert.deepEqual(paths([{ ...save(2), state: 'editing', reloadedAt: 'now' }]), [])
+  for (const change of [{ verified: null }, { verified: false }, { mode: 'recovery' }]) {
+    assert.deepEqual(paths([{ ...save(2), lastUpload: { ...save(2).lastUpload, ...change } }]), [])
+  }
+  await controller.afterEditorSync([save(3)])
+  controller.toggleSort('mtime'); controller.setSearchText('a'); controller.submitSearch()
+  assert.equal(controller.getSnapshot().visit, first, 'silent metadata refresh keeps the current visit')
+  await controller.refresh(); assert.notEqual(controller.getSnapshot().visit, first)
+  const refreshed = controller.getSnapshot().visit
+  await controller.navigate('/work'); assert.notEqual(controller.getSnapshot().visit, refreshed)
+  controller.dispose()
+})
+
+test('external edit: success and clean history stay out of Files; pending, conflict and recovery stay visible', () => {
+  const uploaded = { state: 'uploaded' }
+  for (const session of [uploaded, { ...uploaded, syncState: 'uploaded', lastUpload: { nonAtomic: true } },
+    { state: 'ended', cleanup: { removed: true } }, { state: 'ended', managed: true, cleanup: { preserved: true, removed: false } }]) {
+    assert.equal(showEditorInFiles(session), false)
+  }
+  for (const syncState of ['editing', 'saved', 'queued', 'uploading', 'offline', 'conflict', 'error']) {
+    assert.equal(showEditorInFiles({ ...uploaded, syncState }), true)
+  }
+  for (const pending of [{ localMissing: true }, { recoveryPending: true }, { dirty: true }, { pendingSave: true }, { lastUpload: { cleanupPending: true } }]) {
+    assert.equal(showEditorInFiles({ ...uploaded, ...pending }), true)
+  }
+  assert.equal(showEditorInFiles({ state: 'ended', dirty: true, cleanup: { preserved: true } }), true)
+  assert.equal(showEditorInFiles({ state: 'ended', cleanup: { removed: false } }), true)
+})
+
+test('external edit: verified saves refresh remote mtime and size without clearing the filtered selection or address draft', async () => {
+  const listing = (seconds, size) => ({ path: '/work', entries: [
+    { ...entry('a.txt'), mtime: new Date(seconds * 1000).toISOString(), size },
+    { ...entry('b.txt'), mtime: new Date(2000).toISOString() }, entry('other'),
+  ] })
+  const requests = []; const reply = deferred()
+  const controller = createFileBrowserController({ sessionId: 'edit', api: route => {
+    requests.push(route); return requests.length === 1 ? listing(1, 10) : reply.promise
+  } })
+  await controller.ensureLoaded(); controller.toggleSort('mtime')
+  controller.setSearchText('.txt'); controller.submitSearch(); controller.selectNames(['a.txt'], 'a.txt')
+  const save = { id: 'e1', remotePath: '/work/a.txt', baseline: { mtime: 3, size: 10 }, lastUpload: { verified: true, at: 'first', sha256: 'x' } }
+  await controller.afterEditorSync([{ ...save, lastUpload: { verified: null } }, { ...save, remotePath: '/else/a.txt' }])
+  assert.equal(requests.length, 1)
+  const refresh = controller.afterEditorSync([save])
+  controller.afterEditorSync([save])
+  assert.equal(requests[1], '/files/list?sessionId=edit&path=%2Fwork')
+  assert.equal(controller.getSnapshot().status, 'ready')
+  assert.deepEqual(controller.visibleEntries().map(item => item.name), ['a.txt', 'b.txt'])
+  controller.setInput('/draft')
+  // Another remote change after the receipt wins over its older metadata.
+  reply.resolve(listing(4, 32)); await refresh
+  const snap = controller.getSnapshot()
+  assert.deepEqual(snap.visibleEntries.map(item => item.name), ['b.txt', 'a.txt'])
+  assert.equal(snap.visibleEntries[1].mtime, '1970-01-01T00:00:04.000Z')
+  assert.equal(snap.visibleEntries[1].size, 32); assert.equal(snap.inputPath, '/draft')
+  assert.deepEqual(snap.selectedNames, ['a.txt']); assert.equal(snap.activeName, 'a.txt')
+  await controller.afterEditorSync([save]); assert.equal(requests.length, 2)
+  controller.dispose()
+})
+
+test('external edit: repeat uploads, reloads and navigation supersede late directory replies', async () => {
+  const pending = []
+  const controller = createFileBrowserController({ sessionId: 'edit', api: () => {
+    const d = deferred(); pending.push(d); return d.promise
+  } })
+  const listing = size => ({ path: '/', entries: [{ ...entry('a'), size }] })
+  const loaded = controller.ensureLoaded(); pending[0].resolve(listing(1)); await loaded
+  const save = at => ({ id: 'e', remotePath: '/links/link', resolvedLinkTarget: '/a', lastUpload: { verified: true, at } })
+  const first = controller.afterEditorSync([save(1)])
+  const second = controller.afterEditorSync([save(2)])
+  pending[2].resolve(listing(3)); await second
+  pending[1].resolve(listing(2)); await first
+  assert.equal(controller.visibleEntries()[0].size, 3)
+  const reload = controller.afterEditorSync([{ ...save(2), reloadedAt: 'now' }])
+  const navigation = controller.navigate('/other')
+  pending[4].resolve({ path: '/other', entries: [] }); await navigation
+  pending[3].resolve(listing(4)); await reload
+  assert.equal(controller.getSnapshot().path, '/other'); assert.deepEqual(controller.visibleEntries(), [])
+  controller.dispose()
+})
+
+test('external edit: a failed list retries once without reopening the tree or losing ready data', async () => {
+  let calls = 0
+  const controller = createFileBrowserController({ sessionId: 'edit', api: async () => {
+    calls++
+    if (calls === 2 || calls > 3) throw new Error('list failed')
+    return { path: '/work', entries: [entry('sub', 'directory'), { ...entry('a'), size: calls }] }
+  } })
+  await controller.ensureLoaded(); controller.toggleTree('/work')
+  const save = at => [{ id: 'e', remotePath: '/work/a', lastUpload: { verified: true, at } }]
+  assert.equal(await controller.afterEditorSync(save(1)), true)
+  assert.equal(controller.getSnapshot().treeItems.find(item => item.path === '/work').expanded, false)
+  assert.equal(controller.visibleEntries().find(item => item.name === 'a').size, 3)
+  const before = controller.getSnapshot()
+  assert.equal(await controller.afterEditorSync(save(2)), false)
+  await controller.afterEditorSync(save(2))
+  assert.equal(calls, 5); assert.equal(controller.getSnapshot(), before)
   controller.dispose()
 })
 

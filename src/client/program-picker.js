@@ -1,0 +1,177 @@
+/** The picker is mounted only while open; history and the selection belong to this draft. */
+export function visitDirectory(history, directory, index) {
+  if (index !== undefined) return { paths: history.paths, index }
+  if (history.paths[history.index] === directory) return history
+  const paths = [...history.paths.slice(0, history.index + 1), directory].slice(-64)
+  return { paths, index: paths.length - 1 }
+}
+
+export function programEntries(listing, query) {
+  const needle = query.trim().toLowerCase()
+  const separator = listing.platform === 'windows' ? '\\' : '/'
+  const prefix = listing.directory.replace(listing.platform === 'windows' ? /[\\/]+$/ : /\/+$/, '') + separator
+  return listing.entries.filter(entry => entry.name.toLowerCase().includes(needle))
+    .map(entry => ({ ...entry, path: prefix + entry.name }))
+}
+
+export function EditorProgramPicker({ h, R, api, initialPath, onCancel, onSelect }) {
+  const { useState, useRef, useEffect } = R
+  const [listing, setListing] = useState({ directory: '', entries: [] })
+  const [locations, setLocations] = useState({ busy: true, drives: [], places: [{ label: '主目录', path: '~' }] })
+  const [history, setHistory] = useState({ paths: [], index: -1 })
+  const [address, setAddress] = useState(initialPath)
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const dialog = useRef(null)
+  const input = useRef(null)
+  const list = useRef(null)
+  const generation = useRef(0)
+  const editing = useRef(false)
+  const locationRequest = useRef(0)
+  const focusList = useRef(false)
+  const { directory, parent, platform, truncated } = listing
+  const entries = programEntries(listing, query)
+  const activeDrive = directory.slice(0, 3).toUpperCase()
+  const load = async (target, index) => {
+    const ticket = ++generation.current
+    editing.current = false
+    setAddress(target)
+    focusList.current = list.current?.contains(document.activeElement)
+    if (focusList.current || document.activeElement?.closest('.sd-program-arrows')) input.current?.focus({ preventScroll: true })
+    setSelected(null)
+    setLoading(true)
+    setError('')
+    try {
+      const data = await api('/local-programs' + (target ? '?directory=' + encodeURIComponent(target) : ''))
+      if (ticket !== generation.current) return
+      setListing(data)
+      setHistory(prev => visitDirectory(prev, data.directory, index))
+      setQuery('')
+      if (!editing.current) {
+        setAddress(data.directory)
+        setSelected(data.selectedFile)
+      }
+    } catch (e) {
+      if (ticket === generation.current) setError(e.message || String(e))
+    } finally {
+      if (ticket === generation.current) setLoading(false)
+    }
+  }
+  const refreshLocations = async () => {
+    const request = ++locationRequest.current
+    setLocations(prev => ({ ...prev, busy: true }))
+    try {
+      const data = await api('/local-program-locations')
+      if (locationRequest.current === request) setLocations(data)
+    } catch {
+      if (locationRequest.current === request) setLocations(prev => ({ ...prev, busy: false, unavailable: true }))
+    }
+  }
+  useEffect(() => {
+    refreshLocations()
+    load(initialPath)
+    input.current?.focus()
+    return () => { locationRequest.current++; generation.current++ }
+  }, [])
+  useEffect(() => {
+    if (loading || !focusList.current) return
+    focusList.current = false
+    if (!error && !editing.current && document.activeElement === input.current) {
+      list.current?.querySelector('[role=option]')?.focus()
+    }
+  }, [listing, loading, error])
+  useEffect(() => {
+    if (!list.current) return
+    list.current.scrollTop = 0
+    list.current.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })
+  }, [listing, query])
+
+  const travel = step => {
+    const index = history.index + step
+    if (history.paths[index]) load(history.paths[index], index)
+  }
+  const keyDown = event => {
+    if (event.altKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp'].includes(event.key)) {
+      event.preventDefault(); event.stopPropagation()
+      if (event.key === 'ArrowUp') { if (parent) load(parent) }
+      else travel(event.key === 'ArrowLeft' ? -1 : 1)
+    } else if (event.key === 'Tab') {
+      const items = [...dialog.current.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled)')].filter(el => el.tabIndex >= 0)
+      const first = items[0]; const last = items[items.length - 1]
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+  }
+  const nav = (label, caption, action, disabled, title = label) => h('button', {
+    type: 'button', className: 'sd-btn ghost', 'aria-label': label, title, disabled, onClick: action,
+  }, caption)
+  const shortcut = (label, path, drive) => h('button', {
+    type: 'button', key: path, className: 'sd-program-place', title: path,
+    'aria-current': (drive ? activeDrive === path : directory === path) ? 'location' : undefined,
+    onClick: () => load(path),
+  }, label)
+  const select = full => {
+    editing.current = false
+    setAddress(directory)
+    setError('')
+    setSelected(full)
+  }
+  const selectedIndex = entries.findIndex(item => item.path === selected)
+  const option = ({ name, kind, path }, i) => {
+    const folder = kind === 'directory'
+    return h('button', {
+      key: path, type: 'button', role: 'option', title: path, 'aria-selected': path === selected,
+      tabIndex: i === Math.max(selectedIndex, 0) ? 0 : -1, disabled: loading,
+      onClick: () => folder ? load(path) : select(path),
+      onDoubleClick: () => { if (!folder) onSelect(path) },
+      onKeyDown: e => {
+        const next = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: entries.length - 1 }[e.key]
+        if (next === undefined || e.altKey) return
+        e.preventDefault()
+        list.current.children[next]?.focus()
+      },
+    }, h('span', { 'aria-hidden': true }, folder ? '📁' : '⚙'), h('span', null, name), h('small', null, folder ? '文件夹' : '可执行程序'))
+  }
+  const filter = platform === 'windows' ? '扩展名为 .exe 的程序' : '可执行程序'
+  const { drives, places, busy, partial, unavailable } = locations
+  const windows = locations.windows || platform === 'windows'
+  const feedback = busy ? '正在读取可用位置…' : unavailable ? '快捷位置加载失败，请刷新或输入完整路径。'
+    : partial ? '部分位置响应较慢，可刷新或直接输入路径。' : windows && !drives.length ? '未发现可用盘符，请刷新。' : ''
+  return h('div', { className: 'sd-overlay2', style: { zIndex: 140 }, 'data-editor-program-picker': '', onMouseDown: e => { if (e.target === e.currentTarget) onCancel() } },
+    h('div', { className: 'sd-dialog sd-program-picker', role: 'dialog', 'aria-modal': true, 'aria-label': '选择外部编辑器程序', ref: dialog, onKeyDown: keyDown },
+      h('header', { className: 'sd-dialog-head' }, '选择外部编辑器程序',
+        h('button', { type: 'button', className: 'sd-iconbtn', onClick: onCancel, 'aria-label': '关闭程序选择' }, '✕')),
+      h('div', { className: 'sd-dialog-body' },
+        h('p', { className: 'sd-program-picker-note' }, '浏览的是宿主电脑，不是浏览器所在设备。只显示文件夹和' + filter + '。'),
+        h('div', { className: 'sd-program-places', role: 'group', 'aria-label': '常用位置' },
+          windows ? h('div', { className: 'sd-program-drives' }, h('span', null, '盘符'),
+            drives.length > 5 ? h('select', { className: 'sd-select', 'aria-label': '切换盘符', value: '',
+              onChange: e => load(e.target.value) }, h('option', { value: '', disabled: true }, drives.includes(activeDrive) ? activeDrive : '选择盘符'),
+              drives.map(root => h('option', { key: root, value: root }, root)))
+              : drives.map(root => shortcut(root.slice(0, 2), root, true))) : null,
+          places.map(item => shortcut(item.label, item.path, false)),
+          nav('刷新常用位置', '↻', refreshLocations, busy, '重新读取盘符和常用位置')),
+        feedback ? h('small', { role: 'status' }, feedback) : null,
+        h('form', { className: 'sd-program-nav', onSubmit: e => { e.preventDefault(); load(address.trim()) } },
+          h('div', { className: 'sd-program-arrows' },
+            nav('后退', '←', () => travel(-1), history.index <= 0, '后退 (Alt+←)'),
+            nav('前进', '→', () => travel(1), history.index + 1 >= history.paths.length, '前进 (Alt+→)'),
+            nav('上一级', '↑', () => load(parent), !parent, '上一级 (Alt+↑)')),
+          h('input', { ref: input, className: 'sd-input', 'aria-label': '宿主目录路径', placeholder: windows ? '输入盘符、目录或程序完整路径' : '输入目录或程序完整路径',
+            spellCheck: false, autoComplete: 'off', value: address, onChange: e => { editing.current = true; setSelected(null); setAddress(e.target.value) } }),
+          h('button', { type: 'submit', className: 'sd-btn ghost' }, '前往')),
+        error ? h('div', { className: 'sd-banner error', role: 'alert' }, error, directory ? ' 仍显示上一个目录。' : '') : null,
+        h('div', { className: 'sd-program-filter' },
+          h('span', { title: directory, role: 'status' }, loading ? '正在读取目录…' : directory ? directory : '请选择位置'),
+          h('input', { type: 'search', className: 'sd-input', 'aria-label': '筛选当前目录', placeholder: '筛选当前目录', value: query,
+            onChange: e => { setQuery(e.target.value); setSelected(null) } })),
+        truncated ? h('small', null, '仅显示并筛选前 500 项，也可在地址栏输入程序完整路径。') : null,
+        h('div', { ref: list, className: 'sd-program-list', role: 'listbox', 'aria-label': '宿主电脑的文件夹与可执行程序', 'aria-busy': loading },
+          entries.length ? entries.map(option) : h('p', null, loading ? '正在读取…' : query ? '没有匹配项，试试其他名称。' : !directory ? '请选择其他位置。' : '此目录没有子文件夹或可执行程序。')),
+        h('div', { className: 'sd-program-selection', 'aria-live': 'polite', title: selected || '' }, selected ? '已选宿主程序：' + selected : '单击文件夹进入，双击程序选用。' + (windows ? '输入 D: 可换盘，' : '') + '也可粘贴完整路径后按 Enter。')),
+      h('footer', { className: 'sd-dialog-foot' },
+        nav('取消', '取消', onCancel, false),
+        h('button', { type: 'button', className: 'sd-btn primary', disabled: loading || !selected, onClick: () => onSelect(selected) }, '使用此程序'))))
+}

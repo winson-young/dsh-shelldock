@@ -91,10 +91,50 @@ const EDITOR_SYNC_LABELS = { ...EDITOR_STATE_LABELS, saved: '本地已保存', q
 // A newer local save may be pending even when the previous upload has a receipt.
 function editorSyncState(session) { return session?.syncState || session?.state; }
 const EDITOR_ICONS = { editing: '✎', saved: '✓', queued: '◷', uploading: '↑', uploaded: '✓', offline: 'Ⅱ', error: '!', conflict: '⇄', ended: '■' };
+function editorCleanupPending(session) {
+  return editorSyncState(session) === 'uploaded' && (session.recoveryPending || session.lastUpload?.cleanupPending);
+}
 function editorStatusIcon(h, session) {
-  const icon = session.localMissing ? '!' : EDITOR_ICONS[editorSyncState(session)] || '·';
+  const icon = session.localMissing || editorCleanupPending(session) ? '!' : EDITOR_ICONS[editorSyncState(session)] || '·';
   return h('span', { 'aria-hidden': true }, icon + ' ');
 }
+// Successful sessions stay manageable in Transfers, not as permanent file decorations.
+export function showEditorInFiles(session) {
+  if (!session) return false;
+  if (session.localMissing || session.recoveryPending || session.dirty || session.pendingSave || session.error || session.conflict) return true;
+  const state = editorSyncState(session);
+  if (state === 'ended') return Boolean(session.cleanup?.error || session.cleanup?.residual || (session.cleanup?.removed === false && !session.cleanup.preserved));
+  if (state === 'uploaded') return Boolean(session.lastUpload?.cleanupPending);
+  return true;
+}
+
+function uploadKey(session) {
+  const upload = session.lastUpload;
+  return upload?.verified === true && upload.mode !== 'recovery' ? JSON.stringify([upload.at, upload.sha256]) : null;
+}
+
+// Capture only the first poll of a directory visit. Background listings, sorting and
+// filtering keep this baseline; refresh, navigation and remount start a new visit.
+export function editorVisitBaseline(sessions) {
+  return new Map(sessions.map(session => [session.id, uploadKey(session)]));
+}
+
+export function editorTimeHighlights(sessions, initial, path) {
+  const result = new Map();
+  if (!initial) return result;
+  for (const session of sessions) {
+    const target = session.resolvedLinkTarget || session.remotePath;
+    const key = uploadKey(session);
+    if (editorSyncState(session) !== 'uploaded' || showEditorInFiles(session) || !target || remoteParent(target) !== path || !key || key === initial.get(session.id)) continue;
+    result.set(target, session.baseline);
+  }
+  return result;
+}
+
+function matchesBaseline(entry, baseline) {
+  return Boolean(entry && Number.isFinite(baseline?.mtime) && remoteMtime(entry) === baseline.mtime * 1000 && entry.size === baseline.size);
+}
+
 export function externalEditorStateLabel(session) {
   if (!session) return '';
   const state = editorSyncState(session);
@@ -412,7 +452,7 @@ export function invalidateFileBrowser(sessionId, reason = 'SSH 连接已断开')
 
 export function createFileBrowserController({ api, sessionId, locale, getLocale, debounceMs = 250, timers } = {}) {
   const timerApi = timers || { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id) };
-  let state = { status: 'idle', path: '', inputPath: '', data: null, error: null, selectedNames: [], activeName: null, treeItems: [], treeLoading: [], disconnected: false, sort: { key: 'name', dir: 'asc' }, locale: normalizeFileLocale(typeof getLocale === 'function' ? getLocale() : (locale ?? documentFileLocale())), searchOpen: false, searchText: '', filter: '', visibleEntries: [] };
+  let state = { visit: 0, status: 'idle', path: '', inputPath: '', data: null, error: null, selectedNames: [], activeName: null, treeItems: [], treeLoading: [], disconnected: false, sort: { key: 'name', dir: 'asc' }, locale: normalizeFileLocale(typeof getLocale === 'function' ? getLocale() : (locale ?? documentFileLocale())), searchOpen: false, searchText: '', filter: '', visibleEntries: [] };
   const listeners = new Set(); let generation = 0; let treeGeneration = 0; let active = true; let disposed = false; let filterTimer = null;
   const expanded = new Set(['/']); const loaded = new Set(); const loading = new Set();
   const ancestorLinks = new Map(); const listedLinks = new Map();
@@ -430,9 +470,15 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     }; visit('/', 0); return items;
   }
   const publish = patch => { if (disposed) return; state = { ...state, ...patch }; state.treeItems = buildTreeItems(); state.treeLoading = Array.from(loading); state.visibleEntries = visibleEntriesOf(state); for (const listener of listeners) { try { listener(state); } catch {} } };
-  const applyListing = (canonical, entries) => {
-    addAncestorChain(canonical); expandAncestors(canonical); loaded.add(canonical);
-    const childLinks = new Set(); for (const entry of entries || []) if (entry && entry.type === 'directory') { const child = joinRemotePath(canonical, entry.name); childLinks.add(child); addAncestorChain(child); expanded.add(canonical); }
+  const applyListing = (canonical, entries, keepExpansion = false) => {
+    if (!keepExpansion) { addAncestorChain(canonical); expandAncestors(canonical); }
+    loaded.add(canonical);
+    const childLinks = new Set();
+    for (const entry of entries || []) if (entry?.type === 'directory') {
+      const child = joinRemotePath(canonical, entry.name);
+      childLinks.add(child);
+      if (!keepExpansion) { addAncestorChain(child); expanded.add(canonical); }
+    }
     listedLinks.set(canonical, childLinks);
   };
   function commitFilter(query, extra = {}) {
@@ -460,18 +506,20 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     const token = ++generation; const patch = { status: 'loading', path: resolved, inputPath: requestPath || raw, data: null, error: null };
     if (!preserveSelection) { patch.selectedNames = []; patch.activeName = null; }
     if (!preserveSearch) Object.assign(patch, { searchOpen: false, searchText: '', filter: '' });
-    publish(patch);
+    const background = options.background === true;
+    if (!background) publish({ ...patch, visit: state.visit + 1 });
     try {
       const res = await api('/files/list?sessionId=' + encodeURIComponent(sessionId) + '&path=' + encodeURIComponent(requestPath));
       if (token !== generation || !active || disposed) return false; const canonical = res && res.path || resolved || '/'; const entries = Array.isArray(res && res.entries) ? res.entries : [];
-      applyListing(canonical, entries);
+      if (background && canonical !== state.path) return false;
+      applyListing(canonical, entries, background);
       const visibleNames = new Set(visibleEntriesOf({ data: { entries }, filter: state.filter, sort: state.sort, locale: state.locale }).map(entry => entry.name));
       let selectedNames = []; let activeName = null;
       if (revealName !== null) { if (visibleNames.has(revealName)) { selectedNames = [revealName]; activeName = revealName; } }
       else if (preserveSelection) { selectedNames = state.selectedNames.filter(name => visibleNames.has(name)); activeName = state.activeName && visibleNames.has(state.activeName) ? state.activeName : (selectedNames[0] || null); }
-      publish({ status: 'ready', path: canonical, inputPath: canonical, data: { ...(res || {}), path: canonical, entries }, error: null, selectedNames, activeName }); return true;
+      publish({ status: 'ready', path: canonical, inputPath: background ? state.inputPath : canonical, data: { ...(res || {}), path: canonical, entries }, error: null, selectedNames, activeName }); return true;
     } catch (error) {
-      if (token !== generation || !active || disposed) return false; publish({ status: 'error', path: resolved, inputPath: requestPath || raw, data: null, error: { code: error && error.code || 'REQUEST_FAILED', message: (error && error.message) || String(error) }, selectedNames: [], activeName: null }); return false;
+      if (background || token !== generation || !active || disposed) return false; publish({ status: 'error', path: resolved, inputPath: requestPath || raw, data: null, error: { code: error && error.code || 'REQUEST_FAILED', message: (error && error.message) || String(error) }, selectedNames: [], activeName: null }); return false;
     }
   }
   async function loadTreeDirectory(path) {
@@ -498,6 +546,38 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
   }
   function blurSearch() { if (active && !disposed && state.searchOpen && state.searchText === '') closeSearch(); }
   function refresh() { return navigate(state.path || '', { preserveSearch: true, preserveSelection: true }); }
+  // The editor can outlive the files pane. Consume each confirmed change once per
+  // controller, not once per poll or mount. Re-list rather than replaying an old
+  // receipt over a more recent change from another client.
+  const editorReceipts = new Map();
+  async function afterEditorSync(sessions) {
+    if (!active || disposed || state.status !== 'ready') return;
+    const ids = new Set(sessions.map(session => session?.id));
+    for (const id of editorReceipts.keys()) if (!ids.has(id)) editorReceipts.delete(id);
+    let changed = false;
+    for (const session of sessions) {
+      const path = session?.resolvedLinkTarget || session?.remotePath;
+      if (!path || !session.id || remoteParent(path) !== state.path) continue;
+      const upload = session.lastUpload?.verified === true ? session.lastUpload : null;
+      if (!upload && !session.reloadedAt) continue;
+      const receipt = JSON.stringify([upload?.at, upload?.sha256, session.reloadedAt]);
+      if (editorReceipts.get(session.id) === receipt) continue;
+      editorReceipts.set(session.id, receipt);
+      const name = path.slice(path.lastIndexOf('/') + 1);
+      const entry = state.data.entries.find(item => item.name === name);
+      const baseline = session.baseline;
+      if (!matchesBaseline(entry, baseline)) changed = true;
+    }
+    if (!changed) return;
+    // Retry a transient list failure once, never a superseded request or the upload itself.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const refreshListing = navigate(state.path, { preserveSearch: true, preserveSelection: true, background: true });
+      const token = generation;
+      if (await refreshListing) return true;
+      if (token !== generation) return;
+    }
+    return false;
+  }
   function up() { return navigate(remoteParent(state.path || '/')); }
   async function applyMutationResult(name) {
     if (!active || disposed) return false; const target = name === undefined || name === null ? '' : String(name); if (!target) return false;
@@ -603,7 +683,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
   function dispose() { cancelFilterTimer(); disposed = true; active = false; generation += 1; treeGeneration += 1; listeners.clear(); CONTROLLERS.delete(sessionId); }
     const controller = {
     getSnapshot: () => state, subscribe(listener) { listeners.add(listener); listener(state); return () => listeners.delete(listener); },
-    ensureLoaded, navigate, refresh, up, toggleTree, toggleSort, setLocale, openSearch, closeSearch, submitSearch, setSearchText, blurSearch, applyMutationResult, afterCreate, afterUpload, afterRename, afterDelete, clickEntry, keyboardMove, selectNames, setInput(value) { if (active) publish({ inputPath: String(value ?? '') }); }, invalidate, dispose,
+    ensureLoaded, navigate, refresh, afterEditorSync, up, toggleTree, toggleSort, setLocale, openSearch, closeSearch, submitSearch, setSearchText, blurSearch, applyMutationResult, afterCreate, afterUpload, afterRename, afterDelete, clickEntry, keyboardMove, selectNames, setInput(value) { if (active) publish({ inputPath: String(value ?? '') }); }, invalidate, dispose,
     visibleEntries() { return state.visibleEntries.slice(); },
     selectedEntries() { const selected = new Set(state.selectedNames); return state.visibleEntries.filter(entry => selected.has(entry.name)); },
   }; return controller;
@@ -951,9 +1031,12 @@ function EditorConfirmDialog({ h, R, request, onCancel, onConfirm }) {
  * the host) and mutates only through the explicit actions. Remounting the page or switching
  * tool pages never ends a session or the external editor process.
  */
-export function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIntervalMs = 700 }) {
+export function useExternalEditorSessions({ R, h, api, sessionId, notify, fallbackFocus, fileVisit, pollIntervalMs = 700 }) {
   const say = (text, kind) => { try { notify?.(text, kind || '') } catch { /* presentation never changes session state */ } };
-  const [sessions, setSessions] = R.useState([]); const [busy, setBusy] = R.useState(''); const [confirm, setConfirm] = R.useState(null); const [tick, setTick] = R.useState(0);
+  const [received, setSessions] = R.useState(null);
+  const sessions = received?.list || [];
+  const initial = received?.visit === fileVisit ? received?.initial : null;
+  const [busy, setBusy] = R.useState(''); const [confirm, setConfirm] = R.useState(null); const [tick, setTick] = R.useState(0);
   const seq = R.useRef(0); const mounted = R.useRef(true);
   const returnFocus = R.useRef(null);
   R.useEffect(() => {
@@ -962,7 +1045,7 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIn
     returnFocus.current = null;
     if (document.activeElement !== document.body && document.activeElement !== trigger) return;
     const target = trigger?.isConnected && !trigger.disabled ? trigger : card?.querySelector('.xd-editor-state');
-    target?.focus({ preventScroll: true });
+    (target?.isConnected ? target : fallbackFocus?.current)?.focus({ preventScroll: true });
   }, [busy, confirm, tick]);
   R.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   R.useEffect(() => {
@@ -974,19 +1057,21 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIn
         const res = await api('/editor/list?sessionId=' + encodeURIComponent(sessionId));
         if (!alive) return;
         const list = Array.isArray(res && res.sessions) ? res.sessions : [];
-        setSessions(list);
+        // Only the first fresh poll can seed a visit. Never reuse pre-refresh receipts.
+        setSessions(previous => ({ list, visit: fileVisit, initial: fileVisit === undefined ? null
+          : previous?.visit === fileVisit ? previous.initial : editorVisitBaseline(list) }));
         if (list.some(item => item && item.state !== 'ended')) timer = setTimeout(poll, pollIntervalMs);
       } catch { if (alive) timer = setTimeout(poll, Math.max(pollIntervalMs, 1500)); }
     };
     void poll();
     return () => { alive = false; if (timer) clearTimeout(timer); };
-  }, [api, sessionId, tick]);
+  }, [api, sessionId, tick, fileVisit]);
   const merge = session => {
     if (!session || !session.id) return;
     setSessions(previous => {
-      const next = previous.filter(item => item.id !== session.id); next.push(session);
+      const next = (previous?.list || []).filter(item => item.id !== session.id); next.push(session);
       next.sort((a, b) => String(a.createdAt || '') < String(b.createdAt || '') ? -1 : String(a.createdAt || '') > String(b.createdAt || '') ? 1 : 0);
-      return next;
+      return { ...previous, list: next };
     });
   };
   async function open({ remotePath, linkTarget } = {}) {
@@ -996,7 +1081,7 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIn
       const res = await api('/editor/open', { method: 'POST', body: { sessionId, path: remotePath, ...(linkTarget ? { linkTarget } : {}) } });
       if (res && res.session) merge(res.session);
       const opened = res && res.reused ? '已复用现有外部编辑会话' : '已用外部编辑器打开本地副本';
-      say(opened + '：' + remotePath + '。编辑器在宿主电脑上运行。启动成功只表示已交付副本并开始监看，不保证保存一定回传成功。', '');
+      say(opened + '：' + remotePath + '。编辑器在宿主电脑上运行。启动成功只表示已交付副本并开始监看，不保证保存一定回传成功。记录和结束编辑请到「传输」。', '');
     } catch (error) { say(externalEditorOpenFailure(errorText(error)), 'error'); }
     finally { if (mounted.current) { setBusy(''); setTick(value => value + 1); } }
   }
@@ -1039,6 +1124,7 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIn
   function request(session, action, trigger) {
     if (!session || busy || confirm) return;
     if (externalEditorConfirmation(session, action)) { setConfirm({ key: ++seq.current, session, trigger, action }); return; }
+    if (fallbackFocus) returnFocus.current = { trigger, card: trigger?.closest('[data-editor-session]') };
     void run(session, action, trigger);
   }
   function cancelConfirm() { setConfirm(null); say(confirm?.action ? '已取消，未执行此操作。' : '已取消：未覆盖远端，也未改写本地副本；会话保持冲突状态。', ''); }
@@ -1062,26 +1148,35 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIn
     if (!item?.remotePath) continue;
     if (item.state !== 'ended' || (item.managed && item.cleanup?.preserved && !byPath.has(item.remotePath))) byPath.set(item.remotePath, item);
   }
-  const panelView = () => sessions.length === 0 ? null : h('div', { className: 'xd-editor-panel', role: 'region', 'aria-label': '外部编辑器会话', 'data-editor-count': sessions.length },
-    h('details', { className: 'xd-editor-scope-note', 'data-editor-scope-note': '' },
-      h('summary', null, '宿主机（不是浏览器所在设备）· 离线、冲突或失败时保留本地副本。'),
-      '启动不代表回传成功。仅保护已落盘的内容，未保存的修改由编辑器恢复。'),
-    sessions.map(session => h('div', { key: session.id, role: 'group', 'aria-label': (session.hostId ? '连接 ' + session.hostId + ' · ' : '') + session.remotePath, className: 'xd-editor-session xd-editor-' + editorSyncState(session), 'data-editor-session': session.id, 'data-editor-state': session.state, 'data-editor-sync-state': editorSyncState(session), 'data-editor-dirty': session.dirty, 'data-local-missing': session.localMissing || undefined, 'data-editor-path': session.remotePath },
-      h('div', { className: 'xd-editor-head' }, h('strong', { className: 'xd-editor-name', title: session.filename || session.remotePath }, session.filename || session.remotePath), h('span', { className: 'xd-editor-state', role: 'status', tabIndex: -1, 'aria-atomic': true }, editorStatusIcon(h, session), externalEditorStateLabel(session)), h('code', { className: 'xd-editor-path', title: session.remotePath }, session.remotePath)),
-      h('div', { className: 'xd-editor-message', role: 'status' }, externalEditorMessage(session)),
-      residualNotice(session),
-      session.resolvedLinkTarget ? h('div', { className: 'xd-editor-path' }, '编辑链接目标：', session.resolvedLinkTarget) : null,
-      h(EditorSyncDetails, { h, session }),
-      session.backup?.id ? h('div', { className: 'xd-editor-backup' }, session.backup.kind === 'saveAs' ? '另存的冲突副本' : session.backup.kind === 'remote' ? '覆盖前的远端备份' : '重载前的本地备份', '：', session.backup.name, ' · ', session.backup.size, ' 字节') : null,
-      session.retryBlockedReason ? h('div', { className: 'xd-editor-blocked', role: 'status', 'data-editor-blocked': 'retry' }, session.retryBlockedReason) : null,
-      h('div', { className: 'xd-editor-actions' }, buttons(session)))));
-  return { sessions, byPath, busy, confirm, open, run, request, merge, buttons, panelView, cancelConfirm, acceptConfirm };
+  const panelView = (history = false) => {
+    const cards = history ? sessions : sessions.filter(showEditorInFiles);
+    return cards.length === 0 ? null : h('div', { className: 'xd-editor-panel', role: 'region', 'aria-label': '外部编辑器会话', 'data-editor-count': cards.length },
+      h('details', { className: 'xd-editor-scope-note', 'data-editor-scope-note': '' },
+        h('summary', null, '宿主机（不是浏览器所在设备）· 离线、冲突或失败时保留本地副本。'),
+        '启动不代表回传成功。仅保护已落盘的内容，未保存的修改由编辑器恢复。'),
+      cards.map(session => h('div', { key: session.id, role: 'group', 'aria-label': (session.hostId ? '连接 ' + session.hostId + ' · ' : '') + session.remotePath, className: 'xd-editor-session xd-editor-' + editorSyncState(session), 'data-editor-session': session.id, 'data-editor-state': session.state, 'data-editor-sync-state': editorSyncState(session), 'data-editor-dirty': session.dirty, 'data-cleanup-pending': editorCleanupPending(session) || undefined, 'data-local-missing': session.localMissing || undefined, 'data-editor-path': session.remotePath },
+        h('div', { className: 'xd-editor-head' }, h('strong', { className: 'xd-editor-name', title: session.filename || session.remotePath }, session.filename || session.remotePath), h('span', { className: 'xd-editor-state', role: 'status', tabIndex: -1, 'aria-atomic': true }, editorStatusIcon(h, session), externalEditorStateLabel(session)), h('code', { className: 'xd-editor-path', title: session.remotePath }, session.remotePath)),
+        h('div', { className: 'xd-editor-message', role: 'status' }, externalEditorMessage(session)),
+        history && session.lastUpload?.verified && session.lastUpload.at && editorSyncState(session) !== 'uploaded'
+          ? h('div', { className: 'xd-editor-path' }, '最近同步：', new Date(session.lastUpload.at).toLocaleString()) : null,
+        residualNotice(session),
+        session.resolvedLinkTarget ? h('div', { className: 'xd-editor-path' }, '编辑链接目标：', session.resolvedLinkTarget) : null,
+        h(EditorSyncDetails, { h, session }),
+        session.backup?.id ? h('div', { className: 'xd-editor-backup' }, session.backup.kind === 'saveAs' ? '另存的冲突副本' : session.backup.kind === 'remote' ? '覆盖前的远端备份' : '重载前的本地备份', '：', session.backup.name, ' · ', session.backup.size, ' 字节') : null,
+        session.retryBlockedReason ? h('div', { className: 'xd-editor-blocked', role: 'status', 'data-editor-blocked': 'retry' }, session.retryBlockedReason) : null,
+        h('div', { className: 'xd-editor-actions' }, buttons(session)))));
+  };
+  return { sessions, initial, byPath, busy, confirm, open, run, request, merge, buttons, panelView, cancelConfirm, acceptConfirm };
 }
 
-/** Standalone panel for the unavailable (disconnected) files page: sessions stay readable and retry is disabled. */
-export function EditorSessionsPane({ h, R, api, sessionId, notify }) {
+/** The transfer queue is global; editor actions and receipts are scoped to this connection. */
+export function EditorSessionsPane({ h, R, api, sessionId, notify, history = false }) {
   const editor = useExternalEditorSessions({ R, h, api, sessionId, notify });
-  return h(R.Fragment, null, editor.panelView(), editor.confirm ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm }) : null);
+  const panel = editor.panelView(history);
+  const dialog = editor.confirm ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm }) : null;
+  if (!history) return h(R.Fragment, null, panel, dialog);
+  return panel || dialog ? h('section', { className: 'xd-files xd-editor-history', 'aria-label': '当前连接的外部编辑记录' },
+    h('strong', null, '外部编辑 · 当前连接'), panel, dialog) : null;
 }
 
 export function uploadResultNotice(task) {
@@ -1156,7 +1251,15 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
   const downloadButtonRef = R.useRef(null); const downloadToButtonRef = R.useRef(null); const downloadLockRef = R.useRef(false);
   // Stage 04.7: external editor sessions are owned by the host service, so a remount or a
   // tool-page switch only re-reads them; it never ends a session or the external editor.
-  const editor = useExternalEditorSessions({ R, h, api, sessionId, notify });
+  const refreshRef = R.useRef(null);
+  const editor = useExternalEditorSessions({ R, h, api, sessionId, notify, fallbackFocus: refreshRef, fileVisit: snapshot.visit });
+  const highlights = editorTimeHighlights(editor.sessions, editor.initial, snapshot.path);
+  R.useEffect(() => {
+    if (!editor.initial || snapshot.status !== 'ready') return;
+    controller?.afterEditorSync(editor.sessions).then(ok => {
+      if (ok === false && mountedRef.current) notify?.('外部编辑已同步，但文件列表更新失败。请点击「刷新」核对修改时间。', 'error');
+    });
+  }, [controller, editor.initial, editor.sessions, snapshot.status, notify]);
   R.useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   R.useEffect(() => {
     if (typeof document === 'undefined') return undefined;
@@ -1464,7 +1567,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
     h('div', { className: 'xd-toolbar xd-files-toolbar' },
       h('div', { className: 'xd-files-navigation', role: 'group', 'aria-label': '目录导航与搜索' },
         h('button', { type: 'button', className: 'sd-btn ghost xd-files-up', onClick: () => controller.up(), disabled: !snapshot.path || loading, title: '返回上级目录' }, '上一级'),
-        h('button', { type: 'button', className: 'sd-btn ghost xd-files-refresh', onClick: () => controller.refresh(), disabled: loading }, loading ? '载入中…' : '刷新'),
+        h('button', { type: 'button', className: 'sd-btn ghost xd-files-refresh', ref: refreshRef, onClick: () => controller.refresh(), disabled: loading }, loading ? '载入中…' : '刷新'),
         h(AddressBar, { h, R, controller, snapshot, settings }),
         snapshot.searchOpen ? h('div', { ref: searchBoxRef, className: 'xd-file-search', role: 'search', 'aria-label': '筛选当前目录文件名' },
           h('input', { ref: searchInputRef, type: 'text', className: 'sd-input xd-file-search-input', 'aria-label': '筛选当前目录文件名', placeholder: '筛选当前目录文件名…', value: snapshot.searchText || '', spellCheck: false, autoComplete: 'off', onChange: event => controller.setSearchText(event.target.value), onKeyDown: onSearchKeyDown, onBlur: event => { const box = event.currentTarget.closest('.xd-file-search'); if (box && !box.contains(event.relatedTarget)) controller.blurSearch(); } }),
@@ -1481,7 +1584,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
       h(DirectoryTree, { h, controller, snapshot, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }),
       h('section', { className: 'xd-files-pane' + (dragTarget !== null && dragTarget === currentDir() ? ' xd-drop-target' : ''), 'data-drop-target': dragTarget !== null && dragTarget === currentDir() ? 'true' : undefined, tabIndex: -1, 'aria-label': '当前会话文件', onContextMenu: openCurrentDirMenu, onDragOver: event => acceptDrag(event, currentDir()), onDragLeave: event => leaveDrag(event, currentDir()), onDrop: event => dropUpload(event, null) },
         h('div', { className: 'xd-files-current' }, h('strong', null, '当前目录'), h('code', { 'aria-label': '当前远端目录', title: snapshot.path || undefined }, snapshot.path || '等待远端解析…'), h('span', { className: 'xd-dim', 'aria-live': 'polite' }, countText)),
-        editor.panelView({ h }),
+        editor.panelView(),
         deleteNotice ? h('div', { className: 'xd-delete-notice', role: 'status', 'data-delete-status': deleteNotice.status }, h('div', { className: 'xd-delete-notice-text' }, h('strong', null, deleteNotice.title + '：'), h('span', null, deleteNotice.text), deleteNotice.detail ? h('span', null, ' ' + deleteNotice.detail) : null), h('button', { type: 'button', className: 'sd-btn ghost xd-delete-notice-close', 'aria-label': '关闭删除结果提示', onClick: () => setDeleteNotice(null) }, '关闭')) : null,
         uploadNotice ? h('div', { className: 'xd-transfer-notice', role: uploadNotice.status === 'failed' || uploadNotice.status === 'error' || uploadNotice.status === 'uncertain' ? 'alert' : 'status', 'data-transfer-status': uploadNotice.status },
           h('div', { className: 'xd-transfer-notice-text' }, h('strong', null, uploadNotice.title + '：'), h('span', null, uploadNotice.text), uploadNotice.failures && uploadNotice.failures.length ? h('ul', { className: 'xd-upload-failures', 'aria-label': '上传失败项目' }, uploadNotice.failures.map((failure, index) => h('li', { key: (failure.path || 'item') + '-' + index, 'data-upload-failure-path': failure.path || '' }, h('code', null, failure.path || '（未知路径）'), ' ', h('span', { className: 'xd-upload-failure-code' }, failure.code || 'TRANSFER_FAILED'), ' — ', failure.message || '未能完成'))) : null),
@@ -1502,20 +1605,24 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
         !loading && !errorInfo && snapshot.data && visibleEntries.length > 0 ? h('div', { ref: wrapRef, className: 'xd-tablewrap xd-files-tablewrap', onKeyDown: onTableKeyDown, onScroll: event => { savedScrollRef.current = { path: snapshot.path, top: event.currentTarget.scrollTop }; } }, h('table', { className: 'xd-table xd-files-table', 'aria-label': '远端目录内容', 'aria-multiselectable': 'true' },
           h('thead', null, h('tr', null, FILE_SORT_HEADERS.map(([key, label]) => { const active = sortState.key === key; const nextDirection = active && sortDir === 'asc' ? '降序' : '升序'; return h('th', { key, scope: 'col', className: 'xd-sort-col xd-sort-col-' + key, 'aria-sort': active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none' },
             h('button', { type: 'button', className: 'xd-sort-button' + (active ? ' active' : ''), 'data-sort-key': key, 'aria-label': '按' + label + '排序' + (active ? '（当前' + (sortDir === 'asc' ? '升序' : '降序') + '，点击切换为' + nextDirection + '）' : '，点击升序'), title: '按' + label + '排序，点击切换为' + nextDirection, onClick: () => controller.toggleSort(key) }, h('span', { className: 'xd-sort-label' }, label), active ? h('span', { className: 'xd-sort-arrow', 'aria-hidden': 'true' }, sortDir === 'asc' ? '↑' : '↓') : null)); }))),
-          h('tbody', null, visibleEntries.map((entry, index) => { const selected = snapshot.selectedNames.includes(entry.name); const broken = entry.broken === true; const editorSession = editorByPath.get(joinRemotePath(snapshot.data.path, entry.name)); return h('tr', { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, 'data-file-name': entry.name, 'data-file-index': index, 'data-file-type': entry.type || 'file', 'data-broken': broken ? 'true' : undefined, 'data-editor-state': editorSession?.state, 'data-editor-sync-state': editorSyncState(editorSession), 'aria-selected': selected, className: (selected ? 'xd-selected' : '') + (broken ? ' xd-broken' : '') + (editorSession ? ' xd-editing' : ''), onClick: event => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onContextMenu: event => openTableMenu(event, entry), onDoubleClick: () => { if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); }, onKeyDown: event => onRowKeyDown(event, entry, index) },
+          h('tbody', null, visibleEntries.map((entry, index) => { const selected = snapshot.selectedNames.includes(entry.name); const broken = entry.broken === true; const path = joinRemotePath(snapshot.data.path, entry.name);
+            const session = editorByPath.get(path);
+            const editorSession = showEditorInFiles(session) ? session : null;
+            const highlighted = !editorSession && matchesBaseline(entry, highlights.get(path));
+            return h('tr', { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, 'data-file-name': entry.name, 'data-file-index': index, 'data-file-type': entry.type || 'file', 'data-broken': broken ? 'true' : undefined, 'data-editor-state': editorSession?.state, 'data-editor-sync-state': editorSyncState(editorSession), 'aria-selected': selected, className: (selected ? 'xd-selected' : '') + (broken ? ' xd-broken' : '') + (editorSession ? ' xd-editing' : ''), onClick: event => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onContextMenu: event => openTableMenu(event, entry), onDoubleClick: () => { if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); }, onKeyDown: event => onRowKeyDown(event, entry, index) },
             h('td', null, h('button', { type: 'button', className: 'xd-filename', tabIndex: -1, title: entry.name + (broken ? '（失效链接）' : ''), onClick: event => { event.stopPropagation(); controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }); }, onDoubleClick: event => { event.stopPropagation(); if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); } }, entry.type === 'directory' ? '📁 ' : entry.type === 'symlink' ? '🔗 ' : '📄 ', entry.name, entry.linkTarget ? ' → ' + entry.linkTarget : ''),
               editorSession ? h('span', { className: 'xd-editor-mark', 'data-editor-state': editorSession.state, 'data-editor-sync-state': editorSyncState(editorSession),
                 'data-local-missing': editorSession.localMissing || undefined, 'data-editor-session': editorSession.id,
                 title: '外部编辑状态：' + externalEditorStateLabel(editorSession) + ' · ' + (editorSession.hostId || sessionId) + ' · ' + editorSession.remotePath,
-              }, editorStatusIcon(h, editorSession), '外部编辑 · ' + externalEditorStateLabel(editorSession),
+              }, editorStatusIcon(h, editorSession), '外部编辑 · ' + (editorCleanupPending(editorSession) && !editorSession.localMissing ? '待清理' : externalEditorStateLabel(editorSession)),
               editorSession.hostId ? h('span', { className: 'sd-sr-only' }, '，连接 ' + editorSession.hostId + '，远端路径 ' + editorSession.remotePath) : null) : null),
-            h('td', { className: 'xd-file-size' }, entry.type === 'directory' || broken ? '—' : fmtBytes(entry.size)), h('td', { className: 'xd-file-type' }, fileTypeLabel(entry, snapshot.locale)), h('td', { className: 'xd-file-mtime', title: entry.mtime ? String(entry.mtime) : undefined }, formatFileMtime(entry.mtime)), h('td', { className: 'xd-file-perms' }, entry.permissions || '—')); })))) : null,
+            h('td', { className: 'xd-file-size' }, entry.type === 'directory' || broken ? '—' : fmtBytes(entry.size)), h('td', { className: 'xd-file-type' }, fileTypeLabel(entry, snapshot.locale)), h('td', { className: 'xd-file-mtime' + (highlighted ? ' xd-mtime-updated' : ''), 'aria-label': highlighted ? formatFileMtime(entry.mtime) + '，本次外部编辑已同步' : undefined, title: entry.mtime ? String(entry.mtime) : undefined }, formatFileMtime(entry.mtime)), h('td', { className: 'xd-file-perms' }, entry.permissions || '—')); })))) : null,
         h('details', { className: 'xd-hint xd-files-help' },
           h('summary', null, '文件操作与快捷键'),
           h('div', null, '双击或按 Enter 进入目录。点列头排序，搜索只筛选当前目录。'),
           h('div', null, 'Ctrl/⌘ 多选，Shift 连选。右键文件或目录树可新建、重命名、删除。'),
           h('div', null, 'F2 重命名，Delete（macOS ⌘⌫）删除。根目录不可改名或删除。'),
-          h('div', null, '每个 SSH 会话保留自己的目录。上传和下载在传输队列中执行，不阻塞终端。')))),
+          h('div', null, '外部编辑同步后，修改时间会变色，刷新或离开目录后恢复。到「传输」查看记录、结束编辑或管理副本。')))),
     menu ? h(FileContextMenu, { h, R, menu, onClose: closeMenu, onAction: handleMenuAction }) : null,
     entryDialog ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: (snapshot.data && snapshot.data.path) || snapshot.path || '/', api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
     deleteJob ? h(DeleteDialog, { key: deleteJob.key, h, R, job: deleteJob, api, sessionId, controller, onClose: onDeleteClose, onFinished: onDeleteFinished }) : null,

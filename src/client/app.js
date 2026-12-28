@@ -244,7 +244,7 @@
                     h("div", { className: "sd-setting-control" }, control));
                 }),
                 h("div", { style: { marginTop: "12px" } }, h("button", { className: "sd-btn ghost", onClick: resetGroup, disabled: saving }, "本组恢复默认（草稿）")))),
-            h("footer", { className: "sd-modal-foot" }, h("div", { className: "sd-modal-message " + message.kind, role: message.kind === "error" ? "alert" : "status", "aria-live": "polite" }, message.text || (dirty ? "有 " + changedKeys.length + " 项未保存，仍使用原设置。" : "所有修改均已提交")), h("div", { className: "sd-modal-actions" }, h("button", { className: "sd-btn ghost", onClick: () => { if (!dirty) { onClose(); return; } if (window.confirm('放弃未保存的设置修改？')) onClose(); }, disabled: saving }, "取消"), h("button", { className: "sd-btn primary", onClick: save, disabled: !dirty || saving }, saving ? "提交中…" : "应用并保存")))), programPicker.open ? h(EditorProgramPicker, { open: true, initialPath: programPicker.initialPath, onCancel: closeProgramPicker, onSelect: chooseProgram }) : null);
+            h("footer", { className: "sd-modal-foot" }, h("div", { className: "sd-modal-message " + message.kind, role: message.kind === "error" ? "alert" : "status", "aria-live": "polite" }, message.text || (dirty ? "有 " + changedKeys.length + " 项未保存，仍使用原设置。" : "所有修改均已提交")), h("div", { className: "sd-modal-actions" }, h("button", { className: "sd-btn ghost", onClick: () => { if (!dirty) { onClose(); return; } if (window.confirm('放弃未保存的设置修改？')) onClose(); }, disabled: saving }, "取消"), h("button", { className: "sd-btn primary", onClick: save, disabled: !dirty || saving }, saving ? "提交中…" : "应用并保存")))), programPicker.open ? h(window.__ShellDockExt.EditorProgramPicker, { h, R: React, api, initialPath: programPicker.initialPath, onCancel: closeProgramPicker, onSelect: chooseProgram }) : null);
       }
 
       function ConfirmDialog({ request, onCancel, onConfirm }) {
@@ -405,74 +405,6 @@
       function MoveDialog({ request, folders, onCancel, onConfirm }) { const [target, setTarget] = useState(''); const [busy, setBusy] = useState(false); const ref = useRef(null); useEffect(() => { if (request) { setTarget(''); setBusy(false); setTimeout(() => ref.current?.querySelector('select')?.focus?.(), 0); } }, [request]); if (!request) return null; const blocked = new Set(); if (request.kind === 'folder') { let changed = true; blocked.add(request.node.id); while (changed) { changed = false; for (const f of folders) if (f.parentId && blocked.has(f.parentId) && !blocked.has(f.id)) { blocked.add(f.id); changed = true; } } } const options = folders.filter(f => !f.deletedAt && !blocked.has(f.id)); return h('div', { className:'sd-overlay2', onMouseDown: e => { if (e.target === e.currentTarget && !busy) onCancel(); } }, h('div', { className:'sd-dialog small', role:'dialog', 'aria-modal':true, 'aria-label':'移动到文件夹', ref, onKeyDown: e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, '移动「' + request.node.name + '」', h('button', { className:'sd-iconbtn', onClick:onCancel, disabled:busy, 'aria-label':'关闭移动对话框' }, '✕')), h('div', { className:'sd-dialog-body' }, h('label', { className:'sd-field' }, '目标文件夹', h('select', { className:'sd-select', value:target, onChange:e => setTarget(e.target.value) }, h('option', { value:'' }, '根目录（不放入文件夹）'), options.map(f => h('option', { key:f.id, value:f.id }, folderPathNames(folders, f.id).join(' / '))))), h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, '移动只改变位置，不改名称、地址、凭据或其它文件夹的内容。')), h('footer', { className:'sd-dialog-foot' }, h('button', { className:'sd-btn ghost', onClick:onCancel, disabled:busy }, '取消'), h('button', { className:'sd-btn primary', disabled:busy, onClick:async () => { setBusy(true); try { await onConfirm(target || null); } finally { setBusy(false); } } }, busy ? '移动中…' : '移动到此处')))); }
       function NameDialog({ request, onCancel, onConfirm }) { const [name, setName] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const ref = useRef(null); useEffect(() => { if (request) { setName(request.node?.name || ''); setError(''); setBusy(false); setTimeout(() => { const input = ref.current?.querySelector('input'); input?.focus?.(); input?.select?.(); }, 0); } }, [request]); if (!request) return null; const isTab = request.mode === 'session'; const title = isTab ? '重命名会话' : request.mode === 'rename' ? '重命名文件夹' : '新建文件夹'; const submit = async () => { if (busy) return; if (!name.trim()) { setError(isTab ? '会话名称不能为空' : '文件夹名称不能为空'); return; } setBusy(true); setError(''); try { await onConfirm(name); } catch (err) { setError(err.message); } finally { setBusy(false); } }; return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget && !busy) onCancel(); } }, h('div', { className:'sd-dialog small', role:'dialog', 'aria-modal':true, 'aria-label':title, ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, title, h('button', { className:'sd-iconbtn', onClick:onCancel, disabled:busy, 'aria-label':isTab ? '关闭会话重命名对话框' : '关闭文件夹对话框' }, '✕')), h('form', { className:'sd-dialog-body', onSubmit:e => { e.preventDefault(); submit(); } }, h('label', { className:'sd-field' }, isTab ? '会话名称' : '文件夹名称', h('input', { className:'sd-input', value:name, autoComplete:'off', 'aria-invalid':Boolean(error), onChange:e => { setName(e.target.value); setError(''); } })), h('small', { style:{display:'block',marginTop:'6px',color:'var(--sd-muted)'} }, isTab ? '仅修改当前标签，重新连接后仍保留。' : '新文件夹的父级：' + (request.parentName || '根目录') + '。同级名称不能重复（不区分大小写）。'), error ? h('div', { className:'sd-error-text', role:'alert', style:{marginTop:'8px'} }, error) : null, h('footer', { className:'sd-dialog-foot', style:{padding:'12px 0 0',marginTop:'10px'} }, h('button', { type:'button', className:'sd-btn ghost', onClick:onCancel, disabled:busy }, '取消'), h('button', { type:'submit', className:'sd-btn primary', disabled:busy }, busy ? '保存中…' : request.mode !== 'create' ? '保存名称' : '创建文件夹'))))); }
       const EDITOR_TABS = [['basic','基础信息'],['auth','SSH 认证'],['terminal','终端覆盖'],['jump','代理与跳板'],['tunnel','隧道'],['exec','exec 通道']];
-      function EditorProgramPicker({ open, initialPath, onCancel, onSelect }) {
-        const [directory, setDirectory] = useState("");
-        const [parent, setParent] = useState(null);
-        const [entries, setEntries] = useState([]);
-        const [selected, setSelected] = useState(null);
-        const [error, setError] = useState("");
-        const [loading, setLoading] = useState(false);
-        const [go, setGo] = useState("");
-        const [platform, setPlatform] = useState("");
-        const [programFilter, setProgramFilter] = useState("");
-        const generation = useRef(0);
-        const ref = useRef(null);
-        const goDirty = useRef(false);
-        const join = name => { const separator = directory.includes("\\") ? "\\" : "/"; return directory.replace(/[\\/]+$/, "") + separator + name; };
-        const load = async directoryToRead => {
-          const ticket = ++generation.current;
-          setLoading(true);
-          setError("");
-          try {
-            const data = await api("/local-programs" + (directoryToRead ? "?directory=" + encodeURIComponent(directoryToRead) : ""));
-            if (ticket !== generation.current) return;
-            setDirectory(data.directory || "");
-            if (!goDirty.current) setGo(data.directory || "");
-            setParent(data.parent || null);
-            setEntries(Array.isArray(data.entries) ? data.entries : []);
-            setSelected(data.selectedFile || null);
-            setPlatform(data.platform || "");
-            setProgramFilter(data.programFilter || "");
-            if (data.truncated) setError("可选程序超过 500 个，只显示前 500 项；可直接输入程序完整路径后按 Enter。");
-          } catch (e) {
-            if (ticket === generation.current) { setError(e.message || String(e)); setEntries([]); setSelected(null); }
-          } finally { if (ticket === generation.current) setLoading(false); }
-        };
-        useEffect(() => { if (!open) { generation.current++; return; } goDirty.current = false; setDirectory(""); setParent(null); setEntries([]); setSelected(null); setPlatform(""); setProgramFilter(""); setError(""); setGo(initialPath || ""); load(initialPath || ""); return () => { generation.current++; }; }, [open, initialPath]);
-        useEffect(() => { if (open) setTimeout(() => ref.current?.querySelector("button, input")?.focus?.(), 0); }, [open]);
-        if (!open) return null;
-        const choose = () => { if (selected) onSelect(selected); };
-        const onKeyDown = event => {
-          if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); return; }
-          if (event.key !== "Tab") return;
-          const root = ref.current; if (!root) return;
-          const items = Array.from(root.querySelectorAll("button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex='0']:not(:disabled)")).filter(el => el.offsetParent !== null);
-          if (!items.length) return;
-          const first = items[0]; const last = items[items.length - 1];
-          if (event.shiftKey && (document.activeElement === first || !root.contains(document.activeElement))) { event.preventDefault(); last.focus(); }
-          else if (!event.shiftKey && (document.activeElement === last || !root.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
-        };
-        const filterText = platform === "windows" ? "扩展名为 .exe 的程序" : platform ? "具有可执行权限的程序" : "可执行程序";
-        return h("div", { className: "sd-overlay2", style: { zIndex: 140 }, "data-editor-program-picker": "", onMouseDown: event => { if (event.target === event.currentTarget) onCancel(); } },
-          h("div", { className: "sd-dialog sd-program-picker", role: "dialog", "aria-modal": "true", "aria-label": "选择外部编辑器程序", ref, style: { width: "min(720px,96vw)" }, onKeyDown },
-            h("header", { className: "sd-dialog-head" }, "选择宿主电脑上的程序", h("button", { type: "button", className: "sd-iconbtn", onClick: onCancel, "aria-label": "关闭程序选择" }, "✕")),
-            h("div", { className: "sd-dialog-body" },
-              h("p", { className: "sd-program-picker-note" }, "这里只浏览运行 ShellDock 的宿主电脑，不是浏览器所在设备；只列出文件夹和" + filterText + "，不读取或上传文件内容。"),
-              h("form", { style: { display: "flex", gap: "6px", marginBottom: "8px", flexWrap: "wrap" }, onSubmit: event => { event.preventDefault(); goDirty.current = false; load(go.trim()); } },
-                h("button", { type: "button", className: "sd-btn ghost", disabled: !parent || loading, onClick: () => { goDirty.current = false; load(parent); } }, "上一级"),
-                h("label", { style: { flex: "1 1 280px", minWidth: 0 } }, h("span", { className: "sd-sr-only" }, "宿主目录路径"), h("input", { className: "sd-input", "aria-label": "宿主目录路径", value: go, spellCheck: false, autoComplete: "off", style: { width: "100%", boxSizing: "border-box" }, onChange: event => { goDirty.current = true; setSelected(null); setGo(event.target.value); } })),
-                h("button", { type: "submit", className: "sd-btn ghost", disabled: loading }, "前往")),
-              h("p", { style: { fontSize: "11px", color: "var(--sd-muted)", margin: "0 0 8px", wordBreak: "break-all" }, "aria-live": "polite" }, loading ? "正在读取宿主电脑上的目录…" : directory ? "当前目录（宿主电脑）：" + directory : "输入宿主电脑上的目录或程序完整路径后按 Enter。"),
-              error ? h("div", { className: "sd-banner error", role: "alert", style: { marginBottom: "8px" } }, error) : null,
-              h("div", { role: "listbox", "aria-label": "宿主电脑的文件夹与可执行程序", "aria-busy": loading, style: { maxHeight: "min(45vh,340px)", overflow: "auto", border: "1px solid var(--sd-border)", borderRadius: "8px", padding: "4px" } },
-                entries.length === 0 && !loading ? h("div", { style: { padding: "14px", color: "var(--sd-muted)" } }, error ? "此位置没有可显示的程序。可修改路径后重试。" : "此目录没有子文件夹或符合筛选条件的程序。") : entries.map(entry => {
-                  const full = join(entry.name); const chosen = selected === full;
-                  return h("button", { type: "button", key: entry.name, role: "option", "aria-selected": chosen, title: full, style: { display: "flex", gap: "8px", width: "100%", textAlign: "left", padding: "7px 8px", border: "1px solid " + (chosen ? "var(--sd-accent)" : "transparent"), borderRadius: "6px", background: chosen ? "var(--sd-hover)" : "transparent", color: "var(--sd-text)" }, onClick: () => { if (entry.kind === "directory") { goDirty.current = false; load(full); } else setSelected(full); }, onDoubleClick: () => { if (entry.kind === "file") onSelect(full); } },
-                    h("span", { "aria-hidden": true }, entry.kind === "directory" ? "📁" : "⚙"), h("span", { style: { flex: 1, wordBreak: "break-all" } }, entry.name, entry.kind === "directory" ? " /" : ""), h("span", { style: { fontSize: "11px", color: "var(--sd-muted)" } }, entry.kind === "directory" ? "文件夹" : "可执行程序"));
-                })),
-              h("p", { style: { fontSize: "12px", color: "var(--sd-muted)", margin: "8px 0 0" }, "aria-live": "polite" }, selected ? "已选宿主程序：" + selected : "未选程序。可进入子文件夹、选择程序，或输入程序的完整路径后按 Enter。")),
-            h("footer", { className: "sd-dialog-foot" }, h("button", { type: "button", className: "sd-btn ghost", onClick: onCancel }, "取消"), h("button", { type: "button", className: "sd-btn primary", disabled: loading || !selected, onClick: choose }, "使用此程序"))));
-      }
       function LocalFilePicker({ open, initialPath, onCancel, onSelect }) {
         const [directory, setDirectory] = useState(''); const [parent, setParent] = useState(null); const [entries, setEntries] = useState([]); const [selected, setSelected] = useState(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(false); const [go, setGo] = useState(''); const generation = useRef(0); const ref = useRef(null); const goDirty = useRef(false);
         const join = name => { const separator = directory.includes('\\') ? '\\' : '/'; return directory.replace(/[\\/]+$/, '') + separator + name };
