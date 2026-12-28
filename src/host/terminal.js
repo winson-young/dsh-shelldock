@@ -8,7 +8,7 @@ const MIN_SIZE = 2
 const MAX_SIZE = 500
 const MAX_TERM_NAME = 64
 const ENCODINGS = new Set(['utf-8', 'gb18030'])
-const CLOSE_REASONS = new Set(['closed', 'session-closed', 'connection-lost', 'keepalive-timeout', 'disposed'])
+const CLOSE_REASONS = new Set(['closed', 'session-closed', 'connection-lost', 'keepalive-timeout', 'disposed', 'channel-open-failed'])
 
 export class TerminalError extends Error {
   constructor(code, message, status = 400, details = undefined) {
@@ -191,10 +191,12 @@ export function createTerminalService({ connections, logger = null } = {}) {
     try { const rest = decoder.end(); return typeof rest === 'string' ? rest : '' } catch { return '' }
   }
 
-  function closeTerminal(term, reason) {
+  function closeTerminal(term, reason, detail = null) {
     if (term.state === 'closed') return false
     term.state = 'closed'
     term.closedReason = CLOSE_REASONS.has(reason) ? reason : 'closed'
+    term.closeCode = detail && detail.code ? String(detail.code) : null
+    term.closeMessage = detail && detail.message ? String(detail.message) : null
     const stream = term.stream
     const handlers = term.channelHandlers
     term.stream = null
@@ -213,7 +215,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
       try { stream.destroy?.() } catch {}
     }
     term.decoder = null
-    emitFrame(term, { type: 'closed', terminalId: term.terminalId, reason: term.closedReason })
+    emitFrame(term, { type: 'closed', terminalId: term.terminalId, reason: term.closedReason, ...(term.closeCode ? { code: term.closeCode } : {}), ...(term.closeMessage ? { message: term.closeMessage } : {}) })
     term.listeners.clear()
     return true
   }
@@ -282,8 +284,9 @@ export function createTerminalService({ connections, logger = null } = {}) {
         return
       }
       if (error || !stream) {
-        debug(`无法打开终端通道：${error?.message || 'SSH 服务器未返回通道'}`)
-        closeTerminal(term, 'closed')
+        const detail = typeof error === 'string' ? error : (error?.message || error?.reason || 'SSH 服务器未返回通道')
+        debug(`无法打开终端通道：${detail}`)
+        closeTerminal(term, 'channel-open-failed', { code: 'CHANNEL_OPEN_FAILED', message: `无法打开终端通道：${detail}` })
         return
       }
       attachStream(term, stream)
@@ -304,7 +307,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
       terminalId: crypto.randomUUID(), sessionId, cols: config.cols, rows: config.rows, initialCols: config.cols, initialRows: config.rows,
       term: config.term, encoding: config.encoding, backspace: config.backspace, createdAt: new Date().toISOString(),
       state: 'open', seq: 0, chunks: [], bufferedBytes: 0, listeners: new Set(), client, stream: null, channelHandlers: null,
-      queue: [], decoder: createDecoder(config.encoding), exitSent: false, closedReason: null,
+      queue: [], decoder: createDecoder(config.encoding), exitSent: false, closedReason: null, closeCode: null, closeMessage: null,
     }
     const watcher = watchClient(client)
     watcher.terminals.add(term.terminalId)
@@ -334,7 +337,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
     const replay = options?.replay !== false
     if (term.state === 'closed') {
       if (replay) { try { listener({ type: 'output', terminalId, seq: term.seq, data: bufferText(term), replay: true }) } catch { debug('终端订阅回调抛出异常，已忽略') } }
-      try { listener({ type: 'closed', terminalId, reason: term.closedReason || 'closed' }) } catch { debug('终端订阅回调抛出异常，已忽略') }
+      try { listener({ type: 'closed', terminalId, reason: term.closedReason || 'closed', ...(term.closeCode ? { code: term.closeCode } : {}), ...(term.closeMessage ? { message: term.closeMessage } : {}) }) } catch { debug('终端订阅回调抛出异常，已忽略') }
       return () => {}
     }
     term.listeners.add(listener)
@@ -402,5 +405,17 @@ export function createTerminalService({ connections, logger = null } = {}) {
     terminals.clear()
   }
 
-  return { create, list, snapshot, subscribe, input, resize, close, closeSession, dispose }
+  function describe(terminalId) {
+    const term = terminals.get(terminalId)
+    if (!term) return null
+    return { terminalId: term.terminalId, sessionId: term.sessionId, state: term.state }
+  }
+
+  function closeDetail(terminalId) {
+    const term = terminals.get(terminalId)
+    if (!term) return null
+    return { reason: term.closedReason || 'closed', ...(term.closeCode ? { code: term.closeCode } : {}), ...(term.closeMessage ? { message: term.closeMessage } : {}) }
+  }
+
+  return { create, list, snapshot, subscribe, input, resize, close, closeSession, dispose, describe, closeDetail }
 }

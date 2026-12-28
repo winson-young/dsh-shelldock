@@ -637,7 +637,9 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       if (!terminal) throw fail(503, 'TERMINAL_UNAVAILABLE', '终端服务不可用')
       const id = url.searchParams.get('id') || url.searchParams.get('terminalId')
       if (!id) throw fail(400, 'INVALID_TERMINAL_ID', '缺少终端 id')
-      return send(res, 200, { ok: true, ...terminal.snapshot(id) }), true
+      const snapshot = terminal.snapshot(id)
+      const detail = snapshot.state === 'closed' && typeof terminal.closeDetail === 'function' ? terminal.closeDetail(id) : null
+      return send(res, 200, { ok: true, ...snapshot, ...(detail || {}) }), true
     }
     if (route === '/files/list') return send(res, 200, await listFiles(connections, url)), true
     if (route === '/files/delete-status') {
@@ -744,7 +746,9 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       if (typeof sessionId !== 'string' || !sessionId) throw fail(400, 'INVALID_SESSION', '缺少有效的 sessionId')
       const options = {}
       for (const key of ['cols', 'rows', 'encoding', 'term', 'backspace']) if (body[key] !== undefined) options[key] = body[key]
-      return send(res, 200, { ok: true, terminal: terminal.create(sessionId, options) }), true
+      const created = terminal.create(sessionId, options)
+      const detail = created.state === 'closed' ? terminal.closeDetail(created.terminalId) : null
+      return send(res, 200, { ok: true, terminal: detail ? { ...created, ...detail } : created }), true
     }
     if (route === '/terminal/input') {
       if (!terminal) throw fail(503, 'TERMINAL_UNAVAILABLE', '终端服务不可用')
@@ -839,6 +843,14 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       if (typeof body.command !== 'string' || !body.command.trim()) throw fail(400, 'INVALID_COMMAND', '命令不能为空')
       const client = requireExecClient(connections, body.sessionId)
       if (body.command.length > MAX_COMMAND) throw fail(400, 'INVALID_COMMAND', '命令超过 16 KiB 上限')
+      if (body.terminalId !== undefined && body.terminalId !== null) {
+        if (typeof body.terminalId !== 'string' || !body.terminalId) throw fail(400, 'INVALID_TERMINAL_ID', '缺少有效的终端分屏 id')
+        const info = typeof terminal?.describe === 'function' ? terminal.describe(body.terminalId) : null
+        if (!info || info.sessionId !== body.sessionId) throw fail(409, 'TERMINAL_MISMATCH', '焦点分屏不属于当前 SSH 会话，命令未发送')
+        if (info.state !== 'open') throw fail(409, 'TERMINAL_CLOSED', '焦点分屏已关闭，命令未发送')
+        terminal.input(info.terminalId, body.command + '\r')
+        return send(res, 200, { ok: true, routed: 'pane', terminalId: info.terminalId, code: 0, stdout: '', stderr: '' }), true
+      }
       const result = await execRemote(client, body.command, { sessionId: body.sessionId, pendingExec })
       return send(res, 200, { ok: true, ...result }), true
     }

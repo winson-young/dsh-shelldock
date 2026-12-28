@@ -48,6 +48,8 @@ try {
   await assertDomForSlots(defaultSlots, '默认三栏'); ok('默认左侧监控和会话，中央全高终端，右侧工具')
   await page.setViewportSize({width: 2514, height: 1012})
   await until(async () => (await rect('.sd-dock-col')).width === 830, '宽屏自适应右栏')
+  // 等待区块入场动画（sd-panel-in）结束后再测量几何尺寸，避免把动画中的缩放误判为布局错误。
+  await page.waitForFunction(() => (document.getAnimations?.() || []).every(animation => animation.playState !== 'running'), null, { timeout: 5000 }).catch(() => {});
   const wideGrid = await gridRect(), wideTerm = await rect('.sd-terminal')
   assert.ok(wideTerm.width > 1100 && Math.abs(wideTerm.height - wideGrid.height) < 2)
   await openPanel()

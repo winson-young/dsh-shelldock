@@ -127,6 +127,8 @@
       this._onTitle = typeof opts.onTitle === "function" ? opts.onTitle : null;
       this._onResponse = typeof opts.onResponse === "function" ? opts.onResponse : null;
       this._onBell = typeof opts.onBell === "function" ? opts.onBell : null;
+      this._onCwd = typeof opts.onCwd === "function" ? opts.onCwd : null;
+      this._cwd = "";
       this._title = "";
       this.reset();
     }
@@ -160,6 +162,9 @@
     }
     get bracketedPasteMode() {
       return this._bracketedPaste;
+    }
+    get cwd() {
+      return this._cwd;
     }
     // Convenience lookup for frontends; returns undefined for unknown names.
     getMode(name) {
@@ -200,6 +205,7 @@
     reset() {
       const hadTitle = typeof this._title === "string" && this._title.length > 0;
       this._title = "";
+      this._cwd = "";
       this._scrollback = [];
       this._scrollOffset = 0;
       this._alternate = false;
@@ -438,6 +444,25 @@
       const semi = buf.indexOf(";");
       if (semi < 0) return;
       const kind = buf.slice(0, semi);
+      if (kind === "7") {
+        const raw2 = buf.slice(semi + 1).trim();
+        const m = /^file:\/\/[^/]*(\/.*)$/.exec(raw2);
+        if (!m) return;
+        let path = m[1];
+        try {
+          path = decodeURIComponent(path);
+        } catch {
+        }
+        if (!path || path.length > 4096 || /[\r\n]/.test(path)) return;
+        this._cwd = path;
+        if (this._onCwd) {
+          try {
+            this._onCwd(path);
+          } catch {
+          }
+        }
+        return;
+      }
       if (kind !== "0" && kind !== "2") return;
       const raw = buf.slice(semi + 1);
       let title = "";
@@ -1303,6 +1328,49 @@
         out.push(this._rowToText(row));
       }
       return out.join(LF);
+    }
+    // Main-screen history only (scrollback + the live main screen), never the alternate screen.
+    // Lines are stored as cell rows so colors and wide characters survive a reconnect.
+    exportMain() {
+      const main = this._main;
+      return { cols: this._cols, rows: this._rows, scrollback: this._scrollback.map((row) => row.slice()), screen: main ? main.lines.map((row) => row.slice()) : [], cursorY: main ? main.cursor.y : 0 };
+    }
+    // Import a previously captured main screen as frozen scrollback rows. The live main screen is
+    // cleared and ready for the new shell; history can never exceed the configured scrollback limit.
+    importHistory(snapshot) {
+      if (!snapshot || !Array.isArray(snapshot.scrollback) || !Array.isArray(snapshot.screen)) return;
+      const limit = this._scrollbackLimit;
+      if (limit <= 0) return;
+      const cols = this._cols;
+      const fit = (row) => {
+        const out = new Array(cols).fill(BLANK_CELL);
+        for (let x = 0; x < cols && x < row.length; x++) out[x] = row[x] || BLANK_CELL;
+        return out;
+      };
+      const cutoff = snapshot.cursorY == null ? snapshot.screen.length : snapshot.cursorY + 1;
+      const rows = snapshot.scrollback.map(fit).concat(snapshot.screen.slice(0, Math.max(0, Math.min(snapshot.screen.length, cutoff))).map(fit));
+      const onScreen = Math.min(this._rows - 1, rows.length);
+      const older = rows.slice(0, rows.length - onScreen);
+      this._scrollback = older.slice(Math.max(0, older.length - limit));
+      this._scrollOffset = 0;
+      this._alternate = false;
+      this._screen = this._main;
+      const main = this._main;
+      for (let y = 0; y < this._rows; y++) main.lines[y] = y < onScreen ? rows[rows.length - onScreen + y].slice() : this._blankRow();
+      main.cursor.x = 0;
+      main.cursor.y = Math.min(onScreen, this._rows - 1);
+      main.pendingWrap = false;
+      main.scrollTop = 0;
+      main.scrollBottom = this._rows - 1;
+      main.saved = null;
+      main.pen = DEFAULT_STYLE;
+    }
+    // Capture and restore the main-screen history in DOM-free text form for small caches.
+    mainHistoryRows() {
+      const main = this._main;
+      if (!main) return [];
+      const rows = this._scrollback.concat(main.lines.slice(0, main.cursor.y + 1));
+      return rows.map((row) => this._rowToText(row));
     }
     // Whole buffer (scrollback + live screen), independent of the current viewport scroll offset.
     historyText() {
@@ -2275,27 +2343,35 @@
     return { key, dir: "asc" };
   }
   var CONTROLLERS = /* @__PURE__ */ new Map();
-  function getFileBrowserController(api, sessionId) {
+  function fileControllerKey(sessionId, scopeKey) {
+    return String(sessionId) + ":" + String(scopeKey || "primary");
+  }
+  function getFileBrowserController(api, sessionId, scopeKey) {
     if (!sessionId || typeof api !== "function") return null;
-    let entry = CONTROLLERS.get(sessionId);
-    if (!entry || entry.api !== api) {
+    const key = fileControllerKey(sessionId, scopeKey);
+    let entry = CONTROLLERS.get(key);
+    if (!entry || entry.api !== api || entry.sessionId !== sessionId) {
       try {
         entry?.controller.dispose();
       } catch {
       }
-      entry = { api, controller: createFileBrowserController({ api, sessionId }) };
-      CONTROLLERS.set(sessionId, entry);
+      entry = { api, sessionId, scopeKey: String(scopeKey || "primary"), controller: createFileBrowserController({ api, sessionId, controllerKey: key }) };
+      CONTROLLERS.set(key, entry);
     }
     return entry.controller;
   }
   function invalidateFileBrowser(sessionId, reason = "SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00") {
-    const entry = sessionId ? CONTROLLERS.get(sessionId) : null;
-    if (entry) {
-      entry.controller.invalidate(reason);
-      CONTROLLERS.delete(sessionId);
+    for (const [key, entry] of [...CONTROLLERS.entries()]) {
+      if (!sessionId || entry.sessionId === sessionId || key === sessionId || typeof key === "string" && key.startsWith(sessionId + ":")) {
+        try {
+          entry.controller.invalidate(reason);
+        } catch {
+        }
+        CONTROLLERS.delete(key);
+      }
     }
   }
-  function createFileBrowserController({ api, sessionId, locale, getLocale, debounceMs = 250, timers } = {}) {
+  function createFileBrowserController({ api, sessionId, locale, getLocale, debounceMs = 250, timers, controllerKey } = {}) {
     const timerApi = timers || { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (id) => clearTimeout(id) };
     let state = { visit: 0, status: "idle", path: "", inputPath: "", data: null, error: null, selectedNames: [], activeName: null, treeItems: [], treeLoading: [], disconnected: false, sort: { key: "name", dir: "asc" }, locale: normalizeFileLocale(typeof getLocale === "function" ? getLocale() : locale ?? documentFileLocale()), searchOpen: false, searchText: "", filter: "", visibleEntries: [] };
     const listeners = /* @__PURE__ */ new Set();
@@ -2756,7 +2832,7 @@
       generation += 1;
       treeGeneration += 1;
       listeners.clear();
-      CONTROLLERS.delete(sessionId);
+      CONTROLLERS.delete(controllerKey || sessionId);
     }
     const controller = {
       getSnapshot: () => state,
@@ -3641,11 +3717,11 @@
       if (!item?.remotePath) continue;
       if (item.state !== "ended" || item.managed && item.cleanup?.preserved && !byPath.has(item.remotePath)) byPath.set(item.remotePath, item);
     }
-    const panelView = (history = false) => {
+    const panelView = (history = false, sessionName = "") => {
       const cards = history ? sessions : sessions.filter(showEditorInFiles);
       return cards.length === 0 ? null : h(
         "div",
-        { className: "xd-editor-panel", role: "region", "aria-label": "\u5916\u90E8\u7F16\u8F91\u5668\u4F1A\u8BDD", "data-editor-count": cards.length },
+        { className: "xd-editor-panel", role: "region", "aria-label": "\u5916\u90E8\u7F16\u8F91\u5668\u4F1A\u8BDD" + (sessionName ? "\uFF1A" + sessionName : ""), "data-editor-count": cards.length },
         h(
           "details",
           { className: "xd-editor-scope-note", "data-editor-scope-note": "" },
@@ -3655,7 +3731,7 @@
         cards.map((session) => h(
           "div",
           { key: session.id, role: "group", "aria-label": (session.hostId ? "\u8FDE\u63A5 " + session.hostId + " \xB7 " : "") + session.remotePath, className: "xd-editor-session xd-editor-" + editorSyncState(session), "data-editor-session": session.id, "data-editor-state": session.state, "data-editor-sync-state": editorSyncState(session), "data-editor-dirty": session.dirty, "data-cleanup-pending": editorCleanupPending(session) || void 0, "data-local-missing": session.localMissing || void 0, "data-editor-path": session.remotePath },
-          h("div", { className: "xd-editor-head" }, h("strong", { className: "xd-editor-name", title: session.filename || session.remotePath }, session.filename || session.remotePath), h("span", { className: "xd-editor-state", role: "status", tabIndex: -1, "aria-atomic": true }, editorStatusIcon(h, session), externalEditorStateLabel(session)), h("code", { className: "xd-editor-path", title: session.remotePath }, session.remotePath)),
+          h("div", { className: "xd-editor-head" }, sessionName ? h("span", { className: "xd-editor-session-name", "data-editor-session-name": "" }, sessionName) : null, h("strong", { className: "xd-editor-name", title: session.filename || session.remotePath }, session.filename || session.remotePath), h("span", { className: "xd-editor-state", role: "status", tabIndex: -1, "aria-atomic": true }, editorStatusIcon(h, session), externalEditorStateLabel(session)), h("code", { className: "xd-editor-path", title: session.remotePath }, session.remotePath)),
           h("div", { className: "xd-editor-message", role: "status" }, externalEditorMessage(session)),
           history && session.lastUpload?.verified && session.lastUpload.at && editorSyncState(session) !== "uploaded" ? h("div", { className: "xd-editor-path" }, "\u6700\u8FD1\u540C\u6B65\uFF1A", new Date(session.lastUpload.at).toLocaleString()) : null,
           residualNotice(session),
@@ -3669,15 +3745,15 @@
     };
     return { sessions, initial, byPath, busy, confirm, open, run, request, merge, buttons, panelView, cancelConfirm, acceptConfirm };
   }
-  function EditorSessionsPane({ h, R, api, sessionId, notify, history = false }) {
+  function EditorSessionsPane({ h, R, api, sessionId, notify, history = false, sessionName = "" }) {
     const editor = useExternalEditorSessions({ R, h, api, sessionId, notify });
-    const panel = editor.panelView(history);
+    const panel = editor.panelView(history, sessionName);
     const dialog = editor.confirm ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm }) : null;
     if (!history) return h(R.Fragment, null, panel, dialog);
     return panel || dialog ? h(
       "section",
       { className: "xd-files xd-editor-history", "aria-label": "\u5F53\u524D\u8FDE\u63A5\u7684\u5916\u90E8\u7F16\u8F91\u8BB0\u5F55" },
-      h("strong", null, "\u5916\u90E8\u7F16\u8F91 \xB7 \u5F53\u524D\u8FDE\u63A5"),
+      h("strong", null, "\u5916\u90E8\u7F16\u8F91 \xB7 \u5F53\u524D\u8FDE\u63A5" + (sessionName ? " \xB7 " + sessionName : "")),
       panel,
       dialog
     ) : null;
@@ -3831,8 +3907,10 @@
       )
     );
   }
-  function FilesTool({ h, R, api, sessionId, settings, notify }) {
-    const controller = getFileBrowserController(api, sessionId);
+  function FilesTool({ h, R, api, sessionId, settings, notify, sessionName = "", paneKey = "primary", paneCwd = "" }) {
+    const controller = getFileBrowserController(api, sessionId, paneKey);
+    const paneCwdRef = R.useRef(paneCwd || "");
+    paneCwdRef.current = paneCwd || "";
     const [snapshot, setSnapshot] = R.useState(() => controller ? controller.getSnapshot() : { status: "error", error: { code: "NOT_CONNECTED", message: "\u7F3A\u5C11 SSH \u4F1A\u8BDD" }, data: null, selectedNames: [], activeName: null, treeItems: [], inputPath: "", path: "", sort: { key: "name", dir: "asc" }, locale: "zh", searchOpen: false, searchText: "", filter: "", visibleEntries: [] });
     const fileRef = R.useRef(null);
     const folderRef = R.useRef(null);
@@ -3912,9 +3990,22 @@
     R.useEffect(() => {
       if (!controller) return void 0;
       const unsubscribe = controller.subscribe(setSnapshot);
-      controller.ensureLoaded();
+      const current = controller.getSnapshot();
+      if (current.status === "idle") {
+        const cwd = paneCwdRef.current;
+        if (cwd) void controller.navigate(cwd);
+        else controller.ensureLoaded();
+      }
       return unsubscribe;
     }, [controller]);
+    R.useEffect(() => {
+      if (!controller || !paneCwd) return;
+      const current = controller.getSnapshot();
+      if (current.status === "ready" && current.path && current.path !== paneCwd) {
+        const trim = (value) => String(value || "").replace(/\/+$/, "") || "/";
+        if (trim(current.path) !== trim(paneCwd)) void controller.navigate(paneCwd);
+      }
+    }, [controller, paneCwd]);
     R.useEffect(() => {
       if (!controller) return void 0;
       const syncLocale = () => controller.setLocale(documentFileLocale());
@@ -4662,7 +4753,7 @@
           "section",
           { className: "xd-files-pane" + (dragTarget !== null && dragTarget === currentDir() ? " xd-drop-target" : ""), "data-drop-target": dragTarget !== null && dragTarget === currentDir() ? "true" : void 0, tabIndex: -1, "aria-label": "\u5F53\u524D\u4F1A\u8BDD\u6587\u4EF6", onContextMenu: openCurrentDirMenu, onDragOver: (event) => acceptDrag(event, currentDir()), onDragLeave: (event) => leaveDrag(event, currentDir()), onDrop: (event) => dropUpload(event, null) },
           h("div", { className: "xd-files-current" }, h("strong", null, "\u5F53\u524D\u76EE\u5F55"), h("code", { "aria-label": "\u5F53\u524D\u8FDC\u7AEF\u76EE\u5F55", title: snapshot.path || void 0 }, snapshot.path || "\u7B49\u5F85\u8FDC\u7AEF\u89E3\u6790\u2026"), h("span", { className: "xd-dim", "aria-live": "polite" }, countText)),
-          editor.panelView(),
+          editor.panelView(false, sessionName),
           deleteNotice ? h("div", { className: "xd-delete-notice", role: "status", "data-delete-status": deleteNotice.status }, h("div", { className: "xd-delete-notice-text" }, h("strong", null, deleteNotice.title + "\uFF1A"), h("span", null, deleteNotice.text), deleteNotice.detail ? h("span", null, " " + deleteNotice.detail) : null), h("button", { type: "button", className: "sd-btn ghost xd-delete-notice-close", "aria-label": "\u5173\u95ED\u5220\u9664\u7ED3\u679C\u63D0\u793A", onClick: () => setDeleteNotice(null) }, "\u5173\u95ED")) : null,
           uploadNotice ? h(
             "div",
@@ -4859,7 +4950,7 @@
     if (raw.state === "running") return raw.etaSeconds === null || raw.etaSeconds === void 0 ? "ETA \u4F30\u7B97\u4E2D\u2026" : "ETA \u7EA6 " + formatDuration(raw.etaSeconds);
     return "ETA \u2014";
   }
-  function TransfersTool({ h, R, api, activeSession, notify, settings }) {
+  function TransfersTool({ h, R, api, activeSession, notify, settings, sessionNames = {} }) {
     const view = transferView(api);
     const [items, setItems] = R.useState(() => view.items);
     const [error, setError] = R.useState("");
@@ -4999,7 +5090,7 @@
             { key: t.id, className: "xd-transfer-row xd-transfer-" + t.state, "data-transfer-id": t.id, "data-transfer-status": t.state, "data-transfer-direction": t.direction, "data-transfer-session": t.sessionId || "", "data-connected": disconnected ? "false" : "true" },
             h("td", { className: "xd-transfer-direction" }, t.direction === "download" ? "\u2193 \u4E0B\u8F7D" : "\u2191 \u4E0A\u4F20"),
             h("td", { className: "xd-name" }, t.name, h("div", { className: "xd-dim xd-transfer-path" }, t.direction === "download" ? t.remotePath || "" : raw.destinationDir || raw.remotePath || "")),
-            h("td", { className: "xd-transfer-state" }, stateLabel(t.state), disconnected ? h("div", { className: "xd-transfer-offline" }, "\u6240\u5C5E\u8FDE\u63A5\u5DF2\u65AD\u5F00") : null, t.cancelRequested ? h("div", { className: "xd-dim xd-transfer-cancel-pending" }, "\u53D6\u6D88\u5DF2\u8BF7\u6C42\uFF1B\u5DF2\u53D1\u51FA\u7684\u8BF7\u6C42\u5148\u6536\u5C3E\uFF0C\u4E0D\u56DE\u6EDA\u5DF2\u5199\u5165\u5185\u5BB9") : null, t.error ? h("div", { className: "xd-error-inline", role: "status" }, t.error) : null, t.failedItems.length ? h("ul", { className: "xd-transfer-failures", "aria-label": "\u5931\u8D25\u9879\u76EE\u660E\u7EC6" }, t.failedItems.map((failure, index) => h("li", { key: (failure.path || "item") + "-" + index, "data-failure-path": failure.path || "" }, h("code", null, failure.path || "\uFF08\u672A\u77E5\u8DEF\u5F84\uFF09"), " \xB7 " + (failure.code || "TRANSFER_FAILED") + " \xB7 " + (failure.message || "\u672A\u80FD\u5B8C\u6210")))) : null),
+            h("td", { className: "xd-transfer-state" }, stateLabel(t.state), t.sessionId ? h("div", { className: "xd-transfer-session-name", "data-transfer-session-name": "" }, sessionNames[t.sessionId] || t.sessionId) : null, disconnected ? h("div", { className: "xd-transfer-offline" }, "\u6240\u5C5E\u8FDE\u63A5\u5DF2\u65AD\u5F00") : null, t.cancelRequested ? h("div", { className: "xd-dim xd-transfer-cancel-pending" }, "\u53D6\u6D88\u5DF2\u8BF7\u6C42\uFF1B\u5DF2\u53D1\u51FA\u7684\u8BF7\u6C42\u5148\u6536\u5C3E\uFF0C\u4E0D\u56DE\u6EDA\u5DF2\u5199\u5165\u5185\u5BB9") : null, t.error ? h("div", { className: "xd-error-inline", role: "status" }, t.error) : null, t.failedItems.length ? h("ul", { className: "xd-transfer-failures", "aria-label": "\u5931\u8D25\u9879\u76EE\u660E\u7EC6" }, t.failedItems.map((failure, index) => h("li", { key: (failure.path || "item") + "-" + index, "data-failure-path": failure.path || "" }, h("code", null, failure.path || "\uFF08\u672A\u77E5\u8DEF\u5F84\uFF09"), " \xB7 " + (failure.code || "TRANSFER_FAILED") + " \xB7 " + (failure.message || "\u672A\u80FD\u5B8C\u6210")))) : null),
             h("td", { className: "xd-transfer-progress" }, h("progress", { max: 100, value: t.percent, "aria-label": t.name + " \u4F20\u8F93\u8FDB\u5EA6", style: { width: "90px", verticalAlign: "middle" } }), " " + t.percent + "%", t.total ? h("div", { className: "xd-dim" }, formatBytes(t.transferred) + " / " + formatBytes(t.total)) : null, t.state === "running" || t.state === "done" ? h("div", { className: "xd-transfer-rate", "data-bytes-per-second": raw.bytesPerSecond == null ? "" : String(raw.bytesPerSecond), "data-eta-seconds": raw.etaSeconds == null ? "" : String(raw.etaSeconds) }, transferSpeedText(raw) + " \xB7 " + transferEtaText(raw)) : h("div", { className: "xd-transfer-rate xd-dim" }, transferEtaText(raw)), raw.skippedCount ? h("div", { className: "xd-transfer-skipped" }, "\u8DF3\u8FC7 " + raw.skippedCount + " \u4E2A\u540C\u540D\u6587\u4EF6\uFF08\u4FDD\u7559\u65E7\u7248\uFF09") : null, raw.failedCount ? h("div", { className: "xd-transfer-failed-count" }, "\u5931\u8D25 " + raw.failedCount + " \u9879") : null, t.items.length ? h("div", { className: "xd-transfer-item-counts xd-dim" }, "\u5DF2\u786E\u8BA4\u5199\u5165 " + t.items.filter((item) => item.kind === "file" && item.status === "done").length + " \u4E2A\u6587\u4EF6\u3001\u521B\u5EFA " + t.items.filter((item) => item.kind === "directory" && item.status === "created").length + " \u4E2A\u6587\u4EF6\u5939" + (t.items.some((item) => item.kind === "directory" && item.status === "merged") ? "\u3001\u6CBF\u7528 " + t.items.filter((item) => item.kind === "directory" && item.status === "merged").length + " \u4E2A\u5DF2\u6709\u6587\u4EF6\u5939" : "")) : null, raw.destinationDir ? h("div", { className: "xd-dim xd-transfer-destination" }, "\u672C\u673A\u76EE\u6807\uFF1A" + raw.destinationDir) : null),
             h(
               "td",
@@ -5012,7 +5103,7 @@
           );
         }))
       )),
-      activeSession?.sessionId ? h(EditorSessionsPane, { key: activeSession.sessionId, h, R, api, sessionId: activeSession.sessionId, notify, history: true }) : null,
+      activeSession?.sessionId ? h(EditorSessionsPane, { key: activeSession.sessionId, h, R, api, sessionId: activeSession.sessionId, notify, history: true, sessionName: sessionNames[activeSession.sessionId] || "" }) : null,
       conflict ? h(ConflictDialog, { h, R, conflicts: conflict.conflicts, direction: conflict.direction, remoteDir: conflict.remoteDir, destinationDir: conflict.destinationDir, retry: true, onChoose: chooseRetry, onCancel: cancelRetry }) : null
     );
   }
@@ -5096,7 +5187,7 @@
     }
     return DEFAULT_COMMANDS.map((x) => ({ ...x }));
   }
-  function CommandsTool({ h, R, api, sessionId, onInsert }) {
+  function CommandsTool({ h, R, api, sessionId, onInsert, terminalId = null, onRunAll = null, paneCount = 1 }) {
     const [commands, setCommands] = R.useState(loadCommands);
     const [name, setName] = R.useState("");
     const [command, setCommand] = R.useState("");
@@ -5123,8 +5214,44 @@
       setBusy(cmd.command);
       setError("");
       try {
-        const res = await api("/commands/run", { method: "POST", body: { sessionId, command: cmd.command } });
-        setResult({ ...res, label: cmd.name, command: cmd.command });
+        const body = { sessionId, command: cmd.command };
+        if (paneCount > 1 && terminalId) body.terminalId = terminalId;
+        const res = await api("/commands/run", { method: "POST", body });
+        const routed = res.routed === "pane";
+        setResult({ ...res, label: cmd.name, command: cmd.command, code: routed ? "\u2014" : res.code, stdout: routed ? "\u5DF2\u53D1\u9001\u5230\u7126\u70B9\u5206\u5C4F\uFF1B\u547D\u4EE4\u5728\u4EA4\u4E92\u5F0F\u7EC8\u7AEF\u4E2D\u8FD0\u884C\uFF0C\u8BF7\u5230\u5206\u5C4F\u67E5\u770B\u8F93\u51FA\u3002" : res.stdout });
+      } catch (err) {
+        setError(errorText3(err));
+      } finally {
+        setBusy("");
+      }
+    };
+    const runAll = async (cmd) => {
+      if (typeof onRunAll !== "function") return;
+      setBusy(cmd.command);
+      setError("");
+      try {
+        const out = await onRunAll(cmd.command);
+        const list = out && Array.isArray(out.results) ? out.results : [];
+        const lines = [];
+        const errs = [];
+        let failed = 0;
+        for (const item of list) {
+          if (!item.ok) {
+            failed += 1;
+            errs.push("[" + item.label + "] " + (item.error || "\u6267\u884C\u5931\u8D25"));
+            continue;
+          }
+          const res = item.res || {};
+          if (res.routed === "pane") {
+            lines.push("[" + item.label + "] \u5DF2\u53D1\u9001\u5230\u7126\u70B9\u5206\u5C4F");
+            continue;
+          }
+          lines.push("[" + item.label + "]" + (res.code === null || res.code === void 0 ? "" : " \u9000\u51FA\u7801 " + res.code));
+          if (res.stdout) lines.push(res.stdout);
+          if (res.stderr) errs.push("[" + item.label + "] " + res.stderr);
+        }
+        lines.unshift("\u5DF2\u53D1\u9001\u5230 " + list.length + " \u4E2A\u4F1A\u8BDD" + (failed ? "\uFF0C\u5176\u4E2D " + failed + " \u4E2A\u5931\u8D25" : "") + "\u3002");
+        setResult({ label: cmd.name + " \xB7 \u5168\u90E8\u4F1A\u8BDD", command: cmd.command, code: failed ? "\u2014" : 0, stdout: lines.join("\n"), stderr: errs.join("\n"), allSessions: list.length });
       } catch (err) {
         setError(errorText3(err));
       } finally {
@@ -5134,9 +5261,9 @@
     return h(
       "div",
       { className: "xd-tool xd-commands" },
-      h("div", { className: "xd-quicklist", role: "list", "aria-label": "\u5FEB\u6377\u547D\u4EE4" }, commands.map((cmd, index) => h("div", { key: index, className: "xd-quickrow", role: "listitem" }, h("button", { type: "button", className: "sd-btn", disabled: !sessionId || Boolean(busy), onClick: () => run(cmd), title: cmd.command }, busy === cmd.command ? "\u6267\u884C\u4E2D\u2026" : "\u8FD0\u884C " + cmd.name), h("button", { type: "button", className: "sd-btn ghost xd-command-insert", "data-command-insert": cmd.name, disabled: typeof onInsert !== "function", title: "\u653E\u5165\u547D\u4EE4\u8F93\u5165\u6846\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u53D1\u9001", onClick: () => onInsert?.(cmd.command) }, "\u653E\u5165\u547D\u4EE4\u8F93\u5165\u6846"), h("code", { className: "xd-quickcmd" }, cmd.command), h("button", { type: "button", className: "sd-iconbtn", "aria-label": "\u5220\u9664\u5FEB\u6377\u547D\u4EE4 " + cmd.name, onClick: () => persist(commands.filter((_, i) => i !== index)) }, "\xD7")))),
+      h("div", { className: "xd-quicklist", role: "list", "aria-label": "\u5FEB\u6377\u547D\u4EE4" }, commands.map((cmd, index) => h("div", { key: index, className: "xd-quickrow", role: "listitem" }, h("button", { type: "button", className: "sd-btn", disabled: !sessionId || Boolean(busy), onClick: () => run(cmd), title: cmd.command }, busy === cmd.command ? "\u6267\u884C\u4E2D\u2026" : "\u8FD0\u884C " + cmd.name), h("button", { type: "button", className: "sd-btn ghost xd-command-all", "data-command-all": cmd.name, disabled: typeof onRunAll !== "function" || Boolean(busy), title: "\u5728\u5168\u90E8\u5DF2\u8FDE\u63A5\u4F1A\u8BDD\u7684\u7126\u70B9\u5206\u5C4F\u5404\u6267\u884C\u4E00\u6B21", onClick: () => runAll(cmd) }, "\u5168\u90E8\u4F1A\u8BDD"), h("button", { type: "button", className: "sd-btn ghost xd-command-insert", "data-command-insert": cmd.name, disabled: typeof onInsert !== "function", title: "\u653E\u5165\u547D\u4EE4\u8F93\u5165\u6846\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u53D1\u9001", onClick: () => onInsert?.(cmd.command) }, "\u653E\u5165\u547D\u4EE4\u8F93\u5165\u6846"), h("code", { className: "xd-quickcmd" }, cmd.command), h("button", { type: "button", className: "sd-iconbtn", "aria-label": "\u5220\u9664\u5FEB\u6377\u547D\u4EE4 " + cmd.name, onClick: () => persist(commands.filter((_, i) => i !== index)) }, "\xD7")))),
       h("form", { className: "xd-quickadd", onSubmit: add }, h("input", { className: "sd-input", "aria-label": "\u5FEB\u6377\u547D\u4EE4\u540D\u79F0", placeholder: "\u540D\u79F0", value: name, onChange: (event) => setName(event.target.value), maxLength: 40 }), h("input", { className: "sd-input xd-quickadd-cmd", "aria-label": "\u5FEB\u6377\u547D\u4EE4\u5185\u5BB9", placeholder: "\u8981\u6267\u884C\u7684\u547D\u4EE4\uFF0C\u4F8B\u5982 uptime", value: command, onChange: (event) => setCommand(event.target.value), maxLength: 2e3, spellCheck: false }), h("button", { type: "submit", className: "sd-btn ghost", disabled: !name.trim() || !command.trim() }, "\u6DFB\u52A0\u5FEB\u6377\u547D\u4EE4")),
-      h("div", { className: "xd-hint" }, "\u5FEB\u6377\u547D\u4EE4\u901A\u8FC7\u5F53\u524D SSH \u4F1A\u8BDD\u6267\u884C\u5E76\u8FD4\u56DE\u9000\u51FA\u7801\u4E0E\u6807\u51C6\u8F93\u51FA\uFF1B\u5B8C\u6574\u4EA4\u4E92\u5F0F\u64CD\u4F5C\u8BF7\u4F7F\u7528\u53F3\u4E0A\u7EC8\u7AEF\u3002"),
+      h("div", { className: "xd-hint" }, paneCount > 1 ? "\u5F53\u524D\u6709 " + paneCount + " \u4E2A\u5206\u5C4F\uFF1A\u8FD0\u884C\u3001\u653E\u5165\u547D\u4EE4\u8F93\u5165\u6846\u4E0E\u5FEB\u6377\u53D1\u9001\u53EA\u4F5C\u7528\u4E8E\u7126\u70B9\u5206\u5C4F\uFF1B\u201C\u5168\u90E8\u4F1A\u8BDD\u201D\u4F1A\u5728\u6BCF\u4E2A\u5DF2\u8FDE\u63A5\u4F1A\u8BDD\u7684\u7126\u70B9\u5206\u5C4F\u5404\u53D1\u9001\u4E00\u6B21\u3002" : "\u5FEB\u6377\u547D\u4EE4\u901A\u8FC7\u5F53\u524D SSH \u4F1A\u8BDD\u6267\u884C\u5E76\u8FD4\u56DE\u9000\u51FA\u7801\u4E0E\u6807\u51C6\u8F93\u51FA\uFF1B\u201C\u5168\u90E8\u4F1A\u8BDD\u201D\u4F1A\u5728\u6BCF\u4E2A\u5DF2\u8FDE\u63A5\u4F1A\u8BDD\u7684\u7126\u70B9\u5206\u5C4F\u5404\u53D1\u9001\u4E00\u6B21\uFF1B\u5B8C\u6574\u4EA4\u4E92\u5F0F\u64CD\u4F5C\u8BF7\u4F7F\u7528\u53F3\u4E0A\u7EC8\u7AEF\u3002"),
       error ? h("div", { className: "sd-banner error", role: "status" }, "\u547D\u4EE4\u6267\u884C\u5931\u8D25\uFF1A" + error) : null,
       result ? h("div", { className: "xd-result" }, h("div", { className: "xd-result-head" }, h("strong", null, result.label || ""), h("code", null, result.command || ""), h("span", { className: "sd-pill" }, "\u9000\u51FA\u7801 " + (result.code === null || result.code === void 0 ? "\u2014" : result.code))), h("pre", { className: "xd-output", tabIndex: 0, "aria-label": "\u547D\u4EE4\u8F93\u51FA" }, (result.stdout || "") + (result.stderr ? (result.stdout ? "\n" : "") + "[stderr]\n" + result.stderr : "") || "\uFF08\u65E0\u8F93\u51FA\uFF09")) : null
     );
@@ -5163,7 +5290,7 @@
         "div",
         { className: "xd-tool xd-files xd-files-unavailable", "data-session-status": activeSession.status },
         h("div", { role: "status" }, h("strong", null, title), h("p", null, text)),
-        sid ? h(EditorSessionsPane, { key: sid, h, R, api: props.api, sessionId: sid, notify: props.notify }) : null
+        sid ? h(EditorSessionsPane, { key: sid, h, R, api: props.api, sessionId: sid, notify: props.notify, sessionName: props.sessionName || "" }) : null
       );
     }
     return h("div", { className: "xd-tool xd-placeholder", role: "status" }, h("strong", null, tool.label + " \xB7 \u7B49\u5F85\u5DF2\u8FDE\u63A5\u7684 SSH \u4F1A\u8BDD"), h("p", null, tool.hint + "\u3002\u5EFA\u7ACB\u8FDE\u63A5\u540E\u6B64\u9875\u81EA\u52A8\u8F7D\u5165\u5F53\u524D\u4F1A\u8BDD\u7684\u6570\u636E\uFF1B\u5C1A\u672A\u8FDE\u63A5\u65F6\u4E0D\u4F1A\u5C55\u793A\u6A21\u62DF\u5185\u5BB9\u3002"));
@@ -5182,7 +5309,10 @@
       if (sid) return h(SessionUnavailable, props);
       return h("div", { className: "xd-tool xd-placeholder", role: "status" }, h("strong", null, tool.label + " \xB7 \u7B49\u5F85\u5DF2\u8FDE\u63A5\u7684 SSH \u4F1A\u8BDD"), h("p", null, tool.hint + "\u3002\u5EFA\u7ACB\u8FDE\u63A5\u540E\u6B64\u9875\u81EA\u52A8\u8F7D\u5165\u5F53\u524D\u4F1A\u8BDD\u7684\u6570\u636E\uFF1B\u5C1A\u672A\u8FDE\u63A5\u65F6\u4E0D\u4F1A\u5C55\u793A\u6A21\u62DF\u5185\u5BB9\u3002"));
     }
-    if (tool.id === "files") return h(FilesTool, { ...props, key: sid, sessionId: sid });
+    if (tool.id === "files") {
+      const paneKey = props.paneKey || "primary";
+      return h(FilesTool, { ...props, key: sid + ":" + paneKey, sessionId: sid, paneKey, paneCwd: props.paneCwd || "" });
+    }
     if (activeSession.execEnabled !== true && ["processes", "network", "commands"].includes(tool.id)) {
       return execDisabledNotice(h, tool.label);
     }
@@ -5612,8 +5742,13 @@
     return { cols: Math.min(500, cols), rows: Math.min(500, rows) };
   }
   function terminalChannel(cache, sessionId, create) {
-    if (cache.channel?.sessionId !== sessionId) {
-      cache.channel = { sessionId, pending: create() };
+    const sameSession = cache.channel?.sessionId === sessionId;
+    if (!sameSession || cache.channel?.openFailed) {
+      if (cache.channel?.emulator) cache.carry = cache.channel.emulator.exportMain();
+      else if (cache.channel?.carry) cache.carry = cache.channel.carry;
+      if (!sameSession) cache.cwd = "";
+      cache.channel = { sessionId, pending: create(), carry: cache.carry || null, historySeeded: false };
+      cache.carry = null;
     }
     return cache.channel;
   }
@@ -5635,7 +5770,15 @@
     if (cache.channel !== channel || output.terminalId !== channel.terminalId) return;
     const em = channel.emulator;
     if (output.replay && channel.seq === output.seq) return;
-    if (output.replay) em.reset();
+    if (!channel.historySeeded) {
+      if (channel.carry) channel.history = channel.carry;
+      channel.carry = null;
+      channel.historySeeded = true;
+    }
+    if (output.replay) {
+      em.reset();
+      if (channel.history) em.importHistory(channel.history);
+    }
     channel.seq = output.seq;
     if (!output.data) return;
     em.write(output.data);
@@ -5643,11 +5786,11 @@
     const responses = em.takeResponses();
     if (!output.replay && responses.length) return responses.join("");
   }
-  function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert }) {
+  function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, onShellExit, onCwd, screenCache, paneId = "primary", commandIdSuffix = "", onTerminalReady }) {
     const sessionId = activeSession?.sessionId;
     const connected = Boolean(sessionId && activeSession.status === "connected");
     const local = R.useRef({});
-    const cache = activeSession?.screenCache || local.current;
+    const cache = screenCache || activeSession?.screenCache || local.current;
     const settingsRef = R.useRef(settings);
     settingsRef.current = settings;
     const [status, setStatus] = R.useState("idle");
@@ -5660,6 +5803,14 @@
     const gridRef = R.useRef(null);
     const probeRef = R.useRef(null);
     const commandRef = R.useRef(null);
+    const onShellExitRef = R.useRef(onShellExit);
+    onShellExitRef.current = onShellExit;
+    const onCwdRef = R.useRef(onCwd);
+    onCwdRef.current = onCwd;
+    const onTerminalReadyRef = R.useRef(onTerminalReady);
+    onTerminalReadyRef.current = onTerminalReady;
+    const [openFailed, setOpenFailed] = R.useState(false);
+    const [retryNonce, setRetryNonce] = R.useState(0);
     const paint = R.useCallback(() => {
       setFrame(cache.screen?.snapshot({ fixedCells: true }));
     }, [cache]);
@@ -5667,6 +5818,7 @@
       setError("");
       setDraft("");
       paint();
+      setOpenFailed(false);
       if (!connected) {
         setStatus("idle");
         return;
@@ -5679,7 +5831,7 @@
       const values = settingsRef.current || {};
       const channel = terminalChannel(cache, sessionId, () => {
         const size = terminalSize(gridRef.current, probeRef.current) || { cols: 80, rows: 24 };
-        return api("/terminal/create", { method: "POST", body: { sessionId, ...size, encoding: values["terminal.encoding"] || "utf-8", term: "xterm-256color", backspace: values["terminal.backspaceSend"] === "ascii" ? "ascii" : "del" } });
+        return api("/terminal/create", { method: "POST", body: { sessionId, ...size, encoding: values["terminal.encoding"] || "utf-8", term: values["terminal.term"] || "xterm-256color", backspace: values["terminal.backspaceSend"] === "ascii" ? "ascii" : "del" } });
       });
       channel.cursorShape ?? (channel.cursorShape = normalizeCursorShape(values["terminal.cursorStyle"]));
       const current = () => !disposed && cache.channel === channel;
@@ -5698,6 +5850,13 @@
         setError(message2);
         paint();
       };
+      const closeWithReason = (reason, data) => {
+        if (reason === "channel-open-failed") {
+          channel.openFailed = true;
+          setOpenFailed(true);
+          finish(data && data.message || "\u65E0\u6CD5\u6253\u5F00\u65B0\u7684\u7EC8\u7AEF\u5206\u5C4F\uFF0CSSH \u670D\u52A1\u5668\u62D2\u7EDD\u4E86\u901A\u9053\u3002");
+        } else finish(reason === "connection-lost" || reason === "keepalive-timeout" ? "SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00\u3002" : "\u7EC8\u7AEF\u4F1A\u8BDD\u5DF2\u7ED3\u675F\u3002");
+      };
       const requestFailed = (err) => {
         if (["TERMINAL_CLOSED", "TERMINAL_NOT_FOUND", "NOT_CONNECTED"].includes(err?.code)) finish("\u7EC8\u7AEF\u4F1A\u8BDD\u5DF2\u7ED3\u675F\u3002");
         else setError(err?.message || String(err));
@@ -5707,10 +5866,21 @@
           if (channel.ended) return finish(channel.ended);
           const term = channel.terminalId ? await api("/terminal/snapshot?id=" + encodeURIComponent(channel.terminalId)) : (await channel.pending).terminal;
           if (!current()) return;
-          if (term.sessionId !== sessionId || term.state !== "open") return finish("\u7EC8\u7AEF\u4F1A\u8BDD\u5DF2\u7ED3\u675F\u3002");
+          if (term.sessionId !== sessionId) return finish("\u7EC8\u7AEF\u4F1A\u8BDD\u5DF2\u7ED3\u675F\u3002");
+          if (term.state !== "open") return closeWithReason(term.reason || "closed", { message: term.message });
           const id = term.terminalId;
           channel.terminalId = id;
-          const em = channel.emulator ?? (channel.emulator = createEmulator({ cols: term.cols, rows: term.rows, scrollback: 4e3 }));
+          try {
+            onTerminalReadyRef.current?.({ terminalId: id, paneId, sessionId });
+          } catch {
+          }
+          const em = channel.emulator ?? (channel.emulator = createEmulator({ cols: term.cols, rows: term.rows, scrollback: 4e3, onCwd: (path) => {
+            cache.cwd = path;
+            try {
+              onCwdRef.current?.(path);
+            } catch {
+            }
+          } }));
           em.resize(term.cols, term.rows);
           const url = "/shelldock/api/terminal/stream?id=" + encodeURIComponent(id);
           source = new EventSource(url, { withCredentials: true });
@@ -5774,14 +5944,19 @@
             notify?.("\u8FDC\u7A0B Shell \u5DF2\u9000\u51FA" + (code == null ? "" : "\uFF08\u9000\u51FA\u7801 " + code + "\uFF09"), "info");
             setStatus("closed");
             setError("\u8FDC\u7A0B Shell \u5DF2\u9000\u51FA\u3002");
-          });
-          source.addEventListener("closed", (event) => {
-            let reason;
             try {
-              reason = JSON.parse(event.data).reason;
+              onShellExitRef.current?.({ terminalId: id, code });
             } catch {
             }
-            finish(reason === "connection-lost" || reason === "keepalive-timeout" ? "SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00\u3002" : "\u7EC8\u7AEF\u4F1A\u8BDD\u5DF2\u7ED3\u675F\u3002");
+          });
+          source.addEventListener("closed", (event) => {
+            let frame2;
+            try {
+              frame2 = JSON.parse(event.data) || {};
+            } catch (ignored) {
+              frame2 = {};
+            }
+            closeWithReason(frame2.reason, frame2);
           });
           source.addEventListener("error", () => {
             if (!current()) return;
@@ -5796,7 +5971,7 @@
       };
       init();
       return stop;
-    }, [api, cache, connected, sessionId, paint, notify]);
+    }, [api, cache, connected, sessionId, paint, notify, retryNonce]);
     const sendInput = R.useCallback((data, paste = false) => {
       if (!writer.current || !data) return;
       const em = cache.channel.emulator;
@@ -5892,7 +6067,7 @@
       return () => root.removeEventListener("wheel", wheel);
     }, [cache, hasScreen, paint]);
     R.useEffect(() => {
-      if (secondary || !commandInsert || !commandInsert.text) return;
+      if (secondary || !commandEnabled || !commandInsert || !commandInsert.text) return;
       setDraft(commandInsert.text);
       const timer = setTimeout(() => {
         try {
@@ -5901,7 +6076,7 @@
         }
       }, 0);
       return () => clearTimeout(timer);
-    }, [secondary, commandInsert?.nonce]);
+    }, [secondary, commandEnabled, commandInsert?.nonce]);
     const submitCommand = (event) => {
       event.preventDefault();
       if (!writer.current || !active) return;
@@ -5912,7 +6087,7 @@
       if (!selectedText()) inputRef.current?.focus({ preventScroll: true });
     };
     const sessionStatus = activeSession?.status;
-    const commandId = "sd-command-input" + (secondary ? "-secondary" : "");
+    const commandId = "sd-command-input" + (secondary ? "-secondary" : "") + (commandIdSuffix ? "-" + commandIdSuffix : "");
     const commandBar = (show) => show ? h(
       "form",
       { className: "sd-command-bar xd-term-command", onSubmit: submitCommand },
@@ -5929,10 +6104,10 @@
           { className: "sd-screen", role: "log", "aria-label": "\u7EC8\u7AEF\u72B6\u6001", tabIndex: 0 },
           h("div", { className: "sd-screen-hint" }, h("span", { className: "sd-screen-prompt" }, "shelldock:~$ "), "\u8BF7\u5728\u5DE6\u4E0B\u5FEB\u901F\u8FDE\u63A5\u9009\u62E9\u4E3B\u673A\u3002")
         ),
-        commandBar(Boolean(commandInsert?.text))
+        commandBar(Boolean(commandInsert?.text) && commandEnabled)
       );
     }
-    const retry = connected ? status === "closed" || status === "reconnecting" : ["failed", "disconnected"].includes(sessionStatus);
+    const retry = connected ? openFailed ? false : status === "closed" || status === "reconnecting" : ["failed", "disconnected"].includes(sessionStatus);
     const message = connected ? error : sessionStatus === "failed" ? "\u8FDE\u63A5\u5931\u8D25\uFF1A" + (activeSession.error || "\u8BF7\u68C0\u67E5\u4E3B\u673A\u8BBE\u7F6E\u3002") : sessionStatus === "disconnected" ? "SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00\u3002" : "\u6B63\u5728\u9A8C\u8BC1\u4E3B\u673A\u5E76\u5EFA\u7ACB SSH \u4F1A\u8BDD\u2026";
     const cursorShape = cache.channel?.cursorShape || "block";
     const visible = active && cache.screen !== cache.channel?.emulator ? null : frame;
@@ -5959,13 +6134,20 @@
           )
         )
       ) : h("div", { className: "sd-screen" }, h("div", { className: "xd-term-placeholder" }, h("div", { className: "xd-term-title" }, activeSession.title), !retry && message)),
-      message && (hasScreen || retry) ? h(
+      message && (hasScreen || retry || openFailed) ? h(
         "div",
         { className: "xd-term-status", role: "status" },
         h("span", null, message),
-        retry && onReconnect && activeSession.hostId ? h("button", { type: "button", className: "sd-btn", onClick: () => onReconnect(activeSession) }, "\u91CD\u65B0\u8FDE\u63A5") : null
+        retry && onReconnect && activeSession.hostId ? h("button", { type: "button", className: "sd-btn", onClick: () => onReconnect(activeSession) }, "\u91CD\u65B0\u8FDE\u63A5") : null,
+        openFailed && connected ? h("button", { type: "button", className: "sd-btn", "data-action": "retry-pane", onClick: () => {
+          setOpenFailed(false);
+          setError("");
+          setStatus("connecting");
+          paint();
+          setRetryNonce((n) => n + 1);
+        } }, "\u91CD\u8BD5\u6253\u5F00\u5206\u5C4F") : null
       ) : null,
-      commandBar(active || Boolean(commandInsert?.text))
+      commandBar((active || Boolean(commandInsert?.text)) && commandEnabled)
     );
   }
 
@@ -6445,279 +6627,1230 @@
   }
 
   // icon.svg
-  var icon_default = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">%0A  <defs>%0A    <linearGradient id="shelldock-harbor" x1="7" y1="6" x2="29" y2="30" gradientUnits="userSpaceOnUse">%0A      <stop stop-color="%2346c9bd"/><stop offset="1" stop-color="%232186b8"/>%0A    </linearGradient>%0A  </defs>%0A  <path d="M10.5 25.5a7.5 7.5 0 0 1 15 0" stroke="url(%23shelldock-harbor)" stroke-width="3.2" stroke-linecap="round"/>%0A  <path d="M18 5.5v6" stroke="%23f0b965" stroke-width="2.8" stroke-linecap="round"/>%0A  <circle cx="18" cy="14" r="3.1" fill="%23f0b965"/>%0A  <path d="M6 28.5c3.1 0 3.1 2 6.2 2s3.1-2 6.2-2 3.1 2 6.2 2 3.1-2 5.4-2" stroke="%2346c9bd" stroke-width="2.4" stroke-linecap="round"/>%0A</svg>%0A';
+  var icon_default = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">%0D%0A  <defs>%0D%0A    <linearGradient id="shelldock-harbor" x1="7" y1="6" x2="29" y2="30" gradientUnits="userSpaceOnUse">%0D%0A      <stop stop-color="%2346c9bd"/><stop offset="1" stop-color="%232186b8"/>%0D%0A    </linearGradient>%0D%0A  </defs>%0D%0A  <path d="M10.5 25.5a7.5 7.5 0 0 1 15 0" stroke="url(%23shelldock-harbor)" stroke-width="3.2" stroke-linecap="round"/>%0D%0A  <path d="M18 5.5v6" stroke="%23f0b965" stroke-width="2.8" stroke-linecap="round"/>%0D%0A  <circle cx="18" cy="14" r="3.1" fill="%23f0b965"/>%0D%0A  <path d="M6 28.5c3.1 0 3.1 2 6.2 2s3.1-2 6.2-2 3.1 2 6.2 2 3.1-2 5.4-2" stroke="%2346c9bd" stroke-width="2.4" stroke-linecap="round"/>%0D%0A</svg>%0D%0A';
 
   // src/client/ext-style.js
   var ext_style_default = "/* ShellDock stage-02 workbench extensions: interactive terminal, remote tools and live monitor. */\n.xd-monitor { display:flex; flex-direction:column; gap:8px; height:100%; min-height:0; }\n.xd-monitor .xd-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }\n.xd-monitor .xd-metric { padding:9px 7px; min-width:0; }\n.xd-monitor .xd-metrics { height:auto; flex:1 1 auto; min-height:0; align-content:start; }\n.xd-monitor .sd-metric-value { min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:16px; white-space:nowrap; }\n.xd-monitor .sd-metric-value.xd-netvalue { font-size:11px; line-height:1.4; white-space:pre-line; word-break:normal; }\n.xd-monitor-id { flex:none; color:var(--sd-muted,#8ca6b5); font-size:11px; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.xd-monitor.xd-compact { gap:2px; overflow:hidden; }\n.xd-monitor.xd-compact .xd-metrics { display:grid; grid-template-columns:auto auto 1fr; gap:0 10px; height:auto; flex:0 0 auto; min-height:0; align-content:start; overflow:hidden; }\n.xd-monitor.xd-compact .sd-metric { display:flex; align-items:baseline; gap:4px; border:0; border-radius:0; background:none; padding:0; min-width:0; white-space:nowrap; }\n.xd-monitor.xd-compact .sd-metric-label { margin:0; font-size:9px; line-height:13px; }\n.xd-monitor.xd-compact .sd-metric-value, .xd-monitor.xd-compact .sd-metric-value.xd-netvalue { font-size:10.5px; line-height:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.xd-monitor.xd-compact .xd-net-metric { grid-column:1 / -1; }\n.xd-monitor.xd-compact .xd-monitor-id { font-size:10.5px; line-height:13px; }\n\n.xd-term { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; height:100%; }\n.xd-term-screen.sd-screen { position:relative; display:block; flex:1 1 auto; min-height:0; overflow:hidden; padding:6px 9px; color:#cfe3ec; background:#060e16; cursor:text; scrollbar-width:thin; }\n.xd-term-capture { position:absolute; left:0; top:0; width:1px; height:1px; padding:0; margin:0; border:0; opacity:0; pointer-events:none; resize:none; overflow:hidden; background:transparent; color:transparent; caret-color:transparent; font-size:12px; }\n.xd-term-placeholder { flex:1 1 auto; padding:16px; font-family:ui-monospace,Consolas,monospace; font-size:12px; line-height:1.8; color:#91aeb9; }\n.xd-term-title { font-size:16px; font-weight:600; color:#d7ecf4; }\n.xd-term-status { flex:none; margin:8px 12px 0; padding:7px 10px; border:1px solid #6b3b35; border-radius:8px; background:#2a1513; color:#ffb4a8; font-size:12px; }\n.xd-term-command { flex:none; }\n.xd-term-wait { color:#8ca6b5; }\n\n.xd-tool { display:flex; flex-direction:column; gap:8px; min-height:0; height:100%; padding:12px 14px; font-size:12px; line-height:1.5; color:var(--sd-text,#d8e8ef); box-sizing:border-box; overflow:auto; }\n.xd-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; flex:none; }\n.xd-toolbar .sd-btn { white-space:nowrap; }\n.xd-pathform { display:flex; align-items:center; gap:6px; flex:1 1 220px; min-width:180px; }\n.xd-path-input { flex:1 1 auto; min-width:100px; max-width:none !important; }\n.xd-tablewrap { flex:1 1 auto; min-height:90px; overflow:auto; border:1px solid var(--sd-border,#1e3445); border-radius:9px; background:#07111a66; }\n.xd-table { width:100%; border-collapse:collapse; font-size:12px; }\n.xd-table th { position:sticky; top:0; z-index:1; text-align:left; padding:7px 9px; font-weight:600; color:var(--sd-muted,#8ca6b5); background:var(--sd-panel,#0d1a24); border-bottom:1px solid var(--sd-border,#1c3040); white-space:nowrap; }\n.xd-table td { padding:6px 9px; border-bottom:1px solid #ffffff0a; vertical-align:middle; }\n.xd-table tbody tr:hover td { background:#ffffff08; }\n.xd-table tr.xd-selected td { background:#1d5c7a33; }\n.xd-table progress { accent-color:var(--sd-accent,#62d2e6); margin-right:4px; }\n.xd-filename { background:transparent; border:0; padding:0; margin:0; color:inherit; font:inherit; text-align:left; cursor:pointer; }\n.xd-filename:hover { color:var(--sd-accent,#62d2e6); text-decoration:underline; }\n.xd-name { max-width:340px; overflow-wrap:anywhere; word-break:break-word; font-family:ui-monospace,Consolas,monospace; }\n.xd-dim { color:var(--sd-muted,#8ca6b5); font-size:11px; }\n.xd-error-inline { color:#ff9e8f; font-size:11px; margin-top:2px; }\n.xd-hint { flex:none; color:var(--sd-muted,#8ca6b5); font-size:11px; line-height:1.55; }\n.xd-placeholder { gap:6px; }\n.xd-placeholder p { margin:0; max-width:760px; line-height:1.65; }\n.xd-quicklist { display:flex; flex-direction:column; gap:4px; flex:none; max-height:190px; overflow:auto; }\n.xd-quickrow { display:flex; align-items:center; gap:8px; padding:1px 0; }\n.xd-quickcmd { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; color:#9dc0cf; background:#ffffff06; border-radius:5px; padding:3px 7px; }\n.xd-quickadd { display:flex; align-items:center; gap:6px; flex-wrap:wrap; flex:none; }\n.xd-quickadd .sd-input { flex:1 1 110px; min-width:90px; max-width:none !important; }\n.xd-quickadd .sd-input.xd-quickadd-cmd { flex:2 1 220px; }\n.xd-result { flex:none; border:1px solid var(--sd-border,#1c3040); border-radius:9px; padding:8px 10px; background:#06101a; max-height:220px; overflow:auto; }\n.xd-result-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; font-size:11px; color:#9dc0cf; }\n.xd-result-head code { overflow-wrap:anywhere; }\n.xd-output { margin:0; white-space:pre-wrap; word-break:break-word; font-family:ui-monospace,Consolas,monospace; font-size:11.5px; line-height:1.55; color:#cfe3ec; }\n@media (max-width:720px) { .xd-tool { padding:8px; } .xd-toolbar { gap:4px; } }\n";
 
   // src/client/polish.css
-  var polish_default = '/* ShellDock \xB7 Tideglass interface finish.\n   Loaded after the Stage 01/02 sheets. All hooks are existing product DOM:\n   no remote assets, no markup ownership changes, no motion when the user opts out. */\n\n/* \u2500\u2500 01 \xB7 Atmosphere and type \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n.sd-root {\n  --sd-bg: #061118;\n  --sd-panel: #0b1c26;\n  --sd-panel2: #102a35;\n  --sd-border: rgba(164, 224, 221, .145);\n  --sd-text: #e8f4f2;\n  --sd-muted: #8daab0;\n  --sd-accent: #64f0cf;\n  --sd-accent2: #7ad9ff;\n  --sd-danger: #ff8e9e;\n  --sd-warn: #ffc16b;\n  --sd-file-violet: #cbb4ff;\n  --sd-field: rgba(4, 17, 25, .74);\n  --sd-focus: #86f9e5;\n  background:\n    radial-gradient(ellipse 58% 48% at 8% -12%, rgba(29, 142, 134, .28), transparent 68%),\n    radial-gradient(ellipse 44% 50% at 97% 1%, rgba(71, 91, 168, .23), transparent 72%),\n    radial-gradient(ellipse 55% 48% at 55% 116%, rgba(21, 91, 114, .18), transparent 72%),\n    linear-gradient(154deg, #071820 0%, #061118 45%, #07151c 100%);\n  background-attachment: local;\n  color: var(--sd-text);\n  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", var(--dsh-font-family-text, sans-serif);\n  font-size: 14px;\n  line-height: 1.5;\n  text-rendering: optimizeLegibility;\n  -webkit-font-smoothing: antialiased;\n  scrollbar-width: thin;\n  scrollbar-color: rgba(111, 190, 184, .35) transparent;\n}\n.sd-root::before {\n  content: "";\n  position: absolute;\n  inset: 0;\n  z-index: 0;\n  pointer-events: none;\n  background-image:\n    linear-gradient(rgba(159, 224, 227, .068) 1px, transparent 1px),\n    linear-gradient(90deg, rgba(159, 224, 227, .068) 1px, transparent 1px);\n  background-size: 58px 58px;\n  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95), rgba(0, 0, 0, .38) 48%, transparent 89%);\n  mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95), rgba(0, 0, 0, .38) 48%, transparent 89%);\n}\n.sd-root::after {\n  content: "";\n  position: absolute;\n  z-index: 0;\n  pointer-events: none;\n  width: 76%;\n  height: 74%;\n  left: 12%;\n  top: -39%;\n  border-radius: 50%;\n  background: radial-gradient(closest-side, rgba(76, 230, 204, .145), rgba(92, 137, 226, .055) 48%, transparent 75%);\n  filter: blur(20px);\n  animation: sd-tide 19s ease-in-out infinite alternate;\n  will-change: transform, opacity;\n}\n.sd-shell { position: relative; z-index: 1; padding: 8px 10px 7px; gap: 7px; }\n.sd-root ::selection { color: #f5fffc; background: rgba(100, 240, 207, .27); }\n.sd-root :focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }\n.sd-root * { scrollbar-width: thin; scrollbar-color: rgba(111, 184, 182, .3) transparent; }\n.sd-root ::-webkit-scrollbar { width: 9px; height: 9px; }\n.sd-root ::-webkit-scrollbar-track { background: transparent; }\n.sd-root ::-webkit-scrollbar-thumb {\n  border: 2px solid transparent;\n  border-radius: 99px;\n  background: rgba(125, 187, 186, .3);\n  background-clip: padding-box;\n}\n.sd-root ::-webkit-scrollbar-thumb:hover { background: rgba(100, 240, 207, .5); background-clip: padding-box; }\n\n/* \u2500\u2500 02 \xB7 Masthead, harbor mark and status lamps \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n.sd-root .sd-top { padding: 0 2px; gap: 12px 16px; align-items: center; }\n.sd-root .sd-brand { gap: 12px; }\n.sd-root .sd-mark { transition: transform .32s cubic-bezier(.2, .8, .2, 1); }\n.sd-root .sd-brand:hover .sd-mark { transform: translateY(-2px) rotate(-3deg); }\n.sd-root .sd-title {\n  margin: 0;\n  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\n  font-size: 22px;\n  font-weight: 700;\n  line-height: 1.1;\n  letter-spacing: .06em;\n  color: #f0faf8;\n  white-space: nowrap;\n  text-shadow: 0 0 26px rgba(100, 240, 207, .18), 0 1px 0 rgba(0, 0, 0, .35);\n}\n.sd-root .sd-sub {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  margin-top: 4px;\n  color: #80bdbd;\n  font: 600 9.5px/1.35 "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;\n  letter-spacing: .165em;\n  white-space: nowrap;\n}\n.sd-root .sd-sub::before { content: ""; width: 17px; height: 1px; border-radius: 1px; background: linear-gradient(90deg, var(--sd-accent), rgba(100, 240, 207, 0)); box-shadow: 0 0 8px rgba(100, 240, 207, .5); }\n.sd-root .sd-actions { gap: 5px; justify-content: flex-end; align-items: center; }\n.sd-root .sd-badge, .sd-root .sd-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 4px 9px;\n  border: 1px solid rgba(163, 227, 222, .12);\n  border-radius: 999px;\n  color: #9ab6b9;\n  background: linear-gradient(180deg, rgba(173, 235, 227, .055), rgba(173, 235, 227, .015));\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);\n  font: 500 10.5px/1.25 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\n  letter-spacing: .045em;\n  white-space: nowrap;\n}\n.sd-root .sd-badge { height: 30px; padding: 0 11px; margin-right: 4px; color: #a9c8c7; background: rgba(7, 24, 34, .58); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 8px 20px -16px rgba(0, 0, 0, .8); backdrop-filter: blur(12px); }\n.sd-root .sd-zone-actions .sd-pill { color: #7fa9ad; background: rgba(4, 17, 25, .44); border-color: rgba(158, 220, 216, .09); box-shadow: none; }\n.sd-root .sd-dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: #6d8a8f; flex: none; transition: background .25s ease, box-shadow .25s ease; }\n.sd-root .sd-dot.ok { background: var(--sd-accent); box-shadow: 0 0 9px rgba(100, 240, 207, .7); animation: sd-breathe-mint 2.6s ease-in-out infinite; }\n.sd-root .sd-dot.warn { background: var(--sd-warn); box-shadow: 0 0 9px rgba(255, 193, 107, .38); animation: sd-breathe-amber 3.2s ease-in-out infinite; }\n.sd-root .sd-foot {\n  padding: 4px 4px 0;\n  gap: 6px 16px;\n  border-top: 1px solid rgba(160, 224, 221, .08);\n  color: #76969d;\n  font: 500 10px/1.45 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\n  letter-spacing: .035em;\n}\n.sd-root .sd-statusline { gap: 8px; }\n.sd-root .sd-foot .sd-pill { padding: 2px 8px; border-color: rgba(100, 240, 207, .14); background: rgba(100, 240, 207, .06); color: #8dd9cf; font-size: 9.5px; box-shadow: none; }\n\n/* \u2500\u2500 03 \xB7 Tactile controls and fields \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n.sd-root .sd-btn {\n  min-height: 30px;\n  padding: 6px 12px;\n  gap: 6px;\n  border: 1px solid rgba(170, 228, 224, .16);\n  border-radius: 10px;\n  background: linear-gradient(180deg, rgba(26, 55, 67, .94), rgba(13, 36, 48, .94));\n  color: #d5e9e8;\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .055), 0 6px 16px -13px rgba(0, 0, 0, .9);\n  font: 500 12px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif);\n  letter-spacing: .015em;\n  transition: transform .17s cubic-bezier(.2, .8, .2, 1), background .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease;\n}\n.sd-root .sd-btn:hover:not(:disabled) { transform: translateY(-1px); border-color: rgba(121, 238, 222, .36); background: linear-gradient(180deg, rgba(29, 68, 78, .98), rgba(15, 43, 55, .98)); color: #f0fbf9; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 22px -13px rgba(0, 0, 0, .9), 0 0 18px -12px rgba(100, 240, 207, .65); }\n.sd-root .sd-btn:active:not(:disabled) { transform: translateY(0) scale(.985); }\n.sd-root .sd-btn.ghost { background: rgba(140, 214, 211, .025); border-color: rgba(164, 224, 221, .09); color: #a9c6c8; box-shadow: none; }\n.sd-root .sd-btn.ghost:hover:not(:disabled) { background: rgba(100, 240, 207, .085); border-color: rgba(100, 240, 207, .22); color: #e7fcf7; }\n.sd-root .sd-btn.primary {\n  border-color: rgba(184, 255, 241, .54);\n  background: linear-gradient(135deg, #73f3d8 0%, #4ee2ca 38%, #3dc5d6 100%);\n  color: #032b28;\n  font-weight: 650;\n  box-shadow: 0 9px 24px -11px rgba(73, 228, 204, .85), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(8, 92, 94, .18);\n  text-shadow: 0 1px 0 rgba(255, 255, 255, .18);\n}\n.sd-root .sd-btn.primary:hover:not(:disabled) { border-color: rgba(213, 255, 246, .8); background: linear-gradient(135deg, #8efae2 0%, #62edda 38%, #55d5e5 100%); color: #02201e; box-shadow: 0 12px 28px -10px rgba(73, 228, 204, .95), inset 0 1px 0 rgba(255, 255, 255, .58); }\n.sd-root .sd-btn.danger { border-color: rgba(255, 142, 158, .3); background: linear-gradient(180deg, rgba(74, 31, 43, .54), rgba(42, 20, 31, .58)); color: #ffb9c2; }\n.sd-root .sd-btn.danger:hover:not(:disabled) { border-color: rgba(255, 142, 158, .58); background: linear-gradient(180deg, rgba(104, 40, 55, .68), rgba(62, 24, 37, .68)); color: #ffe3e7; box-shadow: 0 10px 22px -14px rgba(255, 142, 158, .65); }\n.sd-root .sd-top .sd-actions > .sd-btn { min-height: 30px; padding: 5px 10px; border-color: transparent; background: transparent; color: #a4c2c5; font-size: 11.5px; box-shadow: none; }\n.sd-root .sd-top .sd-actions > .sd-btn:hover:not(:disabled), .sd-root .sd-top .sd-actions > .sd-btn[aria-expanded="true"] { border-color: rgba(100, 240, 207, .2); background: rgba(100, 240, 207, .08); color: #e9fdf8; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045); }\n.sd-root .sd-iconbtn { width: 28px; height: 28px; border-radius: 9px; color: #89aeb2; transition: color .18s ease, background .18s ease, border-color .18s ease, transform .18s ease; }\n.sd-root .sd-iconbtn:hover:not(:disabled) { transform: translateY(-1px); color: #e8fcf7; background: rgba(100, 240, 207, .09); border-color: rgba(100, 240, 207, .17); }\n\n.sd-root .sd-input, .sd-root .sd-select, .sd-root .sd-textarea, .sd-root .sd-command-input {\n  height: 34px;\n  padding: 7px 11px;\n  border: 1px solid rgba(155, 221, 218, .16);\n  border-radius: 10px;\n  background: linear-gradient(180deg, rgba(4, 17, 25, .82), rgba(7, 24, 33, .68));\n  color: #e2f3f0;\n  font-family: "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif);\n  font-size: 12.5px;\n  line-height: 1.45;\n  box-shadow: inset 0 2px 7px rgba(0, 0, 0, .2), 0 1px 0 rgba(255, 255, 255, .025);\n  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;\n}\n.sd-root .sd-textarea { height: auto; min-height: 68px; resize: vertical; }\n.sd-root .sd-select, .sd-root .sd-setting select { color-scheme: dark; }\n.sd-root .sd-select option, .sd-root .sd-setting select option { background: #0b202b; color: #e4f4f2; }\n.sd-root .sd-input::placeholder, .sd-root .sd-textarea::placeholder, .sd-root .sd-command-input::placeholder { color: #66868e; opacity: 1; }\n.sd-root .sd-input:hover:not(:disabled), .sd-root .sd-select:hover:not(:disabled), .sd-root .sd-textarea:hover:not(:disabled), .sd-root .sd-command-input:hover:not(:disabled) { border-color: rgba(141, 229, 221, .31); }\n.sd-root .sd-input:focus, .sd-root .sd-select:focus, .sd-root .sd-textarea:focus, .sd-root .sd-command-input:focus {\n  outline: 2px solid var(--sd-focus);\n  outline-offset: 2px;\n  border-color: rgba(100, 240, 207, .56);\n  background: rgba(4, 21, 29, .94);\n  box-shadow: 0 0 0 4px rgba(100, 240, 207, .09), inset 0 2px 7px rgba(0, 0, 0, .18);\n}\n.sd-root input[type="checkbox"], .sd-root input[type="radio"] { accent-color: #4de2cb; }\n.sd-root input[type="range"] { accent-color: var(--sd-accent); }\n.sd-root .sd-banner {\n  padding: 10px 14px;\n  gap: 9px;\n  border: 1px solid rgba(255, 193, 107, .25);\n  border-radius: 12px;\n  background: linear-gradient(90deg, rgba(255, 193, 107, .115), rgba(255, 193, 107, .035));\n  color: #ffe1a8;\n  box-shadow: inset 3px 0 0 rgba(255, 193, 107, .68), 0 10px 26px -24px rgba(255, 193, 107, .6);\n  font-size: 12px;\n  line-height: 1.6;\n}\n.sd-root .sd-banner.error { border-color: rgba(255, 142, 158, .3); background: linear-gradient(90deg, rgba(255, 142, 158, .113), rgba(255, 142, 158, .03)); color: #ffd0d6; box-shadow: inset 3px 0 0 rgba(255, 142, 158, .72); }\n.sd-root .sd-banner strong { color: #fff1cc; }\n.sd-root .sd-unknown-settings { align-items: center; padding-block: 5px; }\n.sd-root .sd-unknown-settings > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }\n.sd-root .sd-unknown-settings > .sd-iconbtn { flex: none; color: inherit; font-size: 18px; }\n\n/* \u2500\u2500 04 \xB7 Tideglass panels and headers \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n/* Stacked columns have no separator in flow. Keep both panes sized, even in reverse order. */\n.sd-root .sd-grid.stacked { display: flex; flex-direction: column; flex: none; gap: 8px; }\n.sd-root .sd-grid.stacked .sd-column { display: flex; flex-direction: column; gap: 8px; }\n.sd-root .stacked .sd-left > .sd-zone { min-height: 100px; }\n.sd-root .stacked .sd-left > .sd-zone:has(.sd-sessions-body) { height: clamp(260px, 32vh, 340px); }\n.sd-root .stacked .sd-right > .sd-zone { min-height: 300px; height: 45vh; }\n.sd-root .stacked .sd-right > .sd-terminal { height: var(--sd-terminal-height); }\n.sd-root .sd-zone > .sd-body { padding: 7px 9px; }\n.sd-root .sd-terminal > .sd-body, .sd-root .sd-zone > .sd-tools-body, .sd-root .sd-zone > .sd-sessions-body {\n  display: flex; flex-direction: column; padding: 0;\n}\n.sd-root .sd-zone-actions, .sd-root .sd-zone-title > svg { flex: none; }\n.sd-root .sd-zone-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.sd-root .sd-zone {\n  position: relative;\n  border: 1px solid rgba(160, 225, 220, .135);\n  border-radius: 18px;\n  background: linear-gradient(156deg, rgba(18, 43, 53, .82) 0%, rgba(9, 27, 37, .89) 50%, rgba(6, 21, 31, .92) 100%);\n  box-shadow: 0 24px 48px -32px rgba(0, 0, 0, .96), inset 0 1px 0 rgba(233, 255, 250, .06), inset 0 -1px 0 rgba(0, 0, 0, .22);\n  backdrop-filter: blur(18px) saturate(116%);\n  transition: border-color .24s ease, box-shadow .24s ease, background .24s ease;\n  animation: sd-panel-in .48s cubic-bezier(.2, .8, .2, 1) both;\n}\n.sd-root .sd-right .sd-zone { animation-delay: .055s; }\n/* Both the glass filter and the retained transform animation trap fixed\n   dialogs in the clipped panel. Fade the tools in without a transform. */\n.sd-root .sd-zone:has(> .sd-tools-body) { animation-name: sd-tools-in; }\n.sd-root .sd-zone:has(.xd-dialog-overlay) { backdrop-filter: none; }\n.sd-root .sd-zone::before {\n  content: "";\n  position: absolute;\n  z-index: 2;\n  top: 0;\n  left: 23px;\n  right: 23px;\n  height: 1px;\n  pointer-events: none;\n  background: linear-gradient(90deg, transparent, rgba(187, 252, 240, .47) 28%, rgba(122, 217, 255, .27) 72%, transparent);\n}\n.sd-root .sd-zone:hover { border-color: rgba(156, 234, 223, .225); box-shadow: 0 27px 52px -31px rgba(0, 0, 0, .98), 0 0 38px -27px rgba(100, 240, 207, .32), inset 0 1px 0 rgba(233, 255, 250, .08); }\n/* showGrid=false keeps the original \u201Cplain canvas\u201D contract: no panel skin on rest or hover. */\n.sd-root[data-grid="false"] .sd-zone,\n.sd-root[data-grid="false"] .sd-zone:hover { border-color: transparent; background: transparent; box-shadow: none; backdrop-filter: none; }\n.sd-root[data-grid="false"] .sd-zone::before { display: none; }\n.sd-root .sd-zone-head {\n  min-height: 34px;\n  padding: 4px 9px;\n  gap: 6px;\n  border-bottom: 1px solid rgba(162, 224, 222, .085);\n  background: linear-gradient(180deg, rgba(255, 255, 255, .042), rgba(255, 255, 255, .006));\n}\n.sd-root .sd-zone-title { gap: 6px; color: #d8efec; font: 600 12.5px/1.3 "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif); letter-spacing: .045em; }\n.sd-root .sd-zone-title > svg {\n  width: 21px;\n  height: 21px;\n  padding: 3px;\n  flex: none;\n  opacity: 1;\n  border-radius: 7px;\n  color: #86f3df;\n  background: rgba(100, 240, 207, .075);\n  box-shadow: inset 0 0 0 1px rgba(100, 240, 207, .105);\n  filter: drop-shadow(0 0 7px rgba(100, 240, 207, .22));\n}\n.sd-root .sd-zone-actions { gap: 7px; flex-wrap: nowrap; }\n\n/* separators keep the same keyboard/drag hit areas; only the visual rail changes. */\n.sd-root .sd-split:before { background: rgba(118, 174, 179, .36); transition: background .18s ease, opacity .18s ease, transform .18s ease, box-shadow .18s ease; }\n.sd-root .sd-split.horizontal:before { width: 48px; height: 3px; border-radius: 99px; background: linear-gradient(90deg, rgba(100, 240, 207, .1), rgba(121, 221, 217, .57), rgba(122, 217, 255, .16)); box-shadow: 0 0 11px rgba(100, 240, 207, .12); }\n.sd-root .sd-split:hover:before, .sd-root .sd-split:focus-visible:before, .sd-root .sd-split[data-dragging="true"]:before { background: linear-gradient(90deg, rgba(100, 240, 207, .25), var(--sd-accent), rgba(122, 217, 255, .35)); box-shadow: 0 0 14px rgba(100, 240, 207, .45); }\n.sd-root .sd-split[data-dragging="true"] { background: rgba(100, 240, 207, .055); }\n.sd-root .sd-vsplit:before { left: 4px; width: 2px; border-radius: 99px; opacity: .6; background: linear-gradient(180deg, transparent, rgba(100, 240, 207, .36) 28%, rgba(122, 217, 255, .25) 72%, transparent); }\n.sd-root .sd-vsplit:hover:before, .sd-root .sd-vsplit:focus-visible:before, .sd-root .sd-vsplit[data-dragging="true"]:before { background: linear-gradient(180deg, rgba(100, 240, 207, .1), var(--sd-accent), rgba(122, 217, 255, .38)); opacity: 1; box-shadow: 0 0 12px rgba(100, 240, 207, .32); }\n.sd-root .sd-vsplit[data-dragging="true"] { background: rgba(100, 240, 207, .045); }\n\n/* \u2500\u2500 05 \xB7 Monitor \xB7 three warm instrument cells \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n.sd-root .xd-monitor { gap: 8px; }\n.sd-root .xd-monitor .xd-metrics { gap: 7px; }\n.sd-root .xd-monitor:not(.xd-compact) .xd-metrics { flex: none; }\n.sd-root .xd-monitor .sd-metric {\n  position: relative;\n  overflow: hidden;\n  padding: 9px 9px 8px;\n  border: 1px solid rgba(169, 230, 223, .095);\n  border-radius: 11px;\n  background: linear-gradient(155deg, rgba(173, 234, 225, .072), rgba(166, 221, 219, .014));\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);\n}\n.sd-root .xd-monitor .sd-metric::before { content: ""; position: absolute; left: 9px; right: 24%; top: 0; height: 1px; background: linear-gradient(90deg, rgba(100, 240, 207, .62), transparent); opacity: .8; }\n.sd-root .xd-monitor .xd-cpu-metric::before { background: linear-gradient(90deg, #64f0cf, transparent); }\n.sd-root .xd-monitor .xd-mem-metric::before { background: linear-gradient(90deg, #c4a8ff, transparent); }\n.sd-root .xd-monitor .xd-net-metric::before { background: linear-gradient(90deg, #ffc16b, transparent); }\n.sd-root .xd-monitor .sd-metric-label { margin-bottom: 4px; color: #84a8ad; font: 500 9.5px/1.2 "Bahnschrift", "Microsoft YaHei UI", sans-serif; letter-spacing: .075em; }\n.sd-root .xd-monitor .sd-metric-value { color: #a6faeb; font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif; font-size: 19px; font-weight: 700; line-height: 1.22; letter-spacing: .012em; text-shadow: 0 0 17px rgba(100, 240, 207, .19); }\n.sd-root .xd-monitor .xd-mem-metric .sd-metric-value { color: #d9c8ff; text-shadow: 0 0 17px rgba(196, 168, 255, .18); }\n.sd-root .xd-monitor .sd-metric-value small { margin-left: 2px; color: #86b1b0; font-size: 9.5px; font-weight: 500; opacity: .8; }\n.sd-root .xd-monitor .sd-metric-value.xd-netvalue { color: #ffe2ae; font-size: 11.5px; line-height: 1.45; font-weight: 600; letter-spacing: 0; text-shadow: none; }\n.sd-root .xd-monitor-id { color: #718f96; font-size: 10.5px; line-height: 1.45; letter-spacing: .015em; }\n/* WS-07 compact monitor: keep the three warm readouts, but return to a two-row instrument strip. */\n.sd-root .xd-monitor.xd-compact { gap: 2px; }\n.sd-root .xd-monitor.xd-compact .xd-metrics { gap: 0 10px; }\n.sd-root .xd-monitor.xd-compact .sd-metric { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }\n.sd-root .xd-monitor.xd-compact .sd-metric::before { display: none; }\n.sd-root .xd-monitor.xd-compact .sd-metric-label { margin: 0; font-size: 9px; line-height: 13px; }\n.sd-root .xd-monitor.xd-compact .sd-metric-value,\n.sd-root .xd-monitor.xd-compact .sd-metric-value.xd-netvalue { font-size: 10.5px; line-height: 13px; font-weight: 600; }\n.sd-root .xd-monitor.xd-compact .sd-metric-value small { font-size: 8.5px; }\n.sd-root .xd-monitor.xd-compact .xd-monitor-id { font-size: 10.5px; line-height: 13px; }\n\n/* \u2500\u2500 06 \xB7 Session composer and hand-off rows \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n.sd-root .sd-session-connect { gap: 6px; padding: 0 8px 7px; overflow: auto; }\n.sd-root .sd-session-top {\n  margin: 6px 8px;\n  padding: 3px 5px 3px 7px;\n  gap: 7px;\n  border: 1px solid rgba(160, 224, 220, .1);\n  border-radius: 10px;\n  background: linear-gradient(100deg, rgba(4, 17, 26, .53), rgba(18, 47, 57, .28));\n  color: #8cabb0;\n  font-size: 10.5px;\n  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025);\n}\n.sd-root .sd-session-top > span:first-child { color: #b0cdcc; font-weight: 500; letter-spacing: .055em; }\n.sd-root .sd-session-top > span[aria-live] { padding: 2px 7px; border: 1px solid rgba(122, 217, 255, .11); border-radius: 999px; background: rgba(122, 217, 255, .06); color: #86c6cf; font-size: 9.5px; line-height: 1.45; }\n.sd-root .sd-session-top .sd-btn { min-height: 24px; border: 1px solid rgba(100, 240, 207, .18); border-radius: 8px; background: rgba(100, 240, 207, .075); color: #8df3df; box-shadow: none; }\n.sd-root .sd-session-top .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .37); background: rgba(100, 240, 207, .14); color: #e2fff8; }\n.sd-root .sd-session-connect .sd-empty { position: relative; min-height: 58px; padding: 5px 3px; flex: none; align-items: flex-start; justify-content: center; gap: 3px; text-align: left; border-radius: 10px; }\n.sd-root .sd-session-connect .sd-empty > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 21px; height: 21px; color: #73e8d2; opacity: .75; filter: drop-shadow(0 0 7px rgba(100, 240, 207, .24)); }\n.sd-root .sd-session-connect .sd-empty strong { color: #c9e8e4; font-size: 11.5px; font-weight: 600; letter-spacing: .025em; }\n.sd-root .sd-session-connect .sd-empty > span { color: #789aa1; font-size: 10.5px; line-height: 1.55; }\n.sd-root .sd-quick { gap:5px; min-height:110px; container:quick / inline-size; }\n.sd-root .sd-session-connect .sd-quick-head { flex:none; gap:5px; }\n.sd-root .sd-quick-head > .sd-btn { flex:1 0 82px; justify-content:center; white-space:nowrap; }\n@container quick (max-width:350px) {\n  .sd-root .sd-quick-head:has(> button:nth-of-type(4)) > .sd-btn { flex-basis:40%; }\n}\n.sd-root .sd-session-connect .sd-quick-list { min-height:56px; }\n.sd-root .sd-quick-head input { flex: 1 1 100%; width: 100%; min-width: 0; height: 29px; padding: 0 8px; border-radius: 7px; }\n.sd-root .sd-session-connect .sd-quick-head .sd-btn { min-height: 27px; padding: 4px 8px; gap: 4px; border: 1px solid rgba(151, 222, 217, .13); border-radius: 8px; background: rgba(141, 219, 214, .045); color: #9ac5c6; font-size: 10.5px; font-weight: 500; letter-spacing: .015em; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035); }\n.sd-root .sd-session-connect .sd-quick-head .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .29); background: rgba(100, 240, 207, .1); color: #e7fff9; }\n.sd-root .sd-quick-list { gap: 2px; padding-right: 2px; }\n.sd-root .sd-quick-label {\n  display: flex;\n  align-items: center;\n  gap: 9px;\n  padding: 7px 4px 4px;\n  color: #759ca5;\n  font: 600 9px/1.5 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\n  letter-spacing: .115em;\n  text-transform: uppercase;\n}\n.sd-root .sd-quick-label::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(128, 214, 208, .17), transparent); }\n.sd-root .sd-row {\n  position: relative;\n  min-height: 32px;\n  gap: 8px;\n  padding: 5px 8px;\n  border: 1px solid transparent;\n  border-radius: 10px;\n  color: inherit;\n  background: rgba(151, 224, 215, .012);\n  transition: background .17s ease, border-color .17s ease, box-shadow .17s ease, color .17s ease;\n}\n.sd-root .sd-row:hover { background: rgba(132, 230, 216, .068); border-color: rgba(147, 230, 220, .125); }\n.sd-root .sd-row[data-selected="true"] { background-color: rgba(100, 240, 207, .06); background-image: linear-gradient(90deg, rgba(100, 240, 207, .13), rgba(122, 217, 255, .045)); border-color: rgba(100, 240, 207, .21); box-shadow: inset 2px 0 0 var(--sd-accent), inset 0 1px 0 rgba(255, 255, 255, .035); color: #f0fffb; }\n.sd-root .sd-row[data-selected="true"]:hover { background-color: rgba(100, 240, 207, .06); background-image: linear-gradient(90deg, rgba(100, 240, 207, .175), rgba(122, 217, 255, .065)); }\n.sd-root .sd-row:disabled { opacity: .46; }\n.sd-root .sd-row > [aria-hidden] { flex: none; width: 10px; color: #6bafb0; font-size: 10px; line-height: 1.4; text-align: center; }\n.sd-root .sd-row[data-kind="folder"] { color: #a5c5c6; }\n.sd-root .sd-row[data-kind="folder"] > [aria-hidden] { color: #ffca82; font-size: 11px; text-shadow: 0 0 10px rgba(255, 193, 107, .27); }\n.sd-root .sd-row[data-kind="folder"] .sd-row-meta { padding: 2px 6px; border: 1px solid rgba(255, 193, 107, .15); border-radius: 999px; background: rgba(255, 193, 107, .055); color: #d3ae7c; font-size: 9px; letter-spacing: .08em; line-height: 1.45; }\n.sd-root .sd-quick-list .sd-row[data-kind="host"] { flex-wrap: wrap; align-items: center; row-gap: 0; min-height: 43px; padding-top: 5px; padding-bottom: 5px; column-gap: 7px; }\n.sd-root .sd-quick-list .sd-row[data-kind="host"] > [aria-hidden] { align-self: flex-start; width: 9px; margin-top: 3px; color: var(--sd-accent); font-size: 11px; filter: drop-shadow(0 0 5px rgba(100, 240, 207, .36)); }\n.sd-root .sd-quick-list .sd-row[data-kind="host"] > .sd-row-main { flex: 1 1 0%; min-width: 0; color: #d1e8e6; font-size: 12.5px; font-weight: 600; line-height: 1.45; letter-spacing: .018em; }\n.sd-root .sd-quick-list .sd-row[data-kind="host"] > .sd-row-meta { flex: 1 1 100%; padding-left: 16px; color: #789aa2; font: 400 10px/1.5 "Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n.sd-root .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-main { color: #f1fffb; }\n.sd-root .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-meta { color: #95c5bf; }\n\n/* \u2500\u2500 07 \xB7 Terminal \xB7 calm glass, warm lamp, living caret \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n.sd-root .sd-zone.sd-terminal {\n  container-type: inline-size;\n  border-color: rgba(123, 224, 214, .17);\n  background: linear-gradient(155deg, rgba(8, 30, 39, .975) 0%, rgba(5, 20, 29, .985) 56%, rgba(4, 17, 26, .99) 100%);\n  box-shadow: 0 26px 52px -31px rgba(0, 0, 0, .98), inset 0 1px 0 rgba(211, 255, 247, .07), 0 0 44px -32px rgba(100, 240, 207, .44);\n}\n.sd-root .sd-split-pane + .sd-split-pane { border-left: 1px solid var(--sd-border); }\n@container (max-width: 480px) {\n  .sd-root .sd-terminal-split { flex-direction: column; }\n  .sd-root .sd-split-pane + .sd-split-pane { border-left: 0; border-top: 1px solid var(--sd-border); }\n}\n.sd-root .sd-terminal .sd-zone-head { background: linear-gradient(180deg, rgba(138, 244, 224, .075), rgba(22, 62, 74, .16)); border-bottom-color: rgba(125, 220, 211, .12); }\n.sd-root .sd-terminal .sd-zone-title > svg { color: #82edf9; background: rgba(122, 217, 255, .08); box-shadow: inset 0 0 0 1px rgba(122, 217, 255, .13); filter: drop-shadow(0 0 8px rgba(122, 217, 255, .28)); }\n.sd-root .sd-screen:not(.xd-term-screen) {\n  position: relative;\n  isolation: isolate;\n  justify-content: center;\n  overflow: hidden;\n  padding: 14px 16px;\n  color: #aac8c9;\n  background:\n    radial-gradient(ellipse 68% 95% at 10% 2%, rgba(43, 176, 155, .11), transparent 64%),\n    radial-gradient(ellipse 55% 85% at 95% 100%, rgba(72, 122, 191, .095), transparent 67%),\n    linear-gradient(180deg, #071922 0%, #05131d 100%);\n}\n.sd-root .sd-screen:not(.xd-term-screen)::before {\n  content: "";\n  position: absolute;\n  inset: 0;\n  z-index: -1;\n  pointer-events: none;\n  background-image: linear-gradient(rgba(133, 225, 216, .065) 1px, transparent 1px), linear-gradient(90deg, rgba(133, 225, 216, .065) 1px, transparent 1px);\n  background-size: 34px 34px;\n  -webkit-mask-image: radial-gradient(ellipse 75% 100% at 12% 60%, #000, transparent 77%);\n  mask-image: radial-gradient(ellipse 75% 100% at 12% 60%, #000, transparent 77%);\n}\n.sd-root .sd-screen:not(.xd-term-screen)::after {\n  content: "";\n  position: absolute;\n  right: 9%;\n  top: 50%;\n  z-index: -1;\n  width: 240px;\n  height: 240px;\n  margin-top: -120px;\n  pointer-events: none;\n  border-radius: 50%;\n  border: 1px solid rgba(127, 231, 218, .15);\n  box-shadow: 0 0 0 28px rgba(100, 240, 207, .028), 0 0 0 58px rgba(102, 164, 231, .02), inset 0 0 44px rgba(100, 240, 207, .055);\n  animation: sd-orbit 26s linear infinite;\n}\n.sd-root .sd-screen-hint { position: relative; max-width: 680px; margin: auto 0; padding-left: 20px; color: #afcfce; font: 500 12.5px/1.9 "Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; letter-spacing: .015em; }\n.sd-root .sd-screen-hint::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 2px; border-radius: 2px; background: linear-gradient(180deg, var(--sd-accent), #69cbee 58%, transparent); box-shadow: 0 0 12px rgba(100, 240, 207, .45); }\n.sd-root .sd-screen-prompt { display: inline-block; margin-right: 6px; padding: 2px 9px 3px; border: 1px solid rgba(100, 240, 207, .16); border-radius: 7px; background: rgba(100, 240, 207, .08); color: #8ff8e3; font-weight: 600; letter-spacing: .025em; text-shadow: 0 0 12px rgba(100, 240, 207, .25); }\n\n.sd-root .xd-term-screen.sd-screen {\n  position: relative;\n  padding: 6px 9px;\n  color: #d4eae8;\n  background:\n    radial-gradient(ellipse 72% 64% at 10% -8%, rgba(45, 169, 153, .11), transparent 68%),\n    linear-gradient(180deg, #061620 0%, #04111a 100%);\n  scrollbar-color: rgba(111, 184, 182, .34) transparent;\n}\n.sd-root .xd-term-lines {\n  --xd-line-height: 18px;\n  position: relative; height: 100%; overflow: clip; white-space: pre;\n  font: 400 12.5px/var(--xd-line-height) "Cascadia Mono", Consolas, "Liberation Mono", monospace;\n  font-variant-ligatures: none; font-kerning: none; letter-spacing: 0; word-spacing: 0;\n}\n.sd-root .xd-term-probe { position: absolute; right: 100%; visibility: hidden; width: 100ch; height: var(--xd-line-height); }\n.sd-root .xd-term-line { height: var(--xd-line-height); }\n.sd-root .xd-term-cell { display: inline-block; vertical-align: top; text-align: center; }\n.sd-root .xd-term-anchor { position: absolute; width: 1ch; height: var(--xd-line-height); top: 0; left: 0; pointer-events: none; }\n.sd-root .xd-term-cursor { position: absolute; inset: 0; background: #7ef4dc; border-radius: 1px; opacity: .58; }\n.sd-root .xd-term-screen:focus-within .xd-term-cursor { animation: sd-caret 1.12s steps(1, end) infinite; }\n.sd-root [data-cursor-shape="bar"] .xd-term-cursor { width: 2px; opacity: 1; }\n.sd-root [data-cursor-shape="underline"] .xd-term-cursor { top: auto; height: 2px; opacity: 1; }\n.sd-root [data-cursor-shape="block"] .xd-term-cursor { background: rgba(126, 244, 220, .68); }\n.sd-root .xd-term-title { color: #e4f8f3; font: 600 17px/1.4 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .03em; }\n.sd-root .xd-term-placeholder { padding: 6px 8px; color: #9fbebf; font: 500 12px/1.9 "Cascadia Code", Consolas, "Microsoft YaHei UI", monospace; }\n.sd-root .xd-term-status { margin: 4px 8px 0; padding: 4px 8px; border: 1px solid rgba(255, 142, 158, .32); border-radius: 10px; background: linear-gradient(90deg, rgba(100, 33, 48, .58), rgba(57, 25, 37, .56)); color: #ffc3cb; font-size: 11.5px; line-height: 1.6; box-shadow: inset 2px 0 0 rgba(255, 142, 158, .72); }\n.sd-root .sd-command-bar {\n  gap: 5px;\n  padding: 4px 7px;\n  border-top: 1px solid rgba(139, 221, 214, .115);\n  background: linear-gradient(180deg, rgba(7, 23, 32, .86), rgba(4, 16, 24, .95));\n}\n.sd-root .sd-command-prompt { flex: none; color: #94f9e6; font: 700 13px/1 Consolas, monospace; cursor: text; }\n.sd-root .sd-command-input { height: 28px; padding: 0 8px; border-radius: 6px; font: 400 12.5px/1.4 "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; }\n.sd-root .sd-split-pane .sd-command-prompt { display: none; }\n.sd-root .xd-term-command .sd-btn { min-height: 28px; padding: 0 9px; border-radius: 6px; white-space: nowrap; border-color: rgba(174, 255, 239, .44); background: linear-gradient(135deg, #6af1d6, #45d0d1); color: #032925; font-weight: 650; box-shadow: 0 8px 20px -11px rgba(73, 228, 204, .84), inset 0 1px 0 rgba(255, 255, 255, .4); }\n.sd-root .xd-term-command .sd-btn:hover:not(:disabled) { border-color: rgba(210, 255, 246, .75); background: linear-gradient(135deg, #8afbe5, #60dfe1); color: #021e1c; }\n.sd-root .xd-term-command .sd-btn:disabled { opacity: .38; border-color: rgba(170, 228, 224, .16); background: linear-gradient(180deg, rgba(26, 55, 67, .86), rgba(13, 36, 48, .86)); color: #a4bfc1; box-shadow: none; }\n\n/* \u2500\u2500 08 \xB7 Tool bay and tab rail \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n.sd-root .sd-tabs { gap: 2px; padding: 4px 7px; border-bottom: 1px solid rgba(160, 224, 221, .09); background: linear-gradient(180deg, rgba(255, 255, 255, .018), rgba(2, 14, 23, .27)); }\n.sd-root .sd-tab { top: 0; padding: 4px 9px; white-space: nowrap; border: 1px solid transparent; border-radius: 9px; color: #86a8ad; background: transparent; font: 500 11.5px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .02em; transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease; }\n.sd-root .sd-tab:hover { color: #dff5f2; background: rgba(144, 226, 218, .075); border-color: transparent; }\n.sd-root .sd-tab[aria-selected="true"] { color: #eafffa; background-color: rgba(100, 240, 207, .08); background-image: linear-gradient(135deg, rgba(100, 240, 207, .18), rgba(122, 217, 255, .095)); border-color: rgba(100, 240, 207, .25); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .075), 0 5px 16px -11px rgba(100, 240, 207, .75); font-weight: 600; }\n.sd-root .sd-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 26%; right: 26%; bottom: -1px; height: 2px; border-radius: 99px; background: linear-gradient(90deg, transparent, #7bf5df, transparent); box-shadow: 0 0 8px rgba(100, 240, 207, .52); }\n.sd-root #sd-tool-pane { padding: 0; background: radial-gradient(ellipse at 95% 0%, rgba(93, 163, 223, .045), transparent 48%); }\n.sd-root .xd-tool { gap: 6px; padding: 7px 9px; color: #c1dad9; font-size: 12px; line-height: 1.6; }\n.sd-root .xd-tool.xd-placeholder { justify-content: center; align-items: flex-start; gap: 5px; padding: 10px 14px; background: radial-gradient(ellipse 58% 85% at 8% 20%, rgba(100, 240, 207, .065), transparent 66%); }\n.sd-root .xd-tool.xd-placeholder::before { content: "\u276F_"; display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 6px; flex: none; border: 1px solid rgba(100, 240, 207, .22); border-radius: 14px; background: linear-gradient(145deg, rgba(100, 240, 207, .145), rgba(122, 217, 255, .045)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 14px 28px -19px rgba(100, 240, 207, .62); color: #8df4e0; font: 700 15px/1 "Cascadia Code", Consolas, monospace; letter-spacing: -.09em; text-indent: -.09em; text-shadow: 0 0 13px rgba(100, 240, 207, .3); }\n.sd-root .xd-tool.xd-placeholder strong { color: #def3f0; font: 600 13.5px/1.55 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }\n.sd-root .xd-tool.xd-placeholder p { max-width: 450px; color: #84a5ab; font-size: 11.5px; line-height: 1.85; }\n.sd-root .xd-toolbar { gap: 5px; }\n/* Reserve the trailing action; only the descriptive text needs to wrap. */\n.sd-root :is(.xd-queue-summary, .xd-processes > .xd-toolbar, .xd-network > .xd-toolbar, .xd-term-status) > :first-child { flex:1 1 9rem; min-width:0; overflow-wrap:anywhere; }\n.sd-root :is(.xd-toolbar, .xd-term-status, .sd-layout-actions, .sd-actions) .sd-btn { flex:none; white-space:nowrap; }\n.sd-root .sd-layout-actions > span { flex:1 1 16rem; }\n.sd-root .sd-layout-actions > [role=group] { margin-inline-start:auto; justify-content:flex-end; }\n.sd-root :is(.sd-banner, .sd-toast, .xd-hint, .xd-transfers td) { overflow-wrap:anywhere; }\n.sd-root .xd-transfers :is(.xd-transfer-direction, .sd-btn) { white-space:nowrap; }\n.sd-root .xd-transfers .xd-transfer-local-actions { display:flex; flex-wrap:wrap; gap:4px; }\n.sd-root .xd-transfers .xd-transfer-actions .sd-btn { padding:4px 8px; min-height:28px; }\n.sd-root .xd-transfers .xd-transfer-progress progress { max-width:100%; }\n.sd-root .xd-dim, .sd-root .xd-hint { color: #7e9ca3; font-size: 10.5px; line-height: 1.65; }\n.sd-root .xd-quickcmd { padding: 3px 8px; border: 1px solid rgba(147, 214, 217, .075); border-radius: 6px; background: rgba(132, 203, 218, .055); color: #a8c9d2; font-family: "Cascadia Code", Consolas, monospace; }\n.sd-root .xd-result { max-height: 230px; padding: 9px 11px; border: 1px solid rgba(147, 220, 217, .12); border-radius: 11px; background: linear-gradient(155deg, rgba(3, 14, 22, .81), rgba(8, 24, 33, .62)); box-shadow: inset 0 1px 16px rgba(0, 0, 0, .17); }\n.sd-root .xd-result-head { margin-bottom: 7px; color: #91b9be; font-size: 10.5px; }\n.sd-root .xd-output { color: #c4dedd; font-size: 11px; line-height: 1.7; }\n.sd-root .xd-table { font-size: 11.5px; }\n.sd-root .xd-table th { padding: 5px 8px; border-bottom: 1px solid rgba(147, 219, 216, .12); background: rgba(8, 26, 36, .98); color: #86aeb3; font-size: 10.5px; font-weight: 600; letter-spacing: .045em; }\n.sd-root .xd-table td { padding: 5px 8px; border-bottom: 1px solid rgba(173, 231, 223, .065); }\n.sd-root .xd-table tbody tr:hover td { background: rgba(100, 240, 207, .055); }\n.sd-root .xd-table tr.xd-selected td { background: rgba(100, 240, 207, .105); }\n.sd-root .xd-filename { color: #a7eeed; transition: color .16s ease; }\n.sd-root .xd-filename:hover { color: var(--sd-accent); }\n.sd-root .xd-error-inline { color: #ffb0ba; }\n.sd-root .xd-error-inline::before, .sd-root .sd-error-text::before { content: "! "; font-weight: 700; }\n\n/* \u2500\u2500 09 \xB7 Dialogs: quiet glass, crisp hierarchy \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n.sd-root .sd-overlay, .sd-root .sd-overlay2 {\n  background: radial-gradient(ellipse 48% 55% at 22% 3%, rgba(27, 109, 104, .27), transparent 68%), radial-gradient(ellipse 44% 55% at 96% 95%, rgba(69, 75, 153, .18), transparent 70%), rgba(2, 9, 15, .76);\n  backdrop-filter: blur(17px) saturate(110%);\n  animation: sd-fade .22s ease-out both;\n}\n.sd-root .sd-modal, .sd-root .sd-dialog {\n  border: 1px solid rgba(168, 233, 224, .21);\n  border-radius: 20px;\n  background: linear-gradient(155deg, rgba(16, 39, 49, .985) 0%, rgba(7, 24, 34, .992) 58%, rgba(6, 20, 31, .995) 100%);\n  color: #def2ef;\n  box-shadow: 0 34px 90px -13px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 255, 255, .035) inset, 0 0 58px -30px rgba(100, 240, 207, .47);\n  animation: sd-dialog-in .29s cubic-bezier(.2, .8, .2, 1) both;\n}\n.sd-root .sd-modal-head, .sd-root .sd-dialog-head {\n  padding: 16px 22px;\n  gap: 12px;\n  border-bottom: 1px solid rgba(160, 224, 221, .11);\n  background: linear-gradient(95deg, rgba(100, 240, 207, .065), rgba(100, 240, 207, .012) 45%, transparent);\n  color: #effbf8;\n  font: 600 16px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;\n  letter-spacing: .035em;\n}\n.sd-root .sd-dialog-head > div:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 3px; background: linear-gradient(145deg, #a5ffed, #4dd9c7); box-shadow: 0 0 12px rgba(100, 240, 207, .62); vertical-align: 2px; }\n.sd-root .sd-modal-title { gap: 8px; color: #effbf8; font: 600 16px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }\n.sd-root .sd-dialog-head .sd-iconbtn { margin: -3px -5px -3px 0; }\n.sd-root .sd-modal-body:hover {} /* marker for the live region; no extra box */\n.sd-root .sd-dialog-body { padding: 18px 22px; }\n.sd-root .sd-modal-foot, .sd-root .sd-dialog-foot { padding: 13px 22px; gap: 10px; border-top: 1px solid rgba(160, 224, 221, .1); background: rgba(3, 14, 22, .52); }\n.sd-root .sd-modal-message { color: #85a5ab; font-size: 10.5px; line-height: 1.65; }\n.sd-root .sd-modal-message.error { color: #ffacb7; }\n.sd-root .sd-modal-message.ok { color: #88e6d5; }\n.sd-root :is(.sd-modal-head, .sd-dialog-head) { overflow-wrap:anywhere; }\n.sd-root :is(.sd-modal-head, .sd-dialog-head) > :is(button, .sd-iconbtn) { flex:none; }\n.sd-root :is(.sd-modal-foot, .sd-dialog-foot) { flex:none; flex-wrap:wrap; align-items:center; justify-content:flex-end; }\n.sd-root .sd-modal-foot > :is(span, .sd-modal-message), .sd-root .sd-dialog-foot > span { flex:1 1 12rem; min-width:0; overflow-wrap:anywhere; max-height:18vh; overflow:auto; }\n.sd-root .sd-modal-actions { max-width:100%; justify-content:flex-end; }\n.sd-root :is(.sd-modal-foot, .sd-dialog-foot) .sd-btn { flex:none; max-width:100%; justify-content:center; overflow-wrap:anywhere; }\n.sd-root .sd-modal.small { max-height:100%; }\n.sd-root .sd-confirm-body { min-height:0; overflow:auto; overflow-wrap:anywhere; padding: 20px 22px; color: #b9d3d3; font-size: 12.5px; line-height: 1.8; }\n.sd-root .sd-confirm-count { color: #8df8e1; font-family: "Bahnschrift", "DIN Alternate", "Microsoft YaHei UI", sans-serif; font-size: 27px; font-weight: 700; margin-right: 5px; text-shadow: 0 0 18px rgba(100, 240, 207, .34); }\n\n/* Settings */\n.sd-root .sd-nav { gap: 4px; padding: 14px 10px; border-right: 1px solid rgba(160, 224, 221, .095); background: linear-gradient(180deg, rgba(3, 15, 24, .58), rgba(9, 30, 39, .22)); }\n.sd-root .sd-nav button { position: relative; padding: 9px 11px; border: 1px solid transparent; border-radius: 10px; color: #87a7ad; background: transparent; font-size: 12px; font-weight: 500; letter-spacing: .012em; transition: color .17s ease, background .17s ease, border-color .17s ease; }\n.sd-root .sd-nav button:hover { color: #d8f0ed; background: rgba(100, 240, 207, .065); }\n.sd-root .sd-nav button[aria-selected="true"] { border-color: rgba(100, 240, 207, .21); background-color: rgba(100, 240, 207, .07); background-image: linear-gradient(90deg, rgba(100, 240, 207, .155), rgba(100, 240, 207, .04)); color: #e9fff9; box-shadow: inset 2px 0 0 var(--sd-accent), inset 0 1px 0 rgba(255, 255, 255, .045); font-weight: 600; }\n.sd-root .sd-settings-pane { padding: 19px 24px 22px; background: radial-gradient(ellipse 52% 48% at 100% 0%, rgba(100, 240, 207, .045), transparent 70%); }\n.sd-root .sd-pane-title { margin: 0 0 5px; color: #e9faf6; font: 600 17px/1.45 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }\n.sd-root .sd-pane-sub { margin-bottom: 12px; color: #83a3a9; font-size: 11px; line-height: 1.75; }\n.sd-root .sd-setting { align-items: flex-start; flex-wrap:wrap; gap:8px 24px; padding: 14px 0; border-bottom: 1px solid rgba(165, 226, 220, .075); }\n.sd-root .sd-setting-label { color: #d3ece9; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }\n.sd-root .sd-setting-desc { max-width: 540px; color: #819fa6; font-size: 10.5px; line-height: 1.72; }\n\n.sd-root .sd-setting-info { flex:1 1 14rem; overflow-wrap:anywhere; }\n.sd-root .sd-setting-heading { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 9px; margin-bottom:4px; }\n\n.sd-root .sd-setting-control { padding-top:2px; max-width:100%; gap:7px; }\n.sd-root .sd-setting-text .sd-setting-control { flex:1 1 100%; min-width:0; }\n.sd-root .sd-setting-text .sd-string-setting { width:100%; min-width:0; }\n.sd-root .sd-setting-text .sd-setting-desc { max-width:none; }\n.sd-root .sd-setting select { min-width: 110px; height: 32px; padding: 5px 10px; border: 1px solid rgba(155, 221, 218, .18); border-radius: 9px; background: rgba(5, 19, 28, .78); color: #dcefef; font-size: 11.5px; transition: border-color .18s ease, box-shadow .18s ease; }\n.sd-root .sd-setting select:hover { border-color: rgba(141, 229, 221, .35); }\n.sd-root .sd-setting select:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; border-color: rgba(100, 240, 207, .52); }\n.sd-root .sd-switch { width: 40px; height: 22px; border: 1px solid rgba(155, 216, 217, .23); border-radius: 999px; background: rgba(5, 19, 28, .9); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .3); transition: background .22s ease, border-color .22s ease, box-shadow .22s ease; }\n.sd-root .sd-switch::before { top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #86a9ae; box-shadow: 0 1px 3px rgba(0, 0, 0, .47), inset 0 1px 0 rgba(255, 255, 255, .32); transition: transform .23s cubic-bezier(.3, 1.3, .5, 1), background .2s ease; }\n.sd-root .sd-switch:checked { border-color: rgba(157, 255, 236, .5); background: linear-gradient(135deg, #34cbb3, #5ce1cf); box-shadow: 0 0 17px -4px rgba(100, 240, 207, .57), inset 0 2px 4px rgba(6, 82, 76, .24); }\n.sd-root .sd-switch:checked::before { transform: translateX(18px); background: #f0fffb; box-shadow: 0 1px 4px rgba(1, 60, 55, .5); }\n.sd-root .sd-switch:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 3px; }\n.sd-root .sd-apply-tag { padding: 3px 6px; border: 1px solid rgba(145, 215, 213, .19); border-radius: 999px; background: rgba(145, 215, 213, .05); color: #96b8bc; font-size: 9px; letter-spacing: .025em; }\n.sd-root .sd-apply-tag.deferred { border-color: rgba(255, 193, 107, .22); background: rgba(255, 193, 107, .07); color: #efca8f; }\n\n/* Connection manager, editors, import and storage contents */\n.sd-root .sd-manager-toolbar { gap: 7px; padding: 11px 15px; border-bottom: 1px solid rgba(160, 224, 221, .1); background: rgba(3, 15, 24, .32); }\n.sd-root .sd-manager-toolbar .sd-btn { padding: 6px 10px; }\n.sd-root .sd-manager-toolbar label { color: #93b0b4; font-size: 10.5px !important; gap: 5px !important; letter-spacing: .015em; }\n.sd-root .sd-manager-toolbar .sd-input { max-width: 238px; height: 32px; }\n.sd-root .sd-tree-pane { gap: 3px; padding: 11px 9px; border-right: 1px solid rgba(160, 224, 221, .095); background: linear-gradient(180deg, rgba(3, 15, 24, .43), rgba(7, 25, 35, .22)); }\n.sd-root .sd-tree-pane .sd-row { min-height: 34px; }\n.sd-root .sd-table th { background: rgba(8, 25, 36, .98); }\n.sd-root .sd-table td { padding: 8px 10px; border-bottom: 1px solid rgba(164, 224, 221, .065); }\n.sd-root .sd-table th .sd-th-btn { padding: 9px 11px; color: #8aacb1; font-size: 10.5px; font-weight: 600; letter-spacing: .055em; }\n.sd-root .sd-table tbody tr[data-kind="folder"] td { color: #d7b988; }\n.sd-root .sd-table tr:hover td { background: rgba(100, 240, 207, .045); }\n.sd-root .sd-table tr[data-selected="true"] td { background: linear-gradient(90deg, rgba(100, 240, 207, .15), rgba(122, 217, 255, .055)); }\n.sd-root .sd-col-resizer { width: 9px; }\n.sd-root .sd-col-resizer::after { content: ""; position: absolute; right: 0; top: 22%; bottom: 22%; width: 1px; background: rgba(155, 225, 221, .13); transition: background .16s ease, box-shadow .16s ease; }\n.sd-root .sd-col-resizer:hover::after { background: var(--sd-accent); box-shadow: 0 0 8px rgba(100, 240, 207, .48); }\n.sd-root .sd-name-cell button { color: #cfeeed; }\n.sd-root .sd-menu { min-width: 178px; padding: 6px; border: 1px solid rgba(167, 229, 224, .21); border-radius: 13px; background: linear-gradient(155deg, rgba(18, 44, 54, .995), rgba(6, 23, 33, .997)); box-shadow: 0 22px 60px -12px rgba(0, 0, 0, .9), 0 0 25px -18px rgba(100, 240, 207, .45); animation: sd-menu-in .16s ease-out both; }\n.sd-root .sd-menu button { padding: 8px 11px; border-radius: 8px; color: #bad5d5; font-size: 11.5px; transition: background .14s ease, color .14s ease; }\n.sd-root .sd-menu button:hover:not(:disabled), .sd-root .sd-menu button:focus-visible { background: rgba(100, 240, 207, .105); color: #ecfff9; }\n.sd-root .sd-menu hr { border-top-color: rgba(165, 224, 221, .12); margin: 5px 3px; }\n.sd-root .sd-editor-tabs { gap: 6px; margin-bottom: 14px; }\n.sd-root .sd-editor-tabs button { padding: 6px 11px; border: 1px solid rgba(152, 221, 217, .12); border-radius: 9px; background: rgba(151, 219, 215, .035); color: #92b2b6; font-size: 11.5px; transition: color .18s ease, background .18s ease, border-color .18s ease; }\n.sd-root .sd-editor-tabs button:hover { color: #e1f9f5; background: rgba(100, 240, 207, .075); }\n.sd-root .sd-editor-tabs button[aria-selected="true"] { border-color: rgba(100, 240, 207, .26); background: linear-gradient(135deg, rgba(100, 240, 207, .17), rgba(122, 217, 255, .08)); color: #e9fff9; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }\n.sd-root .sd-form-grid { gap: 12px 16px; }\n.sd-root .sd-field { gap: 5px; color: #a5c4c5; font-size: 11.5px; font-weight: 500; letter-spacing: .018em; }\n.sd-root .sd-field small { color: #7d9ca3; font-size: 10px; font-weight: 400; line-height: 1.65; }\n.sd-root .sd-field [aria-invalid="true"] { border-color: rgba(255, 142, 158, .65); box-shadow: 0 0 0 3px rgba(255, 142, 158, .07); }\n.sd-root .sd-fp { margin: 6px 0; padding: 9px 11px; border: 1px solid rgba(149, 218, 216, .095); border-radius: 9px; background: rgba(2, 13, 21, .55); color: #a8d2d0; font-size: 11px; line-height: 1.65; }\n.sd-root .sd-warn { margin: 10px 0; padding: 10px 12px; border-left: 3px solid rgba(255, 193, 107, .87); border-radius: 10px; background: linear-gradient(90deg, rgba(255, 193, 107, .1), rgba(255, 193, 107, .02)); color: #f4d8a3; line-height: 1.7; }\n.sd-root .sd-error-text { color: #ffb0ba; font-size: 11.5px; line-height: 1.65; }\n.sd-root .sd-ok-text { color: #8ee9d5; font-size: 11.5px; line-height: 1.65; }\n.sd-root .sd-saved-pill { border: 1px solid rgba(100, 240, 207, .15); background: rgba(100, 240, 207, .085); color: #91e6d5; }\n.sd-root .sd-storage-body > .xd-tool.xd-storage { background: linear-gradient(155deg, rgba(11, 31, 42, .84), rgba(6, 22, 32, .94)); color: #c6dfdd; }\n.sd-root .sd-key-help, .sd-root .sd-layout-pop { border: 1px solid rgba(162, 230, 224, .19); border-radius: 15px; background: linear-gradient(155deg, rgba(17, 43, 53, .992), rgba(6, 23, 33, .996)); color: #b8d2d3; box-shadow: 0 24px 58px -12px rgba(0, 0, 0, .86), 0 0 30px -18px rgba(100, 240, 207, .42); backdrop-filter: blur(18px); animation: sd-menu-in .19s ease-out both; }\n.sd-root .sd-layout-field { color: #94b4b7; font-size: 11px; line-height: 1.5; }\n.sd-root .sd-layout-field output { color: #93eedf; font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-variant-numeric: tabular-nums; }\n.sd-root .sd-layout-field input[type="range"] { accent-color: #5ce6cf; }\n.sd-root .sd-layout-actions { color: #88a8ad !important; }\n.sd-root .sd-toast { right: 18px; bottom: 17px; max-width: min(460px, calc(100% - 32px)); padding: 11px 16px; border: 1px solid rgba(100, 240, 207, .34); border-radius: 12px; background: linear-gradient(145deg, rgba(17, 50, 55, .98), rgba(6, 26, 36, .985)); color: #dcfff7; box-shadow: 0 20px 46px -12px rgba(0, 0, 0, .86), 0 0 29px -15px rgba(100, 240, 207, .62), inset 0 1px 0 rgba(255, 255, 255, .065); backdrop-filter: blur(16px); font-size: 12px; font-weight: 500; line-height: 1.55; animation: sd-toast-in .27s cubic-bezier(.2, .9, .25, 1.1) both; }\n.sd-root .sd-toast.error { border-color: rgba(255, 142, 158, .53); background: linear-gradient(145deg, rgba(70, 31, 44, .98), rgba(34, 18, 29, .985)); color: #ffd6dc; box-shadow: 0 20px 46px -12px rgba(0, 0, 0, .86), 0 16px 31px -17px rgba(255, 142, 158, .55); }\n\n/* \u2500\u2500 10 \xB7 Motion: ambient, purposeful, all opt-out safe \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n@keyframes sd-tide {\n  0% { transform: translate3d(-2%, -1%, 0) scale(.96); opacity: .58; }\n  55% { transform: translate3d(2%, 2%, 0) scale(1.03); opacity: .88; }\n  100% { transform: translate3d(5%, 5%, 0) scale(1.09); opacity: 1; }\n}\n@keyframes sd-breathe-mint {\n  0%, 100% { box-shadow: 0 0 8px rgba(100, 240, 207, .68), 0 0 0 0 rgba(100, 240, 207, .35); }\n  50% { box-shadow: 0 0 13px rgba(100, 240, 207, .92), 0 0 0 4px rgba(100, 240, 207, 0); }\n}\n@keyframes sd-breathe-amber {\n  0%, 100% { box-shadow: 0 0 7px rgba(255, 193, 107, .3); opacity: .82; }\n  50% { box-shadow: 0 0 11px rgba(255, 193, 107, .55); opacity: 1; }\n}\n@keyframes sd-tools-in { from { opacity: 0; } to { opacity: 1; } }\n@keyframes sd-panel-in {\n  from { opacity: 0; transform: translateY(7px) scale(.996); }\n  to { opacity: 1; transform: translateY(0) scale(1); }\n}\n@keyframes sd-fade {\n  from { opacity: 0; backdrop-filter: blur(3px); }\n  to { opacity: 1; backdrop-filter: blur(17px) saturate(110%); }\n}\n@keyframes sd-dialog-in {\n  from { opacity: 0; transform: translateY(12px) scale(.985); }\n  to { opacity: 1; transform: translateY(0) scale(1); }\n}\n@keyframes sd-menu-in {\n  from { opacity: 0; transform: translateY(-4px) scale(.987); }\n  to { opacity: 1; transform: translateY(0) scale(1); }\n}\n@keyframes sd-toast-in {\n  from { opacity: 0; transform: translateY(9px) scale(.97); }\n  to { opacity: 1; transform: translateY(0) scale(1); }\n}\n@keyframes sd-orbit {\n  from { transform: rotate(0deg) scale(1); }\n  50% { transform: rotate(180deg) scale(1.045); }\n  to { transform: rotate(360deg) scale(1); }\n}\n@keyframes sd-caret {\n  0%, 48% { opacity: .94; }\n  49%, 100% { opacity: .24; }\n}\n\n/* \u2500\u2500 11 \xB7 Fit the smaller windows without sacrificing type \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\n@media (max-width: 900px) {\n  .sd-root .sd-shell { padding: 7px 8px; gap: 6px; }\n  .sd-root .sd-top { padding: 1px 2px 2px; gap: 9px 10px; }\n  .sd-root .sd-mark { width: 38px; height: 38px; }\n  .sd-root .sd-title { font-size: 20px; }\n  .sd-root .sd-sub { font-size: 8.5px; letter-spacing: .125em; }\n  .sd-root .sd-badge { height: 28px; padding: 0 9px; font-size: 10px; }\n  .sd-root .sd-top .sd-actions > .sd-btn { min-height: 28px; padding: 4px 8px; font-size: 10.5px; }\n  .sd-root .sd-modal-head, .sd-root .sd-dialog-head { padding: 14px 17px; }\n  .sd-root .sd-dialog-body { padding: 15px 17px; }\n  .sd-root .sd-modal-foot, .sd-root .sd-dialog-foot { padding: 11px 17px; }\n  .sd-root .sd-settings-pane { padding: 16px 18px; }\n  .sd-root .sd-manager-toolbar { padding: 9px 11px; }\n}\n@media (max-width: 640px) {\n  .sd-root .sd-shell { padding: 6px; }\n  .sd-root .sd-brand { align-items: flex-start; gap: 8px; min-width: 0; }\n  .sd-root .sd-brand > div:last-child { min-width: 0; }\n  .sd-root .sd-mark { width: 32px; height: 32px; }\n  .sd-root .sd-title { font-size: 17px; line-height: 1.18; letter-spacing: .025em; white-space: normal; overflow-wrap: anywhere; }\n  .sd-root .sd-sub { margin-top: 3px; font-size: 8.5px; line-height: 1.5; letter-spacing: .06em; white-space: normal; }\n  .sd-root .sd-sub::before { display: none; }\n  .sd-root .sd-top { align-items: flex-start; }\n  .sd-root .sd-actions { flex: 1 1 100%; justify-content: flex-start; gap: 4px; }\n  .sd-root .sd-badge { margin-right: 1px; }\n  .sd-root .sd-top .sd-actions > .sd-btn { padding: 4px 7px; }\n  .sd-root .sd-zone { border-radius: 15px; }\n  .sd-root .sd-zone-title { font-size: 12px; letter-spacing: .025em; }\n  .sd-root .sd-zone-actions .sd-pill { display: none; }\n  .sd-root .sd-screen:not(.xd-term-screen) { padding: 10px 12px; }\n  .sd-root .sd-screen:not(.xd-term-screen)::after { width: 170px; height: 170px; margin-top: -85px; right: -20px; opacity: .8; }\n  .sd-root .sd-screen-hint { padding-left: 15px; font-size: 11.5px; line-height: 1.8; }\n  .sd-root .sd-foot { padding: 6px 3px 0; font-size: 9.5px; gap: 5px 10px; }\n  .sd-root .sd-modal, .sd-root .sd-dialog { border-radius: 17px; }\n  .sd-root .sd-modal-main { grid-template-rows: auto minmax(0, 1fr); align-content: normal; }\n  .sd-root .sd-dialog-head { font-size: 15px; }\n  .sd-root .sd-setting { gap: 8px 14px; padding: 12px 0; }\n  .sd-root .sd-x-tool, .sd-root .xd-tool { padding: 6px 7px; }\n}\n/* The in-product preference covers decorative pseudo-elements too (not only real elements). */\n.sd-root[data-reduce-motion="true"]::before, .sd-root[data-reduce-motion="true"]::after, .sd-root[data-reduce-motion="true"] *::before, .sd-root[data-reduce-motion="true"] *::after { animation: none !important; transition: none !important; }\n@media (prefers-reduced-motion: reduce) {\n  .sd-root::before, .sd-root::after, .sd-root .sd-screen:not(.xd-term-screen)::before, .sd-root .sd-screen:not(.xd-term-screen)::after, .sd-root .sd-zone::before, .sd-root .xd-monitor .sd-metric::before, .sd-root .sd-zone, .sd-root .sd-dot, .sd-root .sd-dialog, .sd-root .sd-modal, .sd-root .sd-overlay, .sd-root .sd-overlay2, .sd-root .sd-menu, .sd-root .sd-toast, .sd-root .xd-term-cursor, .sd-root .sd-screen:not(.xd-term-screen)::after { animation: none !important; }\n  .sd-root *, .sd-root *::before, .sd-root *::after { transition-duration: .001ms !important; }\n}\n\n\n/* Shared editor geometry. Checkboxes must never inherit full-width text-field sizing. */\n.sd-root .sd-dialog input:is([type=checkbox],[type=radio]) { flex:none; width:15px; height:15px; padding:0; margin:0; accent-color:var(--sd-accent); }\n.sd-root .sd-form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }\n.sd-root .sd-dialog :is(.sd-field, .sd-field label, .sd-form-grid > *) { min-width:0; overflow-wrap:anywhere; }\n.sd-root .sd-form-grid > .wide { grid-column:1/-1; }\n.sd-root .sd-exec-options { border:1px solid var(--sd-border); border-radius:12px; padding:14px 16px; }\n.sd-root .sd-exec-toggle { display:flex; align-items:center; gap:9px; width:fit-content; color:var(--sd-text); font-size:14px; font-weight:600; cursor:pointer; }\n.sd-root #sd-exec-help { margin:8px 0 0 24px; color:var(--sd-muted); font-size:12px; line-height:1.7; }\n.sd-root #sd-exec-help p { margin:4px 0 0; }\n\n.sd-root .sd-dialog.sd-manager { position:relative; width:min(1180px,100%); min-width:0; max-height:100%; }\n.sd-root .sd-manager .sd-menu { position:absolute; max-height:calc(100% - 8px); overflow:auto; }\n.sd-root .sd-manager-toolbar { flex:none; max-height:36vh; overflow:auto; gap:9px 16px; }\n.sd-root .sd-manager-toolbar > div { display:flex; align-items:center; gap:7px; flex-wrap:wrap; min-width:0; }\n.sd-root .sd-manager-toolbar .sd-manager-filters { gap:12px; }\n.sd-root .sd-manager-toolbar label { white-space:nowrap; cursor:pointer; min-height:30px; }\n.sd-root .sd-manager-toolbar .sd-btn { white-space:nowrap; min-height:32px; }\n.sd-root .sd-manager-toolbar .sd-manager-search { flex:1 0 min(245px,100%); flex-wrap:nowrap; justify-content:flex-end; }\n.sd-root .sd-manager-search .sd-input { min-width:0; max-width:none; flex:1; }\n.sd-root .sd-manager-main { grid-template-columns:clamp(135px,16vw,190px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }\n.sd-root .sd-manager .sd-table { width:100%; min-width:600px; }\n.sd-root .sd-manager col:nth-child(1) { width:23%; }\n.sd-root .sd-manager col:nth-child(2) { width:25%; }\n.sd-root .sd-manager col:nth-child(3) { width:10%; }\n.sd-root .sd-manager col:nth-child(4) { width:17%; }\n.sd-root .sd-table th .sd-th-btn { display:block; padding-inline:10px; font-size:12px; }\n.sd-root .sd-table .sd-name-cell button { min-width:0; font:inherit; }\n.sd-root .sd-search-path { max-width:50%; overflow:hidden; text-overflow:ellipsis; }\n.sd-root .sd-table tr[aria-selected] { scroll-margin-top:40px; }\n.sd-root .sd-tree-pane .sd-row { flex:none; }\n@media (max-width:800px) {\n  .sd-root .sd-overlay2 { padding:10px; }\n  .sd-root .sd-manager-main { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }\n  .sd-root .sd-tree-pane { flex-direction:row; border:0; border-bottom:1px solid var(--sd-border); }\n  .sd-root .sd-tree-pane .sd-row { width:auto; max-width:60vw; white-space:nowrap; }\n}\n@media (max-width:560px) {\n  .sd-root .sd-form-grid { grid-template-columns:minmax(0,1fr); }\n  .sd-root .sd-dialog-foot > span { flex-basis:100%; }\n  .sd-root .sd-manager-toolbar { max-height:32vh; }\n  .sd-root #sd-exec-help { margin-left:0; }\n}\n\n\n/* Stage 05 \xB7 host editor program chooser */\n\n.sd-root .sd-editor-program-control { display:flex; flex-direction:column; gap:7px; width:100%; min-width:0; }\n.sd-root .sd-program-row { display:flex; flex-wrap:wrap; align-items:center; gap:7px; min-width:0; }\n.sd-root .sd-program-row .sd-string-setting { flex:1 1 240px; width:auto; min-width:180px; max-width:100%; }\n.sd-root .sd-program-row .sd-btn { flex:0 0 auto; min-height:32px; padding:6px 10px; white-space:nowrap; }\n.sd-root .sd-program-status { color:#8aa9ad; font-size:10.5px; line-height:1.65; overflow-wrap:anywhere; }\n.sd-root .sd-program-status[data-program-mode="custom"] { color:#b9d9d6; }\n.sd-root .sd-program-picker { width:min(760px,96vw); height:min(88vh,670px); min-width:0; min-height:0; }\n.sd-root .sd-program-picker .sd-dialog-body { display:flex; flex-direction:column; gap:10px; overflow-y:auto; min-width:0; }\n.sd-root .sd-program-picker .sd-dialog-body > * { flex:none; min-width:0; }\n.sd-root .sd-program-picker-note, .sd-root .sd-program-selection, .sd-root .sd-program-picker small { margin:0; color:var(--sd-muted); font-size:12px; line-height:1.55; overflow-wrap:anywhere; }\n.sd-root .sd-program-places, .sd-root .sd-program-nav, .sd-root .sd-program-filter { display:flex; align-items:center; gap:6px; }\n.sd-root .sd-program-places { flex-wrap:wrap; color:var(--sd-muted); font-size:12px; }\n.sd-root .sd-program-arrows, .sd-root .sd-program-drives { display:flex; align-items:center; gap:5px; flex:none; }\n.sd-root .sd-program-nav .sd-select { flex:none; width:72px; min-width:0; height:34px; padding:4px 6px; cursor:pointer; }\n.sd-root .sd-program-places .sd-btn { padding:3px 8px; min-height:30px; font-size:16px; }\n.sd-root .sd-program-place { padding:5px 10px; min-height:30px; border:1px solid var(--sd-border); border-radius:8px; background:var(--sd-field); color:var(--sd-text); font:inherit; cursor:pointer; }\n.sd-root .sd-program-place:hover, .sd-root .sd-program-picker button[role="option"]:hover { background:var(--sd-panel2); }\n.sd-root .sd-program-place[aria-current], .sd-root .sd-program-picker button[role="option"][aria-selected="true"] { border-color:var(--sd-accent); color:var(--sd-accent); background:var(--sd-panel2); }\n.sd-root .sd-program-nav .sd-btn { flex:none; min-width:34px; min-height:34px; padding:5px 9px; }\n.sd-root .sd-program-nav button[type="button"] { font-size:16px; }\n.sd-root .sd-program-nav .sd-input { flex:1 1 0; min-width:0; }\n.sd-root .sd-program-filter span, .sd-root .sd-program-list button span:nth-child(2) { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.sd-root .sd-program-filter span { color:var(--sd-muted); font-size:12px; }\n.sd-root .sd-program-filter .sd-input { width:min(52%,190px); min-width:0; height:30px; }\n.sd-root .sd-program-picker .sd-dialog-body > .sd-program-list { flex:1 1 auto; min-height:112px; overflow:auto; padding:4px; border:1px solid var(--sd-border); border-radius:10px; background:var(--sd-field); }\n.sd-root .sd-program-list p { text-align:center; color:var(--sd-muted); font-size:13px; }\n.sd-root .sd-program-picker button[role="option"] { display:flex; align-items:center; text-align:left; width:100%; min-height:34px; gap:10px; padding:6px 9px; background:transparent; color:var(--sd-text); border:1px solid transparent; border-radius:7px; cursor:pointer; font:inherit; font-size:13px; }\n.sd-root .sd-program-list button span:first-child { width:18px; text-align:center; color:var(--sd-accent); }\n.sd-root .sd-program-list button small { flex:none; font-size:11px; }\n.sd-root .sd-program-picker button[role="option"]:focus-visible { outline:2px solid var(--sd-focus); outline-offset:-2px; }\n.sd-root .sd-program-selection { max-height:3.2em; overflow:auto; }\n@media (max-width:480px) {\n  .sd-root .sd-program-nav { flex-wrap:wrap; }\n  .sd-root .sd-program-arrows { flex-basis:100%; }\n  .sd-root .sd-program-picker .sd-dialog-foot { padding:9px 12px; }\n}\n@media (max-width:640px) {\n\n  .sd-root .sd-program-row .sd-string-setting { flex-basis:100%; min-width:0; width:100%; }\n  .sd-root .sd-program-row .sd-btn { flex:1 1 auto; }\n  .sd-root .sd-program-picker .sd-dialog-body { padding:14px; }\n}\n\n/* Session tabs and reconnect actions */\n.sd-integer-control { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }\n.sd-integer-control input { width:110px; background:#07111a; color:var(--sd-text,#d8e8ef); border:1px solid var(--sd-border,#1c3040); border-radius:8px; padding:7px 9px; font:inherit; }\n.sd-integer-control input[aria-invalid=true] { border-color:#e78274; outline-color:#e78274; }\n.sd-setting .sd-string-setting { width: min(280px, 38vw); min-width: 180px; background:#07111a; color:var(--sd-text,#d8e8ef); border:1px solid var(--sd-border,#1c3040); border-radius:8px; padding:7px 9px; font:inherit; font-size:12px; }\n.sd-range-hint { font-size:11px; color:var(--sd-muted,#8ca6b5); }\n.sd-session-connect .sd-tabs-list { position:relative; display:flex; flex-direction:column; gap:4px; flex:0 0 auto; min-height:44px; max-height:clamp(80px,42%,340px); overflow-y:auto; overscroll-behavior:contain; padding:2px 4px 4px 2px; scrollbar-gutter:stable }\n.sd-tabs-list .sd-session-tab { position:relative; display:flex; flex:none; align-items:center; gap:4px; width:100%; min-height:36px; padding:2px 3px 2px 1px; border:1px solid var(--sd-border,#2a4051); border-radius:7px; background:#ffffff05; color:var(--sd-text); white-space:normal; font-size:11px; cursor:default; user-select:none }\n.sd-tabs-list .sd-session-tab:hover { border-color:#48657d; background:#ffffff0b }\n.sd-tabs-list .sd-session-tab.sd-tab-selected { background:rgba(108,199,255,.14); border-color:var(--sd-accent,#6cc7ff); box-shadow:inset 3px 0 var(--sd-accent,#6cc7ff) }\n.sd-tabs-list .sd-session-tab-main { display:flex; align-items:center; gap:6px; flex:1 1 auto; min-width:0; background:transparent; border:0; color:inherit; text-align:left; padding:6px 2px; font:inherit; cursor:pointer; border-radius:4px }\n.sd-tabs-list .sd-session-tab-main:focus-visible { outline:2px solid var(--sd-accent,#6cc7ff); outline-offset:1px }\n.sd-tabs-list .sd-drag-handle { flex:none; color:var(--sd-muted); font-size:11px; letter-spacing:-3px; padding:0 1px; cursor:grab }\n.sd-tabs-list .sd-tab-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; font-weight:600 }\n.sd-tabs-list .sd-state-label { flex:none; font-size:10px; line-height:1.3; white-space:nowrap }\n.sd-tabs-list .sd-state-dot { display:inline-block; flex:none; width:8px; height:8px; border-radius:50%; background:#8395a4; box-shadow:0 0 0 1px #ffffff20 }\n.sd-tabs-list .sd-state-connected { background:#3ddc97; box-shadow:0 0 5px #3ddc9790 }\n.sd-tabs-list .sd-state-connecting { background:#ffd166; box-shadow:0 0 5px #ffd16680 }\n.sd-tabs-list .sd-state-failed { background:#ff6b6b; box-shadow:0 0 5px #ff6b6b90 }\n.sd-tabs-list .sd-state-disconnected { background:#9fb3c8 }\n.sd-tabs-list .sd-state-empty { background:transparent; border:1px solid #8395a4; box-sizing:border-box }\n.sd-tabs-list .sd-tab-status-failed .sd-state-label { color:#ff9b9b }\n.sd-tabs-list .sd-tab-status-disconnected .sd-state-label { color:#b9c9d7 }\n.sd-tabs-list .sd-tab-status-connected .sd-state-label { color:#7ee7b6 }\n.sd-tabs-list .sd-tab-status-connecting .sd-state-label { color:#ffd78a }\n.sd-tabs-list .sd-tab-dragging { opacity:.42 }\n.sd-tabs-list .sd-drop-before::before,.sd-tabs-list .sd-drop-after::after { content:""; position:absolute; left:2px; right:2px; height:3px; border-radius:3px; background:var(--sd-accent,#6cc7ff); box-shadow:0 0 8px #6cc7ff90; z-index:2; pointer-events:none }\n.sd-tabs-list .sd-drop-before::before { top:-3px }\n.sd-tabs-list .sd-drop-after::after { bottom:-3px }\n.sd-tabs-list.sd-tab-auto-scrolling { scrollbar-color:var(--sd-accent) transparent }\n.sd-tabs-list .sd-unread { flex:none; color:var(--sd-accent); font-size:9px }\n.sd-tab-menu { display:flex; flex-direction:column; width:min(210px,96vw); max-height:calc(100vh - 12px); overflow:auto; padding:5px; border:1px solid #49667f; border-radius:9px; background:#102131; color:#e2edf5; box-shadow:0 12px 32px #000b; font-size:12px }\n.sd-tab-menu button { appearance:none; border:0; border-radius:5px; background:transparent; color:inherit; text-align:left; padding:7px 10px; font:inherit; cursor:pointer }\n.sd-tab-menu button:hover:not(:disabled),.sd-tab-menu button:focus-visible { background:#24445e; outline:1px solid #6cc7ff }\n.sd-tab-menu button:disabled { opacity:.42; cursor:default }\n.xd-term-status { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }\n\n/* Stage 06: workbench layout, docking, collapse, maximize, drag/drop */\n.sd-root .sd-zone-head[draggable="true"], .sd-root .sd-tabs-row[draggable="true"] { cursor: grab; }\n.sd-root .sd-zone.sd-drop-target { outline: 2px dashed var(--sd-accent); outline-offset: -4px; box-shadow: 0 0 0 4px #24bfa824, 0 18px 44px -26px #24bfa8; }\n.sd-root .sd-zone.sd-drop-target::after { content: "\u4EA4\u6362 / \u79FB\u5230\u8FD9\u91CC"; position: absolute; right: 10px; top: 7px; z-index: 4; font-size: 10px; color: #d7fff6; background: #0e3e3aee; border: 1px solid #2e9d91; border-radius: 6px; padding: 3px 6px; pointer-events: none; }\n.sd-root .sd-tabs-row { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; border-bottom: 1px solid var(--sd-border); background: #ffffff02; }\n.sd-root .sd-tabs-row .sd-tabs { flex: 1 1 auto; min-width: 0; overflow-x: auto; border-bottom: none; }\n.sd-root .sd-tab-tools { display: flex; align-items: center; gap: 4px; flex: none; padding: 0 6px 5px 0; }\n.sd-root .sd-tab-action { padding: 4px 7px; font-size: 10.5px; white-space: nowrap; }\n.sd-root .sd-zone.sd-collapsed .sd-zone-head { display: none; }\n.sd-root .sd-zone.sd-collapsed .sd-tools-body { flex: none; min-height: 0; padding: 0; overflow: hidden; }\n.sd-root .sd-zone.sd-collapsed .sd-tools-body > .sd-body { display: none; }\n.sd-root .sd-zone.sd-collapsed .sd-tabs-row { border-bottom: none; border-radius: 0 0 17px 17px; }\n.sd-root .sd-zone.sd-maximized { height: 100%; }\n.sd-root .sd-zone-maximized .sd-tools-body > .sd-body { flex: 1 1 auto; min-height: 0; }\n.sd-root .sd-dock-col { min-width: 0; }\n.sd-root .sd-dock-strip { appearance: none; border: 1px dashed #3c6470; border-radius: 14px; background: linear-gradient(180deg, #102c35, #071821); color: var(--sd-accent); align-self: stretch; justify-self: stretch; min-width: 0; min-height: 0; padding: 10px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font: inherit; font-size: 13px; }\n.sd-root .sd-dock-strip:hover, .sd-root .sd-dock-strip:focus-visible { border-color: var(--sd-accent); background: #12333d; outline: none; box-shadow: 0 0 0 2px #24bfa833; }\n.sd-root .sd-dock-strip-text { writing-mode: vertical-rl; font-size: 10px; letter-spacing: 2px; color: #9ecac6; }\n.sd-root .sd-grid.stacked .sd-dock-strip { min-height: 46px; flex-direction: row; padding: 0 12px; }\n.sd-root .sd-grid.stacked .sd-dock-strip-text { writing-mode: horizontal-tb; }\n.sd-root .sd-grid.stacked .sd-dock-col { display: flex; flex-direction: column; gap: 8px; }\n.sd-root .sd-grid.stacked .sd-dock-col > .sd-zone { min-height: 200px; }\n.sd-root .sd-maximized > .sd-zone { min-height: 300px; }\n.sd-root .sd-layout-pop { display: grid; gap: 10px; }\n.sd-root .sd-layout-section { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }\n.sd-root .sd-layout-caption { font-size: 11px; font-weight: 620; color: #c6e8e4; }\n.sd-root .sd-preset-list { display: flex; flex-wrap: wrap; gap: 6px; }\n.sd-root .sd-preset[aria-pressed="true"] { border-color: var(--sd-accent); color: #d6fff8; background: #24bfa81f; box-shadow: inset 0 0 0 1px #24bfa833; }\n.sd-root .sd-preset-note { font-size: 10.5px; color: var(--sd-muted); }\n.sd-root .sd-layout-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; }\n.sd-root .sd-slot-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 8px; }\n.sd-root .sd-slot-field select { width: 100%; box-sizing: border-box; border: 1px solid #38516a; border-radius: 7px; padding: 6px 8px; background: #0b1724; color: var(--sd-text); font-size: 12px; }\n.sd-root .sd-slot-field select:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }\n.sd-root .sd-panel-menu { width: min(238px, 96vw); }\n.sd-root .sd-menu-caption { padding: 7px 10px 4px; font-size: 10.5px; color: #9ebdc0; }\n.sd-root .sd-panel-menu button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; }\n.sd-root .sd-panel-menu button[aria-current="true"]::after { content: "\u5F53\u524D"; font-size: 9px; color: #7ee9d4; border: 1px solid #2b716a; border-radius: 4px; padding: 1px 4px; }\n.sd-root .sd-menu-sep { height: 1px; margin: 5px 4px; background: #ffffff18; }\n.sd-root .xd-monitor-jumps { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }\n.sd-root .xd-monitor-jumps button { appearance: none; border: 1px solid #2c5560; border-radius: 6px; background: #0c2530; color: #bfe9e3; font: inherit; font-size: 10.5px; padding: 4px 8px; cursor: pointer; }\n.sd-root .xd-monitor-jumps button:hover, .sd-root .xd-monitor-jumps button:focus-visible { border-color: var(--sd-accent); color: #e9fff9; outline: none; }\n.sd-root .sd-command-insert { white-space: nowrap; }\n.sd-root .sd-terminal-fullscreen { min-height: 100vh; background: #071019; padding: 0; }\n.sd-root .sd-fullscreen-shell { padding: 0; gap: 0; height: 100vh; width: 100vw; max-width: none; }\n.sd-root .sd-fullscreen-grid { flex: 1; min-height: 0; height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; }\n.sd-root .sd-fullscreen-grid > .sd-terminal { height: 100%; border-radius: 0; border: none; }\n.sd-root .sd-fullscreen-hint { position: fixed; right: 12px; bottom: 8px; z-index: 20; pointer-events: none; padding: 4px 8px; border-radius: 7px; background: #071019cc; border: 1px solid #274455; color: #9fc8cf; font-size: 10.5px; }\n.sd-root .sd-zone-actions-inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }\n.sd-root .sd-tabs-list .sd-session-tab.sd-tab-selected { background: color-mix(in srgb, var(--sd-accent) 20%, var(--sd-panel2)); border-color: var(--sd-accent); }\n\n.sd-root .sd-tabs-row .sd-tabs { background-color: var(--sd-panel, #0b1c26); background-image: linear-gradient(180deg, rgba(255,255,255,.018), rgba(2,14,23,.27)); }\n';
+  var polish_default = `/* ShellDock \xB7 Tideglass interface finish.
+   Loaded after the Stage 01/02 sheets. All hooks are existing product DOM:
+   no remote assets, no markup ownership changes, no motion when the user opts out. */
+
+/* \u2500\u2500 01 \xB7 Atmosphere and type \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+.sd-root {
+  --sd-bg: #061118;
+  --sd-panel: #0b1c26;
+  --sd-panel2: #102a35;
+  --sd-border: rgba(164, 224, 221, .145);
+  --sd-text: #e8f4f2;
+  --sd-muted: #8daab0;
+  --sd-accent: #64f0cf;
+  --sd-accent2: #7ad9ff;
+  --sd-danger: #ff8e9e;
+  --sd-warn: #ffc16b;
+  --sd-file-violet: #cbb4ff;
+  --sd-field: rgba(4, 17, 25, .74);
+  --sd-focus: #86f9e5;
+  background:
+    radial-gradient(ellipse 58% 48% at 8% -12%, rgba(29, 142, 134, .28), transparent 68%),
+    radial-gradient(ellipse 44% 50% at 97% 1%, rgba(71, 91, 168, .23), transparent 72%),
+    radial-gradient(ellipse 55% 48% at 55% 116%, rgba(21, 91, 114, .18), transparent 72%),
+    linear-gradient(154deg, #071820 0%, #061118 45%, #07151c 100%);
+  background-attachment: local;
+  color: var(--sd-text);
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", var(--dsh-font-family-text, sans-serif);
+  font-size: 14px;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(111, 190, 184, .35) transparent;
+}
+.sd-root::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(159, 224, 227, .068) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(159, 224, 227, .068) 1px, transparent 1px);
+  background-size: 58px 58px;
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95), rgba(0, 0, 0, .38) 48%, transparent 89%);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, .95), rgba(0, 0, 0, .38) 48%, transparent 89%);
+}
+.sd-root::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  width: 76%;
+  height: 74%;
+  left: 12%;
+  top: -39%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(76, 230, 204, .145), rgba(92, 137, 226, .055) 48%, transparent 75%);
+  filter: blur(20px);
+  animation: sd-tide 19s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+.sd-shell { position: relative; z-index: 1; padding: 8px 10px 7px; gap: 7px; }
+.sd-root ::selection { color: #f5fffc; background: rgba(100, 240, 207, .27); }
+.sd-root :focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }
+.sd-root * { scrollbar-width: thin; scrollbar-color: rgba(111, 184, 182, .3) transparent; }
+.sd-root ::-webkit-scrollbar { width: 9px; height: 9px; }
+.sd-root ::-webkit-scrollbar-track { background: transparent; }
+.sd-root ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 99px;
+  background: rgba(125, 187, 186, .3);
+  background-clip: padding-box;
+}
+.sd-root ::-webkit-scrollbar-thumb:hover { background: rgba(100, 240, 207, .5); background-clip: padding-box; }
+
+/* \u2500\u2500 02 \xB7 Masthead, harbor mark and status lamps \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+.sd-root .sd-top { padding: 0 2px; gap: 12px 16px; align-items: center; }
+.sd-root .sd-brand { gap: 12px; }
+.sd-root .sd-mark { transition: transform .32s cubic-bezier(.2, .8, .2, 1); }
+.sd-root .sd-brand:hover .sd-mark { transform: translateY(-2px) rotate(-3deg); }
+.sd-root .sd-title {
+  margin: 0;
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: .06em;
+  color: #f0faf8;
+  white-space: nowrap;
+  text-shadow: 0 0 26px rgba(100, 240, 207, .18), 0 1px 0 rgba(0, 0, 0, .35);
+}
+.sd-root .sd-sub {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  color: #80bdbd;
+  font: 600 9.5px/1.35 "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+  letter-spacing: .165em;
+  white-space: nowrap;
+}
+.sd-root .sd-sub::before { content: ""; width: 17px; height: 1px; border-radius: 1px; background: linear-gradient(90deg, var(--sd-accent), rgba(100, 240, 207, 0)); box-shadow: 0 0 8px rgba(100, 240, 207, .5); }
+.sd-root .sd-actions { gap: 5px; justify-content: flex-end; align-items: center; }
+.sd-root .sd-badge, .sd-root .sd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid rgba(163, 227, 222, .12);
+  border-radius: 999px;
+  color: #9ab6b9;
+  background: linear-gradient(180deg, rgba(173, 235, 227, .055), rgba(173, 235, 227, .015));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035);
+  font: 500 10.5px/1.25 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  letter-spacing: .045em;
+  white-space: nowrap;
+}
+.sd-root .sd-badge { height: 30px; padding: 0 11px; margin-right: 4px; color: #a9c8c7; background: rgba(7, 24, 34, .58); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 8px 20px -16px rgba(0, 0, 0, .8); backdrop-filter: blur(12px); }
+.sd-root .sd-zone-actions .sd-pill { color: #7fa9ad; background: rgba(4, 17, 25, .44); border-color: rgba(158, 220, 216, .09); box-shadow: none; }
+.sd-root .sd-dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: #6d8a8f; flex: none; transition: background .25s ease, box-shadow .25s ease; }
+.sd-root .sd-dot.ok { background: var(--sd-accent); box-shadow: 0 0 9px rgba(100, 240, 207, .7); animation: sd-breathe-mint 2.6s ease-in-out infinite; }
+.sd-root .sd-dot.warn { background: var(--sd-warn); box-shadow: 0 0 9px rgba(255, 193, 107, .38); animation: sd-breathe-amber 3.2s ease-in-out infinite; }
+.sd-root .sd-foot {
+  padding: 4px 4px 0;
+  gap: 6px 16px;
+  border-top: 1px solid rgba(160, 224, 221, .08);
+  color: #76969d;
+  font: 500 10px/1.45 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  letter-spacing: .035em;
+}
+.sd-root .sd-statusline { gap: 8px; }
+.sd-root .sd-foot .sd-pill { padding: 2px 8px; border-color: rgba(100, 240, 207, .14); background: rgba(100, 240, 207, .06); color: #8dd9cf; font-size: 9.5px; box-shadow: none; }
+
+/* \u2500\u2500 03 \xB7 Tactile controls and fields \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+.sd-root .sd-btn {
+  min-height: 30px;
+  padding: 6px 12px;
+  gap: 6px;
+  border: 1px solid rgba(170, 228, 224, .16);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(26, 55, 67, .94), rgba(13, 36, 48, .94));
+  color: #d5e9e8;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .055), 0 6px 16px -13px rgba(0, 0, 0, .9);
+  font: 500 12px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif);
+  letter-spacing: .015em;
+  transition: transform .17s cubic-bezier(.2, .8, .2, 1), background .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease;
+}
+.sd-root .sd-btn:hover:not(:disabled) { transform: translateY(-1px); border-color: rgba(121, 238, 222, .36); background: linear-gradient(180deg, rgba(29, 68, 78, .98), rgba(15, 43, 55, .98)); color: #f0fbf9; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 22px -13px rgba(0, 0, 0, .9), 0 0 18px -12px rgba(100, 240, 207, .65); }
+.sd-root .sd-btn:active:not(:disabled) { transform: translateY(0) scale(.985); }
+.sd-root .sd-btn.ghost { background: rgba(140, 214, 211, .025); border-color: rgba(164, 224, 221, .09); color: #a9c6c8; box-shadow: none; }
+.sd-root .sd-btn.ghost:hover:not(:disabled) { background: rgba(100, 240, 207, .085); border-color: rgba(100, 240, 207, .22); color: #e7fcf7; }
+.sd-root .sd-btn.primary {
+  border-color: rgba(184, 255, 241, .54);
+  background: linear-gradient(135deg, #73f3d8 0%, #4ee2ca 38%, #3dc5d6 100%);
+  color: #032b28;
+  font-weight: 650;
+  box-shadow: 0 9px 24px -11px rgba(73, 228, 204, .85), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -1px 0 rgba(8, 92, 94, .18);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .18);
+}
+.sd-root .sd-btn.primary:hover:not(:disabled) { border-color: rgba(213, 255, 246, .8); background: linear-gradient(135deg, #8efae2 0%, #62edda 38%, #55d5e5 100%); color: #02201e; box-shadow: 0 12px 28px -10px rgba(73, 228, 204, .95), inset 0 1px 0 rgba(255, 255, 255, .58); }
+.sd-root .sd-btn.danger { border-color: rgba(255, 142, 158, .3); background: linear-gradient(180deg, rgba(74, 31, 43, .54), rgba(42, 20, 31, .58)); color: #ffb9c2; }
+.sd-root .sd-btn.danger:hover:not(:disabled) { border-color: rgba(255, 142, 158, .58); background: linear-gradient(180deg, rgba(104, 40, 55, .68), rgba(62, 24, 37, .68)); color: #ffe3e7; box-shadow: 0 10px 22px -14px rgba(255, 142, 158, .65); }
+.sd-root .sd-top .sd-actions > .sd-btn { min-height: 30px; padding: 5px 10px; border-color: transparent; background: transparent; color: #a4c2c5; font-size: 11.5px; box-shadow: none; }
+.sd-root .sd-top .sd-actions > .sd-btn:hover:not(:disabled), .sd-root .sd-top .sd-actions > .sd-btn[aria-expanded="true"] { border-color: rgba(100, 240, 207, .2); background: rgba(100, 240, 207, .08); color: #e9fdf8; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .045); }
+.sd-root .sd-iconbtn { width: 28px; height: 28px; border-radius: 9px; color: #89aeb2; transition: color .18s ease, background .18s ease, border-color .18s ease, transform .18s ease; }
+.sd-root .sd-iconbtn:hover:not(:disabled) { transform: translateY(-1px); color: #e8fcf7; background: rgba(100, 240, 207, .09); border-color: rgba(100, 240, 207, .17); }
+
+.sd-root .sd-input, .sd-root .sd-select, .sd-root .sd-textarea, .sd-root .sd-command-input {
+  height: 34px;
+  padding: 7px 11px;
+  border: 1px solid rgba(155, 221, 218, .16);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(4, 17, 25, .82), rgba(7, 24, 33, .68));
+  color: #e2f3f0;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif);
+  font-size: 12.5px;
+  line-height: 1.45;
+  box-shadow: inset 0 2px 7px rgba(0, 0, 0, .2), 0 1px 0 rgba(255, 255, 255, .025);
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.sd-root .sd-textarea { height: auto; min-height: 68px; resize: vertical; }
+.sd-root .sd-select, .sd-root .sd-setting select { color-scheme: dark; }
+.sd-root .sd-select option, .sd-root .sd-setting select option { background: #0b202b; color: #e4f4f2; }
+.sd-root .sd-input::placeholder, .sd-root .sd-textarea::placeholder, .sd-root .sd-command-input::placeholder { color: #66868e; opacity: 1; }
+.sd-root .sd-input:hover:not(:disabled), .sd-root .sd-select:hover:not(:disabled), .sd-root .sd-textarea:hover:not(:disabled), .sd-root .sd-command-input:hover:not(:disabled) { border-color: rgba(141, 229, 221, .31); }
+.sd-root .sd-input:focus, .sd-root .sd-select:focus, .sd-root .sd-textarea:focus, .sd-root .sd-command-input:focus {
+  outline: 2px solid var(--sd-focus);
+  outline-offset: 2px;
+  border-color: rgba(100, 240, 207, .56);
+  background: rgba(4, 21, 29, .94);
+  box-shadow: 0 0 0 4px rgba(100, 240, 207, .09), inset 0 2px 7px rgba(0, 0, 0, .18);
+}
+.sd-root input[type="checkbox"], .sd-root input[type="radio"] { accent-color: #4de2cb; }
+.sd-root input[type="range"] { accent-color: var(--sd-accent); }
+.sd-root .sd-banner {
+  padding: 10px 14px;
+  gap: 9px;
+  border: 1px solid rgba(255, 193, 107, .25);
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(255, 193, 107, .115), rgba(255, 193, 107, .035));
+  color: #ffe1a8;
+  box-shadow: inset 3px 0 0 rgba(255, 193, 107, .68), 0 10px 26px -24px rgba(255, 193, 107, .6);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.sd-root .sd-banner.error { border-color: rgba(255, 142, 158, .3); background: linear-gradient(90deg, rgba(255, 142, 158, .113), rgba(255, 142, 158, .03)); color: #ffd0d6; box-shadow: inset 3px 0 0 rgba(255, 142, 158, .72); }
+.sd-root .sd-banner strong { color: #fff1cc; }
+.sd-root .sd-unknown-settings { align-items: center; padding-block: 5px; }
+.sd-root .sd-unknown-settings > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sd-root .sd-unknown-settings > .sd-iconbtn { flex: none; color: inherit; font-size: 18px; }
+
+/* \u2500\u2500 04 \xB7 Tideglass panels and headers \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+/* Stacked columns have no separator in flow. Keep both panes sized, even in reverse order. */
+.sd-root .sd-grid.stacked { display: flex; flex-direction: column; flex: none; gap: 8px; }
+.sd-root .sd-grid.stacked .sd-column { display: flex; flex-direction: column; gap: 8px; }
+.sd-root .stacked .sd-left > .sd-zone { min-height: 100px; }
+.sd-root .stacked .sd-left > .sd-zone:has(.sd-sessions-body) { height: clamp(260px, 32vh, 340px); }
+.sd-root .stacked .sd-right > .sd-zone { min-height: 300px; height: 45vh; }
+.sd-root .stacked .sd-right > .sd-terminal { height: var(--sd-terminal-height); }
+.sd-root .sd-zone > .sd-body { padding: 7px 9px; }
+.sd-root .sd-terminal > .sd-body, .sd-root .sd-zone > .sd-tools-body, .sd-root .sd-zone > .sd-sessions-body {
+  display: flex; flex-direction: column; padding: 0;
+}
+.sd-root .sd-zone-actions, .sd-root .sd-zone-title > svg { flex: none; }
+.sd-root .sd-zone-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-root .sd-zone {
+  position: relative;
+  border: 1px solid rgba(160, 225, 220, .135);
+  border-radius: 18px;
+  background: linear-gradient(156deg, rgba(18, 43, 53, .82) 0%, rgba(9, 27, 37, .89) 50%, rgba(6, 21, 31, .92) 100%);
+  box-shadow: 0 24px 48px -32px rgba(0, 0, 0, .96), inset 0 1px 0 rgba(233, 255, 250, .06), inset 0 -1px 0 rgba(0, 0, 0, .22);
+  backdrop-filter: blur(18px) saturate(116%);
+  transition: border-color .24s ease, box-shadow .24s ease, background .24s ease;
+  animation: sd-panel-in .48s cubic-bezier(.2, .8, .2, 1) both;
+}
+.sd-root .sd-right .sd-zone { animation-delay: .055s; }
+/* Both the glass filter and the retained transform animation trap fixed
+   dialogs in the clipped panel. Fade the tools in without a transform. */
+.sd-root .sd-zone:has(> .sd-tools-body) { animation-name: sd-tools-in; }
+.sd-root .sd-zone:has(.xd-dialog-overlay) { backdrop-filter: none; }
+.sd-root .sd-zone::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 23px;
+  right: 23px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(187, 252, 240, .47) 28%, rgba(122, 217, 255, .27) 72%, transparent);
+}
+.sd-root .sd-zone:hover { border-color: rgba(156, 234, 223, .225); box-shadow: 0 27px 52px -31px rgba(0, 0, 0, .98), 0 0 38px -27px rgba(100, 240, 207, .32), inset 0 1px 0 rgba(233, 255, 250, .08); }
+/* showGrid=false keeps the original \u201Cplain canvas\u201D contract: no panel skin on rest or hover. */
+.sd-root[data-grid="false"] .sd-zone,
+.sd-root[data-grid="false"] .sd-zone:hover { border-color: transparent; background: transparent; box-shadow: none; backdrop-filter: none; }
+.sd-root[data-grid="false"] .sd-zone::before { display: none; }
+.sd-root .sd-zone-head {
+  min-height: 34px;
+  padding: 4px 9px;
+  gap: 6px;
+  border-bottom: 1px solid rgba(162, 224, 222, .085);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .042), rgba(255, 255, 255, .006));
+}
+.sd-root .sd-zone-title { gap: 6px; color: #d8efec; font: 600 12.5px/1.3 "Microsoft YaHei UI", "Microsoft YaHei", var(--dsh-font-family-text, sans-serif); letter-spacing: .045em; }
+.sd-root .sd-zone-title > svg {
+  width: 21px;
+  height: 21px;
+  padding: 3px;
+  flex: none;
+  opacity: 1;
+  border-radius: 7px;
+  color: #86f3df;
+  background: rgba(100, 240, 207, .075);
+  box-shadow: inset 0 0 0 1px rgba(100, 240, 207, .105);
+  filter: drop-shadow(0 0 7px rgba(100, 240, 207, .22));
+}
+.sd-root .sd-zone-actions { gap: 7px; flex-wrap: nowrap; }
+
+/* separators keep the same keyboard/drag hit areas; only the visual rail changes. */
+.sd-root .sd-split:before { background: rgba(118, 174, 179, .36); transition: background .18s ease, opacity .18s ease, transform .18s ease, box-shadow .18s ease; }
+.sd-root .sd-split.horizontal:before { width: 48px; height: 3px; border-radius: 99px; background: linear-gradient(90deg, rgba(100, 240, 207, .1), rgba(121, 221, 217, .57), rgba(122, 217, 255, .16)); box-shadow: 0 0 11px rgba(100, 240, 207, .12); }
+.sd-root .sd-split:hover:before, .sd-root .sd-split:focus-visible:before, .sd-root .sd-split[data-dragging="true"]:before { background: linear-gradient(90deg, rgba(100, 240, 207, .25), var(--sd-accent), rgba(122, 217, 255, .35)); box-shadow: 0 0 14px rgba(100, 240, 207, .45); }
+.sd-root .sd-split[data-dragging="true"] { background: rgba(100, 240, 207, .055); }
+.sd-root .sd-vsplit:before { left: 4px; width: 2px; border-radius: 99px; opacity: .6; background: linear-gradient(180deg, transparent, rgba(100, 240, 207, .36) 28%, rgba(122, 217, 255, .25) 72%, transparent); }
+.sd-root .sd-vsplit:hover:before, .sd-root .sd-vsplit:focus-visible:before, .sd-root .sd-vsplit[data-dragging="true"]:before { background: linear-gradient(180deg, rgba(100, 240, 207, .1), var(--sd-accent), rgba(122, 217, 255, .38)); opacity: 1; box-shadow: 0 0 12px rgba(100, 240, 207, .32); }
+.sd-root .sd-vsplit[data-dragging="true"] { background: rgba(100, 240, 207, .045); }
+
+/* \u2500\u2500 05 \xB7 Monitor \xB7 three warm instrument cells \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+.sd-root .xd-monitor { gap: 8px; }
+.sd-root .xd-monitor .xd-metrics { gap: 7px; }
+.sd-root .xd-monitor:not(.xd-compact) .xd-metrics { flex: none; }
+.sd-root .xd-monitor .sd-metric {
+  position: relative;
+  overflow: hidden;
+  padding: 9px 9px 8px;
+  border: 1px solid rgba(169, 230, 223, .095);
+  border-radius: 11px;
+  background: linear-gradient(155deg, rgba(173, 234, 225, .072), rgba(166, 221, 219, .014));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+.sd-root .xd-monitor .sd-metric::before { content: ""; position: absolute; left: 9px; right: 24%; top: 0; height: 1px; background: linear-gradient(90deg, rgba(100, 240, 207, .62), transparent); opacity: .8; }
+.sd-root .xd-monitor .xd-cpu-metric::before { background: linear-gradient(90deg, #64f0cf, transparent); }
+.sd-root .xd-monitor .xd-mem-metric::before { background: linear-gradient(90deg, #c4a8ff, transparent); }
+.sd-root .xd-monitor .xd-net-metric::before { background: linear-gradient(90deg, #ffc16b, transparent); }
+.sd-root .xd-monitor .sd-metric-label { margin-bottom: 4px; color: #84a8ad; font: 500 9.5px/1.2 "Bahnschrift", "Microsoft YaHei UI", sans-serif; letter-spacing: .075em; }
+.sd-root .xd-monitor .sd-metric-value { color: #a6faeb; font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif; font-size: 19px; font-weight: 700; line-height: 1.22; letter-spacing: .012em; text-shadow: 0 0 17px rgba(100, 240, 207, .19); }
+.sd-root .xd-monitor .xd-mem-metric .sd-metric-value { color: #d9c8ff; text-shadow: 0 0 17px rgba(196, 168, 255, .18); }
+.sd-root .xd-monitor .sd-metric-value small { margin-left: 2px; color: #86b1b0; font-size: 9.5px; font-weight: 500; opacity: .8; }
+.sd-root .xd-monitor .sd-metric-value.xd-netvalue { color: #ffe2ae; font-size: 11.5px; line-height: 1.45; font-weight: 600; letter-spacing: 0; text-shadow: none; }
+.sd-root .xd-monitor-id { color: #718f96; font-size: 10.5px; line-height: 1.45; letter-spacing: .015em; }
+/* WS-07 compact monitor: keep the three warm readouts, but return to a two-row instrument strip. */
+.sd-root .xd-monitor.xd-compact { gap: 2px; }
+.sd-root .xd-monitor.xd-compact .xd-metrics { gap: 0 10px; }
+.sd-root .xd-monitor.xd-compact .sd-metric { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.sd-root .xd-monitor.xd-compact .sd-metric::before { display: none; }
+.sd-root .xd-monitor.xd-compact .sd-metric-label { margin: 0; font-size: 9px; line-height: 13px; }
+.sd-root .xd-monitor.xd-compact .sd-metric-value,
+.sd-root .xd-monitor.xd-compact .sd-metric-value.xd-netvalue { font-size: 10.5px; line-height: 13px; font-weight: 600; }
+.sd-root .xd-monitor.xd-compact .sd-metric-value small { font-size: 8.5px; }
+.sd-root .xd-monitor.xd-compact .xd-monitor-id { font-size: 10.5px; line-height: 13px; }
+
+/* \u2500\u2500 06 \xB7 Session composer and hand-off rows \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+.sd-root .sd-session-connect { gap: 6px; padding: 0 8px 7px; overflow: auto; }
+.sd-root .sd-session-top {
+  margin: 6px 8px;
+  padding: 3px 5px 3px 7px;
+  gap: 7px;
+  border: 1px solid rgba(160, 224, 220, .1);
+  border-radius: 10px;
+  background: linear-gradient(100deg, rgba(4, 17, 26, .53), rgba(18, 47, 57, .28));
+  color: #8cabb0;
+  font-size: 10.5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025);
+}
+.sd-root .sd-session-top > span:first-child { color: #b0cdcc; font-weight: 500; letter-spacing: .055em; }
+.sd-root .sd-session-top > span[aria-live] { padding: 2px 7px; border: 1px solid rgba(122, 217, 255, .11); border-radius: 999px; background: rgba(122, 217, 255, .06); color: #86c6cf; font-size: 9.5px; line-height: 1.45; }
+.sd-root .sd-session-top .sd-btn { min-height: 24px; border: 1px solid rgba(100, 240, 207, .18); border-radius: 8px; background: rgba(100, 240, 207, .075); color: #8df3df; box-shadow: none; }
+.sd-root .sd-session-top .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .37); background: rgba(100, 240, 207, .14); color: #e2fff8; }
+.sd-root .sd-session-connect .sd-empty { position: relative; min-height: 58px; padding: 5px 3px; flex: none; align-items: flex-start; justify-content: center; gap: 3px; text-align: left; border-radius: 10px; }
+.sd-root .sd-session-connect .sd-empty > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 21px; height: 21px; color: #73e8d2; opacity: .75; filter: drop-shadow(0 0 7px rgba(100, 240, 207, .24)); }
+.sd-root .sd-session-connect .sd-empty strong { color: #c9e8e4; font-size: 11.5px; font-weight: 600; letter-spacing: .025em; }
+.sd-root .sd-session-connect .sd-empty > span { color: #789aa1; font-size: 10.5px; line-height: 1.55; }
+.sd-root .sd-quick { gap:5px; min-height:110px; container:quick / inline-size; }
+.sd-root .sd-session-connect .sd-quick-head { flex:none; gap:5px; }
+.sd-root .sd-quick-head > .sd-btn { flex:1 0 82px; justify-content:center; white-space:nowrap; }
+@container quick (max-width:350px) {
+  .sd-root .sd-quick-head:has(> button:nth-of-type(4)) > .sd-btn { flex-basis:40%; }
+}
+.sd-root .sd-session-connect .sd-quick-list { min-height:56px; }
+.sd-root .sd-quick-head input { flex: 1 1 100%; width: 100%; min-width: 0; height: 29px; padding: 0 8px; border-radius: 7px; }
+.sd-root .sd-session-connect .sd-quick-head .sd-btn { min-height: 27px; padding: 4px 8px; gap: 4px; border: 1px solid rgba(151, 222, 217, .13); border-radius: 8px; background: rgba(141, 219, 214, .045); color: #9ac5c6; font-size: 10.5px; font-weight: 500; letter-spacing: .015em; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035); }
+.sd-root .sd-session-connect .sd-quick-head .sd-btn:hover:not(:disabled) { border-color: rgba(100, 240, 207, .29); background: rgba(100, 240, 207, .1); color: #e7fff9; }
+.sd-root .sd-quick-list { gap: 2px; padding-right: 2px; }
+.sd-root .sd-quick-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 4px 4px;
+  color: #759ca5;
+  font: 600 9px/1.5 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  letter-spacing: .115em;
+  text-transform: uppercase;
+}
+.sd-root .sd-quick-label::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(128, 214, 208, .17), transparent); }
+.sd-root .sd-row {
+  position: relative;
+  min-height: 32px;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: inherit;
+  background: rgba(151, 224, 215, .012);
+  transition: background .17s ease, border-color .17s ease, box-shadow .17s ease, color .17s ease;
+}
+.sd-root .sd-row:hover { background: rgba(132, 230, 216, .068); border-color: rgba(147, 230, 220, .125); }
+.sd-root .sd-row[data-selected="true"] { background-color: rgba(100, 240, 207, .06); background-image: linear-gradient(90deg, rgba(100, 240, 207, .13), rgba(122, 217, 255, .045)); border-color: rgba(100, 240, 207, .21); box-shadow: inset 2px 0 0 var(--sd-accent), inset 0 1px 0 rgba(255, 255, 255, .035); color: #f0fffb; }
+.sd-root .sd-row[data-selected="true"]:hover { background-color: rgba(100, 240, 207, .06); background-image: linear-gradient(90deg, rgba(100, 240, 207, .175), rgba(122, 217, 255, .065)); }
+.sd-root .sd-row:disabled { opacity: .46; }
+.sd-root .sd-row > [aria-hidden] { flex: none; width: 10px; color: #6bafb0; font-size: 10px; line-height: 1.4; text-align: center; }
+.sd-root .sd-row[data-kind="folder"] { color: #a5c5c6; }
+.sd-root .sd-row[data-kind="folder"] > [aria-hidden] { color: #ffca82; font-size: 11px; text-shadow: 0 0 10px rgba(255, 193, 107, .27); }
+.sd-root .sd-row[data-kind="folder"] .sd-row-meta { padding: 2px 6px; border: 1px solid rgba(255, 193, 107, .15); border-radius: 999px; background: rgba(255, 193, 107, .055); color: #d3ae7c; font-size: 9px; letter-spacing: .08em; line-height: 1.45; }
+.sd-root .sd-quick-list .sd-row[data-kind="host"] { flex-wrap: wrap; align-items: center; row-gap: 0; min-height: 43px; padding-top: 5px; padding-bottom: 5px; column-gap: 7px; }
+.sd-root .sd-quick-list .sd-row[data-kind="host"] > [aria-hidden] { align-self: flex-start; width: 9px; margin-top: 3px; color: var(--sd-accent); font-size: 11px; filter: drop-shadow(0 0 5px rgba(100, 240, 207, .36)); }
+.sd-root .sd-quick-list .sd-row[data-kind="host"] > .sd-row-main { flex: 1 1 0%; min-width: 0; color: #d1e8e6; font-size: 12.5px; font-weight: 600; line-height: 1.45; letter-spacing: .018em; }
+.sd-root .sd-quick-list .sd-row[data-kind="host"] > .sd-row-meta { flex: 1 1 100%; padding-left: 16px; color: #789aa2; font: 400 10px/1.5 "Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sd-root .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-main { color: #f1fffb; }
+.sd-root .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-meta { color: #95c5bf; }
+
+/* \u2500\u2500 07 \xB7 Terminal \xB7 calm glass, warm lamp, living caret \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+.sd-root .sd-zone.sd-terminal {
+  container-type: inline-size;
+  border-color: rgba(123, 224, 214, .17);
+  background: linear-gradient(155deg, rgba(8, 30, 39, .975) 0%, rgba(5, 20, 29, .985) 56%, rgba(4, 17, 26, .99) 100%);
+  box-shadow: 0 26px 52px -31px rgba(0, 0, 0, .98), inset 0 1px 0 rgba(211, 255, 247, .07), 0 0 44px -32px rgba(100, 240, 207, .44);
+}
+.sd-root .sd-split-pane + .sd-split-pane { border-left: 1px solid var(--sd-border); }
+@container (max-width: 480px) {
+  .sd-root .sd-terminal-split { flex-direction: column; }
+  .sd-root .sd-split-pane + .sd-split-pane { border-left: 0; border-top: 1px solid var(--sd-border); }
+}
+.sd-root .sd-terminal .sd-zone-head { background: linear-gradient(180deg, rgba(138, 244, 224, .075), rgba(22, 62, 74, .16)); border-bottom-color: rgba(125, 220, 211, .12); }
+.sd-root .sd-terminal .sd-zone-title > svg { color: #82edf9; background: rgba(122, 217, 255, .08); box-shadow: inset 0 0 0 1px rgba(122, 217, 255, .13); filter: drop-shadow(0 0 8px rgba(122, 217, 255, .28)); }
+.sd-root .sd-screen:not(.xd-term-screen) {
+  position: relative;
+  isolation: isolate;
+  justify-content: center;
+  overflow: hidden;
+  padding: 14px 16px;
+  color: #aac8c9;
+  background:
+    radial-gradient(ellipse 68% 95% at 10% 2%, rgba(43, 176, 155, .11), transparent 64%),
+    radial-gradient(ellipse 55% 85% at 95% 100%, rgba(72, 122, 191, .095), transparent 67%),
+    linear-gradient(180deg, #071922 0%, #05131d 100%);
+}
+.sd-root .sd-screen:not(.xd-term-screen)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: linear-gradient(rgba(133, 225, 216, .065) 1px, transparent 1px), linear-gradient(90deg, rgba(133, 225, 216, .065) 1px, transparent 1px);
+  background-size: 34px 34px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 100% at 12% 60%, #000, transparent 77%);
+  mask-image: radial-gradient(ellipse 75% 100% at 12% 60%, #000, transparent 77%);
+}
+.sd-root .sd-screen:not(.xd-term-screen)::after {
+  content: "";
+  position: absolute;
+  right: 9%;
+  top: 50%;
+  z-index: -1;
+  width: 240px;
+  height: 240px;
+  margin-top: -120px;
+  pointer-events: none;
+  border-radius: 50%;
+  border: 1px solid rgba(127, 231, 218, .15);
+  box-shadow: 0 0 0 28px rgba(100, 240, 207, .028), 0 0 0 58px rgba(102, 164, 231, .02), inset 0 0 44px rgba(100, 240, 207, .055);
+  animation: sd-orbit 26s linear infinite;
+}
+.sd-root .sd-screen-hint { position: relative; max-width: 680px; margin: auto 0; padding-left: 20px; color: #afcfce; font: 500 12.5px/1.9 "Cascadia Code", "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; letter-spacing: .015em; }
+.sd-root .sd-screen-hint::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 2px; border-radius: 2px; background: linear-gradient(180deg, var(--sd-accent), #69cbee 58%, transparent); box-shadow: 0 0 12px rgba(100, 240, 207, .45); }
+.sd-root .sd-screen-prompt { display: inline-block; margin-right: 6px; padding: 2px 9px 3px; border: 1px solid rgba(100, 240, 207, .16); border-radius: 7px; background: rgba(100, 240, 207, .08); color: #8ff8e3; font-weight: 600; letter-spacing: .025em; text-shadow: 0 0 12px rgba(100, 240, 207, .25); }
+
+.sd-root .xd-term-screen.sd-screen {
+  position: relative;
+  padding: 6px 9px;
+  color: #d4eae8;
+  background:
+    radial-gradient(ellipse 72% 64% at 10% -8%, rgba(45, 169, 153, .11), transparent 68%),
+    linear-gradient(180deg, #061620 0%, #04111a 100%);
+  scrollbar-color: rgba(111, 184, 182, .34) transparent;
+}
+.sd-root .xd-term-lines {
+  --xd-line-height: 18px;
+  position: relative; height: 100%; overflow: clip; white-space: pre;
+  font: 400 12.5px/var(--xd-line-height) "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  font-variant-ligatures: none; font-kerning: none; letter-spacing: 0; word-spacing: 0;
+}
+.sd-root .xd-term-probe { position: absolute; right: 100%; visibility: hidden; width: 100ch; height: var(--xd-line-height); }
+.sd-root .xd-term-line { height: var(--xd-line-height); }
+.sd-root .xd-term-cell { display: inline-block; vertical-align: top; text-align: center; }
+.sd-root .xd-term-anchor { position: absolute; width: 1ch; height: var(--xd-line-height); top: 0; left: 0; pointer-events: none; }
+.sd-root .xd-term-cursor { position: absolute; inset: 0; background: #7ef4dc; border-radius: 1px; opacity: .58; }
+.sd-root .xd-term-screen:focus-within .xd-term-cursor { animation: sd-caret 1.12s steps(1, end) infinite; }
+.sd-root [data-cursor-shape="bar"] .xd-term-cursor { width: 2px; opacity: 1; }
+.sd-root [data-cursor-shape="underline"] .xd-term-cursor { top: auto; height: 2px; opacity: 1; }
+.sd-root [data-cursor-shape="block"] .xd-term-cursor { background: rgba(126, 244, 220, .68); }
+.sd-root .xd-term-title { color: #e4f8f3; font: 600 17px/1.4 "Bahnschrift", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .03em; }
+.sd-root .xd-term-placeholder { padding: 6px 8px; color: #9fbebf; font: 500 12px/1.9 "Cascadia Code", Consolas, "Microsoft YaHei UI", monospace; }
+.sd-root .xd-term-status { margin: 4px 8px 0; padding: 4px 8px; border: 1px solid rgba(255, 142, 158, .32); border-radius: 10px; background: linear-gradient(90deg, rgba(100, 33, 48, .58), rgba(57, 25, 37, .56)); color: #ffc3cb; font-size: 11.5px; line-height: 1.6; box-shadow: inset 2px 0 0 rgba(255, 142, 158, .72); }
+.sd-root .sd-command-bar {
+  gap: 5px;
+  padding: 4px 7px;
+  border-top: 1px solid rgba(139, 221, 214, .115);
+  background: linear-gradient(180deg, rgba(7, 23, 32, .86), rgba(4, 16, 24, .95));
+}
+.sd-root .sd-command-prompt { flex: none; color: #94f9e6; font: 700 13px/1 Consolas, monospace; cursor: text; }
+.sd-root .sd-command-input { height: 28px; padding: 0 8px; border-radius: 6px; font: 400 12.5px/1.4 "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace; }
+.sd-root .sd-split-pane .sd-command-prompt { display: none; }
+.sd-root .xd-term-command .sd-btn { min-height: 28px; padding: 0 9px; border-radius: 6px; white-space: nowrap; border-color: rgba(174, 255, 239, .44); background: linear-gradient(135deg, #6af1d6, #45d0d1); color: #032925; font-weight: 650; box-shadow: 0 8px 20px -11px rgba(73, 228, 204, .84), inset 0 1px 0 rgba(255, 255, 255, .4); }
+.sd-root .xd-term-command .sd-btn:hover:not(:disabled) { border-color: rgba(210, 255, 246, .75); background: linear-gradient(135deg, #8afbe5, #60dfe1); color: #021e1c; }
+.sd-root .xd-term-command .sd-btn:disabled { opacity: .38; border-color: rgba(170, 228, 224, .16); background: linear-gradient(180deg, rgba(26, 55, 67, .86), rgba(13, 36, 48, .86)); color: #a4bfc1; box-shadow: none; }
+
+/* \u2500\u2500 08 \xB7 Tool bay and tab rail \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+.sd-root .sd-tabs { gap: 2px; padding: 4px 7px; border-bottom: 1px solid rgba(160, 224, 221, .09); background: linear-gradient(180deg, rgba(255, 255, 255, .018), rgba(2, 14, 23, .27)); }
+.sd-root .sd-tab { top: 0; padding: 4px 9px; white-space: nowrap; border: 1px solid transparent; border-radius: 9px; color: #86a8ad; background: transparent; font: 500 11.5px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .02em; transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.sd-root .sd-tab:hover { color: #dff5f2; background: rgba(144, 226, 218, .075); border-color: transparent; }
+.sd-root .sd-tab[aria-selected="true"] { color: #eafffa; background-color: rgba(100, 240, 207, .08); background-image: linear-gradient(135deg, rgba(100, 240, 207, .18), rgba(122, 217, 255, .095)); border-color: rgba(100, 240, 207, .25); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .075), 0 5px 16px -11px rgba(100, 240, 207, .75); font-weight: 600; }
+.sd-root .sd-tab[aria-selected="true"]::after { content: ""; position: absolute; left: 26%; right: 26%; bottom: -1px; height: 2px; border-radius: 99px; background: linear-gradient(90deg, transparent, #7bf5df, transparent); box-shadow: 0 0 8px rgba(100, 240, 207, .52); }
+.sd-root #sd-tool-pane { padding: 0; background: radial-gradient(ellipse at 95% 0%, rgba(93, 163, 223, .045), transparent 48%); }
+.sd-root .xd-tool { gap: 6px; padding: 7px 9px; color: #c1dad9; font-size: 12px; line-height: 1.6; }
+.sd-root .xd-tool.xd-placeholder { justify-content: center; align-items: flex-start; gap: 5px; padding: 10px 14px; background: radial-gradient(ellipse 58% 85% at 8% 20%, rgba(100, 240, 207, .065), transparent 66%); }
+.sd-root .xd-tool.xd-placeholder::before { content: "\u276F_"; display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 6px; flex: none; border: 1px solid rgba(100, 240, 207, .22); border-radius: 14px; background: linear-gradient(145deg, rgba(100, 240, 207, .145), rgba(122, 217, 255, .045)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 14px 28px -19px rgba(100, 240, 207, .62); color: #8df4e0; font: 700 15px/1 "Cascadia Code", Consolas, monospace; letter-spacing: -.09em; text-indent: -.09em; text-shadow: 0 0 13px rgba(100, 240, 207, .3); }
+.sd-root .xd-tool.xd-placeholder strong { color: #def3f0; font: 600 13.5px/1.55 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }
+.sd-root .xd-tool.xd-placeholder p { max-width: 450px; color: #84a5ab; font-size: 11.5px; line-height: 1.85; }
+.sd-root .xd-toolbar { gap: 5px; }
+/* Reserve the trailing action; only the descriptive text needs to wrap. */
+.sd-root :is(.xd-queue-summary, .xd-processes > .xd-toolbar, .xd-network > .xd-toolbar, .xd-term-status) > :first-child { flex:1 1 9rem; min-width:0; overflow-wrap:anywhere; }
+.sd-root :is(.xd-toolbar, .xd-term-status, .sd-layout-actions, .sd-actions) .sd-btn { flex:none; white-space:nowrap; }
+.sd-root .sd-layout-actions > span { flex:1 1 16rem; }
+.sd-root .sd-layout-actions > [role=group] { margin-inline-start:auto; justify-content:flex-end; }
+.sd-root :is(.sd-banner, .sd-toast, .xd-hint, .xd-transfers td) { overflow-wrap:anywhere; }
+.sd-root .xd-transfers :is(.xd-transfer-direction, .sd-btn) { white-space:nowrap; }
+.sd-root .xd-transfers .xd-transfer-local-actions { display:flex; flex-wrap:wrap; gap:4px; }
+.sd-root .xd-transfers .xd-transfer-actions .sd-btn { padding:4px 8px; min-height:28px; }
+.sd-root .xd-transfers .xd-transfer-progress progress { max-width:100%; }
+.sd-root .xd-dim, .sd-root .xd-hint { color: #7e9ca3; font-size: 10.5px; line-height: 1.65; }
+.sd-root .xd-quickcmd { padding: 3px 8px; border: 1px solid rgba(147, 214, 217, .075); border-radius: 6px; background: rgba(132, 203, 218, .055); color: #a8c9d2; font-family: "Cascadia Code", Consolas, monospace; }
+.sd-root .xd-result { max-height: 230px; padding: 9px 11px; border: 1px solid rgba(147, 220, 217, .12); border-radius: 11px; background: linear-gradient(155deg, rgba(3, 14, 22, .81), rgba(8, 24, 33, .62)); box-shadow: inset 0 1px 16px rgba(0, 0, 0, .17); }
+.sd-root .xd-result-head { margin-bottom: 7px; color: #91b9be; font-size: 10.5px; }
+.sd-root .xd-output { color: #c4dedd; font-size: 11px; line-height: 1.7; }
+.sd-root .xd-table { font-size: 11.5px; }
+.sd-root .xd-table th { padding: 5px 8px; border-bottom: 1px solid rgba(147, 219, 216, .12); background: rgba(8, 26, 36, .98); color: #86aeb3; font-size: 10.5px; font-weight: 600; letter-spacing: .045em; }
+.sd-root .xd-table td { padding: 5px 8px; border-bottom: 1px solid rgba(173, 231, 223, .065); }
+.sd-root .xd-table tbody tr:hover td { background: rgba(100, 240, 207, .055); }
+.sd-root .xd-table tr.xd-selected td { background: rgba(100, 240, 207, .105); }
+.sd-root .xd-filename { color: #a7eeed; transition: color .16s ease; }
+.sd-root .xd-filename:hover { color: var(--sd-accent); }
+.sd-root .xd-error-inline { color: #ffb0ba; }
+.sd-root .xd-error-inline::before, .sd-root .sd-error-text::before { content: "! "; font-weight: 700; }
+
+/* \u2500\u2500 09 \xB7 Dialogs: quiet glass, crisp hierarchy \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+.sd-root .sd-overlay, .sd-root .sd-overlay2 {
+  background: radial-gradient(ellipse 48% 55% at 22% 3%, rgba(27, 109, 104, .27), transparent 68%), radial-gradient(ellipse 44% 55% at 96% 95%, rgba(69, 75, 153, .18), transparent 70%), rgba(2, 9, 15, .76);
+  backdrop-filter: blur(17px) saturate(110%);
+  animation: sd-fade .22s ease-out both;
+}
+.sd-root .sd-modal, .sd-root .sd-dialog {
+  border: 1px solid rgba(168, 233, 224, .21);
+  border-radius: 20px;
+  background: linear-gradient(155deg, rgba(16, 39, 49, .985) 0%, rgba(7, 24, 34, .992) 58%, rgba(6, 20, 31, .995) 100%);
+  color: #def2ef;
+  box-shadow: 0 34px 90px -13px rgba(0, 0, 0, .9), 0 0 0 1px rgba(255, 255, 255, .035) inset, 0 0 58px -30px rgba(100, 240, 207, .47);
+  animation: sd-dialog-in .29s cubic-bezier(.2, .8, .2, 1) both;
+}
+.sd-root .sd-modal-head, .sd-root .sd-dialog-head {
+  padding: 16px 22px;
+  gap: 12px;
+  border-bottom: 1px solid rgba(160, 224, 221, .11);
+  background: linear-gradient(95deg, rgba(100, 240, 207, .065), rgba(100, 240, 207, .012) 45%, transparent);
+  color: #effbf8;
+  font: 600 16px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  letter-spacing: .035em;
+}
+.sd-root .sd-dialog-head > div:first-child::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 3px; background: linear-gradient(145deg, #a5ffed, #4dd9c7); box-shadow: 0 0 12px rgba(100, 240, 207, .62); vertical-align: 2px; }
+.sd-root .sd-modal-title { gap: 8px; color: #effbf8; font: 600 16px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }
+.sd-root .sd-dialog-head .sd-iconbtn { margin: -3px -5px -3px 0; }
+.sd-root .sd-modal-body:hover {} /* marker for the live region; no extra box */
+.sd-root .sd-dialog-body { padding: 18px 22px; }
+.sd-root .sd-modal-foot, .sd-root .sd-dialog-foot { padding: 13px 22px; gap: 10px; border-top: 1px solid rgba(160, 224, 221, .1); background: rgba(3, 14, 22, .52); }
+.sd-root .sd-modal-message { color: #85a5ab; font-size: 10.5px; line-height: 1.65; }
+.sd-root .sd-modal-message.error { color: #ffacb7; }
+.sd-root .sd-modal-message.ok { color: #88e6d5; }
+.sd-root :is(.sd-modal-head, .sd-dialog-head) { overflow-wrap:anywhere; }
+.sd-root :is(.sd-modal-head, .sd-dialog-head) > :is(button, .sd-iconbtn) { flex:none; }
+.sd-root :is(.sd-modal-foot, .sd-dialog-foot) { flex:none; flex-wrap:wrap; align-items:center; justify-content:flex-end; }
+.sd-root .sd-modal-foot > :is(span, .sd-modal-message), .sd-root .sd-dialog-foot > span { flex:1 1 12rem; min-width:0; overflow-wrap:anywhere; max-height:18vh; overflow:auto; }
+.sd-root .sd-modal-actions { max-width:100%; justify-content:flex-end; }
+.sd-root :is(.sd-modal-foot, .sd-dialog-foot) .sd-btn { flex:none; max-width:100%; justify-content:center; overflow-wrap:anywhere; }
+.sd-root .sd-modal.small { max-height:100%; }
+.sd-root .sd-confirm-body { min-height:0; overflow:auto; overflow-wrap:anywhere; padding: 20px 22px; color: #b9d3d3; font-size: 12.5px; line-height: 1.8; }
+.sd-root .sd-confirm-count { color: #8df8e1; font-family: "Bahnschrift", "DIN Alternate", "Microsoft YaHei UI", sans-serif; font-size: 27px; font-weight: 700; margin-right: 5px; text-shadow: 0 0 18px rgba(100, 240, 207, .34); }
+
+/* Settings */
+.sd-root .sd-nav { gap: 4px; padding: 14px 10px; border-right: 1px solid rgba(160, 224, 221, .095); background: linear-gradient(180deg, rgba(3, 15, 24, .58), rgba(9, 30, 39, .22)); }
+.sd-root .sd-nav button { position: relative; padding: 9px 11px; border: 1px solid transparent; border-radius: 10px; color: #87a7ad; background: transparent; font-size: 12px; font-weight: 500; letter-spacing: .012em; transition: color .17s ease, background .17s ease, border-color .17s ease; }
+.sd-root .sd-nav button:hover { color: #d8f0ed; background: rgba(100, 240, 207, .065); }
+.sd-root .sd-nav button[aria-selected="true"] { border-color: rgba(100, 240, 207, .21); background-color: rgba(100, 240, 207, .07); background-image: linear-gradient(90deg, rgba(100, 240, 207, .155), rgba(100, 240, 207, .04)); color: #e9fff9; box-shadow: inset 2px 0 0 var(--sd-accent), inset 0 1px 0 rgba(255, 255, 255, .045); font-weight: 600; }
+.sd-root .sd-settings-pane { padding: 19px 24px 22px; background: radial-gradient(ellipse 52% 48% at 100% 0%, rgba(100, 240, 207, .045), transparent 70%); }
+.sd-root .sd-pane-title { margin: 0 0 5px; color: #e9faf6; font: 600 17px/1.45 "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; letter-spacing: .035em; }
+.sd-root .sd-pane-sub { margin-bottom: 12px; color: #83a3a9; font-size: 11px; line-height: 1.75; }
+.sd-root .sd-setting { align-items: flex-start; flex-wrap:wrap; gap:8px 24px; padding: 14px 0; border-bottom: 1px solid rgba(165, 226, 220, .075); }
+.sd-root .sd-setting-label { color: #d3ece9; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; }
+.sd-root .sd-setting-desc { max-width: 540px; color: #819fa6; font-size: 10.5px; line-height: 1.72; }
+
+.sd-root .sd-setting-info { flex:1 1 14rem; overflow-wrap:anywhere; }
+.sd-root .sd-setting-heading { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 9px; margin-bottom:4px; }
+
+.sd-root .sd-setting-control { padding-top:2px; max-width:100%; gap:7px; }
+.sd-root .sd-setting-text .sd-setting-control { flex:1 1 100%; min-width:0; }
+.sd-root .sd-setting-text .sd-string-setting { width:100%; min-width:0; }
+.sd-root .sd-setting-text .sd-setting-desc { max-width:none; }
+.sd-root .sd-setting select { min-width: 110px; height: 32px; padding: 5px 10px; border: 1px solid rgba(155, 221, 218, .18); border-radius: 9px; background: rgba(5, 19, 28, .78); color: #dcefef; font-size: 11.5px; transition: border-color .18s ease, box-shadow .18s ease; }
+.sd-root .sd-setting select:hover { border-color: rgba(141, 229, 221, .35); }
+.sd-root .sd-setting select:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; border-color: rgba(100, 240, 207, .52); }
+.sd-root .sd-switch { width: 40px; height: 22px; border: 1px solid rgba(155, 216, 217, .23); border-radius: 999px; background: rgba(5, 19, 28, .9); box-shadow: inset 0 2px 5px rgba(0, 0, 0, .3); transition: background .22s ease, border-color .22s ease, box-shadow .22s ease; }
+.sd-root .sd-switch::before { top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #86a9ae; box-shadow: 0 1px 3px rgba(0, 0, 0, .47), inset 0 1px 0 rgba(255, 255, 255, .32); transition: transform .23s cubic-bezier(.3, 1.3, .5, 1), background .2s ease; }
+.sd-root .sd-switch:checked { border-color: rgba(157, 255, 236, .5); background: linear-gradient(135deg, #34cbb3, #5ce1cf); box-shadow: 0 0 17px -4px rgba(100, 240, 207, .57), inset 0 2px 4px rgba(6, 82, 76, .24); }
+.sd-root .sd-switch:checked::before { transform: translateX(18px); background: #f0fffb; box-shadow: 0 1px 4px rgba(1, 60, 55, .5); }
+.sd-root .sd-switch:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 3px; }
+.sd-root .sd-apply-tag { padding: 3px 6px; border: 1px solid rgba(145, 215, 213, .19); border-radius: 999px; background: rgba(145, 215, 213, .05); color: #96b8bc; font-size: 9px; letter-spacing: .025em; }
+.sd-root .sd-apply-tag.deferred { border-color: rgba(255, 193, 107, .22); background: rgba(255, 193, 107, .07); color: #efca8f; }
+
+/* Connection manager, editors, import and storage contents */
+.sd-root .sd-manager-toolbar { gap: 7px; padding: 11px 15px; border-bottom: 1px solid rgba(160, 224, 221, .1); background: rgba(3, 15, 24, .32); }
+.sd-root .sd-manager-toolbar .sd-btn { padding: 6px 10px; }
+.sd-root .sd-manager-toolbar label { color: #93b0b4; font-size: 10.5px !important; gap: 5px !important; letter-spacing: .015em; }
+.sd-root .sd-manager-toolbar .sd-input { max-width: 238px; height: 32px; }
+.sd-root .sd-tree-pane { gap: 3px; padding: 11px 9px; border-right: 1px solid rgba(160, 224, 221, .095); background: linear-gradient(180deg, rgba(3, 15, 24, .43), rgba(7, 25, 35, .22)); }
+.sd-root .sd-tree-pane .sd-row { min-height: 34px; }
+.sd-root .sd-table th { background: rgba(8, 25, 36, .98); }
+.sd-root .sd-table td { padding: 8px 10px; border-bottom: 1px solid rgba(164, 224, 221, .065); }
+.sd-root .sd-table th .sd-th-btn { padding: 9px 11px; color: #8aacb1; font-size: 10.5px; font-weight: 600; letter-spacing: .055em; }
+.sd-root .sd-table tbody tr[data-kind="folder"] td { color: #d7b988; }
+.sd-root .sd-table tr:hover td { background: rgba(100, 240, 207, .045); }
+.sd-root .sd-table tr[data-selected="true"] td { background: linear-gradient(90deg, rgba(100, 240, 207, .15), rgba(122, 217, 255, .055)); }
+.sd-root .sd-col-resizer { width: 9px; }
+.sd-root .sd-col-resizer::after { content: ""; position: absolute; right: 0; top: 22%; bottom: 22%; width: 1px; background: rgba(155, 225, 221, .13); transition: background .16s ease, box-shadow .16s ease; }
+.sd-root .sd-col-resizer:hover::after { background: var(--sd-accent); box-shadow: 0 0 8px rgba(100, 240, 207, .48); }
+.sd-root .sd-name-cell button { color: #cfeeed; }
+.sd-root .sd-menu { min-width: 178px; padding: 6px; border: 1px solid rgba(167, 229, 224, .21); border-radius: 13px; background: linear-gradient(155deg, rgba(18, 44, 54, .995), rgba(6, 23, 33, .997)); box-shadow: 0 22px 60px -12px rgba(0, 0, 0, .9), 0 0 25px -18px rgba(100, 240, 207, .45); animation: sd-menu-in .16s ease-out both; }
+.sd-root .sd-menu button { padding: 8px 11px; border-radius: 8px; color: #bad5d5; font-size: 11.5px; transition: background .14s ease, color .14s ease; }
+.sd-root .sd-menu button:hover:not(:disabled), .sd-root .sd-menu button:focus-visible { background: rgba(100, 240, 207, .105); color: #ecfff9; }
+.sd-root .sd-menu hr { border-top-color: rgba(165, 224, 221, .12); margin: 5px 3px; }
+.sd-root .sd-editor-tabs { gap: 6px; margin-bottom: 14px; }
+.sd-root .sd-editor-tabs button { padding: 6px 11px; border: 1px solid rgba(152, 221, 217, .12); border-radius: 9px; background: rgba(151, 219, 215, .035); color: #92b2b6; font-size: 11.5px; transition: color .18s ease, background .18s ease, border-color .18s ease; }
+.sd-root .sd-editor-tabs button:hover { color: #e1f9f5; background: rgba(100, 240, 207, .075); }
+.sd-root .sd-editor-tabs button[aria-selected="true"] { border-color: rgba(100, 240, 207, .26); background: linear-gradient(135deg, rgba(100, 240, 207, .17), rgba(122, 217, 255, .08)); color: #e9fff9; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
+.sd-root .sd-form-grid { gap: 12px 16px; }
+.sd-root .sd-field { gap: 5px; color: #a5c4c5; font-size: 11.5px; font-weight: 500; letter-spacing: .018em; }
+.sd-root .sd-field small { color: #7d9ca3; font-size: 10px; font-weight: 400; line-height: 1.65; }
+.sd-root .sd-field [aria-invalid="true"] { border-color: rgba(255, 142, 158, .65); box-shadow: 0 0 0 3px rgba(255, 142, 158, .07); }
+.sd-root .sd-fp { margin: 6px 0; padding: 9px 11px; border: 1px solid rgba(149, 218, 216, .095); border-radius: 9px; background: rgba(2, 13, 21, .55); color: #a8d2d0; font-size: 11px; line-height: 1.65; }
+.sd-root .sd-warn { margin: 10px 0; padding: 10px 12px; border-left: 3px solid rgba(255, 193, 107, .87); border-radius: 10px; background: linear-gradient(90deg, rgba(255, 193, 107, .1), rgba(255, 193, 107, .02)); color: #f4d8a3; line-height: 1.7; }
+.sd-root .sd-error-text { color: #ffb0ba; font-size: 11.5px; line-height: 1.65; }
+.sd-root .sd-ok-text { color: #8ee9d5; font-size: 11.5px; line-height: 1.65; }
+.sd-root .sd-saved-pill { border: 1px solid rgba(100, 240, 207, .15); background: rgba(100, 240, 207, .085); color: #91e6d5; }
+.sd-root .sd-storage-body > .xd-tool.xd-storage { background: linear-gradient(155deg, rgba(11, 31, 42, .84), rgba(6, 22, 32, .94)); color: #c6dfdd; }
+.sd-root .sd-key-help, .sd-root .sd-layout-pop { border: 1px solid rgba(162, 230, 224, .19); border-radius: 15px; background: linear-gradient(155deg, rgba(17, 43, 53, .992), rgba(6, 23, 33, .996)); color: #b8d2d3; box-shadow: 0 24px 58px -12px rgba(0, 0, 0, .86), 0 0 30px -18px rgba(100, 240, 207, .42); backdrop-filter: blur(18px); animation: sd-menu-in .19s ease-out both; }
+.sd-root .sd-layout-field { color: #94b4b7; font-size: 11px; line-height: 1.5; }
+.sd-root .sd-layout-field output { color: #93eedf; font-family: "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-variant-numeric: tabular-nums; }
+.sd-root .sd-layout-field input[type="range"] { accent-color: #5ce6cf; }
+.sd-root .sd-layout-actions { color: #88a8ad !important; }
+.sd-root .sd-toast { right: 18px; bottom: 17px; max-width: min(460px, calc(100% - 32px)); padding: 11px 16px; border: 1px solid rgba(100, 240, 207, .34); border-radius: 12px; background: linear-gradient(145deg, rgba(17, 50, 55, .98), rgba(6, 26, 36, .985)); color: #dcfff7; box-shadow: 0 20px 46px -12px rgba(0, 0, 0, .86), 0 0 29px -15px rgba(100, 240, 207, .62), inset 0 1px 0 rgba(255, 255, 255, .065); backdrop-filter: blur(16px); font-size: 12px; font-weight: 500; line-height: 1.55; animation: sd-toast-in .27s cubic-bezier(.2, .9, .25, 1.1) both; }
+.sd-root .sd-toast.error { border-color: rgba(255, 142, 158, .53); background: linear-gradient(145deg, rgba(70, 31, 44, .98), rgba(34, 18, 29, .985)); color: #ffd6dc; box-shadow: 0 20px 46px -12px rgba(0, 0, 0, .86), 0 16px 31px -17px rgba(255, 142, 158, .55); }
+
+/* \u2500\u2500 10 \xB7 Motion: ambient, purposeful, all opt-out safe \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+@keyframes sd-tide {
+  0% { transform: translate3d(-2%, -1%, 0) scale(.96); opacity: .58; }
+  55% { transform: translate3d(2%, 2%, 0) scale(1.03); opacity: .88; }
+  100% { transform: translate3d(5%, 5%, 0) scale(1.09); opacity: 1; }
+}
+@keyframes sd-breathe-mint {
+  0%, 100% { box-shadow: 0 0 8px rgba(100, 240, 207, .68), 0 0 0 0 rgba(100, 240, 207, .35); }
+  50% { box-shadow: 0 0 13px rgba(100, 240, 207, .92), 0 0 0 4px rgba(100, 240, 207, 0); }
+}
+@keyframes sd-breathe-amber {
+  0%, 100% { box-shadow: 0 0 7px rgba(255, 193, 107, .3); opacity: .82; }
+  50% { box-shadow: 0 0 11px rgba(255, 193, 107, .55); opacity: 1; }
+}
+@keyframes sd-tools-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sd-panel-in {
+  from { opacity: 0; transform: translateY(7px) scale(.996); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes sd-fade {
+  from { opacity: 0; backdrop-filter: blur(3px); }
+  to { opacity: 1; backdrop-filter: blur(17px) saturate(110%); }
+}
+@keyframes sd-dialog-in {
+  from { opacity: 0; transform: translateY(12px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes sd-menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.987); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes sd-toast-in {
+  from { opacity: 0; transform: translateY(9px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes sd-orbit {
+  from { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(1.045); }
+  to { transform: rotate(360deg) scale(1); }
+}
+@keyframes sd-caret {
+  0%, 48% { opacity: .94; }
+  49%, 100% { opacity: .24; }
+}
+
+/* \u2500\u2500 11 \xB7 Fit the smaller windows without sacrificing type \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+@media (max-width: 900px) {
+  .sd-root .sd-shell { padding: 7px 8px; gap: 6px; }
+  .sd-root .sd-top { padding: 1px 2px 2px; gap: 9px 10px; }
+  .sd-root .sd-mark { width: 38px; height: 38px; }
+  .sd-root .sd-title { font-size: 20px; }
+  .sd-root .sd-sub { font-size: 8.5px; letter-spacing: .125em; }
+  .sd-root .sd-badge { height: 28px; padding: 0 9px; font-size: 10px; }
+  .sd-root .sd-top .sd-actions > .sd-btn { min-height: 28px; padding: 4px 8px; font-size: 10.5px; }
+  .sd-root .sd-modal-head, .sd-root .sd-dialog-head { padding: 14px 17px; }
+  .sd-root .sd-dialog-body { padding: 15px 17px; }
+  .sd-root .sd-modal-foot, .sd-root .sd-dialog-foot { padding: 11px 17px; }
+  .sd-root .sd-settings-pane { padding: 16px 18px; }
+  .sd-root .sd-manager-toolbar { padding: 9px 11px; }
+}
+@media (max-width: 640px) {
+  .sd-root .sd-shell { padding: 6px; }
+  .sd-root .sd-brand { align-items: flex-start; gap: 8px; min-width: 0; }
+  .sd-root .sd-brand > div:last-child { min-width: 0; }
+  .sd-root .sd-mark { width: 32px; height: 32px; }
+  .sd-root .sd-title { font-size: 17px; line-height: 1.18; letter-spacing: .025em; white-space: normal; overflow-wrap: anywhere; }
+  .sd-root .sd-sub { margin-top: 3px; font-size: 8.5px; line-height: 1.5; letter-spacing: .06em; white-space: normal; }
+  .sd-root .sd-sub::before { display: none; }
+  .sd-root .sd-top { align-items: flex-start; }
+  .sd-root .sd-actions { flex: 1 1 100%; justify-content: flex-start; gap: 4px; }
+  .sd-root .sd-badge { margin-right: 1px; }
+  .sd-root .sd-top .sd-actions > .sd-btn { padding: 4px 7px; }
+  .sd-root .sd-zone { border-radius: 15px; }
+  .sd-root .sd-zone-title { font-size: 12px; letter-spacing: .025em; }
+  .sd-root .sd-zone-actions .sd-pill { display: none; }
+  .sd-root .sd-screen:not(.xd-term-screen) { padding: 10px 12px; }
+  .sd-root .sd-screen:not(.xd-term-screen)::after { width: 170px; height: 170px; margin-top: -85px; right: -20px; opacity: .8; }
+  .sd-root .sd-screen-hint { padding-left: 15px; font-size: 11.5px; line-height: 1.8; }
+  .sd-root .sd-foot { padding: 6px 3px 0; font-size: 9.5px; gap: 5px 10px; }
+  .sd-root .sd-modal, .sd-root .sd-dialog { border-radius: 17px; }
+  .sd-root .sd-modal-main { grid-template-rows: auto minmax(0, 1fr); align-content: normal; }
+  .sd-root .sd-dialog-head { font-size: 15px; }
+  .sd-root .sd-setting { gap: 8px 14px; padding: 12px 0; }
+  .sd-root .sd-x-tool, .sd-root .xd-tool { padding: 6px 7px; }
+}
+/* The in-product preference covers decorative pseudo-elements too (not only real elements). */
+.sd-root[data-reduce-motion="true"]::before, .sd-root[data-reduce-motion="true"]::after, .sd-root[data-reduce-motion="true"] *::before, .sd-root[data-reduce-motion="true"] *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .sd-root::before, .sd-root::after, .sd-root .sd-screen:not(.xd-term-screen)::before, .sd-root .sd-screen:not(.xd-term-screen)::after, .sd-root .sd-zone::before, .sd-root .xd-monitor .sd-metric::before, .sd-root .sd-zone, .sd-root .sd-dot, .sd-root .sd-dialog, .sd-root .sd-modal, .sd-root .sd-overlay, .sd-root .sd-overlay2, .sd-root .sd-menu, .sd-root .sd-toast, .sd-root .xd-term-cursor, .sd-root .sd-screen:not(.xd-term-screen)::after { animation: none !important; }
+  .sd-root *, .sd-root *::before, .sd-root *::after { transition-duration: .001ms !important; }
+}
+
+
+/* Shared editor geometry. Checkboxes must never inherit full-width text-field sizing. */
+.sd-root .sd-dialog input:is([type=checkbox],[type=radio]) { flex:none; width:15px; height:15px; padding:0; margin:0; accent-color:var(--sd-accent); }
+.sd-root .sd-form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.sd-root .sd-dialog :is(.sd-field, .sd-field label, .sd-form-grid > *) { min-width:0; overflow-wrap:anywhere; }
+.sd-root .sd-form-grid > .wide { grid-column:1/-1; }
+.sd-root .sd-exec-options { border:1px solid var(--sd-border); border-radius:12px; padding:14px 16px; }
+.sd-root .sd-exec-toggle { display:flex; align-items:center; gap:9px; width:fit-content; color:var(--sd-text); font-size:14px; font-weight:600; cursor:pointer; }
+.sd-root #sd-exec-help { margin:8px 0 0 24px; color:var(--sd-muted); font-size:12px; line-height:1.7; }
+.sd-root #sd-exec-help p { margin:4px 0 0; }
+
+.sd-root .sd-dialog.sd-manager { position:relative; width:min(1180px,100%); min-width:0; max-height:100%; }
+.sd-root .sd-manager .sd-menu { position:absolute; max-height:calc(100% - 8px); overflow:auto; }
+.sd-root .sd-manager-toolbar { flex:none; max-height:36vh; overflow:auto; gap:9px 16px; }
+.sd-root .sd-manager-toolbar > div { display:flex; align-items:center; gap:7px; flex-wrap:wrap; min-width:0; }
+.sd-root .sd-manager-toolbar .sd-manager-filters { gap:12px; }
+.sd-root .sd-manager-toolbar label { white-space:nowrap; cursor:pointer; min-height:30px; }
+.sd-root .sd-manager-toolbar .sd-btn { white-space:nowrap; min-height:32px; }
+.sd-root .sd-manager-toolbar .sd-manager-search { flex:1 0 min(245px,100%); flex-wrap:nowrap; justify-content:flex-end; }
+.sd-root .sd-manager-search .sd-input { min-width:0; max-width:none; flex:1; }
+.sd-root .sd-manager-main { grid-template-columns:clamp(135px,16vw,190px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+.sd-root .sd-manager .sd-table { width:100%; min-width:600px; }
+.sd-root .sd-manager col:nth-child(1) { width:23%; }
+.sd-root .sd-manager col:nth-child(2) { width:25%; }
+.sd-root .sd-manager col:nth-child(3) { width:10%; }
+.sd-root .sd-manager col:nth-child(4) { width:17%; }
+.sd-root .sd-table th .sd-th-btn { display:block; padding-inline:10px; font-size:12px; }
+.sd-root .sd-table .sd-name-cell button { min-width:0; font:inherit; }
+.sd-root .sd-search-path { max-width:50%; overflow:hidden; text-overflow:ellipsis; }
+.sd-root .sd-table tr[aria-selected] { scroll-margin-top:40px; }
+.sd-root .sd-tree-pane .sd-row { flex:none; }
+@media (max-width:800px) {
+  .sd-root .sd-overlay2 { padding:10px; }
+  .sd-root .sd-manager-main { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+  .sd-root .sd-tree-pane { flex-direction:row; border:0; border-bottom:1px solid var(--sd-border); }
+  .sd-root .sd-tree-pane .sd-row { width:auto; max-width:60vw; white-space:nowrap; }
+}
+@media (max-width:560px) {
+  .sd-root .sd-form-grid { grid-template-columns:minmax(0,1fr); }
+  .sd-root .sd-dialog-foot > span { flex-basis:100%; }
+  .sd-root .sd-manager-toolbar { max-height:32vh; }
+  .sd-root #sd-exec-help { margin-left:0; }
+}
+
+
+/* Stage 05 \xB7 host editor program chooser */
+
+.sd-root .sd-editor-program-control { display:flex; flex-direction:column; gap:7px; width:100%; min-width:0; }
+.sd-root .sd-program-row { display:flex; flex-wrap:wrap; align-items:center; gap:7px; min-width:0; }
+.sd-root .sd-program-row .sd-string-setting { flex:1 1 240px; width:auto; min-width:180px; max-width:100%; }
+.sd-root .sd-program-row .sd-btn { flex:0 0 auto; min-height:32px; padding:6px 10px; white-space:nowrap; }
+.sd-root .sd-program-status { color:#8aa9ad; font-size:10.5px; line-height:1.65; overflow-wrap:anywhere; }
+.sd-root .sd-program-status[data-program-mode="custom"] { color:#b9d9d6; }
+.sd-root .sd-program-picker { width:min(760px,96vw); height:min(88vh,670px); min-width:0; min-height:0; }
+.sd-root .sd-program-picker .sd-dialog-body { display:flex; flex-direction:column; gap:10px; overflow-y:auto; min-width:0; }
+.sd-root .sd-program-picker .sd-dialog-body > * { flex:none; min-width:0; }
+.sd-root .sd-program-picker-note, .sd-root .sd-program-selection, .sd-root .sd-program-picker small { margin:0; color:var(--sd-muted); font-size:12px; line-height:1.55; overflow-wrap:anywhere; }
+.sd-root .sd-program-places, .sd-root .sd-program-nav, .sd-root .sd-program-filter { display:flex; align-items:center; gap:6px; }
+.sd-root .sd-program-places { flex-wrap:wrap; color:var(--sd-muted); font-size:12px; }
+.sd-root .sd-program-arrows, .sd-root .sd-program-drives { display:flex; align-items:center; gap:5px; flex:none; }
+.sd-root .sd-program-nav .sd-select { flex:none; width:72px; min-width:0; height:34px; padding:4px 6px; cursor:pointer; }
+.sd-root .sd-program-places .sd-btn { padding:3px 8px; min-height:30px; font-size:16px; }
+.sd-root .sd-program-place { padding:5px 10px; min-height:30px; border:1px solid var(--sd-border); border-radius:8px; background:var(--sd-field); color:var(--sd-text); font:inherit; cursor:pointer; }
+.sd-root .sd-program-place:hover, .sd-root .sd-program-picker button[role="option"]:hover { background:var(--sd-panel2); }
+.sd-root .sd-program-place[aria-current], .sd-root .sd-program-picker button[role="option"][aria-selected="true"] { border-color:var(--sd-accent); color:var(--sd-accent); background:var(--sd-panel2); }
+.sd-root .sd-program-nav .sd-btn { flex:none; min-width:34px; min-height:34px; padding:5px 9px; }
+.sd-root .sd-program-nav button[type="button"] { font-size:16px; }
+.sd-root .sd-program-nav .sd-input { flex:1 1 0; min-width:0; }
+.sd-root .sd-program-filter span, .sd-root .sd-program-list button span:nth-child(2) { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sd-root .sd-program-filter span { color:var(--sd-muted); font-size:12px; }
+.sd-root .sd-program-filter .sd-input { width:min(52%,190px); min-width:0; height:30px; }
+.sd-root .sd-program-picker .sd-dialog-body > .sd-program-list { flex:1 1 auto; min-height:112px; overflow:auto; padding:4px; border:1px solid var(--sd-border); border-radius:10px; background:var(--sd-field); }
+.sd-root .sd-program-list p { text-align:center; color:var(--sd-muted); font-size:13px; }
+.sd-root .sd-program-picker button[role="option"] { display:flex; align-items:center; text-align:left; width:100%; min-height:34px; gap:10px; padding:6px 9px; background:transparent; color:var(--sd-text); border:1px solid transparent; border-radius:7px; cursor:pointer; font:inherit; font-size:13px; }
+.sd-root .sd-program-list button span:first-child { width:18px; text-align:center; color:var(--sd-accent); }
+.sd-root .sd-program-list button small { flex:none; font-size:11px; }
+.sd-root .sd-program-picker button[role="option"]:focus-visible { outline:2px solid var(--sd-focus); outline-offset:-2px; }
+.sd-root .sd-program-selection { max-height:3.2em; overflow:auto; }
+@media (max-width:480px) {
+  .sd-root .sd-program-nav { flex-wrap:wrap; }
+  .sd-root .sd-program-arrows { flex-basis:100%; }
+  .sd-root .sd-program-picker .sd-dialog-foot { padding:9px 12px; }
+}
+@media (max-width:640px) {
+
+  .sd-root .sd-program-row .sd-string-setting { flex-basis:100%; min-width:0; width:100%; }
+  .sd-root .sd-program-row .sd-btn { flex:1 1 auto; }
+  .sd-root .sd-program-picker .sd-dialog-body { padding:14px; }
+}
+
+/* Session tabs and reconnect actions */
+.sd-integer-control { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.sd-integer-control input { width:110px; background:#07111a; color:var(--sd-text,#d8e8ef); border:1px solid var(--sd-border,#1c3040); border-radius:8px; padding:7px 9px; font:inherit; }
+.sd-integer-control input[aria-invalid=true] { border-color:#e78274; outline-color:#e78274; }
+.sd-setting .sd-string-setting { width: min(280px, 38vw); min-width: 180px; background:#07111a; color:var(--sd-text,#d8e8ef); border:1px solid var(--sd-border,#1c3040); border-radius:8px; padding:7px 9px; font:inherit; font-size:12px; }
+.sd-range-hint { font-size:11px; color:var(--sd-muted,#8ca6b5); }
+.sd-session-connect .sd-tabs-list { position:relative; display:flex; flex-direction:column; gap:4px; flex:0 0 auto; min-height:44px; max-height:clamp(80px,42%,340px); overflow-y:auto; overscroll-behavior:contain; padding:2px 4px 4px 2px; scrollbar-gutter:stable }
+.sd-tabs-list .sd-session-tab { position:relative; display:flex; flex:none; align-items:center; gap:4px; width:100%; min-height:36px; padding:2px 3px 2px 1px; border:1px solid var(--sd-border,#2a4051); border-radius:7px; background:#ffffff05; color:var(--sd-text); white-space:normal; font-size:11px; cursor:default; user-select:none }
+.sd-tabs-list .sd-session-tab:hover { border-color:#48657d; background:#ffffff0b }
+.sd-tabs-list .sd-session-tab.sd-tab-selected { background:rgba(108,199,255,.14); border-color:var(--sd-accent,#6cc7ff); box-shadow:inset 3px 0 var(--sd-accent,#6cc7ff) }
+.sd-tabs-list .sd-session-tab-main { display:flex; align-items:center; gap:6px; flex:1 1 auto; min-width:0; background:transparent; border:0; color:inherit; text-align:left; padding:6px 2px; font:inherit; cursor:pointer; border-radius:4px }
+.sd-tabs-list .sd-session-tab-main:focus-visible { outline:2px solid var(--sd-accent,#6cc7ff); outline-offset:1px }
+.sd-tabs-list .sd-drag-handle { flex:none; color:var(--sd-muted); font-size:11px; letter-spacing:-3px; padding:0 1px; cursor:grab }
+.sd-tabs-list .sd-tab-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1 1 auto; font-weight:600 }
+.sd-tabs-list .sd-state-label { flex:none; font-size:10px; line-height:1.3; white-space:nowrap }
+.sd-tabs-list .sd-state-dot { display:inline-block; flex:none; width:8px; height:8px; border-radius:50%; background:#8395a4; box-shadow:0 0 0 1px #ffffff20 }
+.sd-tabs-list .sd-state-connected { background:#3ddc97; box-shadow:0 0 5px #3ddc9790 }
+.sd-tabs-list .sd-state-connecting { background:#ffd166; box-shadow:0 0 5px #ffd16680 }
+.sd-tabs-list .sd-state-failed { background:#ff6b6b; box-shadow:0 0 5px #ff6b6b90 }
+.sd-tabs-list .sd-state-disconnected { background:#9fb3c8 }
+.sd-tabs-list .sd-state-empty { background:transparent; border:1px solid #8395a4; box-sizing:border-box }
+.sd-tabs-list .sd-tab-status-failed .sd-state-label { color:#ff9b9b }
+.sd-tabs-list .sd-tab-status-disconnected .sd-state-label { color:#b9c9d7 }
+.sd-tabs-list .sd-tab-status-connected .sd-state-label { color:#7ee7b6 }
+.sd-tabs-list .sd-tab-status-connecting .sd-state-label { color:#ffd78a }
+.sd-tabs-list .sd-tab-dragging { opacity:.42 }
+.sd-tabs-list .sd-drop-before::before,.sd-tabs-list .sd-drop-after::after { content:""; position:absolute; left:2px; right:2px; height:3px; border-radius:3px; background:var(--sd-accent,#6cc7ff); box-shadow:0 0 8px #6cc7ff90; z-index:2; pointer-events:none }
+.sd-tabs-list .sd-drop-before::before { top:-3px }
+.sd-tabs-list .sd-drop-after::after { bottom:-3px }
+.sd-tabs-list.sd-tab-auto-scrolling { scrollbar-color:var(--sd-accent) transparent }
+.sd-tabs-list .sd-unread { flex:none; color:var(--sd-accent); font-size:9px }
+.sd-tab-menu { display:flex; flex-direction:column; width:min(210px,96vw); max-height:calc(100vh - 12px); overflow:auto; padding:5px; border:1px solid #49667f; border-radius:9px; background:#102131; color:#e2edf5; box-shadow:0 12px 32px #000b; font-size:12px }
+.sd-tab-menu button { appearance:none; border:0; border-radius:5px; background:transparent; color:inherit; text-align:left; padding:7px 10px; font:inherit; cursor:pointer }
+.sd-tab-menu button:hover:not(:disabled),.sd-tab-menu button:focus-visible { background:#24445e; outline:1px solid #6cc7ff }
+.sd-tab-menu button:disabled { opacity:.42; cursor:default }
+.xd-term-status { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+
+/* Stage 06: workbench layout, docking, collapse, maximize, drag/drop */
+.sd-root .sd-zone-head[draggable="true"], .sd-root .sd-tabs-row[draggable="true"] { cursor: grab; }
+.sd-root .sd-zone.sd-drop-target { outline: 2px dashed var(--sd-accent); outline-offset: -4px; box-shadow: 0 0 0 4px #24bfa824, 0 18px 44px -26px #24bfa8; }
+.sd-root .sd-zone.sd-drop-target::after { content: "\u4EA4\u6362 / \u79FB\u5230\u8FD9\u91CC"; position: absolute; right: 10px; top: 7px; z-index: 4; font-size: 10px; color: #d7fff6; background: #0e3e3aee; border: 1px solid #2e9d91; border-radius: 6px; padding: 3px 6px; pointer-events: none; }
+.sd-root .sd-tabs-row { display: flex; align-items: center; gap: 4px; flex: none; min-width: 0; border-bottom: 1px solid var(--sd-border); background: #ffffff02; }
+.sd-root .sd-tabs-row .sd-tabs { flex: 1 1 auto; min-width: 0; overflow-x: auto; border-bottom: none; }
+.sd-root .sd-tab-tools { display: flex; align-items: center; gap: 4px; flex: none; padding: 0 6px 5px 0; }
+.sd-root .sd-tab-action { padding: 4px 7px; font-size: 10.5px; white-space: nowrap; }
+.sd-root .sd-zone.sd-collapsed .sd-zone-head { display: none; }
+.sd-root .sd-zone.sd-collapsed .sd-tools-body { flex: none; min-height: 0; padding: 0; overflow: hidden; }
+.sd-root .sd-zone.sd-collapsed .sd-tools-body > .sd-body { display: none; }
+.sd-root .sd-zone.sd-collapsed .sd-tabs-row { border-bottom: none; border-radius: 0 0 17px 17px; }
+.sd-root .sd-zone.sd-maximized { height: 100%; }
+.sd-root .sd-zone-maximized .sd-tools-body > .sd-body { flex: 1 1 auto; min-height: 0; }
+.sd-root .sd-dock-col { min-width: 0; }
+.sd-root .sd-dock-strip { appearance: none; border: 1px dashed #3c6470; border-radius: 14px; background: linear-gradient(180deg, #102c35, #071821); color: var(--sd-accent); align-self: stretch; justify-self: stretch; min-width: 0; min-height: 0; padding: 10px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font: inherit; font-size: 13px; }
+.sd-root .sd-dock-strip:hover, .sd-root .sd-dock-strip:focus-visible { border-color: var(--sd-accent); background: #12333d; outline: none; box-shadow: 0 0 0 2px #24bfa833; }
+.sd-root .sd-dock-strip-text { writing-mode: vertical-rl; font-size: 10px; letter-spacing: 2px; color: #9ecac6; }
+.sd-root .sd-grid.stacked .sd-dock-strip { min-height: 46px; flex-direction: row; padding: 0 12px; }
+.sd-root .sd-grid.stacked .sd-dock-strip-text { writing-mode: horizontal-tb; }
+.sd-root .sd-grid.stacked .sd-dock-col { display: flex; flex-direction: column; gap: 8px; }
+.sd-root .sd-grid.stacked .sd-dock-col > .sd-zone { min-height: 200px; }
+.sd-root .sd-maximized > .sd-zone { min-height: 300px; }
+.sd-root .sd-layout-pop { display: grid; gap: 10px; }
+.sd-root .sd-layout-section { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+.sd-root .sd-layout-caption { font-size: 11px; font-weight: 620; color: #c6e8e4; }
+.sd-root .sd-preset-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.sd-root .sd-preset[aria-pressed="true"] { border-color: var(--sd-accent); color: #d6fff8; background: #24bfa81f; box-shadow: inset 0 0 0 1px #24bfa833; }
+.sd-root .sd-preset-note { font-size: 10.5px; color: var(--sd-muted); }
+.sd-root .sd-layout-fields { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.sd-root .sd-slot-grid { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 8px; }
+.sd-root .sd-slot-field select { width: 100%; box-sizing: border-box; border: 1px solid #38516a; border-radius: 7px; padding: 6px 8px; background: #0b1724; color: var(--sd-text); font-size: 12px; }
+.sd-root .sd-slot-field select:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }
+.sd-root .sd-panel-menu { width: min(238px, 96vw); }
+.sd-root .sd-menu-caption { padding: 7px 10px 4px; font-size: 10.5px; color: #9ebdc0; }
+.sd-root .sd-panel-menu button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sd-root .sd-panel-menu button[aria-current="true"]::after { content: "\u5F53\u524D"; font-size: 9px; color: #7ee9d4; border: 1px solid #2b716a; border-radius: 4px; padding: 1px 4px; }
+.sd-root .sd-menu-sep { height: 1px; margin: 5px 4px; background: #ffffff18; }
+.sd-root .xd-monitor-jumps { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.sd-root .xd-monitor-jumps button { appearance: none; border: 1px solid #2c5560; border-radius: 6px; background: #0c2530; color: #bfe9e3; font: inherit; font-size: 10.5px; padding: 4px 8px; cursor: pointer; }
+.sd-root .xd-monitor-jumps button:hover, .sd-root .xd-monitor-jumps button:focus-visible { border-color: var(--sd-accent); color: #e9fff9; outline: none; }
+.sd-root .sd-command-insert { white-space: nowrap; }
+.sd-root .sd-terminal-fullscreen { min-height: 100vh; background: #071019; padding: 0; }
+.sd-root .sd-fullscreen-shell { padding: 0; gap: 0; height: 100vh; width: 100vw; max-width: none; }
+.sd-root .sd-fullscreen-grid { flex: 1; min-height: 0; height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; }
+.sd-root .sd-fullscreen-grid > .sd-terminal { height: 100%; border-radius: 0; border: none; }
+.sd-root .sd-fullscreen-hint { position: fixed; right: 12px; bottom: 8px; z-index: 20; pointer-events: none; padding: 4px 8px; border-radius: 7px; background: #071019cc; border: 1px solid #274455; color: #9fc8cf; font-size: 10.5px; }
+.sd-root .sd-zone-actions-inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sd-root .sd-tabs-list .sd-session-tab.sd-tab-selected { background: color-mix(in srgb, var(--sd-accent) 20%, var(--sd-panel2)); border-color: var(--sd-accent); }
+
+.sd-root .sd-tabs-row .sd-tabs { background-color: var(--sd-panel, #0b1c26); background-image: linear-gradient(180deg, rgba(255,255,255,.018), rgba(2,14,23,.27)); }
+
+.sd-tab-rename-input { flex:1 1 auto; min-width:0; height:24px; padding:1px 6px; font:inherit; font-size:12px; }
+.xd-editor-session-name, .xd-transfer-session-name { font-size:11px; color:var(--sd-muted); }
+
+.sd-tabs-blank { flex:1 1 auto; min-height:18px; }
+\r
+/* Stage 06 \xB7 terminal panes (SES-10/11/12) */\r
+.sd-root .sd-pane-workspace { position:relative; display:flex; flex:1 1 0%; min-width:0; min-height:0; width:100%; height:100%; overflow:hidden; background:var(--sd-bg); }\r
+.sd-root .sd-pane-split { display:flex; flex:1 1 0%; min-width:0; min-height:0; overflow:hidden; }\r
+.sd-root .sd-pane-split-row { flex-direction:row; }\r
+.sd-root .sd-pane-split-col { flex-direction:column; }\r
+.sd-root .sd-pane { position:relative; display:flex; flex-direction:column; flex:1 1 0%; min-width:120px; min-height:60px; overflow:hidden; background:#07141d; opacity:.8; transition:opacity .14s ease, box-shadow .14s ease; }\r
+.sd-root .sd-pane[data-focused='true'] { opacity:1; box-shadow:inset 0 0 0 2px #57c8ff; z-index:2; }\r
+.sd-root .sd-pane[data-focused='false'] { box-shadow:inset 0 0 0 1px rgba(164,224,221,.12); }\r
+.sd-root .sd-pane-head { display:flex; align-items:center; gap:4px; flex:none; min-height:22px; padding:1px 4px 1px 3px; border-bottom:1px solid rgba(164,224,221,.12); background:linear-gradient(180deg, rgba(18,43,54,.96), rgba(9,25,35,.96)); color:var(--sd-muted); font-size:10.5px; line-height:1.4; user-select:none; }\r
+.sd-root .sd-pane-label { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#a9cdd0; letter-spacing:.02em; }\r
+.sd-root .sd-pane-drag-handle { flex:none; display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:5px; color:#87aab0; cursor:grab; touch-action:none; }\r
+.sd-root .sd-pane-drag-handle:hover { background:rgba(100,240,207,.13); color:#e9fff9; }\r
+.sd-root .sd-pane-drag-handle:active { cursor:grabbing; }\r
+.sd-root .sd-pane-head button { flex:none; display:inline-flex; align-items:center; justify-content:center; width:21px; height:18px; padding:0; border:1px solid transparent; border-radius:5px; background:transparent; color:#9dc0c4; font:inherit; font-size:11px; line-height:1; cursor:pointer; }\r
+.sd-root .sd-pane-head button:hover:not(:disabled) { background:rgba(100,240,207,.13); border-color:rgba(100,240,207,.25); color:#effffb; }\r
+.sd-root .sd-pane-head button:focus-visible { outline:2px solid var(--sd-focus); outline-offset:1px; }\r
+.sd-root .sd-pane-head button:disabled { opacity:.38; cursor:not-allowed; }\r
+.sd-root .sd-pane-body { display:flex; flex:1 1 0%; min-width:0; min-height:0; flex-direction:column; overflow:hidden; }\r
+.sd-root .sd-pane-body > .xd-term { flex:1 1 0%; min-width:0; min-height:0; height:auto; }\r
+.sd-root .sd-pane-divider { flex:none; position:relative; z-index:3; background:rgba(164,224,221,.12); touch-action:none; outline:none; }\r
+.sd-root .sd-pane-divider-row { width:6px; min-width:6px; cursor:col-resize; }\r
+.sd-root .sd-pane-divider-col { height:6px; min-height:6px; cursor:row-resize; }\r
+.sd-root .sd-pane-divider:hover, .sd-root .sd-pane-divider:focus-visible, .sd-root .sd-pane-divider[data-dragging='true'] { background:rgba(100,240,207,.55); box-shadow:0 0 10px rgba(100,240,207,.35); }\r
+.sd-root .sd-pane-drop { position:absolute; z-index:8; display:flex; align-items:center; justify-content:center; pointer-events:none; background:rgba(87,200,255,.24); border:2px solid #57c8ff; border-radius:8px; color:#e8fbff; font-size:12px; font-weight:600; letter-spacing:.04em; text-align:center; padding:8px; box-shadow:0 0 24px rgba(87,200,255,.35) inset; }\r
+.sd-root .sd-pane-drop-left { left:0; top:0; bottom:0; width:40%; }\r
+.sd-root .sd-pane-drop-right { right:0; top:0; bottom:0; width:40%; }\r
+.sd-root .sd-pane-drop-top { left:0; right:0; top:0; height:40%; }\r
+.sd-root .sd-pane-drop-bottom { left:0; right:0; bottom:0; height:40%; }\r
+.sd-root .sd-pane-drag-preview { position:fixed; z-index:200; pointer-events:none; padding:6px 12px; border:1px solid rgba(100,240,207,.45); border-radius:10px; background:rgba(8,27,37,.95); color:#e9fff9; font-size:12px; box-shadow:0 14px 34px -10px rgba(0,0,0,.8), 0 0 20px -10px rgba(100,240,207,.5); max-width:64vw; }\r
+.sd-root .sd-pane-maximized { overflow:hidden; }\r
+.sd-root .sd-pane-maximized > .sd-pane { flex:1 1 100% !important; }\r
+.sd-root .sd-pane-count { flex:none; display:inline-flex; align-items:center; padding:1px 5px; border:1px solid rgba(100,240,207,.28); border-radius:999px; background:rgba(100,240,207,.08); color:#a7f5e4; font-size:10px; line-height:1.3; font-variant-numeric:tabular-nums; }\r
+.sd-root .sd-pane-body .xd-term-capture { outline:none; }\r
+.sd-root .xd-command-all { white-space:nowrap; }\r
+.sd-root .sd-pane-maximized [data-max-hidden="true"] { display:none !important; }\r
+`;
 
   // src/client/file-browser.css
-  var file_browser_default = `/* Stage 04.1 FILE-01 and Stage 04.2 FILE-02: session-scoped SFTP dual-pane browsing, address bar, sorting and filtering. */
-/* The tool can be much narrower and shorter than the host window. */
-.xd-files.xd-tool { height:100%; min-height:0; overflow-x:hidden; overflow-y:auto; container:files / inline-size; }
-.xd-files .xd-files-toolbar { flex:none; align-items:center; gap:6px 12px; }
-.xd-files :is(.xd-files-navigation, .xd-files-transfers) { display:flex; flex-wrap:wrap; align-items:center; gap:5px; min-width:0; max-width:100%; }
-.xd-files .xd-files-navigation { flex:1 1 400px; }
-.xd-files .xd-files-navigation:has(.xd-file-search) { flex-basis:560px; }
-.xd-files .xd-files-transfers { margin-inline-start:auto; }
-.xd-files .xd-files-toolbar .sd-btn { flex:none; min-height:28px; padding:2px 8px; justify-content:center; white-space:nowrap; }
-.xd-files .xd-pathform { flex:1 1 230px; min-width:150px; }
-.xd-files .xd-path-input { min-width:80px; }
-.xd-files .sd-address { position:relative; display:flex; align-items:center; gap:4px; flex:1 1 230px; min-width:130px; max-width:100%; height:30px; padding:1px 2px 1px 7px; border:1px solid var(--sd-border,#29394d); border-radius:7px; background:var(--sd-field,#101b24); }
-.xd-files .sd-breadcrumb-list { display:flex; align-items:center; flex:1 1 auto; min-width:0; gap:1px; overflow:visible; white-space:nowrap; }
-.xd-files .sd-crumb-sep { flex:none; color:var(--sd-muted,#8ca6b5); font-size:10px; opacity:.62; }
-.xd-files .sd-crumb, .xd-files .sd-crumb-overflow { flex:none; min-width:24px; max-width:150px; min-height:24px; padding:1px 6px; border:1px solid transparent; border-radius:5px; color:#a7d9df; background:transparent; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.xd-files .sd-crumb:hover, .xd-files .sd-crumb-overflow:hover { color:#e9fffb; border-color:var(--sd-border,#29394d); background:#ffffff0b; }
-.xd-files .sd-crumb.current { color:#9bf5e2; background:#24bfa818; border-color:#24bfa83a; }
-.xd-files .sd-address-edit { flex:none; width:26px; height:24px; padding:0; border:1px solid transparent; border-radius:5px; color:var(--sd-muted,#8ca6b5); background:transparent; line-height:1; }
-.xd-files .sd-address-edit:hover { color:var(--sd-accent,#24bfa8); border-color:var(--sd-border,#29394d); background:#ffffff0b; }
-.xd-files .sd-address-breadcrumb { cursor:text; }
-.xd-files .sd-path-edit { flex:1 1 230px; min-width:170px; }
-.xd-files .sd-crumb-menu { position:absolute; z-index:25; top:calc(100% + 4px); left:0; display:flex; flex-direction:column; min-width:170px; max-width:min(380px,80vw); max-height:240px; padding:4px; overflow:auto; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 12px 28px #0008; }
-.xd-files .sd-crumb-menu [role=menuitem] { display:block; width:100%; padding:5px 8px; border:0; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }
-.xd-files .sd-crumb-menu [role=menuitem]:hover, .xd-files .sd-crumb-menu [role=menuitem]:focus-visible { background:#24bfa821; outline:1px solid #24bfa866; }
-.xd-files .xd-files-main { display:flex; flex:1 0 180px; min-height:180px; min-width:0; gap:7px; overflow:hidden; }
-.xd-files .xd-dir-pane { display:flex; flex-direction:column; flex:0 1 184px; min-width:112px; min-height:0; padding:5px 0; border:1px solid var(--sd-border,#29394d); border-radius:9px; background:#07111a55; overflow:hidden; }
-.xd-files .xd-dir-head { display:flex; justify-content:space-between; flex:none; padding:1px 8px 5px; border-bottom:1px solid #ffffff0d; color:#bed8df; font-size:11px; }
-.xd-files .xd-tree { flex:1 1 auto; min-height:0; margin:0; padding:4px 0; overflow:auto; list-style:none; }
-.xd-files .xd-tree-row { display:flex; align-items:center; gap:1px; min-width:max-content; padding-right:6px; border-left:2px solid transparent; }
-.xd-files .xd-tree-row.current { border-left-color:var(--sd-accent,#24bfa8); background:#24bfa815; }
-.xd-files .xd-tree-toggle { display:grid; place-items:center; flex:none; width:19px; height:23px; padding:0; border:0; border-radius:4px; color:var(--sd-muted,#8ca6b5); background:transparent; font:600 12px/1 monospace; }
-.xd-files .xd-tree-toggle:hover:not(:disabled) { color:var(--sd-accent,#24bfa8); background:#ffffff0c; }
-.xd-files .xd-tree-name { min-width:0; max-width:170px; padding:2px 3px; border:0; border-radius:4px; color:#b9d9df; background:transparent; text-align:left; font:500 11.5px/1.55 "Microsoft YaHei UI",sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.xd-files .xd-tree-row.current .xd-tree-name { color:#e4fffa; font-weight:650; }
-.xd-files .xd-tree-name:hover { color:#f1fffd; }
-.xd-files .xd-tree-status { flex:none; padding:4px 7px; border-top:1px solid #ffffff0b; }
-.xd-files .xd-files-pane { display:flex; flex-direction:column; flex:1 1 auto; min-width:0; min-height:0; gap:5px; overflow-x:hidden; overflow-y:auto; }
-.xd-files .xd-files-current { display:flex; align-items:baseline; flex:none; flex-wrap:wrap; gap:2px 6px; }
-.xd-files .xd-files-current > .xd-dim { margin-inline-start:auto; }
-.xd-files .xd-files-current code { flex:1 1 5em; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#9cebdc; font:500 11.5px/1.6 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }
-.xd-files .xd-files-error { display:block; flex:none; margin:0; }
-.xd-files .xd-files-error > * + * { margin-top:3px; }
-.xd-files .xd-files-state { display:grid; place-items:center; flex:1 1 auto; min-height:100px; padding:16px; border:1px dashed var(--sd-border,#29394d); border-radius:9px; color:var(--sd-muted,#8ca6b5); text-align:center; background:#07111a33; }
-.xd-files .xd-files-tablewrap { flex:1 1 auto; min-height:80px; }
-.xd-files .xd-files-table td, .xd-files .xd-files-table th { white-space:nowrap; }
-.xd-files .xd-files-table td:first-child { white-space:normal; overflow-wrap:anywhere; }
-.xd-files .xd-files-table tr:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }
-/* Decorative icons keep the button name, click target and keyboard semantics intact. */
-.sd-root [data-file-icon]::before {
-  content:""; display:inline-block; width:16px; height:16px; flex:0 0 16px;
-  vertical-align:-3px; mask-repeat:no-repeat; mask-position:center; mask-size:contain;
-  pointer-events:none;
-}
-.xd-files .xd-filename[data-file-icon]::before { margin-inline-end:5px; }
-.xd-directory-file[data-file-icon]::before { opacity:.7; }
-.xd-files .xd-files-table tr[aria-selected=true] .xd-filename { color:#e2fffa; }
-.xd-files .xd-file-search { display:flex; align-items:center; gap:2px; flex:0 1 204px; min-width:148px; }
-.xd-files .xd-file-search-input { flex:1 1 0; width:auto; min-width:90px; height:30px; padding:2px 8px; }
-.xd-files .xd-file-search-clear { flex:none; min-width:26px; padding:0 5px; font-size:16px; line-height:1; }
-.xd-files .xd-files-table thead th { padding:0; letter-spacing:normal; }
-.xd-files .xd-sort-button { display:inline-flex; align-items:center; gap:3px; width:100%; min-height:28px; padding:5px 8px; border:0; border-radius:0; color:inherit; background:transparent; font:inherit; letter-spacing:inherit; white-space:nowrap; cursor:pointer; }
-.xd-files .xd-sort-button:hover { color:#dcfffa; background:#ffffff0a; }
-.xd-files .xd-sort-button.active { color:#adf5e9; }
-.xd-files .xd-sort-button:focus-visible { outline:2px solid var(--sd-focus,#86f9e5); outline-offset:-2px; }
-.xd-files .xd-sort-arrow { color:var(--sd-accent,#64f0cf); font-size:11px; line-height:1; }
-.xd-files .xd-file-size, .xd-files .xd-file-perms, .xd-files .xd-file-mtime { font-variant-numeric:tabular-nums; }
-.xd-files .xd-files-table td.xd-mtime-updated { color:var(--sd-accent); }
-.xd-files .xd-file-type { color:#9fc6cc; }
-.xd-files .xd-files-table tr[data-broken=true] .xd-filename, .xd-files .xd-files-table tr[data-broken=true] .xd-file-type { color:var(--sd-danger,#ff8e9e); }
-.xd-files .xd-files-nomatch { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; color:#a8c5cb; }
-.xd-files .xd-files-nomatch strong { color:#d7ecee; font-size:13px; }
-.xd-files .xd-files-nomatch code { max-width:100%; padding:1px 5px; border-radius:4px; color:#a9f7ea; background:#ffffff0d; white-space:pre-wrap; overflow-wrap:anywhere; }
-.xd-files .xd-files-help { flex:none; min-width:0; }
-.xd-files :is(.xd-files-help, .xd-editor-scope-note) summary { padding:2px 0; cursor:pointer; color:var(--sd-muted); font-size:11px; }
-.xd-files :is(.xd-files-help, .xd-editor-scope-note) summary:focus-visible { outline:2px solid var(--sd-focus); outline-offset:-2px; }
-.xd-files .xd-files-help[open] { line-height:1.7; padding-bottom:6px; }
-.xd-files .xd-context-menu { position:fixed; z-index:10150; display:flex; flex-direction:column; gap:2px; min-width:188px; max-width:min(280px,calc(100vw - 8px)); padding:5px; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 14px 34px #000a, 0 0 0 1px #ffffff0a inset; }
-.xd-files .xd-context-item { display:block; width:100%; padding:6px 9px; border:1px solid transparent; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Microsoft YaHei UI",sans-serif; white-space:nowrap; }
-.xd-files .xd-context-item:hover, .xd-files .xd-context-item:focus-visible { background:#24bfa821; border-color:#24bfa866; outline:none; color:#effffb; }
-.xd-files .xd-context-item[data-menu-item=external-edit-target] { max-width:196px; overflow:hidden; text-overflow:ellipsis; }
-.xd-files .xd-context-item.danger { color:#ffabb5; }
-.xd-files .xd-context-item.danger:hover, .xd-files .xd-context-item.danger:focus-visible { background:#ff8e9e18; border-color:#ff8e9e55; color:#ffd0d6; }
- .xd-files .xd-context-item[aria-disabled="true"] { color:#8299a6; opacity:.78; cursor:not-allowed; }
- .xd-files .xd-context-item[aria-disabled="true"]:hover { color:#94acb8; background:#ffffff08; border-color:transparent; }
- .xd-files .xd-context-item[aria-disabled="true"]:focus-visible { opacity:1; color:#cfe3ec; background:#24bfa821; border-color:#24bfa866; outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }
-.xd-files .xd-delete-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }
-.xd-files .xd-delete-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
-.xd-files .xd-delete-notice-text strong { color:#dffdf6; font-weight:650; }
-.xd-files .xd-delete-notice[data-delete-status=cancelled] { border-left-color:#f0b965; background:#261f12cc; }
-.xd-files .xd-delete-notice[data-delete-status=failed], .xd-files .xd-delete-notice[data-delete-status=uncertain] { border-left-color:#ff8e9e; background:#2a151bd9; }
-.xd-files .xd-delete-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }
-.xd-files .xd-dialog-overlay { z-index:10060; padding:16px; }
-.xd-files .xd-file-dialog { width:min(500px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }
-.xd-files .xd-file-dialog .sd-dialog-body { flex:1 1 auto; min-height:0; overflow:auto; }
-.xd-files .xd-file-dialog .sd-dialog-head { padding:14px 19px; }
-.xd-files .xd-file-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; flex-wrap:wrap; }
-.xd-files .xd-dialog-desc { margin:0 0 12px; color:#c6dcdd; font-size:12px; line-height:1.75; overflow-wrap:anywhere; }
-.xd-files .xd-dialog-field { display:flex; flex-direction:column; gap:6px; color:#a9cacf; font-size:11.5px; }
-.xd-files .xd-dialog-hint { margin:9px 0 0; color:#829da7; font-size:10.5px; line-height:1.7; }
-.xd-files .xd-dialog-error { display:block; margin-top:9px; color:#ffb0ba; font-size:11.5px; line-height:1.65; overflow-wrap:anywhere; }
-.xd-files .xd-dialog-targets { margin:0 0 12px; padding:7px 10px 7px 26px; max-height:150px; overflow:auto; border:1px solid #88b9c529; border-radius:8px; background:#07111a80; color:#d8eeee; font-size:12px; line-height:1.8; }
-.xd-files .xd-dialog-targets li { overflow-wrap:anywhere; }
-.xd-files .xd-dialog-danger { margin:9px 0 0; color:#ffb7c0; font-size:12px; line-height:1.7; }
-.xd-files .xd-dialog-symlink { margin:9px 0 0; color:#f0cc91; font-size:12px; line-height:1.7; }
-.xd-files .xd-dialog-actions { justify-content:flex-end; }
-.xd-files .sd-dialog-foot .xd-dialog-hint { margin:0; text-align:left; }
-.xd-files .xd-delete-progress { display:flex; flex-direction:column; gap:6px; margin-top:4px; padding:10px 12px; border:1px solid #72dacb38; border-radius:8px; background:#0a2029c9; font-size:11.5px; line-height:1.65; }
-.xd-files .xd-delete-progress strong { color:#aef9e9; font-size:14px; font-variant-numeric:tabular-nums; }
-.xd-files .xd-delete-progress span { color:#abc7cc; overflow-wrap:anywhere; }
-@container files (max-width:620px) {
-  .xd-files .xd-files-main { gap:4px; }
-  .xd-files .xd-dir-pane { flex-basis:24%; min-width:92px; }
-  .xd-files .xd-tree-name { max-width:98px; }
-  .xd-files .xd-file-search { flex:1 1 150px; min-width:124px; }
-  .xd-files :is(.xd-pathform, .sd-address) { flex-basis:140px; }
-  .xd-files .xd-files-transfers { flex:1 1 100%; }
-  .xd-files .xd-files-transfers .sd-btn { flex:1 0 auto; }
-}
-@container files (max-width:350px) {
-  .xd-files .xd-files-transfers .sd-btn { flex-basis:calc(50% - 3px); }
-}
-@media (max-width:620px) {
-  .xd-files .xd-file-dialog .sd-dialog-head { padding:12px 14px; }
-  .xd-files .xd-file-dialog .sd-dialog-body { padding:13px 14px; }
-  .xd-files .xd-file-dialog .sd-dialog-foot { padding:10px 14px; }
-
-}
-
-/* FILE-14 conflict decision: shared by the file uploader and the transfers retry page. */
-.xd-conflict-overlay { z-index:10200; padding:16px; }
-.xd-transfer-conflict-dialog { width:min(640px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }
-.xd-transfer-conflict-dialog .sd-dialog-head { padding:14px 19px; }
-.xd-transfer-conflict-dialog .sd-dialog-body { padding:14px 19px; }
-.xd-transfer-conflict-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; flex-wrap:wrap; }
-.xd-conflict-close { flex:none; }
-.xd-conflict-dialog .xd-dialog-desc { color:#d0e4e6; font-size:12px; line-height:1.75; }
-.xd-conflict-summary { margin:0 0 9px; color:#b9ebdf; font-size:12px; line-height:1.65; overflow-wrap:anywhere; }
-.xd-conflict-list { display:flex; flex-direction:column; gap:6px; margin:0; padding:0; max-height:220px; overflow:auto; list-style:none; }
-.xd-conflict-list li { padding:8px 10px; border:1px solid #83b9c52e; border-left:3px solid #8ba9b3; border-radius:7px; background:#07131fc9; color:#c6d9de; font-size:11.5px; line-height:1.65; }
-.xd-conflict-list li[data-conflict-action=replace] { border-left-color:#f0b965; }
-.xd-conflict-list li[data-conflict-action=merge] { border-left-color:#64d8cc; }
-.xd-conflict-list li[data-conflict-action=mismatch] { border-left-color:#ff8e9e; background:#26151bd9; }
-.xd-conflict-item-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px 10px; }
-.xd-conflict-path { min-width:0; color:#e4f5f5; font:600 11.5px/1.6 "Cascadia Mono",Consolas,monospace; overflow-wrap:anywhere; }
-.xd-conflict-badge { flex:none; padding:1px 6px; border:1px solid #ffffff20; border-radius:4px; color:#d2e6e7; font-size:10.5px; }
-.xd-conflict-badge-replace { color:#ffe0a9; border-color:#f0b96555; background:#f0b96514; }
-.xd-conflict-badge-merge { color:#b1f6e9; border-color:#64d8cc55; background:#64d8cc14; }
-.xd-conflict-badge-mismatch { color:#ffc0c7; border-color:#ff8e9e66; background:#ff8e9e14; }
-.xd-conflict-kinds { margin-top:4px; color:#a9d2da; font-size:11px; }
-.xd-conflict-impact { margin-top:2px; color:#bad0d4; }
-.xd-conflict-dialog .xd-conflict-matrix { margin-top:11px; padding-left:8px; border-left:2px solid #3f8f9b66; color:#a8c3ca; }
-.xd-files .xd-transfer-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }
-.xd-files .xd-transfer-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }
-.xd-files .xd-transfer-notice-text strong { color:#dffdf6; font-weight:650; }
-.xd-files .xd-transfer-notice[data-transfer-status=failed], .xd-files .xd-transfer-notice[data-transfer-status=error], .xd-files .xd-transfer-notice[data-transfer-status=uncertain] { border-left-color:#ff8e9e; background:#2a151bd9; }
-.xd-files .xd-transfer-notice[data-transfer-status=cancelled] { border-left-color:#f0b965; background:#261f12cc; }
-.xd-files .xd-transfer-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }
-.xd-transfers .xd-transfer-skipped { color:#ffe0a9; font-size:11px; }
-.xd-transfers .xd-transfer-failed-count { color:#ffb0ba; font-size:11px; }
-/* FILE-12 complete upload entry points, live staging receipt, cancellation and failure site. */
-.xd-files.xd-upload-dragging { outline:1px dashed #64d8cc66; outline-offset:-3px; border-radius:9px; }
-.xd-files .xd-tree-row.xd-drop-target { background:#123c48; box-shadow:inset 3px 0 0 #64d8cc; color:#e7fffb; }
-.xd-files .xd-files-pane.xd-drop-target { box-shadow:inset 0 0 0 2px #64d8cc; background:#08242b; }
-.xd-files .xd-files-upload-folder { flex:none; white-space:nowrap; }
-.xd-files .xd-upload-progress { display:flex; flex-direction:column; gap:5px; flex:none; padding:9px 11px; border:1px solid #64d8cc55; border-radius:7px; background:#0b202bd9; color:#cce9e9; font-size:11.5px; line-height:1.65; }
-.xd-files .xd-upload-progress[data-upload-phase=committing], .xd-files .xd-upload-progress[data-upload-phase=cancelling] { border-color:#f0b96577; background:#262012d9; }
-.xd-files .xd-upload-progress-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.xd-files .xd-upload-progress-head strong { min-width:0; overflow-wrap:anywhere; color:#dffdf6; font-weight:650; }
-.xd-files .xd-upload-progress-detail { overflow-wrap:anywhere; }
-.xd-files .xd-upload-progress-bar { width:100%; height:7px; accent-color:#64d8cc; }
-.xd-files .xd-upload-cancel { flex:none; min-height:27px; padding:3px 9px; }
-.xd-files .xd-upload-cancel-error { margin-top:4px; }
-.xd-files .xd-upload-failures { margin:6px 0 0; padding-left:18px; color:#ffd0d4; }
-.xd-files .xd-upload-failures li { margin:2px 0; overflow-wrap:anywhere; }
-.xd-files .xd-upload-failure-code { color:#ffb0ba; font:600 10.5px/1.5 "Cascadia Mono",Consolas,monospace; }
-.xd-upload-failures code { overflow-wrap:anywhere; }
-.xd-transfers .xd-transfer-failures { margin:6px 0 0; padding-left:16px; color:#ffd0d4; font-size:11px; line-height:1.65; }
-.xd-transfers .xd-transfer-failures li { margin:3px 0; overflow-wrap:anywhere; }
-.xd-transfers .xd-transfer-cancel-pending { color:#ffe0a9; font-size:11px; margin-top:3px; }
-@media (max-width:620px) {
-  .xd-transfer-conflict-dialog .sd-dialog-head { padding:12px 14px; }
-  .xd-transfer-conflict-dialog .sd-dialog-body { padding:13px 14px; }
-  .xd-transfer-conflict-dialog .sd-dialog-foot { padding:10px 14px; }
-}
-
-/* FILE-13 directory picker and save destination controls. */
-.xd-files .xd-files-download-to { flex:none; white-space:nowrap; }
-.xd-directory-overlay { z-index:10200; padding:16px; }
-.xd-directory-dialog { width:min(620px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }
-.xd-directory-body { display:flex; flex-direction:column; gap:8px; min-height:0; overflow:auto; padding:14px 19px; }
-.xd-directory-dialog .sd-dialog-head { padding:14px 19px; }
-.xd-directory-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; }
-.xd-directory-path { display:flex; gap:6px; align-items:center; }
-.xd-directory-input { flex:1 1 auto; min-width:0; font-family:'Cascadia Mono',Consolas,monospace; font-size:12px; }
-.xd-directory-current { margin:0; color:#b9ebdf; font-size:11.5px; line-height:1.65; overflow-wrap:anywhere; }
-.xd-directory-list { max-height:min(42vh,300px); overflow:auto; border:1px solid #83b9c544; border-radius:7px; padding:4px; background:#07131fcc; }
-.xd-directory-entry, .xd-directory-file { display:flex; width:100%; text-align:left; align-items:center; gap:6px; padding:7px 8px; border:1px solid transparent; border-radius:6px; background:transparent; color:#d4ebeb; font-size:12px; overflow-wrap:anywhere; }
-.xd-directory-entry { cursor:pointer; }
-.xd-directory-entry:hover:not(:disabled), .xd-directory-entry:focus-visible { background:#12313d; border-color:#64d8cc66; outline:none; }
-.xd-directory-file { color:#89a8ae; }
-.xd-directory-empty { padding:12px; color:#abc7cc; font-size:12px; }
-@media (max-width:620px) {
-  .xd-directory-dialog .sd-dialog-head { padding:12px 14px; }
-  .xd-directory-body { padding:12px 14px; }
-  .xd-directory-dialog .sd-dialog-foot { padding:10px 14px; }
-  .xd-directory-path { flex-wrap:wrap; }
-  .xd-directory-input { flex-basis:100%; order:-1; }
-}
-
-/* Stage 04.7 external editor sessions: per-file marker, readable state panel and explicit actions. */
-.xd-editor-mark { display:inline-block; margin-left:7px; padding:1px 6px; border:1px solid #64d8cc66; border-radius:999px; background:#0f2b3044; color:#9fe6d8; font-size:10px; line-height:1.6; white-space:nowrap; vertical-align:middle; }
-.xd-editor-mark .sd-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.xd-files .xd-editor-mark[data-editor-sync-state="uploaded"], .xd-files .xd-editor-session[data-cleanup-pending] .xd-editor-state { color:var(--sd-warn); border-color:currentColor; }
-.xd-editor-mark[data-editor-sync-state="conflict"], .xd-editor-mark[data-editor-sync-state="error"] { border-color:#ff7d8777; color:#ffb0ba; background:#2a141a55; }
-/* Session stack has its own bounded scroller so many editors never push the file table out of the pane. */
-.xd-files .xd-editor-panel { flex:0 1 auto; min-height:64px; max-height:min(38%,280px); display:flex; flex-direction:column; gap:6px; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
-.xd-transfers .xd-editor-history { display:flex; flex-direction:column; gap:4px; min-height:96px; flex:0 1 auto; max-height:45%; }
-.xd-transfers .xd-editor-history .xd-editor-panel { max-height:none; min-height:0; }
-.xd-files .xd-editor-scope-note { flex:none; color:var(--sd-muted); font-size:11px; line-height:1.6; overflow-wrap:anywhere; }
-.xd-files .xd-editor-session { flex:none; border:1px solid #83b9c544; border-radius:8px; padding:7px 9px; background:#07131fcc; display:flex; flex-direction:column; gap:4px; }
-/* Low windows: keep a usable work area and let the workbench itself scroll past wrapped tools/footer. Otherwise flex shrinking can erase both the table and session panel. */
-@media (max-height:640px) {
-  .xd-files .xd-files-main { flex-basis:340px; min-height:340px; }
-}
-.xd-files .xd-editor-session.xd-editor-conflict, .xd-files .xd-editor-session.xd-editor-error { border-color:#ff7d8766; background:#1d0f16cc; }
-.xd-files .xd-editor-head { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
-.xd-files .xd-editor-head > :is(.xd-editor-path, .xd-editor-name) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
-.xd-files .xd-editor-head > .xd-editor-name { flex:0 1 auto; max-width:calc(100% - 7em); }
-.xd-files .xd-editor-head > .xd-editor-path { flex:1 1 7em; }
-.xd-files .xd-editor-head > .xd-editor-state { flex:none; }
-.xd-files .xd-editor-name { font-size:12px; color:#dff1f6; overflow-wrap:anywhere; }
-.xd-files .xd-editor-state { font-size:10.5px; padding:1px 6px; border-radius:999px; border:1px solid #64d8cc66; color:#9fe6d8; }
-.xd-files .xd-editor-conflict .xd-editor-state, .xd-files .xd-editor-error .xd-editor-state, .xd-files .xd-editor-ended .xd-editor-state { border-color:#ff7d8777; color:#ffb0ba; }
-.xd-files .xd-editor-uploaded .xd-editor-state { border-color:#7ee0a466; color:#9df0bb; }
-.xd-files .xd-editor-mark:is([data-editor-sync-state="offline"], [data-editor-sync-state="queued"], [data-editor-sync-state="uploading"]),
-.xd-files :is(.xd-editor-offline, .xd-editor-queued, .xd-editor-uploading) .xd-editor-state,
-.xd-files .xd-editor-session[data-local-missing] .xd-editor-state, .xd-files .xd-editor-mark[data-local-missing] { border-color:#f0b96577; color:#ffd79b; }
-.xd-files .xd-editor-path { font-family:'Cascadia Mono',Consolas,monospace; font-size:10.5px; color:#89a8ae; overflow-wrap:anywhere; }
-.xd-files .xd-editor-message { font-size:11.5px; line-height:1.6; color:#cfe3ec; overflow-wrap:anywhere; }
-.xd-files .xd-editor-blocked { font-size:11px; color:#ffd79b; overflow-wrap:anywhere; }
-.xd-files .xd-editor-details { min-width:0; color:#b9ced5; font-size:11px; line-height:1.6; overflow-wrap:anywhere; }
-.xd-files .xd-editor-details summary { width:fit-content; max-width:100%; cursor:pointer; color:#aae1ec; padding:2px 0; }
-.xd-files .xd-editor-details summary:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:2px; }
-.xd-files .xd-editor-details .xd-editor-version { margin:5px 0; }
-.xd-files .xd-editor-actions { display:flex; flex-wrap:wrap; gap:6px; }
-.xd-files .xd-editor-action { flex:none; min-height:28px; padding:3px 9px; max-width:100%; overflow-wrap:anywhere; justify-content:center; }
-.xd-files .xd-editor-confirm-dialog .sd-dialog-head { padding:13px 16px; }
-.xd-files .xd-editor-confirm-dialog .xd-dialog-actions { gap:8px; }
-.xd-files .xd-editor-confirm-overlay { z-index:10250; }
-.xd-files .xd-editor-backup { color:#a4dccf; font-size:11px; overflow-wrap:anywhere; }
-.xd-files .xd-editor-review-dialog { width:min(660px,calc(100vw - 32px)); }
-.xd-files .xd-editor-confirm-overlay .xd-editor-path { display:block; margin-bottom:10px; }
-.xd-files .xd-editor-version { margin-bottom:8px; color:#c6dcdd; font-size:12px; line-height:1.6; }
-.xd-files .xd-editor-version code { display:block; font-size:11px; color:#a2bdc7; overflow-wrap:anywhere; }
-.xd-files .xd-editor-diff { max-height:28vh; overflow:auto; overscroll-behavior:contain; border:1px solid #88b9c529; border-radius:6px; font:12px/1.65 Consolas,monospace; }
-.xd-files .xd-editor-diff > div { display:grid; grid-template-columns:7em minmax(0,1fr); padding:2px 8px; }
-.xd-files .xd-editor-diff code { white-space:pre-wrap; overflow-wrap:anywhere; unicode-bidi:plaintext; }
-.xd-files .xd-editor-diff [data-side=local] { color:#a5f3d2; background:#13362f; }
-.xd-files .xd-editor-diff [data-side=remote] { color:#ffbfca; background:#381d29; }
-.xd-files .xd-editor-confirm-overlay :focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:2px; }
-@media (max-width:620px) {
-  .xd-files .xd-editor-panel { gap:5px; }
-  .xd-files .xd-editor-actions { gap:4px; }
-}
+  var file_browser_default = `/* Stage 04.1 FILE-01 and Stage 04.2 FILE-02: session-scoped SFTP dual-pane browsing, address bar, sorting and filtering. */\r
+/* The tool can be much narrower and shorter than the host window. */\r
+.xd-files.xd-tool { height:100%; min-height:0; overflow-x:hidden; overflow-y:auto; container:files / inline-size; }\r
+.xd-files .xd-files-toolbar { flex:none; align-items:center; gap:6px 12px; }\r
+.xd-files :is(.xd-files-navigation, .xd-files-transfers) { display:flex; flex-wrap:wrap; align-items:center; gap:5px; min-width:0; max-width:100%; }\r
+.xd-files .xd-files-navigation { flex:1 1 400px; }\r
+.xd-files .xd-files-navigation:has(.xd-file-search) { flex-basis:560px; }\r
+.xd-files .xd-files-transfers { margin-inline-start:auto; }\r
+.xd-files .xd-files-toolbar .sd-btn { flex:none; min-height:28px; padding:2px 8px; justify-content:center; white-space:nowrap; }\r
+.xd-files .xd-pathform { flex:1 1 230px; min-width:150px; }\r
+.xd-files .xd-path-input { min-width:80px; }\r
+.xd-files .sd-address { position:relative; display:flex; align-items:center; gap:4px; flex:1 1 230px; min-width:130px; max-width:100%; height:30px; padding:1px 2px 1px 7px; border:1px solid var(--sd-border,#29394d); border-radius:7px; background:var(--sd-field,#101b24); }\r
+.xd-files .sd-breadcrumb-list { display:flex; align-items:center; flex:1 1 auto; min-width:0; gap:1px; overflow:visible; white-space:nowrap; }\r
+.xd-files .sd-crumb-sep { flex:none; color:var(--sd-muted,#8ca6b5); font-size:10px; opacity:.62; }\r
+.xd-files .sd-crumb, .xd-files .sd-crumb-overflow { flex:none; min-width:24px; max-width:150px; min-height:24px; padding:1px 6px; border:1px solid transparent; border-radius:5px; color:#a7d9df; background:transparent; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\r
+.xd-files .sd-crumb:hover, .xd-files .sd-crumb-overflow:hover { color:#e9fffb; border-color:var(--sd-border,#29394d); background:#ffffff0b; }\r
+.xd-files .sd-crumb.current { color:#9bf5e2; background:#24bfa818; border-color:#24bfa83a; }\r
+.xd-files .sd-address-edit { flex:none; width:26px; height:24px; padding:0; border:1px solid transparent; border-radius:5px; color:var(--sd-muted,#8ca6b5); background:transparent; line-height:1; }\r
+.xd-files .sd-address-edit:hover { color:var(--sd-accent,#24bfa8); border-color:var(--sd-border,#29394d); background:#ffffff0b; }\r
+.xd-files .sd-address-breadcrumb { cursor:text; }\r
+.xd-files .sd-path-edit { flex:1 1 230px; min-width:170px; }\r
+.xd-files .sd-crumb-menu { position:absolute; z-index:25; top:calc(100% + 4px); left:0; display:flex; flex-direction:column; min-width:170px; max-width:min(380px,80vw); max-height:240px; padding:4px; overflow:auto; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 12px 28px #0008; }\r
+.xd-files .sd-crumb-menu [role=menuitem] { display:block; width:100%; padding:5px 8px; border:0; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }\r
+.xd-files .sd-crumb-menu [role=menuitem]:hover, .xd-files .sd-crumb-menu [role=menuitem]:focus-visible { background:#24bfa821; outline:1px solid #24bfa866; }\r
+.xd-files .xd-files-main { display:flex; flex:1 0 180px; min-height:180px; min-width:0; gap:7px; overflow:hidden; }\r
+.xd-files .xd-dir-pane { display:flex; flex-direction:column; flex:0 1 184px; min-width:112px; min-height:0; padding:5px 0; border:1px solid var(--sd-border,#29394d); border-radius:9px; background:#07111a55; overflow:hidden; }\r
+.xd-files .xd-dir-head { display:flex; justify-content:space-between; flex:none; padding:1px 8px 5px; border-bottom:1px solid #ffffff0d; color:#bed8df; font-size:11px; }\r
+.xd-files .xd-tree { flex:1 1 auto; min-height:0; margin:0; padding:4px 0; overflow:auto; list-style:none; }\r
+.xd-files .xd-tree-row { display:flex; align-items:center; gap:1px; min-width:max-content; padding-right:6px; border-left:2px solid transparent; }\r
+.xd-files .xd-tree-row.current { border-left-color:var(--sd-accent,#24bfa8); background:#24bfa815; }\r
+.xd-files .xd-tree-toggle { display:grid; place-items:center; flex:none; width:19px; height:23px; padding:0; border:0; border-radius:4px; color:var(--sd-muted,#8ca6b5); background:transparent; font:600 12px/1 monospace; }\r
+.xd-files .xd-tree-toggle:hover:not(:disabled) { color:var(--sd-accent,#24bfa8); background:#ffffff0c; }\r
+.xd-files .xd-tree-name { min-width:0; max-width:170px; padding:2px 3px; border:0; border-radius:4px; color:#b9d9df; background:transparent; text-align:left; font:500 11.5px/1.55 "Microsoft YaHei UI",sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\r
+.xd-files .xd-tree-row.current .xd-tree-name { color:#e4fffa; font-weight:650; }\r
+.xd-files .xd-tree-name:hover { color:#f1fffd; }\r
+.xd-files .xd-tree-status { flex:none; padding:4px 7px; border-top:1px solid #ffffff0b; }\r
+.xd-files .xd-files-pane { display:flex; flex-direction:column; flex:1 1 auto; min-width:0; min-height:0; gap:5px; overflow-x:hidden; overflow-y:auto; }\r
+.xd-files .xd-files-current { display:flex; align-items:baseline; flex:none; flex-wrap:wrap; gap:2px 6px; }\r
+.xd-files .xd-files-current > .xd-dim { margin-inline-start:auto; }\r
+.xd-files .xd-files-current code { flex:1 1 5em; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#9cebdc; font:500 11.5px/1.6 "Cascadia Mono",Consolas,"Microsoft YaHei UI",monospace; overflow-wrap:anywhere; }\r
+.xd-files .xd-files-error { display:block; flex:none; margin:0; }\r
+.xd-files .xd-files-error > * + * { margin-top:3px; }\r
+.xd-files .xd-files-state { display:grid; place-items:center; flex:1 1 auto; min-height:100px; padding:16px; border:1px dashed var(--sd-border,#29394d); border-radius:9px; color:var(--sd-muted,#8ca6b5); text-align:center; background:#07111a33; }\r
+.xd-files .xd-files-tablewrap { flex:1 1 auto; min-height:80px; }\r
+.xd-files .xd-files-table td, .xd-files .xd-files-table th { white-space:nowrap; }\r
+.xd-files .xd-files-table td:first-child { white-space:normal; overflow-wrap:anywhere; }\r
+.xd-files .xd-files-table tr:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }\r
+/* Decorative icons keep the button name, click target and keyboard semantics intact. */\r
+.sd-root [data-file-icon]::before {\r
+  content:""; display:inline-block; width:16px; height:16px; flex:0 0 16px;\r
+  vertical-align:-3px; mask-repeat:no-repeat; mask-position:center; mask-size:contain;\r
+  pointer-events:none;\r
+}\r
+.xd-files .xd-filename[data-file-icon]::before { margin-inline-end:5px; }\r
+.xd-directory-file[data-file-icon]::before { opacity:.7; }\r
+.xd-files .xd-files-table tr[aria-selected=true] .xd-filename { color:#e2fffa; }\r
+.xd-files .xd-file-search { display:flex; align-items:center; gap:2px; flex:0 1 204px; min-width:148px; }\r
+.xd-files .xd-file-search-input { flex:1 1 0; width:auto; min-width:90px; height:30px; padding:2px 8px; }\r
+.xd-files .xd-file-search-clear { flex:none; min-width:26px; padding:0 5px; font-size:16px; line-height:1; }\r
+.xd-files .xd-files-table thead th { padding:0; letter-spacing:normal; }\r
+.xd-files .xd-sort-button { display:inline-flex; align-items:center; gap:3px; width:100%; min-height:28px; padding:5px 8px; border:0; border-radius:0; color:inherit; background:transparent; font:inherit; letter-spacing:inherit; white-space:nowrap; cursor:pointer; }\r
+.xd-files .xd-sort-button:hover { color:#dcfffa; background:#ffffff0a; }\r
+.xd-files .xd-sort-button.active { color:#adf5e9; }\r
+.xd-files .xd-sort-button:focus-visible { outline:2px solid var(--sd-focus,#86f9e5); outline-offset:-2px; }\r
+.xd-files .xd-sort-arrow { color:var(--sd-accent,#64f0cf); font-size:11px; line-height:1; }\r
+.xd-files .xd-file-size, .xd-files .xd-file-perms, .xd-files .xd-file-mtime { font-variant-numeric:tabular-nums; }\r
+.xd-files .xd-files-table td.xd-mtime-updated { color:var(--sd-accent); }\r
+.xd-files .xd-file-type { color:#9fc6cc; }\r
+.xd-files .xd-files-table tr[data-broken=true] .xd-filename, .xd-files .xd-files-table tr[data-broken=true] .xd-file-type { color:var(--sd-danger,#ff8e9e); }\r
+.xd-files .xd-files-nomatch { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; color:#a8c5cb; }\r
+.xd-files .xd-files-nomatch strong { color:#d7ecee; font-size:13px; }\r
+.xd-files .xd-files-nomatch code { max-width:100%; padding:1px 5px; border-radius:4px; color:#a9f7ea; background:#ffffff0d; white-space:pre-wrap; overflow-wrap:anywhere; }\r
+.xd-files .xd-files-help { flex:none; min-width:0; }\r
+.xd-files :is(.xd-files-help, .xd-editor-scope-note) summary { padding:2px 0; cursor:pointer; color:var(--sd-muted); font-size:11px; }\r
+.xd-files :is(.xd-files-help, .xd-editor-scope-note) summary:focus-visible { outline:2px solid var(--sd-focus); outline-offset:-2px; }\r
+.xd-files .xd-files-help[open] { line-height:1.7; padding-bottom:6px; }\r
+.xd-files .xd-context-menu { position:fixed; z-index:10150; display:flex; flex-direction:column; gap:2px; min-width:188px; max-width:min(280px,calc(100vw - 8px)); padding:5px; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 14px 34px #000a, 0 0 0 1px #ffffff0a inset; }\r
+.xd-files .xd-context-item { display:block; width:100%; padding:6px 9px; border:1px solid transparent; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Microsoft YaHei UI",sans-serif; white-space:nowrap; }\r
+.xd-files .xd-context-item:hover, .xd-files .xd-context-item:focus-visible { background:#24bfa821; border-color:#24bfa866; outline:none; color:#effffb; }\r
+.xd-files .xd-context-item[data-menu-item=external-edit-target] { max-width:196px; overflow:hidden; text-overflow:ellipsis; }\r
+.xd-files .xd-context-item.danger { color:#ffabb5; }\r
+.xd-files .xd-context-item.danger:hover, .xd-files .xd-context-item.danger:focus-visible { background:#ff8e9e18; border-color:#ff8e9e55; color:#ffd0d6; }\r
+ .xd-files .xd-context-item[aria-disabled="true"] { color:#8299a6; opacity:.78; cursor:not-allowed; }\r
+ .xd-files .xd-context-item[aria-disabled="true"]:hover { color:#94acb8; background:#ffffff08; border-color:transparent; }\r
+ .xd-files .xd-context-item[aria-disabled="true"]:focus-visible { opacity:1; color:#cfe3ec; background:#24bfa821; border-color:#24bfa866; outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:-2px; }\r
+.xd-files .xd-delete-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }\r
+.xd-files .xd-delete-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }\r
+.xd-files .xd-delete-notice-text strong { color:#dffdf6; font-weight:650; }\r
+.xd-files .xd-delete-notice[data-delete-status=cancelled] { border-left-color:#f0b965; background:#261f12cc; }\r
+.xd-files .xd-delete-notice[data-delete-status=failed], .xd-files .xd-delete-notice[data-delete-status=uncertain] { border-left-color:#ff8e9e; background:#2a151bd9; }\r
+.xd-files .xd-delete-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }\r
+.xd-files .xd-dialog-overlay { z-index:10060; padding:16px; }\r
+.xd-files .xd-file-dialog { width:min(500px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }\r
+.xd-files .xd-file-dialog .sd-dialog-body { flex:1 1 auto; min-height:0; overflow:auto; }\r
+.xd-files .xd-file-dialog .sd-dialog-head { padding:14px 19px; }\r
+.xd-files .xd-file-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; flex-wrap:wrap; }\r
+.xd-files .xd-dialog-desc { margin:0 0 12px; color:#c6dcdd; font-size:12px; line-height:1.75; overflow-wrap:anywhere; }\r
+.xd-files .xd-dialog-field { display:flex; flex-direction:column; gap:6px; color:#a9cacf; font-size:11.5px; }\r
+.xd-files .xd-dialog-hint { margin:9px 0 0; color:#829da7; font-size:10.5px; line-height:1.7; }\r
+.xd-files .xd-dialog-error { display:block; margin-top:9px; color:#ffb0ba; font-size:11.5px; line-height:1.65; overflow-wrap:anywhere; }\r
+.xd-files .xd-dialog-targets { margin:0 0 12px; padding:7px 10px 7px 26px; max-height:150px; overflow:auto; border:1px solid #88b9c529; border-radius:8px; background:#07111a80; color:#d8eeee; font-size:12px; line-height:1.8; }\r
+.xd-files .xd-dialog-targets li { overflow-wrap:anywhere; }\r
+.xd-files .xd-dialog-danger { margin:9px 0 0; color:#ffb7c0; font-size:12px; line-height:1.7; }\r
+.xd-files .xd-dialog-symlink { margin:9px 0 0; color:#f0cc91; font-size:12px; line-height:1.7; }\r
+.xd-files .xd-dialog-actions { justify-content:flex-end; }\r
+.xd-files .sd-dialog-foot .xd-dialog-hint { margin:0; text-align:left; }\r
+.xd-files .xd-delete-progress { display:flex; flex-direction:column; gap:6px; margin-top:4px; padding:10px 12px; border:1px solid #72dacb38; border-radius:8px; background:#0a2029c9; font-size:11.5px; line-height:1.65; }\r
+.xd-files .xd-delete-progress strong { color:#aef9e9; font-size:14px; font-variant-numeric:tabular-nums; }\r
+.xd-files .xd-delete-progress span { color:#abc7cc; overflow-wrap:anywhere; }\r
+@container files (max-width:620px) {\r
+  .xd-files .xd-files-main { gap:4px; }\r
+  .xd-files .xd-dir-pane { flex-basis:24%; min-width:92px; }\r
+  .xd-files .xd-tree-name { max-width:98px; }\r
+  .xd-files .xd-file-search { flex:1 1 150px; min-width:124px; }\r
+  .xd-files :is(.xd-pathform, .sd-address) { flex-basis:140px; }\r
+  .xd-files .xd-files-transfers { flex:1 1 100%; }\r
+  .xd-files .xd-files-transfers .sd-btn { flex:1 0 auto; }\r
+}\r
+@container files (max-width:350px) {\r
+  .xd-files .xd-files-transfers .sd-btn { flex-basis:calc(50% - 3px); }\r
+}\r
+@media (max-width:620px) {\r
+  .xd-files .xd-file-dialog .sd-dialog-head { padding:12px 14px; }\r
+  .xd-files .xd-file-dialog .sd-dialog-body { padding:13px 14px; }\r
+  .xd-files .xd-file-dialog .sd-dialog-foot { padding:10px 14px; }\r
+\r
+}\r
+\r
+/* FILE-14 conflict decision: shared by the file uploader and the transfers retry page. */\r
+.xd-conflict-overlay { z-index:10200; padding:16px; }\r
+.xd-transfer-conflict-dialog { width:min(640px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }\r
+.xd-transfer-conflict-dialog .sd-dialog-head { padding:14px 19px; }\r
+.xd-transfer-conflict-dialog .sd-dialog-body { padding:14px 19px; }\r
+.xd-transfer-conflict-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; flex-wrap:wrap; }\r
+.xd-conflict-close { flex:none; }\r
+.xd-conflict-dialog .xd-dialog-desc { color:#d0e4e6; font-size:12px; line-height:1.75; }\r
+.xd-conflict-summary { margin:0 0 9px; color:#b9ebdf; font-size:12px; line-height:1.65; overflow-wrap:anywhere; }\r
+.xd-conflict-list { display:flex; flex-direction:column; gap:6px; margin:0; padding:0; max-height:220px; overflow:auto; list-style:none; }\r
+.xd-conflict-list li { padding:8px 10px; border:1px solid #83b9c52e; border-left:3px solid #8ba9b3; border-radius:7px; background:#07131fc9; color:#c6d9de; font-size:11.5px; line-height:1.65; }\r
+.xd-conflict-list li[data-conflict-action=replace] { border-left-color:#f0b965; }\r
+.xd-conflict-list li[data-conflict-action=merge] { border-left-color:#64d8cc; }\r
+.xd-conflict-list li[data-conflict-action=mismatch] { border-left-color:#ff8e9e; background:#26151bd9; }\r
+.xd-conflict-item-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px 10px; }\r
+.xd-conflict-path { min-width:0; color:#e4f5f5; font:600 11.5px/1.6 "Cascadia Mono",Consolas,monospace; overflow-wrap:anywhere; }\r
+.xd-conflict-badge { flex:none; padding:1px 6px; border:1px solid #ffffff20; border-radius:4px; color:#d2e6e7; font-size:10.5px; }\r
+.xd-conflict-badge-replace { color:#ffe0a9; border-color:#f0b96555; background:#f0b96514; }\r
+.xd-conflict-badge-merge { color:#b1f6e9; border-color:#64d8cc55; background:#64d8cc14; }\r
+.xd-conflict-badge-mismatch { color:#ffc0c7; border-color:#ff8e9e66; background:#ff8e9e14; }\r
+.xd-conflict-kinds { margin-top:4px; color:#a9d2da; font-size:11px; }\r
+.xd-conflict-impact { margin-top:2px; color:#bad0d4; }\r
+.xd-conflict-dialog .xd-conflict-matrix { margin-top:11px; padding-left:8px; border-left:2px solid #3f8f9b66; color:#a8c3ca; }\r
+.xd-files .xd-transfer-notice { display:flex; align-items:flex-start; gap:10px; flex:none; padding:8px 10px; border:1px solid #8fcdd93b; border-left:3px solid var(--sd-accent,#24bfa8); border-radius:7px; background:#0a1924d9; color:#c5dedf; font-size:11px; line-height:1.7; }\r
+.xd-files .xd-transfer-notice-text { flex:1 1 auto; min-width:0; overflow-wrap:anywhere; }\r
+.xd-files .xd-transfer-notice-text strong { color:#dffdf6; font-weight:650; }\r
+.xd-files .xd-transfer-notice[data-transfer-status=failed], .xd-files .xd-transfer-notice[data-transfer-status=error], .xd-files .xd-transfer-notice[data-transfer-status=uncertain] { border-left-color:#ff8e9e; background:#2a151bd9; }\r
+.xd-files .xd-transfer-notice[data-transfer-status=cancelled] { border-left-color:#f0b965; background:#261f12cc; }\r
+.xd-files .xd-transfer-notice-close { flex:none; min-height:24px; padding:1px 7px; font-size:11px; }\r
+.xd-transfers .xd-transfer-skipped { color:#ffe0a9; font-size:11px; }\r
+.xd-transfers .xd-transfer-failed-count { color:#ffb0ba; font-size:11px; }\r
+/* FILE-12 complete upload entry points, live staging receipt, cancellation and failure site. */\r
+.xd-files.xd-upload-dragging { outline:1px dashed #64d8cc66; outline-offset:-3px; border-radius:9px; }\r
+.xd-files .xd-tree-row.xd-drop-target { background:#123c48; box-shadow:inset 3px 0 0 #64d8cc; color:#e7fffb; }\r
+.xd-files .xd-files-pane.xd-drop-target { box-shadow:inset 0 0 0 2px #64d8cc; background:#08242b; }\r
+.xd-files .xd-files-upload-folder { flex:none; white-space:nowrap; }\r
+.xd-files .xd-upload-progress { display:flex; flex-direction:column; gap:5px; flex:none; padding:9px 11px; border:1px solid #64d8cc55; border-radius:7px; background:#0b202bd9; color:#cce9e9; font-size:11.5px; line-height:1.65; }\r
+.xd-files .xd-upload-progress[data-upload-phase=committing], .xd-files .xd-upload-progress[data-upload-phase=cancelling] { border-color:#f0b96577; background:#262012d9; }\r
+.xd-files .xd-upload-progress-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }\r
+.xd-files .xd-upload-progress-head strong { min-width:0; overflow-wrap:anywhere; color:#dffdf6; font-weight:650; }\r
+.xd-files .xd-upload-progress-detail { overflow-wrap:anywhere; }\r
+.xd-files .xd-upload-progress-bar { width:100%; height:7px; accent-color:#64d8cc; }\r
+.xd-files .xd-upload-cancel { flex:none; min-height:27px; padding:3px 9px; }\r
+.xd-files .xd-upload-cancel-error { margin-top:4px; }\r
+.xd-files .xd-upload-failures { margin:6px 0 0; padding-left:18px; color:#ffd0d4; }\r
+.xd-files .xd-upload-failures li { margin:2px 0; overflow-wrap:anywhere; }\r
+.xd-files .xd-upload-failure-code { color:#ffb0ba; font:600 10.5px/1.5 "Cascadia Mono",Consolas,monospace; }\r
+.xd-upload-failures code { overflow-wrap:anywhere; }\r
+.xd-transfers .xd-transfer-failures { margin:6px 0 0; padding-left:16px; color:#ffd0d4; font-size:11px; line-height:1.65; }\r
+.xd-transfers .xd-transfer-failures li { margin:3px 0; overflow-wrap:anywhere; }\r
+.xd-transfers .xd-transfer-cancel-pending { color:#ffe0a9; font-size:11px; margin-top:3px; }\r
+@media (max-width:620px) {\r
+  .xd-transfer-conflict-dialog .sd-dialog-head { padding:12px 14px; }\r
+  .xd-transfer-conflict-dialog .sd-dialog-body { padding:13px 14px; }\r
+  .xd-transfer-conflict-dialog .sd-dialog-foot { padding:10px 14px; }\r
+}\r
+\r
+/* FILE-13 directory picker and save destination controls. */\r
+.xd-files .xd-files-download-to { flex:none; white-space:nowrap; }\r
+.xd-directory-overlay { z-index:10200; padding:16px; }\r
+.xd-directory-dialog { width:min(620px,calc(100vw - 28px)); max-height:92vh; overflow:hidden; }\r
+.xd-directory-body { display:flex; flex-direction:column; gap:8px; min-height:0; overflow:auto; padding:14px 19px; }\r
+.xd-directory-dialog .sd-dialog-head { padding:14px 19px; }\r
+.xd-directory-dialog .sd-dialog-foot { padding:11px 19px; gap:8px; }\r
+.xd-directory-path { display:flex; gap:6px; align-items:center; }\r
+.xd-directory-input { flex:1 1 auto; min-width:0; font-family:'Cascadia Mono',Consolas,monospace; font-size:12px; }\r
+.xd-directory-current { margin:0; color:#b9ebdf; font-size:11.5px; line-height:1.65; overflow-wrap:anywhere; }\r
+.xd-directory-list { max-height:min(42vh,300px); overflow:auto; border:1px solid #83b9c544; border-radius:7px; padding:4px; background:#07131fcc; }\r
+.xd-directory-entry, .xd-directory-file { display:flex; width:100%; text-align:left; align-items:center; gap:6px; padding:7px 8px; border:1px solid transparent; border-radius:6px; background:transparent; color:#d4ebeb; font-size:12px; overflow-wrap:anywhere; }\r
+.xd-directory-entry { cursor:pointer; }\r
+.xd-directory-entry:hover:not(:disabled), .xd-directory-entry:focus-visible { background:#12313d; border-color:#64d8cc66; outline:none; }\r
+.xd-directory-file { color:#89a8ae; }\r
+.xd-directory-empty { padding:12px; color:#abc7cc; font-size:12px; }\r
+@media (max-width:620px) {\r
+  .xd-directory-dialog .sd-dialog-head { padding:12px 14px; }\r
+  .xd-directory-body { padding:12px 14px; }\r
+  .xd-directory-dialog .sd-dialog-foot { padding:10px 14px; }\r
+  .xd-directory-path { flex-wrap:wrap; }\r
+  .xd-directory-input { flex-basis:100%; order:-1; }\r
+}\r
+\r
+/* Stage 04.7 external editor sessions: per-file marker, readable state panel and explicit actions. */\r
+.xd-editor-mark { display:inline-block; margin-left:7px; padding:1px 6px; border:1px solid #64d8cc66; border-radius:999px; background:#0f2b3044; color:#9fe6d8; font-size:10px; line-height:1.6; white-space:nowrap; vertical-align:middle; }\r
+.xd-editor-mark .sd-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }\r
+.xd-files .xd-editor-mark[data-editor-sync-state="uploaded"], .xd-files .xd-editor-session[data-cleanup-pending] .xd-editor-state { color:var(--sd-warn); border-color:currentColor; }\r
+.xd-editor-mark[data-editor-sync-state="conflict"], .xd-editor-mark[data-editor-sync-state="error"] { border-color:#ff7d8777; color:#ffb0ba; background:#2a141a55; }\r
+/* Session stack has its own bounded scroller so many editors never push the file table out of the pane. */\r
+.xd-files .xd-editor-panel { flex:0 1 auto; min-height:64px; max-height:min(38%,280px); display:flex; flex-direction:column; gap:6px; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }\r
+.xd-transfers .xd-editor-history { display:flex; flex-direction:column; gap:4px; min-height:96px; flex:0 1 auto; max-height:45%; }\r
+.xd-transfers .xd-editor-history .xd-editor-panel { max-height:none; min-height:0; }\r
+.xd-files .xd-editor-scope-note { flex:none; color:var(--sd-muted); font-size:11px; line-height:1.6; overflow-wrap:anywhere; }\r
+.xd-files .xd-editor-session { flex:none; border:1px solid #83b9c544; border-radius:8px; padding:7px 9px; background:#07131fcc; display:flex; flex-direction:column; gap:4px; }\r
+/* Low windows: keep a usable work area and let the workbench itself scroll past wrapped tools/footer. Otherwise flex shrinking can erase both the table and session panel. */\r
+@media (max-height:640px) {\r
+  .xd-files .xd-files-main { flex-basis:340px; min-height:340px; }\r
+}\r
+.xd-files .xd-editor-session.xd-editor-conflict, .xd-files .xd-editor-session.xd-editor-error { border-color:#ff7d8766; background:#1d0f16cc; }\r
+.xd-files .xd-editor-head { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }\r
+.xd-files .xd-editor-head > :is(.xd-editor-path, .xd-editor-name) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }\r
+.xd-files .xd-editor-head > .xd-editor-name { flex:0 1 auto; max-width:calc(100% - 7em); }\r
+.xd-files .xd-editor-head > .xd-editor-path { flex:1 1 7em; }\r
+.xd-files .xd-editor-head > .xd-editor-state { flex:none; }\r
+.xd-files .xd-editor-name { font-size:12px; color:#dff1f6; overflow-wrap:anywhere; }\r
+.xd-files .xd-editor-state { font-size:10.5px; padding:1px 6px; border-radius:999px; border:1px solid #64d8cc66; color:#9fe6d8; }\r
+.xd-files .xd-editor-conflict .xd-editor-state, .xd-files .xd-editor-error .xd-editor-state, .xd-files .xd-editor-ended .xd-editor-state { border-color:#ff7d8777; color:#ffb0ba; }\r
+.xd-files .xd-editor-uploaded .xd-editor-state { border-color:#7ee0a466; color:#9df0bb; }\r
+.xd-files .xd-editor-mark:is([data-editor-sync-state="offline"], [data-editor-sync-state="queued"], [data-editor-sync-state="uploading"]),\r
+.xd-files :is(.xd-editor-offline, .xd-editor-queued, .xd-editor-uploading) .xd-editor-state,\r
+.xd-files .xd-editor-session[data-local-missing] .xd-editor-state, .xd-files .xd-editor-mark[data-local-missing] { border-color:#f0b96577; color:#ffd79b; }\r
+.xd-files .xd-editor-path { font-family:'Cascadia Mono',Consolas,monospace; font-size:10.5px; color:#89a8ae; overflow-wrap:anywhere; }\r
+.xd-files .xd-editor-message { font-size:11.5px; line-height:1.6; color:#cfe3ec; overflow-wrap:anywhere; }\r
+.xd-files .xd-editor-blocked { font-size:11px; color:#ffd79b; overflow-wrap:anywhere; }\r
+.xd-files .xd-editor-details { min-width:0; color:#b9ced5; font-size:11px; line-height:1.6; overflow-wrap:anywhere; }\r
+.xd-files .xd-editor-details summary { width:fit-content; max-width:100%; cursor:pointer; color:#aae1ec; padding:2px 0; }\r
+.xd-files .xd-editor-details summary:focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:2px; }\r
+.xd-files .xd-editor-details .xd-editor-version { margin:5px 0; }\r
+.xd-files .xd-editor-actions { display:flex; flex-wrap:wrap; gap:6px; }\r
+.xd-files .xd-editor-action { flex:none; min-height:28px; padding:3px 9px; max-width:100%; overflow-wrap:anywhere; justify-content:center; }\r
+.xd-files .xd-editor-confirm-dialog .sd-dialog-head { padding:13px 16px; }\r
+.xd-files .xd-editor-confirm-dialog .xd-dialog-actions { gap:8px; }\r
+.xd-files .xd-editor-confirm-overlay { z-index:10250; }\r
+.xd-files .xd-editor-backup { color:#a4dccf; font-size:11px; overflow-wrap:anywhere; }\r
+.xd-files .xd-editor-review-dialog { width:min(660px,calc(100vw - 32px)); }\r
+.xd-files .xd-editor-confirm-overlay .xd-editor-path { display:block; margin-bottom:10px; }\r
+.xd-files .xd-editor-version { margin-bottom:8px; color:#c6dcdd; font-size:12px; line-height:1.6; }\r
+.xd-files .xd-editor-version code { display:block; font-size:11px; color:#a2bdc7; overflow-wrap:anywhere; }\r
+.xd-files .xd-editor-diff { max-height:28vh; overflow:auto; overscroll-behavior:contain; border:1px solid #88b9c529; border-radius:6px; font:12px/1.65 Consolas,monospace; }\r
+.xd-files .xd-editor-diff > div { display:grid; grid-template-columns:7em minmax(0,1fr); padding:2px 8px; }\r
+.xd-files .xd-editor-diff code { white-space:pre-wrap; overflow-wrap:anywhere; unicode-bidi:plaintext; }\r
+.xd-files .xd-editor-diff [data-side=local] { color:#a5f3d2; background:#13362f; }\r
+.xd-files .xd-editor-diff [data-side=remote] { color:#ffbfca; background:#381d29; }\r
+.xd-files .xd-editor-confirm-overlay :focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:2px; }\r
+@media (max-width:620px) {\r
+  .xd-files .xd-editor-panel { gap:5px; }\r
+  .xd-files .xd-editor-actions { gap:4px; }\r
+}\r
 `;
 
   // src/client/ext.js
@@ -7295,6 +8428,7 @@
       function normalizeSearchText(value) { return String(value == null ? '' : value).normalize('NFC').toLocaleLowerCase(); }
       function searchTokens(query) { return normalizeSearchText(query).trim().split(/\s+/).filter(Boolean); }
       function hostMatches(host, query) { const tokens = searchTokens(query); if (!tokens.length) return true; const hay = normalizeSearchText([host.name, host.address, String(host.port), host.username, host.note].join(' ')); return tokens.every(token => hay.includes(token)); }
+      function sessionSearchMatches(tabs, query) { const tokens = searchTokens(query); if (!tokens.length) return []; return (tabs || []).filter(tab => tab && tab.status !== 'empty' && tokens.every(token => normalizeSearchText(tabLabel(tab) + ' ' + String(tab.title || '')).includes(token))); }
       function quickEntries(hosts, query = '') { const active = hosts.filter(h => !h.deletedAt); const tokens = searchTokens(query); if (tokens.length) return { search: true, matches: active.filter(h => hostMatches(h, query)) }; const recent = active.filter(h => typeof h.lastConnectAt === 'string' && h.lastConnectAt).sort((a, b) => (b.lastConnectAt || '').localeCompare(a.lastConnectAt || '') || (a.sortOrder - b.sortOrder) || String(a.id).localeCompare(String(b.id))).slice(0, 30); const seen = new Set(recent.map(h => h.id)); const others = active.filter(h => !seen.has(h.id)).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || (a.sortOrder - b.sortOrder) || String(a.id).localeCompare(String(b.id))); return { search: false, recent, others }; }
       function validateHostDraft(draft) { const errors = {}; if (!String(draft.name || '').trim()) errors.name = '请填写连接名称'; if (!String(draft.address || '').trim()) errors.address = '请填写主机地址'; else if (/[\s/\\]/.test(draft.address.trim())) errors.address = '地址只填主机名或 IP，不含空白和斜线'; if (!String(draft.username || '').trim()) errors.username = '请填写用户名'; else if (/\s/.test(draft.username.trim())) errors.username = '用户名不能包含空白'; const rawPort = String(draft.port ?? '').trim(); const port = rawPort === '' ? 22 : (/^[0-9]+$/.test(rawPort) ? Number(rawPort) : NaN); if (!Number.isInteger(port) || port < 1 || port > 65535) errors.port = '端口必须是 1–65535 的整数（可留空使用 22）'; if (!['password', 'privateKey'].includes(draft.authType)) errors.authType = '请选择认证方式'; if (draft.authType === 'privateKey' && !String(draft.privateKeyPath || '').trim()) errors.privateKeyPath = '请填写本机私钥文件路径'; if (!['direct','socks5','http'].includes(draft.proxyMode)) errors.proxyMode = '请选择直连、SOCKS5 或 HTTP 代理'; else if (draft.proxyMode !== 'direct') { const ph = String(draft.proxyHost || '').trim(); if (!ph) errors.proxyHost = '请填写代理主机'; else if (ph.length > 255 || /[\s/\\@]/.test(ph)) errors.proxyHost = '代理主机不含空白、斜线或 @，最多 255 字符'; const pp = String(draft.proxyPort ?? '').trim(); if (!/^[0-9]+$/.test(pp) || Number(pp) < 1 || Number(pp) > 65535) errors.proxyPort = '代理端口必须是 1–65535 的整数'; } const ka = String(draft.terminalKeepalive ?? '').trim(); if (ka !== 'inherit' && (!/^[0-9]+$/.test(ka) || Number(ka) < 0 || Number(ka) > 3600)) errors.terminalKeepalive = '保活间隔必须是继承、关闭（0）或 0–3600 之间的整数秒'; return { errors, port }; }
       function sortManagerHosts(hosts, sort) { if (!sort || !sort.key) return hosts; const dir = sort.dir === 'desc' ? -1 : 1; return [...hosts].sort((a, b) => { const av = a[sort.key], bv = b[sort.key]; const cmp = sort.key === 'port' ? Number(av) - Number(bv) : String(av == null ? '' : av).localeCompare(String(bv == null ? '' : bv), 'zh-CN', { numeric: true, sensitivity: 'base' }); return cmp * dir || (a.sortOrder - b.sortOrder) || String(a.id).localeCompare(String(b.id)); }); }
@@ -7371,19 +8505,20 @@
       }
       function LoginPrompt({ request, credentialsAvailable, onCancel, onSubmit }) { const [secret, setSecret] = useState(''); const [remember, setRemember] = useState(request?.remember !== false); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const ref = useRef(null); const password = request?.kind === 'password'; useEffect(() => { if (request) { setSecret(''); setRemember(request.remember !== false); setBusy(false); setError(''); setTimeout(() => ref.current?.querySelector('input[type=password]')?.focus?.(), 0); } }, [request]); if (!request) return null; const submit = async () => { if (busy) return; if (!secret.length) { setError(password ? '请输入本次登录密码' : '请输入私钥口令'); return; } setBusy(true); setError(''); try { const result = await onSubmit(secret, remember && credentialsAvailable); if (result && result.keepOpen) { setError(result.message || '认证未完成，请重试'); setSecret(''); setBusy(false); } } catch (err) { setError(err.message); setSecret(''); setBusy(false); } }; return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget && !busy) onCancel(); } }, h('div', { className:'sd-dialog small', role:'dialog', 'aria-modal':true, 'aria-label':password ? '输入 SSH 密码' : '输入私钥口令', ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, password ? '密码登录 · ' + request.host.name : '私钥口令 · ' + request.host.name, h('button', { className:'sd-iconbtn', onClick:onCancel, disabled:busy, 'aria-label':'取消登录' }, '✕')), h('form', { className:'sd-dialog-body', onSubmit:e => { e.preventDefault(); submit(); } }, h('div', { style:{fontSize:'12px',marginBottom:'9px'} }, request.host.username + '@' + request.host.address + ':' + request.host.port), request.message ? h('div', { className:'sd-warn', role:'status' }, request.message) : null, h('label', { className:'sd-field' }, password ? '密码（不回显已保存值）' : '私钥口令', h('input', { className:'sd-input', type:'password', value:secret, autoComplete:'off', 'aria-invalid':Boolean(error), onChange:e => { setSecret(e.target.value); setError(''); } })), h('label', { style:{display:'flex',gap:'6px',alignItems:'center',fontSize:'12px',marginTop:'10px'} }, h('input', { type:'checkbox', checked:remember && credentialsAvailable, disabled:!credentialsAvailable, onChange:e => setRemember(e.target.checked) }), '连接成功后记住本次' + (password ? '密码' : '口令')), h('small', { style:{display:'block',marginTop:'5px',color:'var(--sd-muted)'} }, credentialsAvailable ? '凭据仅存入 DSH 凭据服务；取消或失败不会保存本次输入。' : 'DSH 凭据服务不可用，本次只用于当前连接，不会保存到任何本地文件。'), error ? h('div', { className:'sd-error-text', role:'alert', style:{marginTop:'8px'} }, error) : null, h('footer', { className:'sd-dialog-foot', style:{padding:'12px 0 0',marginTop:'12px'} }, h('button', { type:'button', className:'sd-btn ghost', onClick:onCancel, disabled:busy }, '取消'), h('button', { type:'submit', className:'sd-btn primary', disabled:busy }, busy ? '正在连接…' : '登录'))))); }
       function HostKeyDialog({ request, onCancel, onTrust }) { const [busy, setBusy] = useState(false); const ref = useRef(null); useEffect(() => { if (request) { setBusy(false); setTimeout(() => ref.current?.querySelector('button:not(:disabled)')?.focus?.(), 0); } }, [request]); if (!request) return null; const d = request.details || {}; const unknown = request.code === 'HOST_KEY_UNKNOWN'; const key = d.newKey || {}; const old = d.oldKey || {}; return h('div', { className:'sd-overlay2' }, h('div', { className:'sd-dialog small', role:'alertdialog', 'aria-modal':true, 'aria-label':unknown ? '首次连接：核对主机指纹' : '主机密钥发生变化', ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, unknown ? '首次连接 · 请核对主机指纹' : '已拒绝登录 · 主机密钥发生变化'), h('div', { className:'sd-dialog-body' }, d.hopName ? h('div', { className:'sd-warn', role:'status' }, h('strong', null, '正在校验跳板“' + d.hopName + '”的主机密钥'), h('div', null, request.targetHost ? '最终目标：' + request.targetHost.name + '（' + request.targetHost.username + '@' + request.targetHost.address + ':' + request.targetHost.port + '）。当前核对的是这一台跳板自己的身份，不是目标主机的指纹。' : '当前核对的是这一台跳板自己的身份。')) : null, h('div', { style:{fontSize:'12px'} }, request.host.username + '@' + request.host.address + ':' + request.host.port), unknown ? h('p', { style:{fontSize:'12px'} }, (d.hopName ? '该跳板地址与端口首次用于此连接。' : '这是首次连接该地址与端口。') + '确认信任前不会发送密码或私钥凭据。') : h('div', { className:'sd-warn', role:'alert' }, h('strong', null, '主机密钥与已信任记录不同。已停止连接，未发送用户凭据。'), h('div', null, '旧指纹：'), h('div', { className:'sd-fp' }, (old.algorithm || '未知算法') + ' · ' + (old.fingerprint || '无记录')), h('div', null, '新指纹：'), h('div', { className:'sd-fp' }, (key.algorithm || '未知算法') + ' · ' + (key.fingerprint || '无记录'))), unknown ? h('div', null, h('div', { style:{fontSize:'12px',marginTop:'8px'} }, '算法：' + (key.algorithm || '未知')), h('div', { className:'sd-fp', 'data-testid':'hostkey-fingerprint' }, key.fingerprint || '未知指纹')) : null, d.guidance ? h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, d.guidance) : null, unknown ? h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, '请通过可信渠道核对服务器指纹。信任后保存到 known_hosts，后续连接不再询问。取消不保存，也不会建立会话。') : h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, '此对话框不提供静默覆盖。请先核实服务器是否重装或密钥轮换；在可信处理前不要重试发送凭据。')), h('footer', { className:'sd-dialog-foot' }, h('button', { className:'sd-btn ghost', onClick:onCancel, disabled:busy }, unknown ? '取消，不连接' : '关闭'), unknown ? h('button', { className:'sd-btn primary', disabled:busy, onClick:async () => { setBusy(true); try { await onTrust(); } finally { setBusy(false); } } }, busy ? '正在信任并连接…' : '核对无误，信任并连接') : null))); }
-      function QuickConnect({ hosts, folders, onConnect, onNew, onManager, onImport, onClearRecent }) {
+      function QuickConnect({ hosts, folders, tabs = [], onConnect, onNew, onManager, onImport, onClearRecent, onSelectTab }) {
         const [query, setQuery] = useState(''); const [expanded, setExpanded] = useState({}); const [selectedKey, setSelectedKey] = useState(null); const refs = useRef({});
         const activeHosts = hosts.filter(x => !x.deletedAt); const activeFolders = folders.filter(x => !x.deletedAt); const entries = quickEntries(hosts, query); const recent = entries.recent || []; const recentIds = new Set(recent.map(x => x.id));
         const rows = []; const byParent = new Map(); for (const f of activeFolders) { const p = f.parentId || ''; if (!byParent.has(p)) byParent.set(p, []); byParent.get(p).push(f); } for (const list of byParent.values()) list.sort((a,b) => a.sortOrder - b.sortOrder || String(a.createdAt).localeCompare(String(b.createdAt)));
         const childHosts = parent => activeHosts.filter(x => (x.folderId || '') === parent && !recentIds.has(x.id)).sort((a,b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || (a.sortOrder - b.sortOrder) || String(a.id).localeCompare(String(b.id)));
         const addFolder = (f, depth, inheritedHidden = false) => { const key = 'folder:' + f.id; const hidden = inheritedHidden || recentIds.has('__never__'); rows.push({ type:'folder', key, folder:f, depth }); if (expanded[f.id]) { for (const child of (byParent.get(f.id) || [])) addFolder(child, depth + 1); for (const host of childHosts(f.id)) rows.push({ type:'host', key:'host:' + f.id + ':' + host.id, host, depth:depth + 1 }); } };
-        if (entries.search) { for (const host of entries.matches) rows.push({ type:'host', key:'search:' + host.id, host, depth:0 }); } else { if (recent.length) { rows.push({ type:'label', key:'label:recent', label:'最近连接 · ' + recent.length + ' / 30' }); for (const host of recent) rows.push({ type:'host', key:'recent:' + host.id, host, depth:0 }); } const rootOthers = childHosts(''); const rootFolders = byParent.get('') || []; if (rootOthers.length || rootFolders.length || recent.length) rows.push({ type:'label', key:'label:others', label:'其他连接' }); for (const f of rootFolders) addFolder(f, 0); for (const host of rootOthers) rows.push({ type:'host', key:'other:' + host.id, host, depth:0 }); }
+        const sessionMatches = entries.search ? sessionSearchMatches(tabs, query) : [];
+        if (entries.search) { for (const tab of sessionMatches) rows.push({ type:'session', key:'session:' + tab.key, tab, depth:0 }); for (const host of entries.matches) rows.push({ type:'host', key:'search:' + host.id, host, depth:0 }); } else { if (recent.length) { rows.push({ type:'label', key:'label:recent', label:'最近连接 · ' + recent.length + ' / 30' }); for (const host of recent) rows.push({ type:'host', key:'recent:' + host.id, host, depth:0 }); } const rootOthers = childHosts(''); const rootFolders = byParent.get('') || []; if (rootOthers.length || rootFolders.length || recent.length) rows.push({ type:'label', key:'label:others', label:'其他连接' }); for (const f of rootFolders) addFolder(f, 0); for (const host of rootOthers) rows.push({ type:'host', key:'other:' + host.id, host, depth:0 }); }
         const actionable = rows.filter(r => r.type !== 'label');
-        useEffect(() => { setSelectedKey(prev => actionable.some(row => row.key === prev) ? prev : (actionable[0]?.key || null)); }, [query, hosts, folders, expanded]);
+        useEffect(() => { setSelectedKey(prev => actionable.some(row => row.key === prev) ? prev : (actionable[0]?.key || null)); }, [query, hosts, folders, expanded, tabs]);
         const focusKey = key => { setSelectedKey(key); setTimeout(() => { refs.current[key]?.focus?.(); refs.current[key]?.scrollIntoView?.({ block:'nearest' }); }, 0); };
         const move = delta => { if (!actionable.length) return; const i = actionable.findIndex(r => r.key === selectedKey); const n = i < 0 ? (delta > 0 ? 0 : actionable.length - 1) : Math.max(0, Math.min(actionable.length - 1, i + delta)); focusKey(actionable[n].key); };
-        const activate = row => { if (!row) return; if (row.type === 'folder') { setExpanded(prev => ({ ...prev, [row.folder.id]: !prev[row.folder.id] })); } else if (row.type === 'host') onConnect(row.host); };
-        return h('div', { className:'sd-quick', onKeyDown:e => { if (e.target.tagName === 'INPUT') return; if (e.key === 'ArrowDown') { e.preventDefault(); move(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); } else if (e.key === 'Home') { e.preventDefault(); focusKey(actionable[0]?.key); } else if (e.key === 'End') { e.preventDefault(); focusKey(actionable[actionable.length - 1]?.key); } } }, h('div', { className:'sd-quick-head' }, h('input', { className:'sd-input', type:'search', value:query, placeholder:'搜索名称、地址、用户或备注', title:'支持多词搜索，不区分大小写', 'aria-label':'搜索连接', onChange:e => setQuery(e.target.value), onKeyDown:e => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); move(e.key === 'ArrowDown' ? 1 : -1); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); activate(actionable.find(row => row.key === selectedKey) || actionable[0]); } else if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } } }), h('button', { className:activeHosts.length ? 'sd-btn ghost' : 'sd-btn primary', onClick:onNew }, '新建连接'), h('button', { className:'sd-btn ghost', onClick:onManager }, '连接管理器'), h('button', { className:'sd-btn ghost', title:'打开连接导入预览；先选择文件，只添加新连接', onClick:onImport }, '导入连接…'), recent.length && !query ? h('button', { className:'sd-btn ghost', onClick:onClearRecent, title:'只清除 lastConnectAt，不删除主机和凭据' }, '清空最近') : null), activeHosts.length === 0 ? h('div', { className:'sd-empty' }, h('strong', null, query ? '尚无连接' : '还没有保存的主机'), h('span', null, query ? '当前没有可搜索的主机。请先新建或导入连接。' : '从上方新建或导入 SSH 连接。')) : rows.length === 0 ? h('div', { className:'sd-empty', role:'status' }, h('strong', null, query ? '没有匹配的连接' : '最近连接为空'), h('span', null, query ? '没有主机匹配「' + query + '」。搜索覆盖名称、地址、端口、用户名和备注；清空搜索可恢复列表。' : '暂无最近连接。其余已保存主机仍在其他区，可继续使用或清空搜索。')) : h('div', { className:'sd-quick-list', role:'listbox', 'aria-label':'快速连接主机', 'aria-activedescendant':selectedKey ? 'sd-q-' + selectedKey.replace(/[^a-z0-9]/gi,'-') : undefined }, rows.map(row => row.type === 'label' ? h('div', { key:row.key, className:'sd-quick-label', role:'presentation' }, row.label) : row.type === 'folder' ? h('button', { key:row.key, ref:el => { if (el) refs.current[row.key] = el; }, id:'sd-q-' + row.key.replace(/[^a-z0-9]/gi,'-'), type:'button', role:'option', 'aria-selected':selectedKey === row.key, 'aria-expanded':Boolean(expanded[row.folder.id]), className:'sd-row', 'data-selected':String(selectedKey === row.key), 'data-kind':'folder', 'data-id':row.folder.id, style:{paddingLeft:(8 + row.depth * 18) + 'px'}, onClick:() => setSelectedKey(row.key), onDoubleClick:() => setExpanded(prev => ({ ...prev, [row.folder.id]: !prev[row.folder.id] })), onKeyDown:e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setExpanded(prev => ({ ...prev, [row.folder.id]: !prev[row.folder.id] })); } } }, h('span', { 'aria-hidden':true }, expanded[row.folder.id] ? '▾' : '▸'), h('span', { className:'sd-row-main' }, row.folder.name), h('span', { className:'sd-row-meta' }, '文件夹')) : h('button', { key:row.key, ref:el => { if (el) refs.current[row.key] = el; }, id:'sd-q-' + row.key.replace(/[^a-z0-9]/gi,'-'), type:'button', role:'option', 'aria-selected':selectedKey === row.key, className:'sd-row', 'data-selected':String(selectedKey === row.key), 'data-kind':'host', 'data-id':row.host.id, style:{paddingLeft:(8 + row.depth * 18) + 'px'}, onClick:() => setSelectedKey(row.key), onDoubleClick:() => onConnect(row.host), onKeyDown:e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onConnect(row.host); } } }, h('span', { 'aria-hidden':true }, '▸'), h('span', { className:'sd-row-main' }, row.host.name), h('span', { className:'sd-row-meta' }, row.host.username + '@' + row.host.address + ':' + row.host.port + (row.host.lastConnectAt ? ' · 最近 ' + row.host.lastConnectAt.slice(0,16).replace('T',' ') : ''))))), h('div', { style:{fontSize:'10px',color:'var(--sd-muted)',textAlign:'left'} }, '双击或 Enter 连接主机；文件夹只展开/收起，不发起网络请求。成功连接才更新最近记录。'));
+        const activate = row => { if (!row) return; setSelectedKey(row.key); if (row.type === 'folder') { setExpanded(prev => ({ ...prev, [row.folder.id]: !prev[row.folder.id] })); } else if (row.type === 'session') { onSelectTab?.(row.tab); } else if (row.type === 'host') onConnect(row.host); };
+        return h('div', { className:'sd-quick', onKeyDown:e => { if (e.target.tagName === 'INPUT') return; if (e.key === 'ArrowDown') { e.preventDefault(); move(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); } else if (e.key === 'Home') { e.preventDefault(); focusKey(actionable[0]?.key); } else if (e.key === 'End') { e.preventDefault(); focusKey(actionable[actionable.length - 1]?.key); } } }, h('div', { className:'sd-quick-head' }, h('input', { className:'sd-input', type:'search', value:query, placeholder:'搜索名称、地址、用户或备注', title:'支持多词搜索，不区分大小写', 'aria-label':'搜索连接', onChange:e => setQuery(e.target.value), onKeyDown:e => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); move(e.key === 'ArrowDown' ? 1 : -1); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); activate(actionable.find(row => row.key === selectedKey) || actionable[0]); } else if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } } }), h('button', { className:activeHosts.length ? 'sd-btn ghost' : 'sd-btn primary', onClick:onNew }, '新建连接'), h('button', { className:'sd-btn ghost', onClick:onManager }, '连接管理器'), h('button', { className:'sd-btn ghost', title:'打开连接导入预览；先选择文件，只添加新连接', onClick:onImport }, '导入连接…'), recent.length && !query ? h('button', { className:'sd-btn ghost', onClick:onClearRecent, title:'只清除 lastConnectAt，不删除主机和凭据' }, '清空最近') : null), rows.length === 0 && activeHosts.length === 0 ? h('div', { className:'sd-empty' }, h('strong', null, query ? '尚无连接' : '还没有保存的主机'), h('span', null, query ? '当前没有可搜索的主机。请先新建或导入连接。' : '从上方新建或导入 SSH 连接。')) : rows.length === 0 ? h('div', { className:'sd-empty', role:'status' }, h('strong', null, query ? '没有匹配的连接' : '最近连接为空'), h('span', null, query ? '没有主机匹配「' + query + '」。搜索覆盖名称、地址、端口、用户名和备注；清空搜索可恢复列表。' : '暂无最近连接。其余已保存主机仍在其他区，可继续使用或清空搜索。')) : h('div', { className:'sd-quick-list', role:'listbox', 'aria-label':'快速连接主机', 'aria-activedescendant':selectedKey ? 'sd-q-' + selectedKey.replace(/[^a-z0-9]/gi,'-') : undefined }, rows.map(row => row.type === 'label' ? h('div', { key:row.key, className:'sd-quick-label', role:'presentation' }, row.label) : row.type === 'folder' ? h('button', { key:row.key, ref:el => { if (el) refs.current[row.key] = el; }, id:'sd-q-' + row.key.replace(/[^a-z0-9]/gi,'-'), type:'button', role:'option', 'aria-selected':selectedKey === row.key, 'aria-expanded':Boolean(expanded[row.folder.id]), className:'sd-row', 'data-selected':String(selectedKey === row.key), 'data-kind':'folder', 'data-id':row.folder.id, style:{paddingLeft:(8 + row.depth * 18) + 'px'}, onClick:() => setSelectedKey(row.key), onDoubleClick:() => setExpanded(prev => ({ ...prev, [row.folder.id]: !prev[row.folder.id] })), onKeyDown:e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setExpanded(prev => ({ ...prev, [row.folder.id]: !prev[row.folder.id] })); } } }, h('span', { 'aria-hidden':true }, expanded[row.folder.id] ? '▾' : '▸'), h('span', { className:'sd-row-main' }, row.folder.name), h('span', { className:'sd-row-meta' }, '文件夹')) : row.type === 'session' ? h('button', { key:row.key, ref:el => { if (el) refs.current[row.key] = el; }, id:'sd-q-' + row.key.replace(/[^a-z0-9]/gi,'-'), type:'button', role:'option', 'aria-selected':selectedKey === row.key, className:'sd-row', 'data-selected':String(selectedKey === row.key), 'data-kind':'session', 'data-id':row.tab.key, style:{paddingLeft:(8 + row.depth * 18) + 'px'}, onClick:() => { setSelectedKey(row.key); onSelectTab?.(row.tab); }, onDoubleClick:() => onSelectTab?.(row.tab), onKeyDown:e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onSelectTab?.(row.tab); } } }, h('span', { 'aria-hidden':true }, '▸'), h('span', { className:'sd-row-main' }, tabLabel(row.tab)), h('span', { className:'sd-row-meta' }, '会话 · ' + tabPresentation(row.tab).label + (row.tab.title && row.tab.title !== tabLabel(row.tab) ? ' · ' + row.tab.title : ''))): h('button', { key:row.key, ref:el => { if (el) refs.current[row.key] = el; }, id:'sd-q-' + row.key.replace(/[^a-z0-9]/gi,'-'), type:'button', role:'option', 'aria-selected':selectedKey === row.key, className:'sd-row', 'data-selected':String(selectedKey === row.key), 'data-kind':'host', 'data-id':row.host.id, style:{paddingLeft:(8 + row.depth * 18) + 'px'}, onClick:() => setSelectedKey(row.key), onDoubleClick:() => onConnect(row.host), onKeyDown:e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onConnect(row.host); } } }, h('span', { 'aria-hidden':true }, '▸'), h('span', { className:'sd-row-main' }, row.host.name), h('span', { className:'sd-row-meta' }, row.host.username + '@' + row.host.address + ':' + row.host.port + (row.host.lastConnectAt ? ' · 最近 ' + row.host.lastConnectAt.slice(0,16).replace('T',' ') : ''))))), h('div', { style:{fontSize:'10px',color:'var(--sd-muted)',textAlign:'left'} }, '双击或 Enter 连接主机；文件夹只展开/收起，不发起网络请求。成功连接才更新最近记录。'));
       }
       const MANAGER_COLUMNS = [['name','名称'],['address','地址'],['port','端口'],['username','用户名'],['note','备注']];
       function ConnectionManager({ catalog, includeDeleted, onToggleDeleted, onRefresh, onConnect, onEdit, onCopy, onNewHost, onNewFolder, onRenameFolder, onDeleteHost, onDeleteFolder, onMove, onImport, onOpenVault, closeAfterConnect, onToggleCloseAfter, onClose }) {
@@ -7478,13 +8613,173 @@
         const insertAt = index + (edge === 'after' ? 1 : 0);
         return [...remainder.slice(0, insertAt), source, ...remainder.slice(insertAt)];
       }
-      function SessionTabs({ tabs, activeTab, splitTab, activeSession, onSelect, onClose, onToggleSplit, onReorder, onOpenMenu }) {
+      const PANE_DIRECTIONS = { left:'左侧', right:'右侧', top:'上方', bottom:'下方' };
+      let paneSplitSerial = 0;
+      function paneLeaf(id) { return { type:'leaf', id }; }
+      function clampPaneRatio(value) { const number = Number(value); return Number.isFinite(number) ? Math.min(0.95, Math.max(0.05, number)) : 0.5; }
+      function normalizePaneLayout(node, fallbackId = 'primary') {
+        if (!node || typeof node !== 'object') return paneLeaf(fallbackId);
+        if (node.type === 'leaf') return paneLeaf(typeof node.id === 'string' && node.id ? node.id : fallbackId);
+        if (node.type === 'split' && (node.dir === 'row' || node.dir === 'col') && node.a && node.b) {
+          const a = normalizePaneLayout(node.a, fallbackId); const b = normalizePaneLayout(node.b, 'secondary');
+          return { type:'split', id: typeof node.id === 'string' && node.id ? node.id : 'split-' + paneNodeIds(a).join('-') + '-' + paneNodeIds(b).join('-'), dir:node.dir, ratio:clampPaneRatio(node.ratio), a, b };
+        }
+        return paneLeaf(fallbackId);
+      }
+      function paneNodeIds(node, out = []) {
+        if (!node) return out;
+        if (node.type === 'leaf') { if (!out.includes(node.id)) out.push(node.id); return out; }
+        if (node.type === 'split') { paneNodeIds(node.a, out); paneNodeIds(node.b, out); }
+        return out;
+      }
+      function countPaneLeaves(node) { if (!node) return 1; if (node.type === 'leaf') return 1; return countPaneLeaves(node.a) + countPaneLeaves(node.b); }
+      function activePaneOf(tab) { const ids = paneNodeIds(normalizePaneLayout(tab && tab.paneLayout, 'primary')); return tab && ids.includes(tab.activePaneId) ? tab.activePaneId : ids[0]; }
+      function splitPaneLayout(node, targetId, newId, dir = 'row', ratio = 0.5, before = false) {
+        const layout = normalizePaneLayout(node, 'primary');
+        if (layout.type === 'leaf') {
+          if (layout.id !== targetId) return layout;
+          paneSplitSerial += 1;
+          return { type:'split', id:'split-' + targetId + '-' + newId + '-' + Date.now().toString(36) + '-' + paneSplitSerial.toString(36), dir:dir === 'col' ? 'col' : 'row', ratio:clampPaneRatio(ratio), a:paneLeaf(before ? newId : targetId), b:paneLeaf(before ? targetId : newId) };
+        }
+        if (paneNodeIds(layout.a).includes(targetId)) return { ...layout, a:splitPaneLayout(layout.a, targetId, newId, dir, ratio, before) };
+        if (paneNodeIds(layout.b).includes(targetId)) return { ...layout, b:splitPaneLayout(layout.b, targetId, newId, dir, ratio, before) };
+        return layout;
+      }
+      function removePaneLeaf(node, id) {
+        if (!node) return null;
+        if (node.type === 'leaf') return node.id === id ? null : node;
+        const a = removePaneLeaf(node.a, id); const b = removePaneLeaf(node.b, id);
+        if (!a && !b) return null; if (!a) return b; if (!b) return a; return { ...node, a, b };
+      }
+      function updateSplitLayout(node, splitId, updater) {
+        if (!node) return node;
+        if (node.type === 'leaf') return node;
+        if (node.id === splitId) return updater(node);
+        return { ...node, a:updateSplitLayout(node.a, splitId, updater), b:updateSplitLayout(node.b, splitId, updater) };
+      }
+      function equalizePaneLayout(node) {
+        if (!node || node.type === 'leaf') return node;
+        return { ...node, ratio:0.5, a:equalizePaneLayout(node.a), b:equalizePaneLayout(node.b) };
+      }
+      function movePaneLayout(node, sourceId, targetId, side) {
+        if (!node || sourceId === targetId) return node;
+        const ids = paneNodeIds(node); if (!ids.includes(sourceId) || !ids.includes(targetId)) return node;
+        const stripped = removePaneLeaf(node, sourceId); if (!stripped || !paneNodeIds(stripped).includes(targetId)) return node;
+        const dir = side === 'left' || side === 'right' ? 'row' : 'col'; const before = side === 'left' || side === 'top';
+        return splitPaneLayout(stripped, targetId, sourceId, dir, 0.5, before);
+      }
+      function paneMinimumExtent(node, dir) {
+        const own = dir === 'row' ? 120 : 60;
+        if (!node || node.type === 'leaf') return own;
+        if ((dir === 'row' && node.dir === 'row') || (dir === 'col' && node.dir === 'col')) return paneMinimumExtent(node.a, dir) + paneMinimumExtent(node.b, dir) + 6;
+        return Math.max(paneMinimumExtent(node.a, dir), paneMinimumExtent(node.b, dir));
+      }
+      function nearestPaneInDirection(rects, currentId, direction) {
+        const current = rects.find(item => item.id === currentId); if (!current) return null;
+        const cx = current.left + current.width / 2; const cy = current.top + current.height / 2;
+        let best = null; let bestScore = Infinity;
+        for (const item of rects) {
+          if (item.id === currentId) continue;
+          const x = item.left + item.width / 2; const y = item.top + item.height / 2; let primary; let secondary;
+          if (direction === 'left') { if (x >= cx - 2) continue; primary = cx - x; secondary = Math.abs(y - cy); }
+          else if (direction === 'right') { if (x <= cx + 2) continue; primary = x - cx; secondary = Math.abs(y - cy); }
+          else if (direction === 'up') { if (y >= cy - 2) continue; primary = cy - y; secondary = Math.abs(x - cx); }
+          else { if (y <= cy + 2) continue; primary = y - cy; secondary = Math.abs(x - cx); }
+          const score = primary + secondary * 2;
+          if (score < bestScore) { bestScore = score; best = item.id; }
+        }
+        return best;
+      }
+      function PaneWorkspace({ h, R, tab, api, settings, notify, commandInsert, maximize, actions }) {
+        const layout = normalizePaneLayout(tab.paneLayout, 'primary'); const ids = paneNodeIds(layout);
+        const activeId = ids.includes(tab.activePaneId) ? tab.activePaneId : ids[0];
+        const label = tabLabel(tab);
+        const [drag, setDrag] = R.useState(null); const dragRef = R.useRef(null);
+        R.useEffect(() => () => { try { dragRef.current?.cleanup?.(); } catch {} }, []);
+        const cacheFor = paneId => {
+          if (paneId === 'primary') { if (!tab.screenCache) tab.screenCache = {}; return tab.screenCache; }
+          if (!tab.paneCaches) tab.paneCaches = {};
+          if (!tab.paneCaches[paneId]) tab.paneCaches[paneId] = {};
+          return tab.paneCaches[paneId];
+        };
+        const startResize = (event, node) => {
+          if (event.button !== undefined && event.button !== 0) return;
+          event.preventDefault(); event.stopPropagation();
+          const host = event.currentTarget.parentElement; if (!host) return;
+          const rect = host.getBoundingClientRect(); const dir = node.dir; const total = dir === 'row' ? rect.width : rect.height; if (!(total > 0)) return;
+          const startPos = dir === 'row' ? event.clientX : event.clientY; const startRatio = clampPaneRatio(node.ratio);
+          const minA = paneMinimumExtent(node.a, dir); const minB = paneMinimumExtent(node.b, dir);
+          const minRatio = Math.min(0.5, Math.max(0.02, minA / total)); const maxRatio = Math.max(0.5, Math.min(0.98, 1 - minB / total));
+          const move = ev => { const delta = (dir === 'row' ? ev.clientX : ev.clientY) - startPos; const raw = startRatio + delta / total; actions.setRatio(tab.key, node.id, Math.max(minRatio, Math.min(maxRatio, raw))); };
+          const finish = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', finish); window.removeEventListener('pointercancel', finish); };
+          window.addEventListener('pointermove', move); window.addEventListener('pointerup', finish); window.addEventListener('pointercancel', finish);
+        };
+        const startMove = (event, paneId) => {
+          if (event.button !== undefined && event.button !== 0) return;
+          event.preventDefault(); event.stopPropagation();
+          const state = { sourceId:paneId, x:event.clientX, y:event.clientY, x0:event.clientX, y0:event.clientY, target:null, cleanup:null };
+          const cleanup = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); window.removeEventListener('keydown', key, true); state.cleanup = null; if (dragRef.current === state) dragRef.current = null; };
+          const cancel = () => { cleanup(); setDrag(null); };
+          const key = ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cancel(); } };
+          const move = ev => {
+            const el = document.elementFromPoint(ev.clientX, ev.clientY); const paneEl = el && el.closest ? el.closest('[data-pane-id]') : null; let target = null;
+            if (paneEl) { const tid = paneEl.getAttribute('data-pane-id'); if (tid && tid !== paneId) { const rect = paneEl.getBoundingClientRect(); const dx = (ev.clientX - (rect.left + rect.width / 2)) / Math.max(1, rect.width); const dy = (ev.clientY - (rect.top + rect.height / 2)) / Math.max(1, rect.height); const horizontal = Math.abs(dx) >= Math.abs(dy); const side = horizontal ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'top' : 'bottom'); target = { paneId:tid, side }; } }
+            state.target = target; state.x = ev.clientX; state.y = ev.clientY; setDrag({ sourceId:paneId, x:ev.clientX, y:ev.clientY, target });
+          };
+          const up = () => { const target = state.target; cleanup(); setDrag(null); if (target && target.paneId !== paneId) actions.movePane(tab.key, paneId, target.paneId, target.side); };
+          state.cleanup = cleanup; dragRef.current = state;
+          setDrag({ sourceId:paneId, x:event.clientX, y:event.clientY, target:null });
+          window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel); window.addEventListener('keydown', key, true);
+        };
+        const renderPane = (paneId, grow) => {
+          const cache = cacheFor(paneId); const focused = paneId === activeId; const index = ids.indexOf(paneId) + 1; const paneSession = { ...tab, screenCache:cache, paneId };
+          return h('div', { key:paneId, className:'sd-pane' + (focused ? ' sd-pane-focused' : ''), 'data-pane-id':paneId, 'data-focused':String(focused), 'data-max-hidden': maximize && !focused ? 'true' : undefined, role:'group', 'aria-label':'分屏 ' + index + ' · ' + label + (focused ? ' · 焦点' : ''), style:{ flex:grow + ' 1 0%' }, onPointerDownCapture:() => { if (!focused) actions.focusPane(tab.key, paneId); } },
+            h('div', { className:'sd-pane-head' },
+              h('span', { className:'sd-pane-drag-handle', 'data-pane-drag':paneId, title:'拖动到另一分屏的左/右/上/下方重排', role:'button', 'aria-label':'拖动分屏 ' + (index) + ' 重新排列', tabIndex:-1, onPointerDown:ev => startMove(ev, paneId) }, '⋮⋮'),
+              h('span', { className:'sd-pane-label' }, '分屏 ' + index + (focused ? ' · 焦点' : '')),
+              h('span', { className:'sd-pane-head-spacer' }),
+              h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'split-right', 'aria-label':'向右拆分分屏', title:'向右拆分分屏', disabled:tab.status !== 'connected' || !tab.sessionId, onClick:() => actions.splitPane(tab.key, paneId, 'row') }, '◫'),
+              h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'split-down', 'aria-label':'向下拆分分屏', title:'向下拆分分屏', disabled:tab.status !== 'connected' || !tab.sessionId, onClick:() => actions.splitPane(tab.key, paneId, 'col') }, '⬓'),
+              ids.length > 1 ? h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'maximize', 'aria-pressed':Boolean(maximize), 'aria-label':maximize ? '还原分屏' : '放大当前分屏', title:maximize ? '还原分屏布局' : '放大当前分屏', onClick:() => actions.toggleMax(tab.key) }, maximize ? '❐' : '⛶') : null,
+              ids.length > 1 ? h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'equalize', 'aria-label':'平均分配所有分屏', title:'平均分配所有分屏', onClick:() => actions.equalize(tab.key) }, '⚖') : null,
+              h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'close-pane', 'aria-label':ids.length > 1 ? '关闭当前分屏' : '关闭会话', title:ids.length > 1 ? '关闭当前分屏' : '关闭会话', onClick:() => actions.closePane(tab.key, paneId) }, '×')
+            ),
+            h('div', { className:'sd-pane-body' },
+              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), onCwd:path => actions.paneCwd(tab.key, paneId, path), onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
+            ),
+            drag && drag.target && drag.target.paneId === paneId ? h('div', { className:'sd-pane-drop sd-pane-drop-' + drag.target.side, 'data-pane-drop':drag.target.side, 'aria-hidden':true }, h('span', null, '放到此处 · ' + PANE_DIRECTIONS[drag.target.side])) : null
+          );
+        };
+        const renderLayout = (node, grow) => {
+          if (!node || node.type === 'leaf') return renderPane(node ? node.id : 'primary', grow);
+          const ratio = clampPaneRatio(node.ratio);
+          // Maximizing keeps every pane mounted (its shell stream must stay alive);
+          // hidden panes are removed from layout with CSS instead of being unmounted.
+          const hidden = Boolean(maximize && !paneNodeIds(node).includes(activeId));
+          return h('div', { key:node.id, className:'sd-pane-split sd-pane-split-' + node.dir, 'data-split-id':node.id, 'data-split-dir':node.dir, 'data-max-hidden': hidden ? 'true' : undefined, style:{ flex:grow + ' 1 0%', display:'flex', flexDirection:node.dir === 'row' ? 'row' : 'column', minWidth:0, minHeight:0, overflow:'hidden' } },
+            renderLayout(node.a, ratio),
+            h('div', { key:'divider', className:'sd-pane-divider sd-pane-divider-' + node.dir, 'data-max-hidden': maximize ? 'true' : undefined, role:'separator', tabIndex:0, 'aria-orientation':node.dir === 'row' ? 'vertical' : 'horizontal', 'aria-label':'调整分屏大小', 'aria-valuenow':String(Math.round(ratio * 100)), 'aria-valuemin':'5', 'aria-valuemax':'95', 'data-pane-divider':node.id, title:'拖动调整分屏大小，双击平分', onPointerDown:ev => startResize(ev, node), onDoubleClick:ev => { ev.preventDefault(); ev.stopPropagation(); actions.setRatio(tab.key, node.id, 0.5); }, onKeyDown:ev => { if (ev.key === 'Enter') { ev.preventDefault(); actions.setRatio(tab.key, node.id, 0.5); return; } const step = ev.shiftKey ? 0.1 : 0.03; const delta = ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -step : ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? step : 0; if (!delta) return; ev.preventDefault(); ev.stopPropagation(); actions.setRatio(tab.key, node.id, clampPaneRatio(ratio + delta)); } }),
+            renderLayout(node.b, 1 - ratio)
+          );
+        };
+        const target = drag && drag.target ? drag.target : null; const targetIndex = target ? ids.indexOf(target.paneId) + 1 : 0;
+        return h('div', { className:'sd-pane-workspace' + (maximize ? ' sd-pane-maximized' : ''), 'data-pane-count':ids.length, 'data-focused-pane':activeId },
+          renderLayout(layout, 1),
+          drag ? h('div', { className:'sd-pane-drag-preview', role:'status', 'data-drag-preview':target ? target.side : 'none', style:{ left:(drag.x + 14) + 'px', top:(drag.y + 14) + 'px' } }, target ? '移到分屏 ' + targetIndex + ' ' + PANE_DIRECTIONS[target.side] + '侧' : '拖到另一分屏边缘（上/下/左/右）') : null
+        );
+      }
+      function SessionTabs({ tabs, activeTab, splitTab, activeSession, onSelect, onClose, onToggleSplit, onReorder, onOpenMenu, onOpenBlankMenu, onRename, onRestoreName, renameRequest }) {
         const listRef = React.useRef(null);
         const dragKeyRef = React.useRef(null); const dropRef = React.useRef(null); const edgeRef = React.useRef(0); const rafRef = React.useRef(0);
         const [draggingKey, setDraggingKey] = React.useState(null); const [drop, setDrop] = React.useState(null);
+        const [renaming, setRenaming] = React.useState(null); const renameInputRef = React.useRef(null); const renameSettled = React.useRef(false);
         const order = tabs.map(tab => tab.key).join('|');
         const stopAutoScroll = () => { edgeRef.current = 0; if (rafRef.current && typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(rafRef.current); rafRef.current = 0; };
         const clearDrag = () => { stopAutoScroll(); dragKeyRef.current = null; dropRef.current = null; edgeRef.current = 0; setDraggingKey(null); setDrop(null); try { listRef.current?.classList.remove('sd-tab-auto-scrolling'); } catch {} };
+        const beginRename = tab => { if (!tab || tab.status === 'empty') return; renameSettled.current = false; setRenaming({ key: tab.key, draft: tabLabel(tab) }); };
+        React.useEffect(() => { if (!renaming) return; const el = renameInputRef.current; if (!el) return; try { el.focus(); el.select(); } catch {} }, [renaming?.key]);
+        React.useEffect(() => { if (renameRequest?.key) beginRename(tabs.find(tab => tab.key === renameRequest.key)); }, [renameRequest?.nonce]);
+        const finishRename = keep => { if (!renaming || renameSettled.current) return; renameSettled.current = true; const tab = tabs.find(item => item.key === renaming.key); const value = String(renaming.draft ?? '').replace(/[\r\n]+/g, ' ').trim(); setRenaming(null); if (!tab || !keep) return; if (!value || value === String(tab.title || '')) { if (tab.customName) onRestoreName(tab); return; } onRename(tab, value); };
         const autoScroll = () => {
           const el = listRef.current; const direction = edgeRef.current;
           if (!el || !direction) { rafRef.current = 0; return; }
@@ -7525,22 +8820,42 @@
           if (source && target) onReorder(source, target.key, target.edge);
           clearDrag();
         };
-        return h('div', { ref:listRef, onDragLeave:e => { if (!e.currentTarget.contains(e.relatedTarget)) { stopAutoScroll(); setDrop(null); dropRef.current = null; } }, className:'sd-list sd-tabs-list', role:'tablist', 'aria-label':'本窗口会话标签', 'aria-orientation':'vertical' }, tabs.map(tab => {
+        return h('div', { ref:listRef, onDragLeave:e => { if (!e.currentTarget.contains(e.relatedTarget)) { stopAutoScroll(); setDrop(null); dropRef.current = null; } }, onContextMenu:event => { if (event.target.closest('.sd-session-tab') || renaming) return; event.preventDefault(); onOpenBlankMenu?.({ x:event.clientX, y:event.clientY }); }, className:'sd-list sd-tabs-list', role:'tablist', 'aria-label':'本窗口会话标签', 'aria-orientation':'vertical' }, [tabs.map(tab => {
           const presentation = tabPresentation(tab); const label = tabLabel(tab); const selected = tab.key === activeTab; const dropClass = drop?.key === tab.key ? ' sd-drop-' + drop.edge : '';
           const context = (x, y, trigger) => { if (tab.status === 'empty') return; onOpenMenu(tab, { x, y }, trigger); };
-          return h('div', { key:tab.key, className:'sd-session-tab sd-session-row sd-tab-status-' + presentation.tone + (selected ? ' sd-tab-selected' : '') + (draggingKey === tab.key ? ' sd-tab-dragging' : '') + dropClass, 'data-tab-key':tab.key, 'data-tab-status':tab.status, 'data-selected':String(selected), draggable:true, onDragStart:event => beginDrag(event, tab), onDragOver:event => dragOverRow(event, tab), onDrop:event => dropOnRow(event, tab), onDragEnd:clearDrag, onContextMenu:event => { if (tab.status === 'empty') return; event.preventDefault(); context(event.clientX, event.clientY, event.currentTarget.querySelector('[role=tab]')); }, onKeyDown:event => { if (((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') && tab.status !== 'empty') { event.preventDefault(); const trigger = event.currentTarget.querySelector('[role=tab]'); const box = trigger.getBoundingClientRect(); context(box.left + 28, box.bottom, trigger); } } },
+          return h('div', { key:tab.key, className:'sd-session-tab sd-session-row sd-tab-status-' + presentation.tone + (selected ? ' sd-tab-selected' : '') + (draggingKey === tab.key ? ' sd-tab-dragging' : '') + dropClass, 'data-tab-key':tab.key, 'data-tab-status':tab.status, 'data-selected':String(selected), draggable:renaming?.key !== tab.key, onDragStart:event => { if (renaming) { event.preventDefault(); return; } beginDrag(event, tab); }, onDragOver:event => { if (!renaming) dragOverRow(event, tab); }, onDrop:event => { if (!renaming) dropOnRow(event, tab); }, onDragEnd:clearDrag, onContextMenu:event => { if (tab.status === 'empty' || renaming) return; event.preventDefault(); context(event.clientX, event.clientY, event.currentTarget.querySelector('[role=tab]')); }, onKeyDown:event => { if (renaming || (event.target && event.target.closest && event.target.closest('.sd-tab-rename-input'))) return; if (event.key === 'F2' && tab.status !== 'empty') { event.preventDefault(); event.stopPropagation(); beginRename(tab); return; } if (((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') && tab.status !== 'empty') { event.preventDefault(); const trigger = event.currentTarget.querySelector('[role=tab]'); const box = trigger.getBoundingClientRect(); context(box.left + 28, box.bottom, trigger); } } },
             h('span', { className:'sd-drag-handle', 'aria-hidden':true, title:'拖动排序' }, '⋮⋮'),
+            renaming?.key === tab.key ? h('input', { key:'rename', ref:renameInputRef, className:'sd-input sd-tab-rename-input', type:'text', value:renaming.draft, maxLength:120, spellCheck:false, autoComplete:'off', 'aria-label':'重命名会话 ' + label, 'data-tab-rename':tab.key, onClick:event => event.stopPropagation(), onDoubleClick:event => event.stopPropagation(), onChange:event => { const value = event.target.value.replace(/[\r\n]+/g, ''); setRenaming(prev => prev ? { ...prev, draft:value } : prev); }, onKeyDown:event => { event.stopPropagation(); if (event.nativeEvent?.isComposing || event.keyCode === 229) return; if (event.key === 'Enter') { event.preventDefault(); finishRename(true); } else if (event.key === 'Escape') { event.preventDefault(); finishRename(false); } }, onBlur:() => finishRename(false) }) :
             h('button', { type:'button', role:'tab', 'aria-selected':selected, className:'sd-session-tab-main', 'aria-label':tab.status === 'empty' ? presentation.label : label + ' · ' + presentation.label + (tab.unread ? '，未读' : ''), title:tab.status === 'failed' ? (tab.error || '连接失败，可右键重新连接') : tab.status === 'disconnected' ? '连接已断开，可右键重新连接' : label + ' · ' + presentation.label, onClick:() => onSelect(tab), onDoubleClick:() => onClose(tab) },
               h('span', { className:'sd-state-dot sd-state-' + presentation.tone, 'data-tab-dot':tab.status, 'aria-hidden':'true' }),
               tab.status !== 'empty' && h('span', { className:'sd-tab-label' }, label),
               h('span', { className:'sd-state-label' }, presentation.label),
+              tab.status !== 'empty' && tab.paneLayout && countPaneLeaves(tab.paneLayout) > 1 ? h('span', { className:'sd-pane-count', 'data-pane-count':countPaneLeaves(tab.paneLayout), title:'终端分屏数 ' + countPaneLeaves(tab.paneLayout), 'aria-label':'分屏数 ' + countPaneLeaves(tab.paneLayout) }, '▦ ' + countPaneLeaves(tab.paneLayout)) : null,
               tab.unread ? h('span', { className:'sd-unread', title:tab.status === 'connected' ? '后台新标签，未读，已完成连接' : '后台新标签，未读，正在连接', 'aria-label':(tab.status === 'connected' ? '后台新标签，未读，已完成连接' : '后台新标签，未读，正在连接') }, '●') : null),
             tab.key !== activeTab && tab.status === 'connected' && activeSession?.status === 'connected' ? h('button', { type:'button', className:'sd-iconbtn sd-tab-split', title:splitTab === tab.key ? '取消与当前终端分屏' : '与当前终端分屏对比', 'aria-label':(splitTab === tab.key ? '取消与当前终端分屏 ' : '与当前终端分屏对比 ') + label, 'aria-pressed':splitTab === tab.key, style:splitTab === tab.key ? { color:'var(--sd-accent)', borderColor:'var(--sd-accent)' } : null, onClick:() => onToggleSplit(tab) }, '⇄') : null,
             h('button', { type:'button', className:'sd-iconbtn sd-tab-close', title:'关闭会话标签', 'aria-label':'关闭会话标签 ' + label, onClick:() => onClose(tab) }, '×')
           );
-        }));
+        }), h('div', { key:'sd-tabs-blank', className:'sd-tabs-blank', 'aria-hidden':true })]);
       }
-      function SessionContextMenu({ menu, tab, canConnect, onClose, onReconnect, onCopy, onDisconnect, onRename, onRemove }) {
+      function SessionBlankMenu({ menu, onClose, onCloseAll, total }) {
+        const menuRef = React.useRef(null);
+        React.useEffect(() => {
+          const onPointer = event => { if (!menuRef.current?.contains(event.target)) onClose(); };
+          const onKey = event => {
+            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); return; }
+            const items = Array.from(menuRef.current?.querySelectorAll('button[role=menuitem]:not([disabled])') || []); if (!items.length) return; const at = items.indexOf(document.activeElement);
+            let next = -1; if (event.key === 'ArrowDown') next = (at + 1 + items.length) % items.length; else if (event.key === 'ArrowUp') next = (at - 1 + items.length) % items.length; else if (event.key === 'Home') next = 0; else if (event.key === 'End') next = items.length - 1;
+            if (next >= 0) { event.preventDefault(); event.stopPropagation(); items[next].focus(); }
+          };
+          document.addEventListener('mousedown', onPointer, true); document.addEventListener('keydown', onKey, true);
+          try { menuRef.current?.querySelector('button[role=menuitem]:not([disabled])')?.focus(); } catch {}
+          return () => { document.removeEventListener('mousedown', onPointer, true); document.removeEventListener('keydown', onKey, true); };
+        }, [menu.x, menu.y]);
+        const x = Math.max(6, Math.min(menu.x, (window.innerWidth || 1024) - 200)); const y = Math.max(6, Math.min(menu.y, (window.innerHeight || 768) - 90));
+        return h('div', { ref:menuRef, className:'sd-tab-menu', role:'menu', 'aria-label':'会话列表空白区操作', 'data-tab-menu':'blank', style:{ position:'fixed', left:x + 'px', top:y + 'px', zIndex:10120 } },
+          h('button', { type:'button', role:'menuitem', 'aria-label':'关闭全部', 'data-menu-action':'close-all', onClick:() => { onClose(); onCloseAll(); } }, '关闭全部' + (total > 0 ? '（' + total + '）' : '')));
+      }
+      function SessionContextMenu({ menu, tab, canConnect, onClose, onReconnect, onCopy, onDisconnect, onRename, onRestoreName, onRemove }) {
         const menuRef = React.useRef(null);
         React.useEffect(() => {
           const onPointer = event => { if (!menuRef.current?.contains(event.target)) onClose(false); };
@@ -7564,6 +8879,7 @@
           item('move-window', '移到窗口', false, '没有可用的目标窗口', () => {}),
           item('disconnect', '断开', tab.status === 'connected' && Boolean(tab.sessionId), '当前没有可断开的已连接会话', onDisconnect),
           item('rename', '重命名', true, '', onRename),
+          item('restore-name', '恢复原名', true, '', onRestoreName),
           item('close', '关闭', true, '', onRemove)
         );
       }
@@ -7631,6 +8947,8 @@
         const [saveState, setSaveState] = useState("idle");
         const [drag, setDrag] = useState(null);
         const [maxByTab, setMaxByTab] = useState({});
+        const [paneMaxByTab, setPaneMaxByTab] = useState({});
+        const [paneCwdTick, setPaneCwdTick] = useState(0);
         const [terminalFullscreen, setTerminalFullscreen] = useState(false);
         const [panelMenu, setPanelMenu] = useState(null);
         const [dragBlock, setDragBlock] = useState(null);
@@ -7647,6 +8965,8 @@
         const [login, setLogin] = useState(null); const pendingAttempt = useRef(null);
         const [hostKey, setHostKey] = useState(null);
         const [tabMenu, setTabMenu] = useState(null);
+        const [renameRequest, setRenameRequest] = useState(null);
+        const [blankMenu, setBlankMenu] = useState(null);
         const [managerOpen, setManagerOpen] = useState(false); const managerClose = useRef(false);
         const [nameDialog, setNameDialog] = useState(null); const [moveDialog, setMoveDialog] = useState(null); const [includeDeleted, setIncludeDeleted] = useState(false); const [capabilityNotice, setCapabilityNotice] = useState(null); const [importOpen, setImportOpen] = useState(false); const openImportNotice = () => setImportOpen(true); const openVaultNotice = () => setCapabilityNotice({ title:'托管密钥库尚未接入', message:'当前可在连接编辑器的“认证”分区直接指定本机私钥文件。当前版本不包含独立的托管密钥库，不会复制私钥或创建密钥条目。' });
         const [closeAfter, setCloseAfter] = useState(() => { try { return window.localStorage.getItem(MANAGER_CLOSE_KEY) === '1'; } catch { return false; } });
@@ -7672,7 +8992,7 @@
         const toggleToolsCollapsed = () => { if (terminalFullscreen) return; updateLayout(prev => { if (!prev.toolsCollapsed) { const plan = solveLayout(prev, viewport, gridHeight); const saved = prev.slots.tools === "bottom" ? clamp(plan.bottomToolsHeight, 300, 1600) : clamp(prev.toolsSavedHeight, 300, 1600); return { ...prev, toolsCollapsed: true, toolsSavedHeight: saved }; } return { ...prev, toolsCollapsed: false }; }); setPanelMenu(null); };
         const toggleDockHidden = () => { if (terminalFullscreen) return; const plan = solveLayout(layoutRef.current.value, viewport, gridHeight); if (!plan.dockBlocks.length) return; updateLayout(prev => ({ ...prev, dockHidden: !prev.dockHidden })); setPanelMenu(null); };
         const toggleMaximize = () => { if (terminalFullscreen) return; const key = activeTabRef.current || "__blank__"; setMaxByTab(prev => ({ ...prev, [key]: !prev[key] })); setPanelMenu(null); };
-        const insertCommandToTerminal = text => { const clean = String(text ?? "").replace(/[\r\n]+/g, " ").trim(); if (!clean) return; if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); } const key = activeTabRef.current || "no-session"; setMaxByTab(prev => { if (!prev[key]) return prev; const next = { ...prev }; delete next[key]; return next; }); setCommandInsert({ key, text: clean, nonce: ++commandNonce.current }); setPanelMenu(null); notify("已放入命令输入框，尚未发送。", ""); };
+        const insertCommandToTerminal = text => { const clean = String(text ?? "").replace(/[\r\n]+/g, " ").trim(); if (!clean) return; if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); } const key = activeTabRef.current || "no-session"; const insertTab = tabsRef.current.find(tab => tab.key === key); const paneId = insertTab && insertTab.status !== 'empty' ? activePaneOf(insertTab) : 'primary'; setMaxByTab(prev => { if (!prev[key]) return prev; const next = { ...prev }; delete next[key]; return next; }); setCommandInsert({ key, paneId, text: clean, nonce: ++commandNonce.current }); setPanelMenu(null); notify("已放入命令输入框，尚未发送。", ""); };
         const resetAllLayout = () => { updateLayout(prev => ({ ...DEFAULT_LAYOUT, slots: { ...DEFAULT_SLOTS }, activeTool: prev.activeTool })); setMaxByTab({}); setTerminalFullscreen(false); exitBrowserFullscreen(); setPanelMenu(null); };
         const toggleLegacyLeft = () => { updateLayout(prev => { const slots = { ...prev.slots, monitor: prev.slots.sessions, sessions: prev.slots.monitor }; return validSlots(slots) ? { ...prev, slots } : prev; }); };
         const startBlockDrag = block => { setPanelMenu(null); setDragBlock(block); setDropBlock(null); };
@@ -7696,12 +9016,14 @@
           return () => window.removeEventListener("keydown", onKey, true);
         }, [boot.phase, terminalFullscreen, viewport, gridHeight, updateLayout, layoutState.value]);
         const saveSettings = useCallback(async patch => { try { const res = await api("/settings", { method: "POST", body: { values: patch, baseRevision: settingsRef.current.revision } }); const next = res.settings; setSettingsSnap(prev => ({ ...prev, values: next.values, revision: next.revision, warnings: [] })); settingsRef.current = { ...settingsRef.current, ...next }; try { broadcastRef.current?.postMessage({ type: "settings", settings: next }); } catch {} return next; } catch (error) { try { const latest = await api("/bootstrap"); const n = normalizeBootstrap(latest); if (n.settings.revision > settingsRef.current.revision) { setSettingsSnap(n.settings); settingsRef.current = n.settings; } } catch {} throw error; } }, []);
-        useEffect(() => { tabsRef.current = tabs; windowShellState.tabs = tabs; }, [tabs]); useEffect(() => { activeTabRef.current = activeTab; windowShellState.activeTab = activeTab; if (splitRef.current === activeTab) setSplitTab(null); }, [activeTab, setSplitTab]); useEffect(() => { if (splitRef.current && !tabs.some(tab => tab.key === splitRef.current && tab.status === "connected")) setSplitTab(null); }, [tabs, setSplitTab]); useEffect(() => { catalogRef.current = catalog; }, [catalog]);
+        useEffect(() => { tabsRef.current = tabs; windowShellState.tabs = tabs; const active = tabs.find(tab => tab.key === activeTab); document.title = active ? tabLabel(active) + ' · 远港' : '远港 · ShellDock'; }, [tabs, activeTab]); useEffect(() => { activeTabRef.current = activeTab; windowShellState.activeTab = activeTab; if (splitRef.current === activeTab) setSplitTab(null); }, [activeTab, setSplitTab]); useEffect(() => { if (splitRef.current && !tabs.some(tab => tab.key === splitRef.current && tab.status === "connected")) setSplitTab(null); }, [tabs, setSplitTab]); useEffect(() => { catalogRef.current = catalog; }, [catalog]);
         useEffect(() => { if (activeTab && tabsRef.current.some(tab => tab.key === activeTab && (tab.unread || tab.background))) { const next = tabsRef.current.map(tab => tab.key === activeTab ? { ...tab, unread:false, background:false } : tab); tabsRef.current = next; setTabs(next); } }, [activeTab]);
         const openBlankTab = useCallback(() => { const key = 'tab-' + Date.now() + '-' + Math.random().toString(36).slice(2,8); const tab = { key, hostId:null, title:'快速连接', status:'empty', sessionId:null }; const next = [...tabsRef.current, tab]; tabsRef.current = next; setTabs(next); activeTabRef.current = key; setActiveTab(key); }, []);
         const reloadCatalog = useCallback(async () => { try { const data = await api('/catalog?includeDeleted=1'); const next = { hosts:data.hosts || [], folders:data.folders || [], credentials:data.credentials || { available:false } }; catalogRef.current = next; setCatalog(next); try { catalogBroadcastRef.current?.postMessage({ type:'catalog-changed', origin:catalogInstanceId.current }); } catch {} return next; } catch (error) { notify('目录刷新失败：' + error.message, 'error'); return null; } }, [notify]);
-        const removeTab = useCallback(key => { const next = tabsRef.current.filter(tab => tab.key !== key); tabsRef.current = next; setTabs(next); if (splitRef.current === key) setSplitTab(null); if (activeTabRef.current === key) { const fallback = next[next.length - 1]?.key || null; activeTabRef.current = fallback; setActiveTab(fallback); if (fallback === splitRef.current) setSplitTab(null); } }, [setSplitTab]);
+        const removeTab = useCallback(key => { const closing = tabsRef.current.find(tab => tab.key === key); if (closing) { const dropCache = cache => { if (!cache) return; cache.channel = null; cache.screen = null; cache.carry = null; cache.cwd = ''; }; dropCache(closing.screenCache); if (closing.paneCaches) Object.values(closing.paneCaches).forEach(dropCache); closing.screenCache = null; closing.paneCaches = null; } setPaneMaxByTab(prev => { if (!(key in prev)) return prev; const next = { ...prev }; delete next[key]; return next; }); const next = tabsRef.current.filter(tab => tab.key !== key); tabsRef.current = next; setTabs(next); if (splitRef.current === key) setSplitTab(null); if (activeTabRef.current === key) { const fallback = next[next.length - 1]?.key || null; activeTabRef.current = fallback; setActiveTab(fallback); if (fallback === splitRef.current) setSplitTab(null); } }, [setSplitTab, setTabs, setActiveTab]);
         const updateTab = useCallback((key, patch) => { const next = tabsRef.current.map(tab => tab.key === key ? { ...tab, ...patch } : tab); tabsRef.current = next; setTabs(next); }, []);
+        const tabTerminalSettings = tab => { const profile = tab && tab.terminalProfile; return profile ? { ...settingsSnap.values, ...profile } : settingsSnap.values; };
+        const captureTerminalProfile = () => { const values = (settingsRef.current && settingsRef.current.values) || {}; return { 'terminal.encoding': values['terminal.encoding'] || 'utf-8', 'terminal.term': values['terminal.term'] || 'xterm-256color', 'terminal.backspaceSend': values['terminal.backspaceSend'] === 'ascii' ? 'ascii' : 'del' }; };
         const toggleSplit = tab => { if (!tab || tab.key === activeTabRef.current || tab.status !== "connected") return; setSplitTab(current => current === tab.key ? null : tab.key); if (tab.unread || tab.background) updateTab(tab.key, { unread:false, background:false }); };
         useEffect(() => {
           if (boot.phase !== 'ready') return; let cancelled = false;
@@ -7746,12 +9068,16 @@
             const blank = !forceNewTab ? tabsRef.current.find(tab => tab.key === activeTabRef.current && tab.status === 'empty') : null;
             activate = forceNewTab ? true : shouldActivateNewTab(settingsRef.current.values, tabsRef.current) || Boolean(blank);
             key = blank?.key || ('tab-' + Date.now() + '-' + Math.random().toString(36).slice(2,8));
-            const connectionFields = { hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', sessionId:null, attemptId, screenCache:{}, error:null, errorCode:null, reason:null, unread:forceNewTab ? false : !activate, background:forceNewTab ? false : !activate, done:false };
+            const connectionFields = { hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', sessionId:null, attemptId, screenCache:{}, paneLayout:paneLeaf('primary'), activePaneId:'primary', paneCaches:{}, error:null, errorCode:null, reason:null, unread:forceNewTab ? false : !activate, background:forceNewTab ? false : !activate, done:false };
             const tab = blank ? { ...blank, ...connectionFields } : { key, ...connectionFields };
             const next = blank ? tabsRef.current.map(item => item.key === key ? tab : item) : [...tabsRef.current, tab];
             tabsRef.current = next; setTabs(next); if (activate) { activeTabRef.current = key; setActiveTab(key); }
           }
-          updateTab(key, { hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', attemptId, sessionId:null, error:null, errorCode:null, reason:null, done:false });
+          // Keep every pane's cache across a reconnect: each pane exports its old main-screen
+          // history and seeds it into its replacement shell once the new session opens.
+          // The terminal profile is frozen for the session's panes: splits inherit the first pane, a reconnect picks up the current settings.
+          const terminalProfile = captureTerminalProfile();
+          updateTab(key, { hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', attemptId, sessionId:null, error:null, errorCode:null, reason:null, done:false, terminalProfile });
           try {
             const body = { id:host.id, attemptId, transferKey:key, ...(host.authType === 'password' ? (secret ? { password:secret } : {}) : (secret ? { passphrase:secret } : {})) };
             const result = await api('/hosts/connect', { method:'POST', body });
@@ -7805,37 +9131,89 @@
         const cancelLogin = () => { managerClose.current = false; setLogin(null); notify('已取消登录；没有遗留“连接中”标签，也未建立网络会话。', ''); };
         const trustPending = async () => { const attempt = pendingAttempt.current; if (!attempt || !hostKey) return; try { await api('/known-hosts/trust', { method:'POST', body:{ challengeId:hostKey.details.challengeId } }); pendingAttempt.current = null; setHostKey(null); await runConnect(attempt.host, attempt.secret, attempt.remember, attempt.tabKey); } catch (error) { pendingAttempt.current = null; updateTab(attempt.tabKey, { status:'failed', error:'未能信任主机指纹：' + error.message, errorCode:error.code || 'HOST_KEY_TRUST_FAILED', attemptId:null, background:false, unread:false }); setHostKey(null); notify('未能信任主机指纹：' + error.message, 'error'); } };
         const cancelHostKey = () => { const attempt = pendingAttempt.current; if (attempt) updateTab(attempt.tabKey, { status:'failed', error:'已取消信任主机指纹，未建立会话。', errorCode:'HOST_KEY_CANCELLED', attemptId:null, background:false, unread:false }); pendingAttempt.current = null; managerClose.current = false; setHostKey(null); notify('已取消，主机密钥未保存；可核对后重新连接。', ''); };
-        const finishClose = async (tab, confirmed = false) => {
+        const renameTab = (tab, value, restore = false) => { const cleaned = restore ? '' : String(value ?? '').replace(/[\r\n]+/g, ' ').trim(); const hostTitle = String(tab?.title || '').trim(); const next = !cleaned || cleaned === hostTitle ? null : cleaned; updateTab(tab.key, { customName: next }); notify(next ? '已将会话重命名为「' + next + '」。' : '已恢复会话原名「' + hostTitle + '」。', ''); };
+        const restoreTabName = tab => { if (!tab) return; updateTab(tab.key, { customName: null }); notify('已恢复会话原名「' + String(tab.title || '会话') + '」。', ''); };
+        const finishClose = async (tab, confirmed = false, silent = false) => {
           try {
             if (tab.status === 'connected') {
-              if (!await disconnectTab(tab)) return;
+              if (!await disconnectTab(tab)) return false;
             } else if (tab.status === 'connecting' && tab.attemptId) {
               const result = await api('/hosts/cancel', { method:'POST', body:{ attemptId:tab.attemptId } });
-              if (!result.cancelled && !result.disconnected) { notify('取消尚未确认，标签仍保留；请等待连接结束后重试。', 'error'); return; }
+              if (!result.cancelled && !result.disconnected) { notify('取消尚未确认，标签仍保留；请等待连接结束后重试。', 'error'); return false; }
             }
             const current = tabsRef.current.find(t => t.key === tab.key);
-            if (current && isActiveSession(current) && current.attemptId !== tab.attemptId) return;
+            if (current && isActiveSession(current) && current.attemptId !== tab.attemptId) return false;
             if (current) removeTab(tab.key);
-            if (confirmed) { notify('已关闭 ' + tabLabel(tab) + '，其它会话未受影响。', ''); return; }
-            notify(tab.status === 'empty' ? '已关闭空白标签。' : tab.status === 'connecting' ? '已取消连接并关闭 ' + tabLabel(tab) + '。' : '已断开并关闭 ' + tabLabel(tab) + '。', '');
-          } catch (error) { notify('关闭失败：' + error.message, 'error'); }
+            if (silent) return true;
+            if (confirmed) { notify('已关闭 ' + tabLabel(tab) + '，其它会话未受影响。', ''); return true; }
+            notify(tab.status === 'empty' ? '已关闭空白标签。' : tab.status === 'connecting' ? '已取消连接并关闭 ' + tabLabel(tab) + '。' : '已断开并关闭 ' + tabLabel(tab) + '。', ''); return true;
+          } catch (error) { notify('关闭失败：' + error.message, 'error'); return false; }
         };
+        const finishCloseAll = async targets => {
+          let closed = 0; let failed = 0;
+          for (const target of targets) { const current = tabsRef.current.find(t => t.key === target.key) || target; const ok = await finishClose(current, false, true); if (ok) closed += 1; else failed += 1; }
+          if (failed === 0) notify('已关闭全部会话（' + closed + ' 个标签）；可重新连接，应用保持打开。', '');
+          else notify('已关闭 ' + closed + ' 个标签，另有 ' + failed + ' 个未能关闭；其余操作未受影响。', 'error');
+        };
+        const closeAllTabs = () => {
+          const snapshot = [...tabsRef.current]; if (!snapshot.length) return;
+          const active = snapshot.filter(isActiveSession); const connected = active.filter(tab => tab.status === 'connected').length; const connecting = active.filter(tab => tab.status === 'connecting').length; const other = snapshot.length - active.length;
+          if (!settingsRef.current.values['layout.confirmCloseSession'] || active.length === 0) { void finishCloseAll(snapshot); return; }
+          void (async () => {
+            let pendingTransfers = 0; const activeSessions = new Set(active.map(tab => tab.sessionId).filter(Boolean));
+            if (activeSessions.size) { try { const listing = await api('/transfers/list'); pendingTransfers = (listing.transfers || []).filter(item => activeSessions.has(item.sessionId) && (item.state === 'queued' || item.state === 'running')).length; } catch { /* best-effort count only */ } }
+            setConfirmRequest({ kind:'close-all', tabs:snapshot, title:'关闭全部会话？', message:'将关闭 ' + snapshot.length + ' 个标签：断开 ' + connected + ' 个活动 SSH 会话' + (connecting ? '、取消 ' + connecting + ' 个正在进行的连接' : '') + (other ? '，并关闭 ' + other + ' 个其它标签' : '') + '。' + (pendingTransfers > 0 ? '将停止相关会话的 ' + pendingTransfers + ' 个排队或进行中的传输并清理句柄；' : '相关会话的传输与句柄会被停止并清理；') + '应用不会退出。取消不会改动任何会话。', confirmLabel:'全部关闭', danger:true });
+          })();
+        };
+        const releasePaneCache = cache => { if (!cache) return; cache.channel = null; cache.screen = null; cache.carry = null; cache.cwd = ''; };
+        const focusPane = useCallback((tabKey, paneId) => { const tab = tabsRef.current.find(item => item.key === tabKey); if (!tab) return; const ids = paneNodeIds(normalizePaneLayout(tab.paneLayout, 'primary')); if (!ids.includes(paneId) || tab.activePaneId === paneId) return; updateTab(tabKey, { activePaneId:paneId }); }, [updateTab]);
+        const splitPane = useCallback((tabKey, paneId, dir) => { const tab = tabsRef.current.find(item => item.key === tabKey); if (!tab) return; if (tab.status !== 'connected' || !tab.sessionId) { notify('当前会话未连接，无法拆分分屏。', 'error'); return; } const layout = normalizePaneLayout(tab.paneLayout, 'primary'); const ids = paneNodeIds(layout); const target = ids.includes(paneId) ? paneId : ids[0]; const newId = 'pane-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6); const next = splitPaneLayout(layout, target, newId, dir === 'col' ? 'col' : 'row', 0.5); if (paneNodeIds(next).length === ids.length) return; if (!tab.paneCaches) tab.paneCaches = {}; tab.paneCaches[newId] = {}; updateTab(tabKey, { paneLayout:next, activePaneId:newId }); setPaneMaxByTab(prev => prev[tabKey] ? { ...prev, [tabKey]:false } : prev); notify('已创建新分屏；新分屏正在打开独立 Shell。', ''); }, [notify, updateTab]);
+        const setPaneRatio = useCallback((tabKey, splitId, ratio) => { const tab = tabsRef.current.find(item => item.key === tabKey); if (!tab) return; const layout = normalizePaneLayout(tab.paneLayout, 'primary'); const next = updateSplitLayout(layout, splitId, node => ({ ...node, ratio:clampPaneRatio(ratio) })); updateTab(tabKey, { paneLayout:next }); }, [updateTab]);
+        const equalizePanes = useCallback(tabKey => { const tab = tabsRef.current.find(item => item.key === tabKey); if (!tab || !tab.paneLayout || countPaneLeaves(tab.paneLayout) < 2) return; updateTab(tabKey, { paneLayout:equalizePaneLayout(normalizePaneLayout(tab.paneLayout, 'primary')) }); notify('已平均分配所有分屏。', ''); }, [notify, updateTab]);
+        const movePane = useCallback((tabKey, sourceId, targetId, side) => { const tab = tabsRef.current.find(item => item.key === tabKey); if (!tab) return; const layout = normalizePaneLayout(tab.paneLayout, 'primary'); const next = movePaneLayout(layout, sourceId, targetId, side); if (next === layout) return; updateTab(tabKey, { paneLayout:next, activePaneId:sourceId }); notify('已移动分屏。', ''); }, [notify, updateTab]);
+        const togglePaneMax = useCallback(tabKey => { const tab = tabsRef.current.find(item => item.key === tabKey); if (!tab || countPaneLeaves(normalizePaneLayout(tab.paneLayout, 'primary')) < 2) return; setPaneMaxByTab(prev => ({ ...prev, [tabKey]:!prev[tabKey] })); }, []);
+        const closePane = useCallback((tabKey, paneId, options = {}) => {
+          const tab = tabsRef.current.find(item => item.key === tabKey); if (!tab) return;
+          const layout = normalizePaneLayout(tab.paneLayout, 'primary'); const ids = paneNodeIds(layout); const target = ids.includes(paneId) ? paneId : activePaneOf(tab);
+          if (ids.length <= 1) { closeTab(tab); return; }
+          const cache = target === 'primary' ? tab.screenCache : tab.paneCaches && tab.paneCaches[target]; const terminalId = cache && cache.channel && cache.channel.terminalId;
+          if (terminalId && !options.alreadyClosed) { try { api('/terminal/close', { method:'POST', body:{ terminalId } }).catch(() => {}); } catch {} }
+          releasePaneCache(cache); if (tab.paneCaches) delete tab.paneCaches[target];
+          const next = removePaneLeaf(layout, target) || paneLeaf('primary'); const nextIds = paneNodeIds(next);
+          const index = ids.indexOf(target); let nextActive = tab.activePaneId; if (!nextIds.includes(nextActive) || target === nextActive) { nextActive = (index > 0 && ids[index - 1] !== target ? ids[index - 1] : null) || (ids[index + 1] && ids[index + 1] !== target ? ids[index + 1] : null) || nextIds[0]; }
+          updateTab(tabKey, { paneLayout:next, activePaneId:nextActive }); setPaneMaxByTab(prev => prev[tabKey] ? { ...prev, [tabKey]:false } : prev);
+          if (!options.silent) notify('已关闭分屏；该分屏的 Shell 已结束，其余分屏继续运行。', '');
+        }, [api, notify, updateTab]);
+        const handlePaneShellExit = useCallback((tabKey, paneId) => { const tab = tabsRef.current.find(item => item.key === tabKey); if (!tab) return; const layout = normalizePaneLayout(tab.paneLayout, 'primary'); const ids = paneNodeIds(layout); if (ids.length <= 1) return; closePane(tabKey, paneId, { alreadyClosed:true, silent:true }); notify('一个分屏的 Shell 已退出，已关闭该分屏；其余分屏继续运行。', 'info'); }, [closePane, notify]);
+        const handlePaneCwd = useCallback(tabKey => { if (tabKey === activeTabRef.current) setPaneCwdTick(value => value + 1); }, []);
+        const handlePaneReady = useCallback(tabKey => { if (tabKey === activeTabRef.current) setPaneCwdTick(value => value + 1); }, []);
+        const onRunAllCommands = useCallback(async command => {
+          const targets = tabsRef.current.filter(tab => tab.status === 'connected' && tab.sessionId && tab.execEnabled === true);
+          if (!targets.length) return { results:[] };
+          const results = await Promise.all(targets.map(async tab => { const paneId = activePaneOf(tab); const cache = paneId === 'primary' ? tab.screenCache : tab.paneCaches && tab.paneCaches[paneId]; const terminalId = cache && cache.channel && cache.channel.terminalId; const body = { sessionId:tab.sessionId, command }; if (terminalId) body.terminalId = terminalId; try { const res = await api('/commands/run', { method:'POST', body }); return { sessionId:tab.sessionId, label:tabLabel(tab), ok:true, res }; } catch (error) { return { sessionId:tab.sessionId, label:tabLabel(tab), ok:false, error:error.message || String(error) }; } }));
+          return { results };
+        }, [api]);
+        useEffect(() => { if (boot.phase !== 'ready') return; const onKey = event => { if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey) return; const dir = event.key === 'ArrowLeft' ? 'left' : event.key === 'ArrowRight' ? 'right' : event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down' : null; if (!dir) return; const tab = tabsRef.current.find(item => item.key === activeTabRef.current); if (!tab || tab.status !== 'connected') return; const ids = paneNodeIds(normalizePaneLayout(tab.paneLayout, 'primary')); if (ids.length < 2) return; const rects = []; for (const id of ids) { const el = document.querySelector('[data-pane-id="' + id + '"]'); if (!el) continue; const rect = el.getBoundingClientRect(); if (rect.width > 0 && rect.height > 0) rects.push({ id, left:rect.left, top:rect.top, width:rect.width, height:rect.height }); } const next = nearestPaneInDirection(rects, activePaneOf(tab), dir); if (!next) return; event.preventDefault(); event.stopPropagation(); focusPane(tab.key, next); requestAnimationFrame(() => { const root = document.querySelector('[data-pane-id="' + next + '"]'); const capture = root && root.querySelector('.xd-term-capture'); try { capture && capture.focus({ preventScroll:true }); } catch {} }); }; window.addEventListener('keydown', onKey, true); return () => window.removeEventListener('keydown', onKey, true); }, [boot.phase, focusPane]);
+        const paneActions = { splitPane, focusPane, closePane, setRatio:setPaneRatio, equalize:equalizePanes, movePane, toggleMax:togglePaneMax, shellExit:handlePaneShellExit, paneCwd:handlePaneCwd, paneReady:handlePaneReady, reconnect:reconnectTab };
         const closeTab = tab => {
+          const live = tab ? tabsRef.current.find(item => item.key === tab.key) || tab : null;
+          if (live && live.status === 'connected' && live.paneLayout && countPaneLeaves(normalizePaneLayout(live.paneLayout, 'primary')) > 1) { closePane(live.key, activePaneOf(live)); return; }
           if (!settingsRef.current.values['layout.confirmCloseSession'] || !isActiveSession(tab)) { void finishClose(tab); return; }
           void (async () => { let pendingTransfers = 0; if (tab.sessionId) { try { const listing = await api('/transfers/list'); pendingTransfers = (listing.transfers || []).filter(item => item.sessionId === tab.sessionId && (item.state === 'queued' || item.state === 'running')).length; } catch { /* The disconnect still cancels transfers on the host; this is a best-effort count for the dialog. */ } } const connected = tab.status === 'connected'; setConfirmRequest({ kind:'close-session', tab, title: connected ? '关闭活动会话？' : '取消正在进行的连接？', message: (connected ? '确认后断开「' + tabLabel(tab) + '」并关闭此标签；' : '确认后停止连接「' + tabLabel(tab) + '」并关闭此标签；') + (pendingTransfers > 0 ? '将停止该会话的 ' + pendingTransfers + ' 个排队或进行中的传输并清理句柄；' : '该会话的传输与句柄会被停止并清理；') + '其它会话、标签和已保存连接不受影响。取消不会改动该会话。', confirmLabel: connected ? '断开并关闭' : '取消连接', danger:true }); })(); };
         const openEditor = (host = null, options = {}) => { if (editorRef.current) { try { editorDialogRef.current?.focus?.(); } catch {} notify('已有连接编辑器打开；请先完成或取消当前草稿。', ''); return; } const next = host ? { host, initial: options.copy ? { ...host, name:host.name + ' 副本', credential:undefined } : host, copy:Boolean(options.copy) } : { host:null, initial:{ folderId:options.folderId || null, authType:'password' }, copy:false }; editorRef.current = next; setEditor(next); };
         const closeEditor = () => { editorRef.current = null; setEditor(null); };
         const onHostSaved = async (host, savedAsNew, justReload = false, oneTimeSecret = null) => { await reloadCatalog(); closeEditor(); if (justReload) return; if (oneTimeSecret) { notify((savedAsNew ? '已另存为新连接「' : '已保存连接「') + host.name + '」。本次凭据未写入凭据服务，正在用于建立当前会话。', ''); await runConnect(host, oneTimeSecret, false); } else notify((savedAsNew ? '已另存为新连接「' : '已保存连接「') + host.name + '」。连接页与管理器已同步更新。', ''); };
         const openNameDialog = (mode, parentId, node = null) => { setNameDialog({ mode, parentId:parentId || null, node, parentName: parentId ? folderPathNames(catalogRef.current.folders, parentId).join(' / ') : '根目录' }); };
-        const saveFolderName = async name => { const req = nameDialog; if (!req) return; if (req.mode === 'session') { updateTab(req.node.key, { customName:name.trim() }); setNameDialog(null); return; } try { if (req.mode === 'rename') await api('/folders/save', { method:'POST', body:{ id:req.node.id, baseRevision:req.node.revision, name, parentId:req.node.parentId || null } }); else await api('/folders/save', { method:'POST', body:{ name, parentId:req.parentId || null } }); setNameDialog(null); await reloadCatalog(); notify(req.mode === 'rename' ? '文件夹已重命名。' : '文件夹已创建。', ''); } catch (error) { await reloadCatalog(); throw error; } };
+        const saveFolderName = async name => { const req = nameDialog; if (!req) return; if (req.mode === 'session') { const tab = tabsRef.current.find(item => item.key === req.node.key); if (tab) renameTab(tab, name); setNameDialog(null); return; } try { if (req.mode === 'rename') await api('/folders/save', { method:'POST', body:{ id:req.node.id, baseRevision:req.node.revision, name, parentId:req.node.parentId || null } }); else await api('/folders/save', { method:'POST', body:{ name, parentId:req.parentId || null } }); setNameDialog(null); await reloadCatalog(); notify(req.mode === 'rename' ? '文件夹已重命名。' : '文件夹已创建。', ''); } catch (error) { await reloadCatalog(); throw error; } };
         const requestDeleteHost = host => setConfirmRequest({ kind:'delete-host', host, title:'删除连接？', message:'将「' + host.name + '」标记为已删除，不会删除其它主机或文件夹。已保存凭据不显示，物理清理遵循后续保留策略。', confirmLabel:'删除连接', danger:true });
         const requestDeleteFolder = folder => { const hs = catalogRef.current.hosts.filter(h => !h.deletedAt && h.folderId === folder.id).length; const fs = catalogRef.current.folders.filter(f => !f.deletedAt && f.parentId === folder.id).length; const parentName = folder.parentId ? folderPathNames(catalogRef.current.folders, folder.parentId).join(' / ') : '根目录'; setConfirmRequest({ kind:'delete-folder', folder, title:'删除文件夹？', message:'只删除文件夹「' + folder.name + '」，不删除主机或子文件夹。它的 ' + hs + ' 台主机和 ' + fs + ' 个子文件夹将保留并提升到上一级（' + parentName + '），直接子项保持原有相对顺序。已删除主机不会被彻底清除。取消不改动数据。', confirmLabel:'删除文件夹', danger:true }); };
         const onMoveConfirm = async folderId => { const req = moveDialog; if (!req) return; try { await api('/catalog/move', { method:'POST', body:{ kind:req.kind, id:req.node.id, folderId:folderId || null, baseRevision:req.node.revision } }); setMoveDialog(null); await reloadCatalog(); notify('已移动「' + req.node.name + '」。', ''); } catch (error) { await reloadCatalog(); notify('未移动：' + error.message, 'error'); } };
         const clearRecent = async () => { try { const result = await api('/hosts/clear-recent', { method:'POST', body:{} }); await reloadCatalog(); notify('已清空最近记录（' + result.cleared + ' 项）；主机、文件夹和凭据均保留。', ''); } catch (error) { notify('清空最近失败：' + error.message, 'error'); } };
         const toggleCloseAfter = value => { setCloseAfter(value); try { window.localStorage.setItem(MANAGER_CLOSE_KEY, value ? '1' : '0'); } catch {} };
-        const confirmAction = async () => { const req = confirmRequest; setConfirmRequest(null); if (!req) return; if (req.kind === 'close-session') return finishClose(req.tab, true); try { if (req.kind === 'delete-host') { await api('/hosts/delete', { method:'POST', body:{ id:req.host.id, baseRevision:req.host.revision } }); notify('已删除连接「' + req.host.name + '」。', ''); } else if (req.kind === 'delete-folder') { const result = await api('/folders/delete', { method:'POST', body:{ id:req.folder.id, baseRevision:req.folder.revision } }); notify('已删除文件夹「' + req.folder.name + '」；保留并提升了 ' + result.result.promotedHosts + ' 台主机和 ' + result.result.promotedFolders + ' 个子文件夹。', ''); } await reloadCatalog(); } catch (error) { notify('未删除：' + error.message, 'error'); await reloadCatalog(); } };
+        const confirmAction = async () => { const req = confirmRequest; setConfirmRequest(null); if (!req) return; if (req.kind === 'close-session') return finishClose(req.tab, true); if (req.kind === 'close-all') return finishCloseAll(req.tabs); try { if (req.kind === 'delete-host') { await api('/hosts/delete', { method:'POST', body:{ id:req.host.id, baseRevision:req.host.revision } }); notify('已删除连接「' + req.host.name + '」。', ''); } else if (req.kind === 'delete-folder') { const result = await api('/folders/delete', { method:'POST', body:{ id:req.folder.id, baseRevision:req.folder.revision } }); notify('已删除文件夹「' + req.folder.name + '」；保留并提升了 ' + result.result.promotedHosts + ' 台主机和 ' + result.result.promotedFolders + ' 个子文件夹。', ''); } await reloadCatalog(); } catch (error) { notify('未删除：' + error.message, 'error'); await reloadCatalog(); } };
         const activeSession = tabs.find(tab => tab.key === activeTab) || null; const splitSession = activeSession?.status === 'connected' && splitTab && splitTab !== activeTab ? tabs.find(tab => tab.key === splitTab && tab.status === "connected") || null : null; const liveTabs = tabs.filter(tab => tab.status !== "empty"); const connectedCount = tabs.filter(tab => tab.status === "connected").length; const connectingCount = tabs.filter(tab => tab.status === "connecting").length;
         const menuTab = tabMenu && tabs.find(tab => tab.key === tabMenu.tabKey);
+        const sessionNames = Object.fromEntries(tabs.filter(tab => tab.sessionId).map(tab => [tab.sessionId, tabLabel(tab)]));
         const settingsReturnRef = useRef(null);
         const refsFocusTab = key => { const el = document.querySelector("[role=tablist] [role=tab][aria-selected=true]"); el?.focus?.(); };
         const openSettings = (group = "general", trigger) => { const active = trigger || (document.activeElement && document.activeElement.tagName !== "BODY" ? document.activeElement : null); settingsReturnRef.current = active || gearRef.current; setSettingsGroup(group); setSettingsOpen(true); };
@@ -7878,9 +9256,9 @@
         const monitorZone = h(Zone, Object.assign({}, dragProps("monitor"), { title: "当前会话监控", ariaLabel: shortSlot[slots.monitor] + "：当前会话监控", icon: h(Icon, { size: 15 }), actions: h(StatusDot, { active: monitorStatus.active, label: monitorStatus.label }) }), window.__ShellDockExt ? h(window.__ShellDockExt.MonitorPanel, { h, R: React, api, activeSession: activeSession?.status === "empty" ? null : activeSession, settings: settingsSnap.values, onStatus: setMonitorStatus, onJump: openTool, compact: plan.stacked || (slots.monitor === "rt" || slots.monitor === "rb" ? plan.dockMonitorHeight : plan.monitorHeight) <= 130 }) : h(Empty, { title: "监控暂不可用", text: "扩展脚本未载入" }));
         const sessionsZone = h(Zone, Object.assign({}, dragProps("sessions"), { bodyClass: "sd-sessions-body", title: "会话与连接", ariaLabel: shortSlot[slots.sessions] + "：会话与连接切换区", icon: h("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true }, h("path", { d: "M5 6h14M5 12h14M5 18h9", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" })), actions: h("button", { className: "sd-iconbtn", ref: gearRef, "aria-label": "打开选项中心", title: "选项中心", onClick: event => openSettings("general", event.currentTarget) }, h(IconGear)) }),
           h("div", { className: "sd-session-top" }, h("span", { "aria-live": "polite" }, "会话 (" + liveTabs.length + ")"), h("button", { type: "button", className: "sd-btn ghost", style: { padding: "1px 7px", fontSize: "11px", marginLeft: "auto" }, title: "新建空白标签；可把快速连接复用于该标签", onClick: openBlankTab }, "＋ 空白标签")),
-          h("div", { className: "sd-body sd-session-connect" }, tabs.length === 0 ? h("div", { className: "sd-empty sd-session-empty" }, h("strong", null, "还没有 SSH 会话"), h("span", null, "从下方选择已保存主机，或新建连接。")) : h(SessionTabs, { tabs, activeTab, splitTab, activeSession, onSelect: tab => setActiveTab(tab.key), onClose: closeTab, onToggleSplit: toggleSplit, onReorder: (source, target, edge) => setTabs(prev => reorderTabs(prev, source, target, edge)), onOpenMenu: (tab, point, trigger) => setTabMenu({ tabKey: tab.key, ...point, trigger }) }), h(QuickConnect, { hosts: catalog.hosts, folders: catalog.folders, onConnect: startConnect, onNew: () => openEditor(null, {}), onManager: () => setManagerOpen(true), onImport: openImportNotice, onClearRecent: clearRecent })));
+          h("div", { className: "sd-body sd-session-connect" }, tabs.length === 0 ? h("div", { className: "sd-empty sd-session-empty" }, h("strong", null, "还没有 SSH 会话"), h("span", null, "从下方选择已保存主机，或新建连接。")) : h(SessionTabs, { tabs, activeTab, splitTab, activeSession, renameRequest, onRename: (tab, value) => renameTab(tab, value), onRestoreName: restoreTabName, onSelect: tab => setActiveTab(tab.key), onClose: closeTab, onToggleSplit: toggleSplit, onReorder: (source, target, edge) => setTabs(prev => reorderTabs(prev, source, target, edge)), onOpenMenu: (tab, point, trigger) => setTabMenu({ tabKey: tab.key, ...point, trigger }), onOpenBlankMenu: point => { setTabMenu(null); setBlankMenu(point); } }), h(QuickConnect, { hosts: catalog.hosts, folders: catalog.folders, tabs, onSelectTab: tab => setActiveTab(tab.key), onConnect: startConnect, onNew: () => openEditor(null, {}), onManager: () => setManagerOpen(true), onImport: openImportNotice, onClearRecent: clearRecent })));
         const terminalZone = h(Zone, { block: "terminal", title: "终端 · " + (activeSession ? tabLabel(activeSession) : "主会话"), ariaLabel: toolsRight ? "中央：终端与命令输入" : "右上：终端与命令输入", icon: h("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true }, h("path", { d: "m5 7 4 5-4 5m7 0h6", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" })), className: "sd-terminal", actions: h(StatusDot, { active: activeSession?.status === "connected", label: activeSession?.status === "connected" ? "SSH 会话已连接" : activeSession ? tabPresentation(activeSession).label : "尚无活动连接" }) },
-          window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": "主终端 · " + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, settings: settingsSnap.values, notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": "对比终端 · " + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, activeSession: splitSession, settings: settingsSnap.values, notify, onReconnect: reconnectTab }))]) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: settingsSnap.values, notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: "终端扩展未载入", text: "扩展脚本未载入" }));
+          window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": "主终端 · " + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": "对比终端 · " + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, activeSession: splitSession, settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, settings: tabTerminalSettings(activeSession), notify, commandInsert, maximize: paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: "终端扩展未载入", text: "扩展脚本未载入" }));
         const toolsCollapsed = !maximized && plan.toolsCollapsed; const gridColumns = plan.stacked ? undefined : maximized ? (plan.hasLeft ? plan.leftWidth + "px " + SEPARATOR_SIZE + "px minmax(0,1fr)" : "minmax(0,1fr)") : plan.columns;
         const toolsTabs = h("div", { className: "sd-tabs-row", onContextMenu: event => openPanelMenu("tools", event) },
           h("div", { className: "sd-tabs", role: "tablist", "aria-label": "工具页", onKeyDown: event => { const i = TOOLS.findIndex(tool => tool.id === activeTool.id); let n = -1; if (event.key === "ArrowRight" || event.key === "ArrowLeft") n = (i + (event.key === "ArrowRight" ? 1 : -1) + TOOLS.length) % TOOLS.length; else if (event.key === "Home") n = 0; else if (event.key === "End") n = TOOLS.length - 1; if (n >= 0) { event.preventDefault(); openTool(TOOLS[n].id); const id = "sd-tool-tab-" + TOOLS[n].id; window.setTimeout(() => document.getElementById(id)?.focus?.(), 0); } } },
@@ -7890,7 +9268,7 @@
             h("button", { type: "button", className: "sd-btn ghost sd-tab-action", "data-testid": "tools-maximize", "data-action": "maximize", "aria-label": maximized ? "还原面板" : "放大面板", "aria-pressed": maximized, onClick: toggleMaximize }, maximized ? "还原面板" : "放大面板")));
         const toolsZone = h(Zone, Object.assign({}, dragProps("tools"), { bodyClass: "sd-tools-body", className: "sd-zone-tools" + (toolsCollapsed ? " sd-zone-collapsed" : "") + (maximized ? " sd-zone-maximized" : ""), title: "工具 · " + activeTool.label, ariaLabel: toolTabLabel, collapsed: toolsCollapsed, icon: h("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true }, h("rect", { x: 4, y: 4, width: 6, height: 6, rx: 1.3, stroke: "currentColor", strokeWidth: 1.6 }), h("rect", { x: 14, y: 4, width: 6, height: 6, rx: 1.3, stroke: "currentColor", strokeWidth: 1.6 }), h("rect", { x: 4, y: 14, width: 6, height: 6, rx: 1.3, stroke: "currentColor", strokeWidth: 1.6 }), h("path", { d: "M15 17h5m-2.5-2.5v5", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" })), actions: h("div", { className: "sd-zone-actions-inline" }, h("span", { className: "sd-pill" }, "最小 " + activeTool.min + " DIP"), toolsRight && !toolsCollapsed ? h("button", { type: "button", className: "sd-btn ghost", "data-action": "hide-dock", onClick: toggleDockHidden, title: "隐藏右侧栏；可用窄条、右键菜单或快捷键恢复" }, "隐藏右栏") : null) }),
           toolsTabs,
-          toolsCollapsed ? null : h("div", { className: "sd-body", role: "tabpanel", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, settings: settingsSnap.values, notify, onJump: openTool, onInsert: insertCommandToTerminal, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: activeTool.label + " · 尚未加载", text: "扩展脚本未载入" })));
+          toolsCollapsed ? null : h("div", { className: "sd-body", role: "tabpanel", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, onInsert: insertCommandToTerminal, onRunAll: onRunAllCommands, paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.cwd || ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: activeTool.label + " · 尚未加载", text: "扩展脚本未载入" })));
         if (terminalFullscreen) return h("div", { className: "sd-root sd-terminal-fullscreen", ref: rootRef, "data-reduce-motion": String(Boolean(settings["general.reduceMotion"])), "data-grid": String(settings["layout.showGrid"]) }, h("style", null, STYLE + STAGE2_STYLE + (window.__ShellDockExt?.STYLE || "")), h("div", { className: "sd-shell sd-fullscreen-shell" }, h("div", { className: "sd-grid sd-fullscreen-grid" }, terminalZone), h("div", { className: "sd-fullscreen-hint", role: "status" }, "全屏终端 · 按 Ctrl+Shift+Enter 或 Esc 退出")), toast ? h("div", { className: "sd-toast " + toast.kind, role: toast.kind === "error" ? "alert" : "status", "aria-live": "polite" }, toast.text) : null);
         const blockZone = block => block === "monitor" ? monitorZone : block === "sessions" ? sessionsZone : toolsZone;
         const dockMin = plan.dockBlocks.includes("tools") ? (TOOL_MIN[layout.activeTool] || TOOLS[0].min) : 280;
@@ -7932,10 +9310,11 @@
           panelMenu ? h(PanelContextMenu, { menu: panelMenu, layout, dockPresent: plan.dockPresent, maximized, onMove: slot => applyMove(panelMenu.block, slot), onClose: () => setPanelMenu(null), onToggleCollapsed: toggleToolsCollapsed, onToggleHide: toggleDockHidden, onMaximize: toggleMaximize, onOpenLayout: () => { setPanelMenu(null); setPopover("sd-layout-panel"); } }) : null,
           menuTab ? h(SessionContextMenu, { menu:tabMenu, tab:menuTab, canConnect:Boolean(hostForTab(menuTab)), onClose:closeMenu,
             onReconnect:reconnectTab, onCopy:tab => startConnect(hostForTab(tab), null, true), onDisconnect:disconnectTab,
-            onRename:tab => setNameDialog({ mode:'session', node:{ name:tabLabel(tab), key:tab.key } }), onRemove:closeTab }) : null,
+            onRename:tab => setRenameRequest({ key:tab.key, nonce:Date.now() + Math.random() }), onRestoreName:restoreTabName, onRemove:closeTab }) : null,
+          blankMenu ? h(SessionBlankMenu, { menu:blankMenu, total:tabs.length, onClose:() => setBlankMenu(null), onCloseAll:closeAllTabs }) : null,
           h(SettingsDialog, { open: settingsOpen, snapshot: settingsSnap, onClose: closeSettings, onSave: saveSettings, initialGroup: settingsGroup, returnFocusRef: settingsReturnRef }),
           storageOpen ? h(StorageManagerDialog, { onClose: () => setStorageOpen(false), api, notify }) : null,
-          h(ConfirmDialog, { request: confirmRequest, onCancel: () => { const kind = confirmRequest?.kind; setConfirmRequest(null); if (kind === "close-session") notify("已取消，会话保持连接。", ""); }, onConfirm: confirmAction }),
+          h(ConfirmDialog, { request: confirmRequest, onCancel: () => { const kind = confirmRequest?.kind; setConfirmRequest(null); if (kind === "close-session") notify("已取消，会话保持连接。", ""); if (kind === "close-all") notify("已取消，全部会话保持不变。", ""); }, onConfirm: confirmAction }),
           editor ? h(HostEditor, { editor, folders: catalog.folders, hosts: catalog.hosts, credentialsAvailable: Boolean(catalog.credentials?.available), terminalSettings: settingsSnap.values, onClose: closeEditor, onSaved: onHostSaved, notify, dialogRef: editorDialogRef }) : null,
           login ? h(LoginPrompt, { request: login, credentialsAvailable: Boolean(catalog.credentials?.available), onCancel: cancelLogin, onSubmit: submitLogin }) : null,
           hostKey ? h(HostKeyDialog, { request: hostKey, onCancel: cancelHostKey, onTrust: trustPending }) : null,
@@ -7959,7 +9338,7 @@
           return ctx.layout.panelInfo.subscribe(() => { const active = ctx.layout.panelInfo.getSnapshot().activePanelId; if (active === PANEL_ID) { previous = active; try { window.localStorage.setItem("shelldock.activePanel.v1", "1"); } catch {} return; } if (previous === PANEL_ID && active !== PANEL_ID) { try { window.localStorage.removeItem("shelldock.activePanel.v1"); } catch {} } previous = active; });
         }, "shelldock: remember active panel");
       }
-      return { inject: ["slots", "layout"], apply, __test: { PANEL_ID, DEFAULT_SETTINGS, DEFAULT_LAYOUT, SETTINGS_META, TOOLS, TOOL_MIN, clamp, isActiveSession, shouldActivateNewTab, evaluateClose, solveGeometry, solvePanelHeights, normalizeBootstrap, recoveryNotices, readDismissedSettings, rememberDismissedSettings, normalizeLayoutWidths, normalizePanelOrder, reorderTabs, tabLabel, tabPresentation, quickEntries, hostMatches, searchTokens, SLOT_IDS, BLOCK_IDS, BLOCK_SLOTS, DEFAULT_SLOTS, LAYOUT_PRESETS, validSlots, normalizeSlots, matchPreset, moveBlock, sanitizeLayout, solveLayout, DOCK_STRIP_WIDTH } };
+      return { inject: ["slots", "layout"], apply, __test: { PANEL_ID, DEFAULT_SETTINGS, DEFAULT_LAYOUT, SETTINGS_META, TOOLS, TOOL_MIN, clamp, isActiveSession, shouldActivateNewTab, evaluateClose, solveGeometry, solvePanelHeights, normalizeBootstrap, recoveryNotices, readDismissedSettings, rememberDismissedSettings, normalizeLayoutWidths, normalizePanelOrder, reorderTabs, tabLabel, tabPresentation, quickEntries, hostMatches, searchTokens, sessionSearchMatches, SLOT_IDS, BLOCK_IDS, BLOCK_SLOTS, DEFAULT_SLOTS, LAYOUT_PRESETS, validSlots, normalizeSlots, matchPreset, moveBlock, sanitizeLayout, solveLayout, DOCK_STRIP_WIDTH, normalizePaneLayout, paneNodeIds, countPaneLeaves, activePaneOf, splitPaneLayout, removePaneLeaf, updateSplitLayout, equalizePaneLayout, movePaneLayout, paneMinimumExtent, nearestPaneInDirection } };
     },
   });
 })();

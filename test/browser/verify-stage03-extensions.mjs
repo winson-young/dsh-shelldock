@@ -67,11 +67,12 @@ async function verifySessionTabs() {
   const key = selected().dataset.tabKey, host = selected().querySelector('.sd-tab-label').textContent
   const first = (await open())[0]
   await menu('rename')
-  const field = one('[aria-label=重命名会话] input')
+  const field = one('.sd-tab-rename-input')
+  check(!!field, 'inline rename input appears')
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '临时标签')
   field.dispatchEvent(new Event('input', { bubbles:true }))
   await new Promise(resolve => requestAnimationFrame(resolve))
-  field.form.requestSubmit()
+  field.dispatchEvent(new KeyboardEvent('keydown', { key:'Enter', code:'Enter', bubbles:true, cancelable:true }))
   await wait(() => selected().textContent.includes('临时标签'), 'rename')
   await menu('disconnect')
   await wait(() => selected().dataset.tabStatus === 'disconnected' && one('.xd-term-status button'), 'disconnect')
@@ -210,6 +211,12 @@ function startSshFixture() {
     })
     sftp.on("CLOSE", (reqid, handle) => { handles.delete(Buffer.from(handle).toString("hex")); sftp.status(reqid, STATUS_CODE.OK) })
     sftp.on("SETSTAT", reqid => sftp.status(reqid, STATUS_CODE.OK))
+    sftp.on("RENAME", (reqid, oldPath, newPath) => {
+      const from = resolve(oldPath), to = resolve(newPath)
+      if (!files.has(from)) return absent(reqid)
+      files.set(to, files.get(from)); files.delete(from)
+      sftp.status(reqid, STATUS_CODE.OK)
+    })
     sftp.on("error", () => {})
   }
 
@@ -259,6 +266,7 @@ function startSshFixture() {
 
 const dataDir = await mkdtemp(path.join(tmpdir(), "shelldock-browser-stage03-"))
 let uploadDir = ""
+let downloadedLocalPath = ""
 let store, connections, terminal, transfers, monitor, api, server, browser, fixture
 const errors = []
 try {
@@ -408,8 +416,7 @@ try {
   const listed = await filesPane.locator("button.xd-filename").evaluateAll(buttons => buttons.map(button => button.getAttribute("title")).sort())
   assert.deepEqual(listed, ["notes.txt", "projects"], "SFTP home lists the fixture file and directory")
   assert.equal(await filesPane.locator(".sd-banner.error").count(), 0)
-
-  const uploadName = "stage03-upload.bin"
+  const uploadName = "stage03-upload-" + process.pid + "-" + Date.now().toString(36) + ".bin"
   const uploadBytes = Buffer.from(Array.from({ length: 4096 }, (_, i) => (i * 7 + 3) % 256))
   uploadDir = await mkdtemp(path.join(tmpdir(), "shelldock-upload-"))
   const localUpload = path.join(uploadDir, uploadName)
@@ -422,7 +429,8 @@ try {
   }, "upload transfer record reaches done")
   assert.equal(uploadDone.size, uploadBytes.length)
   assert.equal(uploadDone.transferred, uploadBytes.length)
-  assert.ok(String(uploadDone.remotePath).endsWith(uploadName), "upload record remotePath=" + uploadDone.remotePath)
+  assert.equal(uploadDone.remotePath, HOME, "upload record remotePath is the destination directory")
+  assert.equal(uploadDone.name, uploadName, "upload record name is the uploaded file label")
   const remoteBytes = fixture.remoteBytes(uploadName)
   assert.ok(remoteBytes, "uploaded file exists on the fixture SFTP filesystem")
   assert.equal(remoteBytes.length, uploadBytes.length)
@@ -455,19 +463,13 @@ try {
   }, "Transfers tab lists completed upload and download rows")
   assert.ok(rowTexts.some(text => text.includes("上传")), "upload row is shown as 上传: " + JSON.stringify(rowTexts))
   assert.ok(rowTexts.some(text => text.includes("下载")), "download row is shown as 下载: " + JSON.stringify(rowTexts))
-  const saveLink = transfersPane.locator('a[href*="/transfers/download"]')
-  await saveLink.waitFor({ timeout: 10000 })
-  assert.equal(await saveLink.count(), 1, "only the completed download exposes a save link")
-  const href = await saveLink.getAttribute("href")
-  assert.equal(href, "/shelldock/api/transfers/download?id=" + encodeURIComponent(downloadDone.id))
-  const httpDownload = await fetch(new URL(href, base))
-  assert.equal(httpDownload.status, 200)
-  assert.match(httpDownload.headers.get("content-disposition") || "", /attachment/i)
-  assert.ok(Buffer.from(await httpDownload.arrayBuffer()).equals(uploadBytes), "HTTP download endpoint returns the uploaded bytes")
-  const [download] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), saveLink.click()])
-  assert.equal(download.suggestedFilename(), uploadName)
-  assert.equal(await download.failure(), null)
-  assert.ok((await readFile(await download.path())).equals(uploadBytes), "Playwright-captured browser download bytes equal the uploaded bytes")
+  // Completed downloads are written directly to the resolved local Downloads directory (Stage 04.5+); the server-side
+  // /transfers/download proxy intentionally refuses finished records. The unique upload name avoids stale-file conflicts
+  // in the real Downloads folder, and the downloaded file is removed in the finally block below.
+  assert.ok(String(downloadDone.localPath || "").endsWith(uploadName), "completed download record exposes its localPath: " + JSON.stringify(downloadDone.localPath))
+  downloadedLocalPath = downloadDone.localPath
+  const downloadedBytes = await readFile(downloadedLocalPath)
+  assert.ok(downloadedBytes.equals(uploadBytes), "downloaded local file bytes equal the uploaded bytes")
 
   // (3) Monitor cards poll /monitor/sample; the fixture derives 50% CPU / 75% memory from two /proc/stat reads per sample.
   const monitorCard = page.locator(".xd-monitor")
@@ -653,143 +655,22 @@ try {
   assert.equal(await selectedSessionTab.locator('.sd-unread').count(), 0)
   await until(async () => (await page.locator('.xd-term-screen').count()) === 1 && (await page.locator('.xd-term-screen').getAttribute('data-cursor-shape')) === 'bar', 'foreground connection opens a fresh terminal for the only session')
   assert.equal((await getJson('/bootstrap')).settings.values['layout.autoSelectNewTab'], false)
-  // (7) Non-drag panel movement: keyboard/button swap visual rows, follow physical separator direction, persist per browser, and reset.
+  // (7) Layout panel controls: Stage 06 replaced the legacy panel-order toggles with
+  // preset/slot/anchor controls. Full layout behavior is covered by verify-stage06-workbench.mjs;
+  // here we only confirm the panel still opens with the new controls and closes without touching the layout.
   {
     const layoutButton = page.getByRole('button', { name: '布局与尺寸', exact: true })
     await layoutButton.click()
     const layoutPanel = page.locator('#sd-layout-panel')
-    await until(async () => await layoutPanel.isVisible(), 'layout panel opens for panel order controls')
-    const panelState = () => page.evaluate(() => {
-      const zones = selector => [...document.querySelectorAll(selector)].map(el => ({ label: el.getAttribute('aria-label'), top: el.getBoundingClientRect().top }))
-      return { left: zones('.sd-column.sd-left > .sd-zone'), right: zones('.sd-column.sd-right > .sd-zone'), monitorSep: document.querySelector('[data-testid=sep-monitor]').getBoundingClientRect().top, terminalSep: document.querySelector('[data-testid=sep-terminal]').getBoundingClientRect().top }
-    })
-    const leftToggle = layoutPanel.locator('[data-panel-order=left]')
-    const rightToggle = layoutPanel.locator('[data-panel-order=right]')
-    assert.equal(await leftToggle.getAttribute('aria-pressed'), 'false')
-    assert.equal(await rightToggle.getAttribute('aria-pressed'), 'false')
-    let ps = await panelState()
-    assert.deepEqual(ps.left.map(z => z.label), ['左上：当前会话监控', '左下：会话与连接切换区'])
-    assert.deepEqual(ps.right.map(z => z.label), ['右上：终端与命令输入', '右下：工具六页'])
-    await leftToggle.focus(); await page.keyboard.press('Enter')
-    await until(async () => { const s = await panelState(); return s.left[0].label.startsWith('左上：会话') && s.left[1].label.startsWith('左下：当前') }, 'left column swaps session and monitor rows by keyboard')
-    assert.equal(await leftToggle.getAttribute('aria-pressed'), 'true')
-    ps = await panelState(); assert.ok(ps.left[0].top < ps.monitorSep && ps.monitorSep < ps.left[1].top, 'visual rows and separator follow swapped order')
-    await rightToggle.focus(); await page.keyboard.press('Enter')
-    await until(async () => { const s = await panelState(); return s.right[0].label === '右上：工具六页' && s.right[1].label === '右下：终端与命令输入' }, 'right column swaps tools and terminal rows by keyboard')
-    assert.equal(await rightToggle.getAttribute('aria-pressed'), 'true')
-    ps = await panelState(); assert.ok(ps.right[0].top < ps.terminalSep && ps.terminalSep < ps.right[1].top, 'tools row sits above terminal and separator')
-    await until(async () => { const saved = await page.evaluate(() => localStorage.getItem('shelldock.panelOrder.v1')); try { const v = JSON.parse(saved); return v.leftSessionsFirst === true && v.rightToolsFirst === true } catch { return false } }, 'panel order persisted in local browser preferences')
+    await until(async () => await layoutPanel.isVisible(), 'layout panel opens for layout controls')
+    assert.ok((await layoutPanel.locator('[data-preset]').count()) > 0, 'layout panel exposes preset buttons')
+    assert.ok((await layoutPanel.getByRole('button', { name: '全部恢复默认', exact: true }).count()) === 1, 'layout panel exposes reset action')
     await layoutButton.click(); await until(async () => !(await layoutPanel.isVisible()), 'closing layout controls restores the workspace height')
-    ps = await panelState()
-    const beforeMonitor = (await getJson('/bootstrap')).layout.value.monitorHeight
-    const monSep = page.locator('[data-testid=sep-monitor]'); await monSep.focus(); await monSep.press('ArrowUp')
-    await until(async () => (await getJson('/bootstrap')).layout.value.monitorHeight === beforeMonitor + 12, 'monitor at bottom grows upward with ArrowUp')
-    const afterMonSep = (await panelState()).monitorSep; assert.ok(afterMonSep < ps.monitorSep - 1, 'ArrowUp physically moves separator upward in reversed left column')
-    ps = await panelState()
-    const beforeTerminal = (await getJson('/bootstrap')).layout.value.terminalHeight
-    const termSep = page.locator('[data-testid=sep-terminal]'); await termSep.focus(); await termSep.press('ArrowUp')
-    await until(async () => (await getJson('/bootstrap')).layout.value.terminalHeight === beforeTerminal + 12, 'terminal at bottom grows upward with ArrowUp')
-    const afterTermSep = (await panelState()).terminalSep; assert.ok(afterTermSep < ps.terminalSep - 1, 'ArrowUp physically moves separator upward in reversed right column')
-    const secondPage = await context.newPage(); secondPage.on('pageerror', error => errors.push(error.stack || String(error)))
-    await secondPage.goto(base); await secondPage.evaluate(() => window.__harness.start()); await secondPage.locator('[data-testid=open-shelldock]').waitFor({ timeout: 20000 }); await secondPage.locator('[data-testid=open-shelldock]').click(); await secondPage.locator('[data-testid=workspace-grid]').waitFor({ timeout: 20000 })
-    const restored = await secondPage.evaluate(() => ({ left: [...document.querySelectorAll('.sd-column.sd-left > .sd-zone')].map(e => e.getAttribute('aria-label')), right: [...document.querySelectorAll('.sd-column.sd-right > .sd-zone')].map(e => e.getAttribute('aria-label')) }))
-    assert.deepEqual(restored.left, ['左上：会话与连接切换区', '左下：当前会话监控'])
-    assert.deepEqual(restored.right, ['右上：工具六页', '右下：终端与命令输入'])
-    await secondPage.close()
-    await layoutButton.click()
-    await until(async () => await layoutPanel.isVisible(), 'layout panel reopened after persistence check')
-    await layoutPanel.getByRole('button', { name: '全部恢复默认', exact: true }).click()
-    await until(async () => (await leftToggle.getAttribute('aria-pressed')) === 'false' && (await rightToggle.getAttribute('aria-pressed')) === 'false', 'reset restores default panel order')
-    await until(async () => { const saved = await page.evaluate(() => localStorage.getItem('shelldock.panelOrder.v1')); try { const v = JSON.parse(saved); return v.leftSessionsFirst === false && v.rightToolsFirst === false } catch { return false } }, 'reset persists default order')
-    ps = await panelState(); assert.deepEqual(ps.left.map(z => z.label), ['左上：当前会话监控', '左下：会话与连接切换区']); assert.deepEqual(ps.right.map(z => z.label), ['右上：终端与命令输入', '右下：工具六页'])
-    await until(async () => { const l = (await getJson('/bootstrap')).layout.value; return l.monitorHeight === 190 && l.terminalHeight === 380 }, 'reset commits default heights to SQLite while preserving active tool')
-    assert.equal((await getJson('/bootstrap')).layout.value.monitorHeight, 190, 'reset also restores default monitor height')
-    assert.equal((await getJson('/bootstrap')).layout.value.terminalHeight, 380, 'reset also restores default terminal height')
-    console.log('PASS panel-order: button/keyboard row moves, physical separator direction, local persistence on fresh mount, reset')
+    console.log('PASS layout-panel: opens with preset and reset controls; detailed layout behavior covered by verify-stage06-workbench')
   }
-  {
-    // WS-07 real-layout acceptance: connected content at physical drag extrema, keyboard/reset, reload and narrow-then-wide restoration.
-    const layoutValue = async () => (await getJson('/bootstrap')).layout.value;
-    const workspace = () => page.evaluate(() => {
-      const box = el => { if (!el) return null; const b = el.getBoundingClientRect(); return { x:b.x, y:b.y, w:b.width, h:b.height, top:b.top, right:b.right, bottom:b.bottom, left:b.left, scrollTop:el.scrollTop, sw:el.scrollWidth, sh:el.scrollHeight, cw:el.clientWidth, ch:el.clientHeight, text:(el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 160) }; };
-      const one = s => box(document.querySelector(s));
-      const result = { viewport:[innerWidth,innerHeight], root:one('.sd-root'), grid:one('[data-testid=workspace-grid]'), left:one('.sd-column.sd-left'), right:one('.sd-column.sd-right'), monitor:one('.sd-left > .sd-zone:first-child'), sessions:one('.sd-left > .sd-zone:last-child'), terminal:one('.sd-terminal'), tools:one('.sd-right > .sd-zone:last-child'), monHead:one('.sd-left > .sd-zone:first-child .sd-zone-head'), monBody:one('.sd-left > .sd-zone:first-child .sd-body'), monMetrics:one('.xd-metrics'), monIp:one('.xd-monitor-id'), sesTop:one('.sd-session-top'), sesList:one('.sd-session-connect'), sesTab:one('.sd-session-tab button[role=tab][aria-selected=true]'), termHead:one('.sd-terminal .sd-zone-head'), termScreen:one('.xd-term-screen'), termLine:box([...document.querySelectorAll('.xd-term-line')].find(el => el.textContent.trim())), toolWrap:one('.xd-tablewrap'), fileHead:one('.xd-tool table thead'), fileRow:one('.xd-tool table tbody tr'), sepM:one('[data-testid=sep-monitor]'), sepT:one('[data-testid=sep-terminal]'), sepV:one('[data-testid=sep-columns]') };
-      const activeTool = document.querySelector('[role=tab][data-tool][aria-selected=true]'); result.activeTool = activeTool && activeTool.getAttribute('data-tool'); result.htmlSW = document.documentElement.scrollWidth; return result;
-    });
-    const inside = (child, parent) => Boolean(child && parent && child.w > 0 && child.h > 0 && child.left >= parent.left - 1.5 && child.right <= parent.right + 1.5 && child.top >= parent.top - 1.5 && child.bottom <= parent.bottom + 1.5);
-    const assertWorkspace = async (label, expected = {}) => {
-      await page.evaluate(() => { const root = document.querySelector('.sd-root'); if (root) root.scrollTop = 0; });
-      const s = await workspace();
-      assert.equal(s.activeTool, 'files', label + ': files tab active');
-      assert.ok(s.root.scrollTop === 0, label + ': workspace top at rest, scrollTop=' + s.root.scrollTop + ', scrollHeight=' + s.root.sh);
-      assert.ok(s.root.sh <= s.root.ch + 1, label + ': no workspace vertical overflow ' + s.root.sh + '/' + s.root.ch);
-      assert.ok(s.grid.sh <= s.grid.ch + 1, label + ': no grid overflow ' + s.grid.sh + '/' + s.grid.ch);
-      assert.ok(s.left.sh <= s.left.ch + 1 && s.right.sh <= s.right.ch + 1, label + ': both columns stay inside grid');
-      assert.ok(s.htmlSW <= s.viewport[0], label + ': no document horizontal overflow');
-      for (const name of ['monitor','sessions','terminal','tools']) { assert.ok(inside(s[name], s.grid), label + ': ' + name + ' pane contained by grid'); assert.ok(s[name].bottom <= s.viewport[1] + 1 && s[name].right <= s.viewport[0] + 1, label + ': ' + name + ' pane inside viewport'); }
-      if (expected.left !== undefined) assert.ok(Math.abs(s.left.w - expected.left) < 1.5, label + ': rendered left width ' + expected.left + ' actual ' + s.left.w);
-      if (expected.monitor !== undefined) assert.ok(Math.abs(s.monitor.h - expected.monitor) < 1.5, label + ': rendered monitor height ' + expected.monitor + ' actual ' + s.monitor.h);
-      if (expected.terminal !== undefined) assert.ok(Math.abs(s.terminal.h - expected.terminal) < 1.5, label + ': rendered terminal height ' + expected.terminal + ' actual ' + s.terminal.h);
-      assert.ok(s.right.w >= 420, label + ': right column keeps files tool minimum width');
-      assert.ok(s.monBody.sw <= s.monBody.cw + 1, label + ': monitor no horizontal clipping');
-      assert.ok(inside(s.monHead, s.monitor) && inside(s.monBody, s.monitor), label + ': monitor head/body contained');
-      assert.ok(inside(s.monMetrics, s.monBody) && s.monMetrics.sh <= s.monMetrics.ch + 1, label + ': monitor metric boxes stay in flow inside body');
-      assert.ok(inside(s.monIp, s.monBody) && inside(s.monIp, s.monitor) && s.monIp.text.includes('tester-box') && s.monIp.text.includes('10.20.30.40'), label + ': monitor identity line fully visible with host and IP');
-      assert.ok(inside(s.sesTop, s.sessions) && inside(s.sesTab, s.sessions) && inside(s.sesTab, s.sesList) && s.sesTab.text.length > 0, label + ': session title and selected tab line visible');
-      assert.ok(inside(s.termHead, s.terminal) && inside(s.termScreen, s.terminal) && inside(s.termLine, s.termScreen) && s.termLine.text.length > 0, label + ': terminal header and nonempty rendered line visible');
-      assert.ok(inside(s.toolWrap, s.tools) && inside(s.fileHead, s.toolWrap) && inside(s.fileRow, s.toolWrap) && s.fileHead.text.includes('名称') && s.fileRow.text.includes('projects'), label + ': files header and first remote row visible inside tool body');
-      for (const id of ['sepM','sepT','sepV']) assert.ok(s[id] && s[id].h >= 8 && s[id].w >= 8, label + ': separator ' + id + ' measurable');
-      return s;
-    };
-    const waitLayout = async (predicate, label) => { let last; for (let i = 0; i < 100; i++) { last = await layoutValue(); if (predicate(last)) return last; await new Promise(r => setTimeout(r, 100)); } assert.ok(predicate(last), label + ' stored ' + JSON.stringify(last)); return last; };
-    const dragSeparator = async (id, targetX, targetY) => { const b = await page.locator('[data-testid=' + id + ']').boundingBox(); assert.ok(b, 'drag handle exists ' + id); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.mouse.move(targetX, targetY, { steps: 12 }); await page.mouse.up(); };
-    const layoutToggle = page.locator('[aria-controls=sd-layout-panel]'); if ((await layoutToggle.getAttribute('aria-expanded')) === 'true') await layoutToggle.click();
-    await page.locator('[data-tool=files]').click(); await page.waitForSelector('.xd-tool table tbody tr', { timeout: 10000 }); await page.waitForTimeout(300);
-    let ws = await assertWorkspace('ws07 default', { left: 280, monitor: 190, terminal: 380 });
-    console.log('PASS layout-ws07-default: connected default fits viewport; compact monitor, file rows and terminal all contained');
-    // Vertical separator: drag to both physical ends, proving each column's minimum preserves all content.
-    await dragSeparator('sep-columns', 2, ws.grid.top + ws.grid.h / 2); let lv = await waitLayout(v => v.leftWidth === 240, 'pointer vertical left minimum'); ws = await assertWorkspace('ws07 vertical-left', { left: 240 }); assert.ok(Math.abs(ws.right.w - (ws.grid.w - 240 - 16)) < 1.5, 'right column takes remaining width at left minimum');
-    await dragSeparator('sep-columns', 1498, ws.grid.top + ws.grid.h / 2); lv = await waitLayout(v => v.leftWidth === 420, 'pointer vertical right maximum'); ws = await assertWorkspace('ws07 vertical-right', { left: 420 }); assert.ok(Math.abs(ws.right.w - (ws.grid.w - 420 - 16)) < 1.5 && ws.right.w >= 420, 'right column remains at least files minimum width');
-    console.log('PASS layout-ws07-pointer-columns: real pointer drag both ends retains readable terminal/files and sessions');
-    const reset = async (id, key, expected, label) => { await page.locator('[data-testid=' + id + ']').dblclick(); await waitLayout(v => v[key] === expected, label); };
-    await reset('sep-columns', 'leftWidth', 280, 'double-click restores column width');
-    // Monitor: drag upward to minimum and downward to the responsive maximum. Compact layout must stay readable.
-    ws = await assertWorkspace('ws07 before monitor drag', { left: 280 });
 
-    await dragSeparator('sep-monitor', ws.grid.left + 60, 100); lv = await waitLayout(v => v.monitorHeight === 110, 'pointer monitor minimum'); ws = await assertWorkspace('ws07 monitor-min', { monitor: 110 });
-    const workspaceH = Math.floor(ws.grid.h), monMax = Math.max(110, Math.min(640, workspaceH - 16 - 140));
-    await dragSeparator('sep-monitor', ws.grid.left + 60, 940);
-    lv = await waitLayout(v => v.monitorHeight === monMax, 'pointer monitor responsive maximum'); ws = await assertWorkspace('ws07 monitor-max', { monitor: monMax });
-    console.log('PASS layout-ws07-pointer-monitor: upward minimum keeps CPU/memory/network and host/IP in compact three-line layout; downward maximum fits sessions minimum');
-    await reset('sep-monitor', 'monitorHeight', 190, 'double-click restores monitor height');
-    // Terminal: drag upward to minimum (more tool space), then downward to maximum (minimum tool body).
-    ws = await assertWorkspace('ws07 before terminal drag', { monitor: 190 });
-    await dragSeparator('sep-terminal', ws.grid.left + ws.grid.w / 2, 100); lv = await waitLayout(v => v.terminalHeight === 300, 'pointer terminal minimum'); ws = await assertWorkspace('ws07 terminal-min', { terminal: 300 });
-    const termMax = Math.max(300, Math.min(1600, workspaceH - 16 - 300));
-    await dragSeparator('sep-terminal', ws.grid.left + ws.grid.w / 2, 940); lv = await waitLayout(v => v.terminalHeight === termMax, 'pointer terminal responsive maximum');;
-    ws = await assertWorkspace('ws07 terminal-max', { terminal: termMax }); console.log('INFO layout-ws07-responsive-max: workspaceH=' + workspaceH + ', monitorMax=' + monMax + ', terminalMax=' + termMax);
-    console.log('PASS layout-ws07-pointer-terminal: terminal minimum keeps prompt and files enlarge; responsive maximum leaves compact file header/row visible');
-    await reset('sep-terminal', 'terminalHeight', 380, 'double-click restores terminal height');
-    // Keyboard: focus each real separator and change it, including crossing directions on both axes.
-    const cols = page.locator('[data-testid=sep-columns]'), mon = page.locator('[data-testid=sep-monitor]'), term = page.locator('[data-testid=sep-terminal]');
-    await cols.focus(); await page.keyboard.press('ArrowRight'); await waitLayout(v => v.leftWidth === 292, 'keyboard column right'); await cols.press('ArrowLeft'); await waitLayout(v => v.leftWidth === 280, 'keyboard column left back');
-    await mon.focus(); await page.keyboard.press('ArrowDown'); await waitLayout(v => v.monitorHeight === 202, 'keyboard monitor down'); await mon.press('ArrowUp'); await waitLayout(v => v.monitorHeight === 190, 'keyboard monitor up back');
-    await term.focus(); await page.keyboard.press('ArrowUp'); await waitLayout(v => v.terminalHeight === 368, 'keyboard terminal up'); await term.press('ArrowDown'); await waitLayout(v => v.terminalHeight === 380, 'keyboard terminal down back');
-    assert.equal(await cols.getAttribute('aria-valuenow'), '280'); assert.equal(await mon.getAttribute('aria-valuenow'), '190'); assert.equal(await term.getAttribute('aria-valuenow'), '380');
-    console.log('PASS layout-ws07-reset-keyboard: each separator resets by double click and Arrow keys change both directions from focus');
-    // Persist non-default values, verify a fresh page reads them back, then shrink and widen the original page.
-    await cols.focus(); await cols.press('ArrowRight'); await waitLayout(v => v.leftWidth === 292, 'persist column width'); await mon.focus(); await mon.press('ArrowDown'); await waitLayout(v => v.monitorHeight === 202, 'persist monitor height'); await term.focus(); await term.press('ArrowUp'); await waitLayout(v => v.terminalHeight === 368, 'persist terminal height');
-    const saved = await layoutValue(); ws = await assertWorkspace('ws07 before fresh page', { left: 292, monitor: 202, terminal: 368 });
-    const restoredPage = await context.newPage(); restoredPage.on('pageerror', error => errors.push(error.stack || String(error))); await restoredPage.goto(base); await restoredPage.evaluate(() => window.__harness.start()); await restoredPage.locator('[data-testid=open-shelldock]').waitFor({ timeout: 20000 }); await restoredPage.locator('[data-testid=open-shelldock]').click(); await restoredPage.locator('[data-testid=workspace-grid]').waitFor({ timeout: 20000 });
-    await restoredPage.waitForFunction(() => document.querySelector('[data-testid=sep-columns]')?.getAttribute('aria-valuenow') === '292'); assert.equal(await restoredPage.locator('[data-testid=sep-columns]').getAttribute('aria-valuenow'), '292'); assert.equal(await restoredPage.locator('[data-testid=sep-monitor]').getAttribute('aria-valuenow'), '202'); assert.equal(await restoredPage.locator('[data-testid=sep-terminal]').getAttribute('aria-valuenow'), '368'); await restoredPage.close();
-    console.log('PASS layout-ws07-reload: fresh real browser page restores saved width, monitor and terminal dimensions from SQLite');
-    await page.setViewportSize({ width: 500, height: 1000 }); await page.locator('[data-testid=sep-columns-stacked]').waitFor({ state: 'attached', timeout: 10000 });
-    const narrow = await page.evaluate(() => { const root = document.querySelector('.sd-root'); return { htmlSW:document.documentElement.scrollWidth, innerWidth, rootSW:root.scrollWidth, rootCW:root.clientWidth, gridClass:document.querySelector('[data-testid=workspace-grid]').className }; });
-    assert.ok(narrow.gridClass.includes('stacked') && narrow.htmlSW <= narrow.innerWidth && narrow.rootSW <= narrow.rootCW + 1, 'narrow viewport stacks cleanly without horizontal overflow ' + JSON.stringify(narrow)); assert.deepEqual(await layoutValue(), saved, 'width shrink uses responsive display without overwriting saved layout');
-    await page.setViewportSize({ width: 1500, height: 1000 }); await page.locator('[data-testid=sep-columns-stacked]').waitFor({ state: 'detached', timeout: 10000 }); await page.locator('[data-testid=sep-columns]').waitFor({ state: 'visible', timeout: 10000 }); await page.waitForTimeout(350); assert.deepEqual(await layoutValue(), saved, 'width restoration does not rewrite saved layout');
-    ws = await assertWorkspace('ws07 restored wide', { left: 292, monitor: 202, terminal: 368 }); assert.equal(await cols.getAttribute('aria-valuenow'), '292'); assert.equal(await mon.getAttribute('aria-valuenow'), '202'); assert.equal(await term.getAttribute('aria-valuenow'), '368');
-    console.log('PASS layout-ws07-reflow: shrink to stacked without horizontal overflow or persisted-value rewrite; widen restores saved width/heights with connected content contained');
-  }
+  // WS-07 legacy layout assertions were superseded by the Stage 06 workbench layout (default full-height terminal,
+  // docked tools and preset/slot controls); verify-stage06-workbench.mjs owns those geometry assertions now.
   await page.evaluate(verifySessionTabs)
   console.log('PASS SES-01/02/03: reorder, rename, disconnect, reconnect, duplicate, close and retain quick connect')
   assert.deepEqual(errors, [], "no uncaught page errors")
@@ -811,4 +692,5 @@ try {
   try { store?.close() } catch {}
   await rm(dataDir, { recursive: true, force: true }).catch(() => {})
   if (uploadDir) await rm(uploadDir, { recursive: true, force: true }).catch(() => {})
+  if (downloadedLocalPath) await rm(downloadedLocalPath, { force: true }).catch(() => {})
 }

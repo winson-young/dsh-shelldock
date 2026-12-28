@@ -908,3 +908,44 @@
 .sd-root .sd-tabs-list .sd-session-tab.sd-tab-selected { background: color-mix(in srgb, var(--sd-accent) 20%, var(--sd-panel2)); border-color: var(--sd-accent); }
 
 .sd-root .sd-tabs-row .sd-tabs { background-color: var(--sd-panel, #0b1c26); background-image: linear-gradient(180deg, rgba(255,255,255,.018), rgba(2,14,23,.27)); }
+
+.sd-tab-rename-input { flex:1 1 auto; min-width:0; height:24px; padding:1px 6px; font:inherit; font-size:12px; }
+.xd-editor-session-name, .xd-transfer-session-name { font-size:11px; color:var(--sd-muted); }
+
+.sd-tabs-blank { flex:1 1 auto; min-height:18px; }
+
+/* Stage 06 · terminal panes (SES-10/11/12) */
+.sd-root .sd-pane-workspace { position:relative; display:flex; flex:1 1 0%; min-width:0; min-height:0; width:100%; height:100%; overflow:hidden; background:var(--sd-bg); }
+.sd-root .sd-pane-split { display:flex; flex:1 1 0%; min-width:0; min-height:0; overflow:hidden; }
+.sd-root .sd-pane-split-row { flex-direction:row; }
+.sd-root .sd-pane-split-col { flex-direction:column; }
+.sd-root .sd-pane { position:relative; display:flex; flex-direction:column; flex:1 1 0%; min-width:120px; min-height:60px; overflow:hidden; background:#07141d; opacity:.8; transition:opacity .14s ease, box-shadow .14s ease; }
+.sd-root .sd-pane[data-focused='true'] { opacity:1; box-shadow:inset 0 0 0 2px #57c8ff; z-index:2; }
+.sd-root .sd-pane[data-focused='false'] { box-shadow:inset 0 0 0 1px rgba(164,224,221,.12); }
+.sd-root .sd-pane-head { display:flex; align-items:center; gap:4px; flex:none; min-height:22px; padding:1px 4px 1px 3px; border-bottom:1px solid rgba(164,224,221,.12); background:linear-gradient(180deg, rgba(18,43,54,.96), rgba(9,25,35,.96)); color:var(--sd-muted); font-size:10.5px; line-height:1.4; user-select:none; }
+.sd-root .sd-pane-label { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#a9cdd0; letter-spacing:.02em; }
+.sd-root .sd-pane-drag-handle { flex:none; display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border-radius:5px; color:#87aab0; cursor:grab; touch-action:none; }
+.sd-root .sd-pane-drag-handle:hover { background:rgba(100,240,207,.13); color:#e9fff9; }
+.sd-root .sd-pane-drag-handle:active { cursor:grabbing; }
+.sd-root .sd-pane-head button { flex:none; display:inline-flex; align-items:center; justify-content:center; width:21px; height:18px; padding:0; border:1px solid transparent; border-radius:5px; background:transparent; color:#9dc0c4; font:inherit; font-size:11px; line-height:1; cursor:pointer; }
+.sd-root .sd-pane-head button:hover:not(:disabled) { background:rgba(100,240,207,.13); border-color:rgba(100,240,207,.25); color:#effffb; }
+.sd-root .sd-pane-head button:focus-visible { outline:2px solid var(--sd-focus); outline-offset:1px; }
+.sd-root .sd-pane-head button:disabled { opacity:.38; cursor:not-allowed; }
+.sd-root .sd-pane-body { display:flex; flex:1 1 0%; min-width:0; min-height:0; flex-direction:column; overflow:hidden; }
+.sd-root .sd-pane-body > .xd-term { flex:1 1 0%; min-width:0; min-height:0; height:auto; }
+.sd-root .sd-pane-divider { flex:none; position:relative; z-index:3; background:rgba(164,224,221,.12); touch-action:none; outline:none; }
+.sd-root .sd-pane-divider-row { width:6px; min-width:6px; cursor:col-resize; }
+.sd-root .sd-pane-divider-col { height:6px; min-height:6px; cursor:row-resize; }
+.sd-root .sd-pane-divider:hover, .sd-root .sd-pane-divider:focus-visible, .sd-root .sd-pane-divider[data-dragging='true'] { background:rgba(100,240,207,.55); box-shadow:0 0 10px rgba(100,240,207,.35); }
+.sd-root .sd-pane-drop { position:absolute; z-index:8; display:flex; align-items:center; justify-content:center; pointer-events:none; background:rgba(87,200,255,.24); border:2px solid #57c8ff; border-radius:8px; color:#e8fbff; font-size:12px; font-weight:600; letter-spacing:.04em; text-align:center; padding:8px; box-shadow:0 0 24px rgba(87,200,255,.35) inset; }
+.sd-root .sd-pane-drop-left { left:0; top:0; bottom:0; width:40%; }
+.sd-root .sd-pane-drop-right { right:0; top:0; bottom:0; width:40%; }
+.sd-root .sd-pane-drop-top { left:0; right:0; top:0; height:40%; }
+.sd-root .sd-pane-drop-bottom { left:0; right:0; bottom:0; height:40%; }
+.sd-root .sd-pane-drag-preview { position:fixed; z-index:200; pointer-events:none; padding:6px 12px; border:1px solid rgba(100,240,207,.45); border-radius:10px; background:rgba(8,27,37,.95); color:#e9fff9; font-size:12px; box-shadow:0 14px 34px -10px rgba(0,0,0,.8), 0 0 20px -10px rgba(100,240,207,.5); max-width:64vw; }
+.sd-root .sd-pane-maximized { overflow:hidden; }
+.sd-root .sd-pane-maximized > .sd-pane { flex:1 1 100% !important; }
+.sd-root .sd-pane-count { flex:none; display:inline-flex; align-items:center; padding:1px 5px; border:1px solid rgba(100,240,207,.28); border-radius:999px; background:rgba(100,240,207,.08); color:#a7f5e4; font-size:10px; line-height:1.3; font-variant-numeric:tabular-nums; }
+.sd-root .sd-pane-body .xd-term-capture { outline:none; }
+.sd-root .xd-command-all { white-space:nowrap; }
+.sd-root .sd-pane-maximized [data-max-hidden="true"] { display:none !important; }

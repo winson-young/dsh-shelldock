@@ -824,8 +824,10 @@ test('TERM-01：切换复用同一通道与回滚，断连重试不清旧画面�
   applyTerminalOutput(cache, old, { terminalId: 'term-A', seq: 2, data: 'stale' });
   assert.doesNotMatch(cache.screen.historyText(), /stale/);
   const response = applyTerminalOutput(cache, next, { terminalId: 'term-B', seq: 1, data: 'new$ ' + CSI + '6n' });
-  assert.equal(response, CSI + '1;6R');
-  assert.deepEqual(viewLines(cache.screen), ['new$', '']);
+  // Stage06 SES-09：重连后旧主屏输出先保留，新 shell 的提示符接在它下方。
+  assert.equal(response, CSI + '2;6R');
+  assert.deepEqual(viewLines(cache.screen), ['xyz', 'new$']);
+  assert.match(cache.screen.historyText(), /保存的输出/);
 });
 
 test('TERM-01：输入按序提交，断开后排队按键、延迟粘贴不会写到旧通道或串到新通道', async () => {

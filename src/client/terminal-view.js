@@ -42,8 +42,17 @@ function terminalSize(grid, probe) {
 // remount the pane while /create is still pending. Never create a second shell
 // or let an old response overwrite the replacement session's channel.
 export function terminalChannel(cache, sessionId, create) {
-  if (cache.channel?.sessionId !== sessionId) {
-    cache.channel = { sessionId, pending: create() };
+  const sameSession = cache.channel?.sessionId === sessionId;
+  if (!sameSession || cache.channel?.openFailed) {
+    // Keep only the old main-screen history for the next shell. A previous alternate
+    // screen belongs to the dead full-screen program and is never shown as new output.
+    if (cache.channel?.emulator) cache.carry = cache.channel.emulator.exportMain();
+    else if (cache.channel?.carry) cache.carry = cache.channel.carry;
+    // Keep history across repeated reconnect attempts even when the previous channel
+    // never produced output (or was rejected before its emulator was created).
+    if (!sameSession) cache.cwd = '';
+    cache.channel = { sessionId, pending: create(), carry: cache.carry || null, historySeeded: false };
+    cache.carry = null;
   }
   return cache.channel;
 }
@@ -68,7 +77,18 @@ export function applyTerminalOutput(cache, channel, output) {
   // A replay is the entire retained buffer, not an append. With no new
   // output, preserve the exact viewport and the original PTY resize history.
   if (output.replay && channel.seq === output.seq) return;
-  if (output.replay) em.reset();
+  // The carried history is frozen provenance of the previous shell; a later replay
+  // (for example after a PTY resize) resets the emulator and must re-import it,
+  // otherwise the retained history would silently disappear.
+  if (!channel.historySeeded) {
+    if (channel.carry) channel.history = channel.carry;
+    channel.carry = null;
+    channel.historySeeded = true;
+  }
+  if (output.replay) {
+    em.reset();
+    if (channel.history) em.importHistory(channel.history);
+  }
   channel.seq = output.seq;
   if (!output.data) return;
   em.write(output.data);
@@ -77,11 +97,11 @@ export function applyTerminalOutput(cache, channel, output) {
   if (!output.replay && responses.length) return responses.join('');
 }
 
-export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert }) {
+export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, onShellExit, onCwd, screenCache, paneId = 'primary', commandIdSuffix = '', onTerminalReady }) {
   const sessionId = activeSession?.sessionId;
   const connected = Boolean(sessionId && activeSession.status === 'connected');
   const local = R.useRef({});
-  const cache = activeSession?.screenCache || local.current;
+  const cache = screenCache || activeSession?.screenCache || local.current;
   const settingsRef = R.useRef(settings);
   settingsRef.current = settings;
   const [status, setStatus] = R.useState('idle');
@@ -94,12 +114,17 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const gridRef = R.useRef(null);
   const probeRef = R.useRef(null);
   const commandRef = R.useRef(null);
+  const onShellExitRef = R.useRef(onShellExit); onShellExitRef.current = onShellExit;
+  const onCwdRef = R.useRef(onCwd); onCwdRef.current = onCwd;
+  const onTerminalReadyRef = R.useRef(onTerminalReady); onTerminalReadyRef.current = onTerminalReady;
+  const [openFailed, setOpenFailed] = R.useState(false);
+  const [retryNonce, setRetryNonce] = R.useState(0);
   const paint = R.useCallback(() => {
     setFrame(cache.screen?.snapshot({ fixedCells: true }));
   }, [cache]);
 
   R.useLayoutEffect(() => {
-    setError(''); setDraft(''); paint();
+    setError(''); setDraft(''); paint(); setOpenFailed(false);
     if (!connected) { setStatus('idle'); return; }
     setStatus('connecting');
     let disposed = false;
@@ -109,7 +134,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     const values = settingsRef.current || {};
     const channel = terminalChannel(cache, sessionId, () => {
       const size = terminalSize(gridRef.current, probeRef.current) || { cols: 80, rows: 24 };
-      return api('/terminal/create', { method: 'POST', body: { sessionId, ...size, encoding: values['terminal.encoding'] || 'utf-8', term: 'xterm-256color', backspace: values['terminal.backspaceSend'] === 'ascii' ? 'ascii' : 'del' } });
+      return api('/terminal/create', { method: 'POST', body: { sessionId, ...size, encoding: values['terminal.encoding'] || 'utf-8', term: values['terminal.term'] || 'xterm-256color', backspace: values['terminal.backspaceSend'] === 'ascii' ? 'ascii' : 'del' } });
     });
     channel.cursorShape ??= normalizeCursorShape(values['terminal.cursorStyle']);
     const current = () => !disposed && cache.channel === channel;
@@ -123,6 +148,15 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
       channel.ended = message;
       setStatus('closed'); setError(message); paint();
     };
+    const closeWithReason = (reason, data) => {
+      if (reason === 'channel-open-failed') {
+        // The SSH server refused this pane's extra channel (for example MaxSessions).
+        // Keep the pane and the original shells; only this new channel failed.
+        channel.openFailed = true;
+        setOpenFailed(true);
+        finish((data && data.message) || '无法打开新的终端分屏，SSH 服务器拒绝了通道。');
+      } else finish(reason === 'connection-lost' || reason === 'keepalive-timeout' ? 'SSH 连接已断开。' : '终端会话已结束。');
+    };
     const requestFailed = err => {
       if (['TERMINAL_CLOSED', 'TERMINAL_NOT_FOUND', 'NOT_CONNECTED'].includes(err?.code)) finish('终端会话已结束。');
       else setError(err?.message || String(err));
@@ -134,10 +168,12 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
           ? await api('/terminal/snapshot?id=' + encodeURIComponent(channel.terminalId))
           : (await channel.pending).terminal;
         if (!current()) return;
-        if (term.sessionId !== sessionId || term.state !== 'open') return finish('终端会话已结束。');
+        if (term.sessionId !== sessionId) return finish('终端会话已结束。');
+        if (term.state !== 'open') return closeWithReason(term.reason || 'closed', { message: term.message });
         const id = term.terminalId;
         channel.terminalId = id;
-        const em = channel.emulator ??= createEmulator({ cols: term.cols, rows: term.rows, scrollback: 4000 });
+        try { onTerminalReadyRef.current?.({ terminalId: id, paneId, sessionId }); } catch {}
+        const em = channel.emulator ??= createEmulator({ cols: term.cols, rows: term.rows, scrollback: 4000, onCwd: path => { cache.cwd = path; try { onCwdRef.current?.(path); } catch {} } });
         em.resize(term.cols, term.rows);
         const url = '/shelldock/api/terminal/stream?id=' + encodeURIComponent(id);
         source = new EventSource(url, { withCredentials: true });
@@ -186,10 +222,11 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
           let code; try { code = JSON.parse(event.data).code; } catch {}
           notify?.('远程 Shell 已退出' + (code == null ? '' : '（退出码 ' + code + '）'), 'info');
           setStatus('closed'); setError('远程 Shell 已退出。');
+          try { onShellExitRef.current?.({ terminalId: id, code }); } catch {}
         });
         source.addEventListener('closed', event => {
-          let reason; try { reason = JSON.parse(event.data).reason; } catch {}
-          finish(reason === 'connection-lost' || reason === 'keepalive-timeout' ? 'SSH 连接已断开。' : '终端会话已结束。');
+          let frame; try { frame = JSON.parse(event.data) || {}; } catch (ignored) { frame = {}; }
+          closeWithReason(frame.reason, frame);
         });
         source.addEventListener('error', () => {
           if (!current()) return;
@@ -202,7 +239,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     init();
     // The tab still owns its shell; only tear down this pane's subscriptions.
     return stop;
-  }, [api, cache, connected, sessionId, paint, notify]);
+  }, [api, cache, connected, sessionId, paint, notify, retryNonce]);
 
   const sendInput = R.useCallback((data, paste = false) => {
     if (!writer.current || !data) return;
@@ -280,11 +317,11 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   }, [cache, hasScreen, paint]);
 
   R.useEffect(() => {
-    if (secondary || !commandInsert || !commandInsert.text) return;
+    if (secondary || !commandEnabled || !commandInsert || !commandInsert.text) return;
     setDraft(commandInsert.text);
     const timer = setTimeout(() => { try { commandRef.current?.focus?.({ preventScroll: true }); } catch {} }, 0);
     return () => clearTimeout(timer);
-  }, [secondary, commandInsert?.nonce]);
+  }, [secondary, commandEnabled, commandInsert?.nonce]);
 
   const submitCommand = event => {
     event.preventDefault();
@@ -293,7 +330,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   };
   const focusInput = () => { if (!selectedText()) inputRef.current?.focus({ preventScroll: true }); };
   const sessionStatus = activeSession?.status;
-  const commandId = 'sd-command-input' + (secondary ? '-secondary' : '');
+  const commandId = 'sd-command-input' + (secondary ? '-secondary' : '') + (commandIdSuffix ? '-' + commandIdSuffix : '');
   const commandBar = show => show ? h('form', { className: 'sd-command-bar xd-term-command', onSubmit: submitCommand },
     h('label', { htmlFor: commandId, className: 'sd-command-prompt', 'aria-label': '命令输入提示符' }, '❯'),
     h('input', { ref: commandRef, id: commandId, className: 'sd-command-input', type: 'text', placeholder: active ? '输入命令，Enter 发送' : '连接后可发送；可先准备命令', 'aria-label': '命令输入', title: active ? 'Enter 发送命令；点击终端直接交互' : '终端未连接，可先准备命令；连接后再发送', value: draft, onChange: event => setDraft(event.target.value), readOnly: !active, autoComplete: 'off', spellCheck: false }),
@@ -302,9 +339,9 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     return h('div', { className: 'xd-term xd-term-idle' },
       h('div', { className: 'sd-screen', role: 'log', 'aria-label': '终端状态', tabIndex: 0 },
         h('div', { className: 'sd-screen-hint' }, h('span', { className: 'sd-screen-prompt' }, 'shelldock:~$ '), '请在左下快速连接选择主机。')),
-      commandBar(Boolean(commandInsert?.text)));
+      commandBar(Boolean(commandInsert?.text) && commandEnabled));
   }
-  const retry = connected ? status === 'closed' || status === 'reconnecting' : ['failed', 'disconnected'].includes(sessionStatus);
+  const retry = connected ? (openFailed ? false : status === 'closed' || status === 'reconnecting') : ['failed', 'disconnected'].includes(sessionStatus);
   const message = connected ? error : sessionStatus === 'failed' ? '连接失败：' + (activeSession.error || '请检查主机设置。')
     : sessionStatus === 'disconnected' ? 'SSH 连接已断开。' : '正在验证主机并建立 SSH 会话…';
   const cursorShape = cache.channel?.cursorShape || 'block';
@@ -323,8 +360,9 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
           inView && cursor.visible ? h('span', { className: 'xd-term-cursor', 'aria-hidden': true }) : null,
           h('textarea', { ref: inputRef, className: 'xd-term-capture', 'aria-label': '终端键盘输入，焦点在此处输入命令；按 F6 离开终端，下一项为命令输入框', title: '终端键盘捕获 · F6 移至命令输入框', autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, onPaste, onCompositionEnd: event => sendInput(event.data), onChange: () => {}, rows: 1 }))))
       : h('div', { className: 'sd-screen' }, h('div', { className: 'xd-term-placeholder' }, h('div', { className: 'xd-term-title' }, activeSession.title), !retry && message)),
-    message && (hasScreen || retry) ? h('div', { className: 'xd-term-status', role: 'status' },
+    message && (hasScreen || retry || openFailed) ? h('div', { className: 'xd-term-status', role: 'status' },
       h('span', null, message),
-      retry && onReconnect && activeSession.hostId ? h('button', { type: 'button', className: 'sd-btn', onClick: () => onReconnect(activeSession) }, '重新连接') : null) : null,
-    commandBar(active || Boolean(commandInsert?.text)));
+      retry && onReconnect && activeSession.hostId ? h('button', { type: 'button', className: 'sd-btn', onClick: () => onReconnect(activeSession) }, '重新连接') : null,
+      openFailed && connected ? h('button', { type: 'button', className: 'sd-btn', 'data-action': 'retry-pane', onClick: () => { setOpenFailed(false); setError(''); setStatus('connecting'); paint(); setRetryNonce(n => n + 1); } }, '重试打开分屏') : null) : null,
+    commandBar((active || Boolean(commandInsert?.text)) && commandEnabled));
 }

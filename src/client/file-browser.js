@@ -447,16 +447,20 @@ export function nextFileSort(sort, key) {
 }
 
 const CONTROLLERS = new Map();
-export function getFileBrowserController(api, sessionId) {
+function fileControllerKey(sessionId, scopeKey) { return String(sessionId) + ':' + String(scopeKey || 'primary'); }
+export function getFileBrowserController(api, sessionId, scopeKey) {
   if (!sessionId || typeof api !== 'function') return null;
-  let entry = CONTROLLERS.get(sessionId); if (!entry || entry.api !== api) { try { entry?.controller.dispose(); } catch {} entry = { api, controller: createFileBrowserController({ api, sessionId }) }; CONTROLLERS.set(sessionId, entry); }
+  const key = fileControllerKey(sessionId, scopeKey);
+  let entry = CONTROLLERS.get(key); if (!entry || entry.api !== api || entry.sessionId !== sessionId) { try { entry?.controller.dispose(); } catch {} entry = { api, sessionId, scopeKey: String(scopeKey || 'primary'), controller: createFileBrowserController({ api, sessionId, controllerKey: key }) }; CONTROLLERS.set(key, entry); }
   return entry.controller;
 }
 export function invalidateFileBrowser(sessionId, reason = 'SSH 连接已断开') {
-  const entry = sessionId ? CONTROLLERS.get(sessionId) : null; if (entry) { entry.controller.invalidate(reason); CONTROLLERS.delete(sessionId); }
+  for (const [key, entry] of [...CONTROLLERS.entries()]) {
+    if (!sessionId || entry.sessionId === sessionId || key === sessionId || (typeof key === 'string' && key.startsWith(sessionId + ':'))) { try { entry.controller.invalidate(reason); } catch {} CONTROLLERS.delete(key); }
+  }
 }
 
-export function createFileBrowserController({ api, sessionId, locale, getLocale, debounceMs = 250, timers } = {}) {
+export function createFileBrowserController({ api, sessionId, locale, getLocale, debounceMs = 250, timers, controllerKey } = {}) {
   const timerApi = timers || { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id) };
   let state = { visit: 0, status: 'idle', path: '', inputPath: '', data: null, error: null, selectedNames: [], activeName: null, treeItems: [], treeLoading: [], disconnected: false, sort: { key: 'name', dir: 'asc' }, locale: normalizeFileLocale(typeof getLocale === 'function' ? getLocale() : (locale ?? documentFileLocale())), searchOpen: false, searchText: '', filter: '', visibleEntries: [] };
   const listeners = new Set(); let generation = 0; let treeGeneration = 0; let active = true; let disposed = false; let filterTimer = null;
@@ -702,7 +706,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
   }
   function invalidate(reason) { if (!active && state.disconnected) return; active = false; cancelFilterTimer(); generation += 1; treeGeneration += 1; loading.clear(); publish({ status: 'error', data: null, selectedNames: [], activeName: null, inputPath: '', error: { code: 'NOT_CONNECTED', message: reason || 'SSH 连接已断开' }, disconnected: true, searchOpen: false, searchText: '', filter: '' }); }
   function ensureLoaded() { if (active && state.status === 'idle') { const p = navigate(''); return p; } return Promise.resolve(); }
-  function dispose() { cancelFilterTimer(); disposed = true; active = false; generation += 1; treeGeneration += 1; listeners.clear(); CONTROLLERS.delete(sessionId); }
+  function dispose() { cancelFilterTimer(); disposed = true; active = false; generation += 1; treeGeneration += 1; listeners.clear(); CONTROLLERS.delete(controllerKey || sessionId); }
     const controller = {
     getSnapshot: () => state, subscribe(listener) { listeners.add(listener); listener(state); return () => listeners.delete(listener); },
     ensureLoaded, navigate, refresh, afterEditorSync, up, toggleTree, toggleSort, setLocale, openSearch, closeSearch, submitSearch, setSearchText, blurSearch, applyMutationResult, afterCreate, afterUpload, afterRename, afterDelete, clickEntry, keyboardMove, selectNames, setInput(value) { if (active) publish({ inputPath: String(value ?? '') }); }, invalidate, dispose,
@@ -1170,14 +1174,14 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, fallba
     if (!item?.remotePath) continue;
     if (item.state !== 'ended' || (item.managed && item.cleanup?.preserved && !byPath.has(item.remotePath))) byPath.set(item.remotePath, item);
   }
-  const panelView = (history = false) => {
+  const panelView = (history = false, sessionName = '') => {
     const cards = history ? sessions : sessions.filter(showEditorInFiles);
-    return cards.length === 0 ? null : h('div', { className: 'xd-editor-panel', role: 'region', 'aria-label': '外部编辑器会话', 'data-editor-count': cards.length },
+    return cards.length === 0 ? null : h('div', { className: 'xd-editor-panel', role: 'region', 'aria-label': '外部编辑器会话' + (sessionName ? '：' + sessionName : ''), 'data-editor-count': cards.length },
       h('details', { className: 'xd-editor-scope-note', 'data-editor-scope-note': '' },
         h('summary', null, '宿主机（不是浏览器所在设备）· 离线、冲突或失败时保留本地副本。'),
         '启动不代表回传成功。仅保护已落盘的内容，未保存的修改由编辑器恢复。'),
       cards.map(session => h('div', { key: session.id, role: 'group', 'aria-label': (session.hostId ? '连接 ' + session.hostId + ' · ' : '') + session.remotePath, className: 'xd-editor-session xd-editor-' + editorSyncState(session), 'data-editor-session': session.id, 'data-editor-state': session.state, 'data-editor-sync-state': editorSyncState(session), 'data-editor-dirty': session.dirty, 'data-cleanup-pending': editorCleanupPending(session) || undefined, 'data-local-missing': session.localMissing || undefined, 'data-editor-path': session.remotePath },
-        h('div', { className: 'xd-editor-head' }, h('strong', { className: 'xd-editor-name', title: session.filename || session.remotePath }, session.filename || session.remotePath), h('span', { className: 'xd-editor-state', role: 'status', tabIndex: -1, 'aria-atomic': true }, editorStatusIcon(h, session), externalEditorStateLabel(session)), h('code', { className: 'xd-editor-path', title: session.remotePath }, session.remotePath)),
+        h('div', { className: 'xd-editor-head' }, sessionName ? h('span', { className: 'xd-editor-session-name', 'data-editor-session-name': '' }, sessionName) : null, h('strong', { className: 'xd-editor-name', title: session.filename || session.remotePath }, session.filename || session.remotePath), h('span', { className: 'xd-editor-state', role: 'status', tabIndex: -1, 'aria-atomic': true }, editorStatusIcon(h, session), externalEditorStateLabel(session)), h('code', { className: 'xd-editor-path', title: session.remotePath }, session.remotePath)),
         h('div', { className: 'xd-editor-message', role: 'status' }, externalEditorMessage(session)),
         history && session.lastUpload?.verified && session.lastUpload.at && editorSyncState(session) !== 'uploaded'
           ? h('div', { className: 'xd-editor-path' }, '最近同步：', new Date(session.lastUpload.at).toLocaleString()) : null,
@@ -1192,13 +1196,13 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, fallba
 }
 
 /** The transfer queue is global; editor actions and receipts are scoped to this connection. */
-export function EditorSessionsPane({ h, R, api, sessionId, notify, history = false }) {
+export function EditorSessionsPane({ h, R, api, sessionId, notify, history = false, sessionName = '' }) {
   const editor = useExternalEditorSessions({ R, h, api, sessionId, notify });
-  const panel = editor.panelView(history);
+  const panel = editor.panelView(history, sessionName);
   const dialog = editor.confirm ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm }) : null;
   if (!history) return h(R.Fragment, null, panel, dialog);
   return panel || dialog ? h('section', { className: 'xd-files xd-editor-history', 'aria-label': '当前连接的外部编辑记录' },
-    h('strong', null, '外部编辑 · 当前连接'), panel, dialog) : null;
+    h('strong', null, '外部编辑 · 当前连接' + (sessionName ? ' · ' + sessionName : '')), panel, dialog) : null;
 }
 
 export function uploadResultNotice(task) {
@@ -1262,8 +1266,10 @@ export function LocalDirectoryPicker({ h, R, api, initialPath, onCancel, onSelec
       h('footer', { className: 'sd-dialog-foot xd-dialog-actions' }, h('button', { type: 'button', className: 'sd-btn ghost xd-directory-cancel', onClick: drop }, '取消'), h('button', { type: 'button', className: 'sd-btn primary xd-directory-confirm', disabled: !canChoose, onClick: choose }, '选择此目录'))));
 }
 
-export function FilesTool({ h, R, api, sessionId, settings, notify }) {
-  const controller = getFileBrowserController(api, sessionId);
+export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName = '', paneKey = 'primary', paneCwd = '' }) {
+  const controller = getFileBrowserController(api, sessionId, paneKey);
+  const paneCwdRef = R.useRef(paneCwd || '');
+  paneCwdRef.current = paneCwd || '';
   const [snapshot, setSnapshot] = R.useState(() => controller ? controller.getSnapshot() : { status: 'error', error: { code: 'NOT_CONNECTED', message: '缺少 SSH 会话' }, data: null, selectedNames: [], activeName: null, treeItems: [], inputPath: '', path: '', sort: { key: 'name', dir: 'asc' }, locale: 'zh', searchOpen: false, searchText: '', filter: '', visibleEntries: [] });
   const fileRef = R.useRef(null); const folderRef = R.useRef(null); const uploadButtonRef = R.useRef(null); const uploadRunRef = R.useRef(false); const uploadOpRef = R.useRef(null); const mountedRef = R.useRef(true); const pasteHandlerRef = R.useRef(null);
   const [busy, setBusy] = R.useState(''); const [conflictRequest, setConflictRequest] = R.useState(null); const [uploadNotice, setUploadNotice] = R.useState(null); const [uploadProgress, setUploadProgress] = R.useState(null);
@@ -1312,7 +1318,15 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
     }
   }, [snapshot.visit, snapshot.activeName]);
   const searchBoxRef = R.useRef(null); const searchInputRef = R.useRef(null); const searchButtonRef = R.useRef(null); const wasSearchOpenRef = R.useRef(false);
-  R.useEffect(() => { if (!controller) return undefined; const unsubscribe = controller.subscribe(setSnapshot); controller.ensureLoaded(); return unsubscribe; }, [controller]);
+  R.useEffect(() => { if (!controller) return undefined; const unsubscribe = controller.subscribe(setSnapshot); const current = controller.getSnapshot(); if (current.status === 'idle') { const cwd = paneCwdRef.current; if (cwd) void controller.navigate(cwd); else controller.ensureLoaded(); } return unsubscribe; }, [controller]);
+  R.useEffect(() => {
+    if (!controller || !paneCwd) return;
+    const current = controller.getSnapshot();
+    if (current.status === 'ready' && current.path && current.path !== paneCwd) {
+      const trim = value => String(value || '').replace(/\/+$/, '') || '/';
+      if (trim(current.path) !== trim(paneCwd)) void controller.navigate(paneCwd);
+    }
+  }, [controller, paneCwd]);
   R.useEffect(() => {
     if (!controller) return undefined; const syncLocale = () => controller.setLocale(documentFileLocale()); syncLocale();
     if (typeof MutationObserver !== 'function' || typeof document === 'undefined') return undefined;
@@ -1635,7 +1649,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
       h(DirectoryTree, { h, controller, snapshot, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }),
       h('section', { className: 'xd-files-pane' + (dragTarget !== null && dragTarget === currentDir() ? ' xd-drop-target' : ''), 'data-drop-target': dragTarget !== null && dragTarget === currentDir() ? 'true' : undefined, tabIndex: -1, 'aria-label': '当前会话文件', onContextMenu: openCurrentDirMenu, onDragOver: event => acceptDrag(event, currentDir()), onDragLeave: event => leaveDrag(event, currentDir()), onDrop: event => dropUpload(event, null) },
         h('div', { className: 'xd-files-current' }, h('strong', null, '当前目录'), h('code', { 'aria-label': '当前远端目录', title: snapshot.path || undefined }, snapshot.path || '等待远端解析…'), h('span', { className: 'xd-dim', 'aria-live': 'polite' }, countText)),
-        editor.panelView(),
+        editor.panelView(false, sessionName),
         deleteNotice ? h('div', { className: 'xd-delete-notice', role: 'status', 'data-delete-status': deleteNotice.status }, h('div', { className: 'xd-delete-notice-text' }, h('strong', null, deleteNotice.title + '：'), h('span', null, deleteNotice.text), deleteNotice.detail ? h('span', null, ' ' + deleteNotice.detail) : null), h('button', { type: 'button', className: 'sd-btn ghost xd-delete-notice-close', 'aria-label': '关闭删除结果提示', onClick: () => setDeleteNotice(null) }, '关闭')) : null,
         uploadNotice ? h('div', { className: 'xd-transfer-notice', role: uploadNotice.status === 'failed' || uploadNotice.status === 'error' || uploadNotice.status === 'uncertain' ? 'alert' : 'status', 'data-transfer-status': uploadNotice.status },
           h('div', { className: 'xd-transfer-notice-text' }, h('strong', null, uploadNotice.title + '：'), h('span', null, uploadNotice.text), uploadNotice.failures && uploadNotice.failures.length ? h('ul', { className: 'xd-upload-failures', 'aria-label': '上传失败项目' }, uploadNotice.failures.map((failure, index) => h('li', { key: (failure.path || 'item') + '-' + index, 'data-upload-failure-path': failure.path || '' }, h('code', null, failure.path || '（未知路径）'), ' ', h('span', { className: 'xd-upload-failure-code' }, failure.code || 'TRANSFER_FAILED'), ' — ', failure.message || '未能完成'))) : null),

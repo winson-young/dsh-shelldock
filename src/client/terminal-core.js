@@ -151,6 +151,8 @@ class TerminalEmulator {
     this._onTitle = typeof opts.onTitle === 'function' ? opts.onTitle : null;
     this._onResponse = typeof opts.onResponse === 'function' ? opts.onResponse : null;
     this._onBell = typeof opts.onBell === 'function' ? opts.onBell : null;
+    this._onCwd = typeof opts.onCwd === 'function' ? opts.onCwd : null;
+    this._cwd = '';
     this._title = '';
     this.reset();
   }
@@ -167,6 +169,7 @@ class TerminalEmulator {
   get scrollOffset() { return this._scrollOffset; }
   get scrollbackLength() { return this._scrollback.length; }
   get bracketedPasteMode() { return this._bracketedPaste; }
+  get cwd() { return this._cwd; }
 
   // Convenience lookup for frontends; returns undefined for unknown names.
   getMode(name) {
@@ -195,6 +198,7 @@ class TerminalEmulator {
   reset() {
     const hadTitle = typeof this._title === 'string' && this._title.length > 0;
     this._title = '';
+    this._cwd = '';
     this._scrollback = [];
     this._scrollOffset = 0;
     this._alternate = false;
@@ -412,6 +416,7 @@ class TerminalEmulator {
     const semi = buf.indexOf(';');
     if (semi < 0) return;
     const kind = buf.slice(0, semi);
+    if (kind === '7') { const raw = buf.slice(semi + 1).trim(); const m = /^file:\/\/[^/]*(\/.*)$/.exec(raw); if (!m) return; let path = m[1]; try { path = decodeURIComponent(path); } catch {} if (!path || path.length > 4096 || /[\r\n]/.test(path)) return; this._cwd = path; if (this._onCwd) { try { this._onCwd(path); } catch {} } return; }
     if (kind !== '0' && kind !== '2') return;
     const raw = buf.slice(semi + 1);
     let title = '';
@@ -1124,6 +1129,51 @@ class TerminalEmulator {
       out.push(this._rowToText(row));
     }
     return out.join(LF);
+  }
+
+  // Main-screen history only (scrollback + the live main screen), never the alternate screen.
+  // Lines are stored as cell rows so colors and wide characters survive a reconnect.
+  exportMain() {
+    const main = this._main;
+    return { cols:this._cols, rows:this._rows, scrollback:this._scrollback.map(row => row.slice()), screen:main ? main.lines.map(row => row.slice()) : [], cursorY:main ? main.cursor.y : 0 };
+  }
+
+  // Import a previously captured main screen as frozen scrollback rows. The live main screen is
+  // cleared and ready for the new shell; history can never exceed the configured scrollback limit.
+  importHistory(snapshot) {
+    if (!snapshot || !Array.isArray(snapshot.scrollback) || !Array.isArray(snapshot.screen)) return;
+    const limit = this._scrollbackLimit;
+    if (limit <= 0) return;
+    const cols = this._cols;
+    const fit = row => { const out = new Array(cols).fill(BLANK_CELL); for (let x = 0; x < cols && x < row.length; x++) out[x] = row[x] || BLANK_CELL; return out; };
+    const cutoff = snapshot.cursorY == null ? snapshot.screen.length : snapshot.cursorY + 1;
+    const rows = snapshot.scrollback.map(fit).concat(snapshot.screen.slice(0, Math.max(0, Math.min(snapshot.screen.length, cutoff))).map(fit));
+    // The tail of the old main screen stays on the live main screen so the new
+    // shell's prompt begins below it; rows that no longer fit stay reachable
+    // in scrollback, capped by the configured limit.
+    const onScreen = Math.min(this._rows - 1, rows.length);
+    const older = rows.slice(0, rows.length - onScreen);
+    this._scrollback = older.slice(Math.max(0, older.length - limit));
+    this._scrollOffset = 0;
+    this._alternate = false;
+    this._screen = this._main;
+    const main = this._main;
+    for (let y = 0; y < this._rows; y++) main.lines[y] = y < onScreen ? rows[rows.length - onScreen + y].slice() : this._blankRow();
+    main.cursor.x = 0;
+    main.cursor.y = Math.min(onScreen, this._rows - 1);
+    main.pendingWrap = false;
+    main.scrollTop = 0;
+    main.scrollBottom = this._rows - 1;
+    main.saved = null;
+    main.pen = DEFAULT_STYLE;
+  }
+
+  // Capture and restore the main-screen history in DOM-free text form for small caches.
+  mainHistoryRows() {
+    const main = this._main;
+    if (!main) return [];
+    const rows = this._scrollback.concat(main.lines.slice(0, main.cursor.y + 1));
+    return rows.map(row => this._rowToText(row));
   }
 
   // Whole buffer (scrollback + live screen), independent of the current viewport scroll offset.
