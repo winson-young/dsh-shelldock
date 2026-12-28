@@ -359,7 +359,7 @@ try {
   const openedLocals = []; let failLocalOpen = ''
   const fakeLocalOpen = async (target, action) => { if (failLocalOpen) { const reason = failLocalOpen; throw Object.assign(new Error(reason), { code: 'LOCAL_OPEN_FAILED', status: 502 }) } openedLocals.push({ target, action }); return { action, target, launched: true } }
   // Test-only seam: expose the real temporary copy paths to this acceptance script; production defaults to false.
-  const testEditor = createExternalEditorService({ connections, getSettings: () => store.settingsSnapshot().values, exposeLocalPaths: true })
+  const testEditor = createExternalEditorService({ connections, getSettings: () => store.settingsSnapshot().values, exposeLocalPaths: true, tempDir: dataDir, reveal: fakeLocalOpen })
   api = createApiHandler({ store, connections, terminal, transfers, monitor, editor: testEditor, openLocal: fakeLocalOpen })
   fixture = await startSshFixture()
   const assets = {
@@ -1779,6 +1779,8 @@ try {
   await closeExtMenu047()
   const linkEntry047 = await openExtMenu047('链接.txt')
   check(await linkEntry047.isDisabled() && ((await linkEntry047.getAttribute('aria-label')) || '').includes('符号链接不能用外部编辑器打开'), 'a symlink entry is refused in the menu with its reason')
+  const targetEntry047 = extMenu047.locator('[data-menu-item=external-edit-target]')
+  check(await targetEntry047.isEnabled() && (await targetEntry047.innerText()).includes('编辑链接目标：说明文档.txt'), 'a separate opt-in entry identifies the exact link target')
   await closeExtMenu047()
   await row('说明文档.txt').click(); await row('二进制.dat').click({ modifiers: ['Control'] })
   await row('二进制.dat').click({ button: 'right' }); await extMenu047.waitFor({ state: 'visible' })
@@ -1842,14 +1844,32 @@ try {
   const conflictText047 = await extSessionAfterRemount047.innerText()
   check(conflictText047.includes('冲突') && conflictText047.includes('未回传') && fixture.files.get(EXT_NOTE).equals(Buffer.from('其他通道在远端改的内容\n')), 'the conflict is shown with a named reason and never overwrites the remote on its own')
   check((await readFile(extLocalCopy047, 'utf8')) === '本地冲突前保存的版本\n' && (await pane.locator('tr[data-file-name="说明文档.txt"] .xd-editor-mark').getAttribute('data-editor-state')) === 'conflict', 'the conflict keeps the local copy and marks the file row as conflicted')
-  const extOverwrite047 = extSessionAfterRemount047.locator('.xd-editor-action[data-editor-action="overwrite"]')
-  const extReload047 = extSessionAfterRemount047.locator('.xd-editor-action[data-editor-action="reload"]')
-  const extConfirm047 = page.locator('.xd-editor-confirm-dialog[role="alertdialog"]')
-  check(await extOverwrite047.isEnabled() && await extReload047.isEnabled() && await extSessionAfterRemount047.locator('.xd-editor-action[data-editor-action="end"]').isEnabled(), 'the conflict offers overwrite, reload and end actions')
-  await extOverwrite047.focus(); await page.keyboard.press('Enter')
+  const extReview047 = extSessionAfterRemount047.locator('[data-editor-action=review]')
+  const extChoices047 = page.locator('.xd-editor-review-dialog[role=dialog]')
+  const extOverwrite047 = extChoices047.locator('[data-editor-action=overwrite]')
+  const extReload047 = extChoices047.locator('[data-editor-action=reload]')
+  const extSaveAs047 = extChoices047.locator('[data-editor-action=saveAs]')
+  const extConfirm047 = page.locator('.xd-editor-confirm-dialog[role=alertdialog]')
+  const extReveal047 = extSessionAfterRemount047.locator('[data-editor-action=revealBackup]')
+  const verifyBackup047 = async expected => {
+    const before = openedLocals.length
+    await extReveal047.click()
+    await until(async () => openedLocals.length > before && await extReveal047.isEnabled(), 'the session can locate its backup')
+    const { target, action } = openedLocals.at(-1)
+    check(action === 'reveal' && (await readFile(target, 'utf8')) === expected, 'the located backup contains the exact pre-resolution bytes')
+  }
+  check(await extReview047.isEnabled() && await extSessionAfterRemount047.locator('[data-editor-action=end]').isEnabled(), 'the conflict offers review and end, not direct edits')
+  await extReview047.focus(); await page.keyboard.press('Enter')
+  await extChoices047.waitFor({ state: 'visible' })
+  await until(async () => extChoices047.locator('.xd-editor-confirm-cancel').evaluate(el => document.activeElement === el), 'the review starts with cancel focused')
+  check(await extOverwrite047.isEnabled() && await extReload047.isEnabled() && await extSaveAs047.isEnabled(), 'review offers overwrite, reload or a local conflict copy')
+  check((await extChoices047.locator('[data-side=local]').innerText()).includes('本地冲突前保存的版本') && (await extChoices047.locator('[data-side=remote]').innerText()).includes('其他通道在远端改的内容'), 'read-only review separates saved local and remote lines')
+  await extChoices047.locator('.sd-iconbtn').click()
+  await extReview047.click(); await extChoices047.locator('.xd-editor-confirm-cancel').click()
+  await extReview047.click(); await extOverwrite047.click()
   await extConfirm047.waitFor({ state: 'visible' })
   const confirmText047 = await extConfirm047.innerText()
-  check(confirmText047.includes('确认覆盖远端文件') && confirmText047.includes('不会保留'), 'the keyboard-reachable confirmation explains that the changed remote content is replaced')
+  check(confirmText047.includes('确认覆盖远端文件') && confirmText047.includes('先备份当前远端文件'), 'the keyboard-reachable confirmation explains that the changed remote content is backed up first')
   const focusedDialogControl047 = () => page.evaluate(() => {
     const active = document.activeElement
     return active ? active.className.split(/\s+/).filter(Boolean).filter(name => name.startsWith('xd-editor-confirm-') || name === 'sd-iconbtn') : []
@@ -1871,23 +1891,35 @@ try {
   await until(async () => (await focusedDialogControl047()).includes('xd-editor-confirm-cancel'), 'Shift+Tab moves backwards from confirm to cancel inside the modal')
   check(true, 'Tab and Shift+Tab loop through all three modal controls in both directions without escaping the dialog')
   await page.keyboard.press('Escape'); await until(async () => await extConfirm047.count() === 0, 'Esc closes the overwrite confirmation')
-  await until(async () => await extOverwrite047.evaluate(el => document.activeElement === el), 'Esc returns focus to the overwrite trigger')
-  check(true, 'Esc cancels the confirmation and restores focus to its trigger')
-  check(fixture.files.get(EXT_NOTE).equals(Buffer.from('其他通道在远端改的内容\n')), 'cancelling the confirmation writes nothing to the remote')
-  await extOverwrite047.click(); await extConfirm047.waitFor({ state: 'visible' })
+  await until(async () => await extReview047.evaluate(el => document.activeElement === el), 'Esc returns focus to the review trigger')
+  check((await readFile(extLocalCopy047, 'utf8')) === '本地冲突前保存的版本\n' && fixture.files.get(EXT_NOTE).equals(Buffer.from('其他通道在远端改的内容\n')) && !(await extReveal047.count()), 'closing, cancelling and escaping leave both files unchanged and create no backup')
+  await extReview047.click(); await extSaveAs047.click()
+  await verifyBackup047('本地冲突前保存的版本\n')
+  const afterSaveAs047 = (await extList047()).find(item => item.id === sessionId047)
+  check(afterSaveAs047.state === 'conflict' && afterSaveAs047.baseline.sha256 === extInfo047.baseline.sha256 && !afterSaveAs047.conflict.diff && fixture.files.get(EXT_NOTE).equals(Buffer.from('其他通道在远端改的内容\n')), 'saveAs leaves remote and baseline untouched; the list carries no diff')
+  await extReview047.click(); await extOverwrite047.click(); await extConfirm047.waitFor({ state: 'visible' })
+  fixture.files.set(EXT_NOTE, Buffer.from('确认期间又更新的远端版本\n'))
+  const staleResponse047 = page.waitForResponse(response => response.url().endsWith('/editor/action') && response.request().postDataJSON().action === 'overwrite')
   await extConfirm047.locator('.xd-editor-confirm-ok').click()
+  check((await staleResponse047).status() === 409 && fixture.files.get(EXT_NOTE).equals(Buffer.from('确认期间又更新的远端版本\n')), 'a stale confirmation does not replace a newer remote version')
+  await extReview047.click()
+  check((await extChoices047.locator('[data-side=remote]').innerText()).includes('确认期间又更新的远端版本'), 'the next review shows the newer version')
+  await extOverwrite047.click(); await extConfirm047.locator('.xd-editor-confirm-ok').click()
   await until(async () => (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'uploaded', 'a confirmed overwrite writes the local copy back', 200, 100)
   check(fixture.files.get(EXT_NOTE).equals(Buffer.from('本地冲突前保存的版本\n')), 'the confirmed overwrite replaces the changed remote file with the local copy')
+  await verifyBackup047('确认期间又更新的远端版本\n')
 
-  // AC3 reload: discard the unconfirmed local edit and rewrite the copy from the remote, after confirmation.
+  // AC3 reload: back up the saved local edit and rewrite the managed copy after confirmation.
   fixture.files.set(EXT_NOTE, Buffer.from('远端再次被改动\n'))
   await writeFile(extLocalCopy047, '本地第二次未回传修改\n', 'utf8')
   await until(async () => (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'conflict', 'the next remote change becomes a conflict again', 200, 100)
-  await extReload047.click(); await extConfirm047.waitFor({ state: 'visible' })
-  check((await extConfirm047.innerText()).includes('放弃本地副本中尚未回传的修改'), 'the reload confirmation explains that unconfirmed local edits are discarded')
+  await extReview047.click(); await extReload047.click(); await extConfirm047.waitFor({ state: 'visible' })
+  const reloadNotice047 = await extConfirm047.innerText()
+  check(reloadNotice047.includes('备份本地已保存的修改') && reloadNotice047.includes('外部编辑器中重新加载'), 'reload backs up only saved edits and asks the user to refresh their editor')
   await extConfirm047.locator('.xd-editor-confirm-ok').click()
   await until(async () => (await extSessionAfterRemount047.getAttribute('data-editor-state')) === 'editing', 'a confirmed reload returns to waiting for saves', 200, 100)
   check((await readFile(extLocalCopy047, 'utf8')) === '远端再次被改动\n' && fixture.files.get(EXT_NOTE).equals(Buffer.from('远端再次被改动\n')), 'reload rewrites the local copy from the remote and leaves the remote untouched')
+  await verifyBackup047('本地第二次未回传修改\n')
 
   // AC4: a remote permission failure is a named failure; the copy and remote survive; retry re-checks and succeeds.
   fixture.failWhere('open', target => target.includes('/.shelldock-'), STATUS_CODE.PERMISSION_DENIED)
@@ -2021,6 +2053,10 @@ try {
   await page.route(actionRoute047, async route => {
     const body = route.request().postDataJSON(); mockActionBodies047.push(body)
     const target = mockSessions047.find(item => item.id === body.id)
+    if (body.action === 'review' && target) {
+      const conflict = { ...target.conflict, token: 'review-token', localSha: 'local', canReload: true, canOverwrite: true, diff: { lines: [], summary: '模拟摘要' } }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, session: { ...target, conflict } }) })
+    }
     let patch
     if (mockEditorMode047 === 'reload-error') patch = { state: 'error', error: { code: 'EDITOR_RELOAD_FAILED', message: '模拟重新载入失败：远端只读无法读取当前版本' }, conflict: null, cleanup: null }
     else if (mockEditorMode047 === 'retry-error') patch = { state: 'error', error: { code: 'EDITOR_WRITE_FAILED', message: '模拟重试仍失败：只读挂载仍拒绝' }, conflict: null, cleanup: null }
@@ -2056,7 +2092,7 @@ try {
   check(desktopTable047.height >= 80 && desktopTable047.y >= desktopPaneBox047.y && desktopTable047.y + desktopTable047.height <= desktopPaneBox047.y + desktopPaneBox047.height + 1 && (await rows()).includes('说明文档.txt'), 'with ten sessions the file table keeps a visible bounded region instead of being clipped away')
   const panelActions047 = multiPanel047.locator('.xd-editor-action')
   const actionKinds047 = await panelActions047.evaluateAll(buttons => [...new Set(buttons.map(button => button.getAttribute('data-editor-action')))].sort())
-  check(['cleanup', 'end', 'overwrite', 'reload', 'retry'].every(kind => actionKinds047.includes(kind)), 'the multi-session panel exposes overwrite, reload, retry, cleanup and end actions: ' + actionKinds047.join(','))
+  check(['cleanup', 'end', 'review', 'retry'].every(kind => actionKinds047.includes(kind)) && !actionKinds047.includes('overwrite') && !actionKinds047.includes('reload'), 'the multi-session panel gates destructive choices behind review: ' + actionKinds047.join(','))
   const lastMockSession047 = multiPanel047.locator('.xd-editor-session').last()
   await lastMockSession047.scrollIntoViewIfNeeded()
   const lastSessionScroll047 = await multiPanel047.evaluate(el => {
@@ -2104,13 +2140,13 @@ try {
   const firstMock047 = session047('editor-client-regress-01')
   await firstMock047.scrollIntoViewIfNeeded()
   mockEditorMode047 = 'reload-error'
-  await action047(firstMock047, 'reload').click()
+  await action047(firstMock047, 'review').click(); await extReload047.click()
   await extConfirm047.waitFor({ state: 'visible' })
-  check((await extConfirm047.innerText()).includes('放弃本地副本中尚未回传的修改'), 'the mocked conflict reload still requires explicit confirmation')
+  check((await extConfirm047.innerText()).includes('备份本地已保存的修改'), 'the mocked conflict reload still requires explicit confirmation')
   await extConfirm047.locator('.xd-editor-confirm-ok').click()
   const reloadErrorToast047 = await mockToast047('模拟重新载入失败：远端只读无法读取当前版本', 'reload failure surfaces the server error')
   await until(async () => (await firstMock047.getAttribute('data-editor-state')) === 'error', 'mocked reload failure leaves the session in error state')
-  check(reloadErrorToast047.text.includes('重新载入失败') && !reloadErrorToast047.text.includes('已按确认放弃') && reloadErrorToast047.className.includes('error') && reloadErrorToast047.role === 'alert', 'a reload that returns state=error is shown as an error and never reports the success wording: ' + reloadErrorToast047.text)
+  check(reloadErrorToast047.text.includes('重新载入失败') && !reloadErrorToast047.text.includes('已用远端当前内容重写') && reloadErrorToast047.className.includes('error') && reloadErrorToast047.role === 'alert', 'a reload that returns state=error is shown as an error and never reports the success wording: ' + reloadErrorToast047.text)
   mockEditorMode047 = 'retry-error'
   await action047(firstMock047, 'retry').click()
   const retryErrorToast047 = await mockToast047('模拟重试仍失败：只读挂载仍拒绝', 'retry failure surfaces its actual error message')
@@ -2121,7 +2157,7 @@ try {
   await until(async () => (await firstMock047.getAttribute('data-editor-state')) === 'conflict', 'mocked retry conflict updates the session to conflict')
   check(retryConflictToast047.text.includes('未覆盖远端') && !retryConflictToast047.text.includes('已重新回传') && retryConflictToast047.className.includes('error') && retryConflictToast047.role === 'alert', 'a retry that turns into conflict reports the conflict and never claims the remote was overwritten: ' + retryConflictToast047.text)
   mockEditorMode047 = 'overwrite-error'
-  await action047(firstMock047, 'overwrite').click()
+  await action047(firstMock047, 'review').click(); await extOverwrite047.click()
   await extConfirm047.waitFor({ state: 'visible' })
   await extConfirm047.locator('.xd-editor-confirm-ok').click()
   const overwriteErrorToast047 = await mockToast047('模拟回传失败：远端只读挂载拒绝覆盖', 'overwrite failure surfaces the error message')
@@ -2149,7 +2185,7 @@ try {
   await action047(pendingEnded047, 'retry').click()
   const endedRecoveryToast047 = await mockToast047('编辑保持已结束，未重启监视', 'ended cleanup-only retry keeps the session ended')
   check(endedRecoveryToast047.text.includes('清理远端临时备份') === false && endedRecoveryToast047.text.includes('未再次回传本地内容') && !endedRecoveryToast047.text.includes('已重新回传') && (await pendingEnded047.getAttribute('data-editor-state')) === 'ended' && await action047(pendingEnded047, 'retry').count() === 0 && await action047(pendingEnded047, 'cleanup').count() === 1, 'successful remote recovery cleanup keeps ended state and retains independent local cleanup action')
-  check(mockActionBodies047.some(body => body.action === 'reload' && body.confirm === true) && mockActionBodies047.some(body => body.action === 'overwrite' && body.confirm === true), 'reload and overwrite confirmations still send explicit confirm=true to the server')
+  check(['reload', 'overwrite'].every(action => mockActionBodies047.some(body => body.action === action && body.confirm === true && body.conflictToken === 'review-token')), 'reload and overwrite send explicit confirmation for the exact reviewed version')
 
   const cleanupMock047 = session047('editor-client-regress-03')
   await cleanupMock047.scrollIntoViewIfNeeded()

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage, FILE_SORT_COLUMNS, fileTypeLabel, normalizeFileLocale, compareRemoteEntries, sortRemoteEntries, remoteNameMatches, filterRemoteEntries, nextFileSort, externalEditorMessage, externalEditorStateLabel, externalEditorActionNotice, externalEditorActionKind, externalEditorOpenFailure, externalEditorRetryOutcome, externalEditorSessionActions } from '../src/client/file-browser.js'
+import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage, FILE_SORT_COLUMNS, fileTypeLabel, normalizeFileLocale, compareRemoteEntries, sortRemoteEntries, remoteNameMatches, filterRemoteEntries, nextFileSort, externalEditorOpenBlockReason, externalEditorLinkSelection, externalEditorConflictActions, externalEditorMessage, externalEditorStateLabel, externalEditorActionNotice, externalEditorActionKind, externalEditorOpenFailure, externalEditorRetryOutcome, externalEditorSessionActions } from '../src/client/file-browser.js'
 import { handleRemoteApi } from '../src/host/api-remote.js'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -326,6 +326,40 @@ test('FILE-01 API returns explicit status/code for permission, missing, non-dire
   const throws = { sftp() { throw new Error('Not connected') } }; await assert.rejects(list({ getSessionClient: () => throws }), err => err.status === 409 && err.code === 'NOT_CONNECTED')
 })
 
+test('LINK-04: only an explicit single non-broken file link can opt into its displayed target', () => {
+  const link = { name: 'link', type: 'symlink', linkTarget: '../目标 file', targetType: 'file' }
+  assert.match(externalEditorOpenBlockReason([link]), /不跟随链接目标/)
+  assert.deepEqual(externalEditorLinkSelection([link], '/srv'), { remotePath: '/srv/link', linkTarget: '../目标 file' })
+  for (const selected of [[], [link, link], [{ ...link, broken: true }], [{ ...link, targetType: 'directory' }], [{ ...link, type: 'file' }], [{ ...link, linkTarget: null }], [{ ...link, linkTarget: 3 }]]) {
+    assert.equal(externalEditorLinkSelection(selected, '/srv'), null)
+  }
+})
+
+test('LINK-04: require a fresh review and obey the server’s per-version resolution gates', () => {
+  const session = { state: 'conflict', conflict: { token: 't', localSha: 'local', canReload: true, canOverwrite: true } }
+  assert.deepEqual(externalEditorSessionActions(session).map(item => item.action), ['review', 'end'])
+  assert.deepEqual(externalEditorConflictActions({ ...session, conflict: {} }), [])
+  const enabled = changes => externalEditorConflictActions({ ...session, conflict: { ...session.conflict, ...changes } }).filter(item => !item.disabled).map(item => item.action)
+  assert.deepEqual(enabled({}), ['saveAs', 'reload', 'overwrite'])
+  assert.deepEqual(enabled({ canReload: false }), ['saveAs', 'overwrite'])
+  assert.deepEqual(enabled({ canReload: false, canOverwrite: false }), ['saveAs'])
+  const missing = { ...session, conflict: { ...session.conflict, remoteMissing: true, canReload: false } }
+  assert.match(externalEditorConflictActions(missing).find(item => item.action === 'overwrite').label, /重新创建远端文件/)
+  assert.match(externalEditorActionNotice('overwrite', { state: 'uploaded' }, missing), /重新创建远端文件/)
+})
+
+test('LINK-04: only a newly issued saveAs backup confirms a copy; review and reveal remain available', () => {
+  const previous = { state: 'conflict', backup: { id: 'a', kind: 'saveAs' } }
+  const saved = { ...previous, backup: { id: 'b', kind: 'saveAs', name: 'copy.txt' } }
+  assert.equal(externalEditorActionKind('saveAs', saved, previous), '')
+  assert.match(externalEditorActionNotice('saveAs', saved, previous), /copy.txt.*基线未更改.*冲突/)
+  assert.deepEqual(externalEditorSessionActions(saved).map(item => item.action), ['review', 'revealBackup', 'end'])
+  for (const rejected of [previous, { state: 'conflict' }, { ...saved, state: 'error' }, { ...saved, backup: { kind: 'local', id: 'c' } }]) {
+    assert.equal(externalEditorActionKind('saveAs', rejected, previous), 'error')
+    assert.doesNotMatch(externalEditorActionNotice('saveAs', rejected, previous), /已另存/)
+  }
+})
+
 test('LINK-03: editor feedback distinguishes missing copies, queued versions and shared sessions', () => {
   const missing = { state: 'uploaded', localMissing: true };
   assert.equal(externalEditorStateLabel(missing), '本地缺失');
@@ -334,7 +368,7 @@ test('LINK-03: editor feedback distinguishes missing copies, queued versions and
   const queued = { state: 'uploading', pendingSave: true };
   assert.match(externalEditorStateLabel(queued), /新版待回传/);
   assert.equal(externalEditorSessionActions(queued).find(item => item.action === 'end').disabled, true);
-  assert.equal(externalEditorSessionActions({ ...missing, state: 'conflict' }).find(item => item.action === 'overwrite').disabled, true);
+  assert.equal(externalEditorConflictActions({ ...missing, state: 'conflict', conflict: { token: 't', localSha: 'old', canOverwrite: true } }).find(item => item.action === 'overwrite').disabled, true);
   assert.match(externalEditorMessage({ state: 'ended', cleanup: { shared: true } }), /其他标签仍在使用/);
 });
 
@@ -352,14 +386,15 @@ test('EXT-01 action notices report success only for server-confirmed terminal st
     assert.match(notice, /未覆盖远端|覆盖失败|尚未确认成功|已结束编辑/, 'overwrite explains ' + state);
     assert.equal(externalEditorActionKind('overwrite', session), 'error');
     if (state !== 'editing') {
-      assert.ok(!externalEditorActionNotice('reload', session).includes('已按确认放弃本地未回传的修改'), 'non-editing reload never claims success: ' + state);
+      assert.ok(!externalEditorActionNotice('reload', session).includes('已用远端当前内容重写'), 'non-editing reload never claims success: ' + state);
       assert.equal(externalEditorActionKind('reload', session), 'error');
     }
   }
   assert.match(externalEditorActionNotice('overwrite', { state: 'error', error: { message: '回传失败（EDITOR_PERMISSION_DENIED）：写入被拒绝' } }), /覆盖失败：.*回传失败（EDITOR_PERMISSION_DENIED）：写入被拒绝/);
   assert.match(externalEditorActionNotice('overwrite', { state: 'conflict', conflict: { message: '远端在打开后已变化，未回传；本地副本保留。' } }), /未覆盖远端：会话处于冲突状态。远端在打开后已变化/);
+  assert.match(externalEditorActionNotice('overwrite', { state: 'conflict', conflict: { code: 'EDITOR_VERIFY_MISMATCH' } }), /覆盖结果尚未确认/);
   const editing = { state: 'editing' };
-  assert.match(externalEditorActionNotice('reload', editing), /已按确认放弃本地未回传的修改，用远端当前内容重写本地副本并更新基线/);
+  assert.match(externalEditorActionNotice('reload', editing), /已用远端当前内容重写本地副本并更新基线.*外部编辑器中重新加载/);
   assert.equal(externalEditorActionKind('reload', editing), '');
   assert.match(externalEditorActionNotice('reload', uploaded), /重新载入尚未确认成功（当前状态：已回传）/);
   assert.match(externalEditorActionNotice('reload', { state: 'conflict' }), /重新载入未完成，会话仍处于冲突状态/);

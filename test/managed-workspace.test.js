@@ -201,3 +201,120 @@ test('LINK-02 records symlink targets and uses a hashed safe basename for a maxi
   assert.equal(longAgain.id, long.id); assert.equal(longAgain.localRelativePath, long.localRelativePath)
   await assert.rejects(workspace.ensureMapping({ connectionId: UUID_C, remotePath: longPath, remoteKind: 'file', linkTarget: '/x' }), error => error.code === 'INVALID_LINK_TARGET')
 })
+
+test('LINK-04 stores integer seconds, refreshes touch metadata without losing local edits and rejects invalid baselines', async t => {
+  const { store, workspace } = await fixture(t)
+  const bytes = Buffer.from('source')
+  const request = { connectionId: UUID_A, remotePath: '/etc/note', bytes, size: bytes.length, sha256: sha256(bytes) }
+  const first = await workspace.prepareCopy({ ...request, mtime: 0 })
+  const id = first.mappingId
+  const baseline = { sha256: request.sha256, size: bytes.length }
+  assert.deepEqual(first.baseline, { ...baseline, mtime: 0 })
+  await fsp.writeFile(first.path, 'local')
+  const touch = await workspace.prepareCopy({ ...request, mtime: 1700000001 })
+  assert.equal(touch.sha256, sha256('local'))
+  assert.deepEqual(touch.baseline, { ...baseline, mtime: 1700000001 })
+  assert.equal(store.db.prepare('SELECT remote_mtime FROM workspace_mappings WHERE id=?').get(id).remote_mtime, '1700000001')
+  const restored = createManagedWorkspace({ store })
+  assert.deepEqual((await restored.inspect(UUID_A, request.remotePath)).baseline, touch.baseline)
+  const changed = Buffer.from('local')
+  const adopted = await restored.prepareCopy({ ...request, bytes: changed, sha256: sha256(changed), size: changed.length, mtime: 1700000002 })
+  assert.deepEqual(adopted.baseline, { sha256: sha256(changed), size: changed.length, mtime: 1700000002 })
+  for (const mtime of ['123', 0.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    await assert.rejects(restored.prepareCopy({ ...request, mtime }), { code: 'WORKSPACE_BASELINE_INVALID' })
+    await assert.rejects(restored.recordBaseline({ id, ...baseline, mtime }), { code: 'WORKSPACE_BASELINE_INVALID' })
+  }
+  assert.deepEqual((await restored.inspect(UUID_A, request.remotePath)).baseline, adopted.baseline)
+  assert.deepEqual((await restored.recordBaseline({ id, ...baseline, mtime: 42 })).baseline, { ...baseline, mtime: 42 })
+  assert.deepEqual((await restored.inspect(UUID_A, request.remotePath)).baseline, { ...baseline, mtime: 42 })
+  await restored.recordBaseline({ id, ...baseline, mtime: null })
+  assert.deepEqual((await restored.inspect(UUID_A, request.remotePath)).baseline, baseline)
+  store.db.prepare("UPDATE workspace_mappings SET remote_mtime='bad' WHERE id=?").run(id)
+  await assert.rejects(restored.inspect(UUID_A, request.remotePath), { code: 'WORKSPACE_METADATA_CORRUPT' })
+})
+
+test('LINK-04 confirmed remote symlinks become ordinary private copies and cannot silently change their target', async t => {
+  const { workspace } = await fixture(t)
+  const request = { connectionId: UUID_A, remotePath: '/srv/app/current', linkTarget: '../v1/file', bytes: Buffer.from('v1'), size: 2, mtime: 5 }
+  const first = await workspace.prepareCopy(request)
+  assert.equal((await fsp.lstat(first.path)).isFile(), true)
+  const mapping = await workspace.inspect(UUID_A, request.remotePath)
+  assert.equal(mapping.remoteKind, 'symlink')
+  assert.equal(mapping.linkTarget, request.linkTarget)
+  assert.equal(mapping.resolvedLinkTarget, '/srv/v1/file')
+  assert.deepEqual(mapping.baseline, first.baseline)
+  for (const linkTarget of [null, '', '../v2/file', '/srv/v1/file']) {
+    await assert.rejects(workspace.prepareCopy({ ...request, linkTarget, mtime: 99 }), { code: 'WORKSPACE_LINK_TARGET_CHANGED' })
+  }
+  await assert.rejects(workspace.prepareCopy({ ...request, linkTarget: 'bad\0link' }), { code: 'INVALID_LINK_TARGET' })
+  assert.deepEqual(await workspace.inspect(UUID_A, request.remotePath, { linkTarget: request.linkTarget }), mapping)
+  assert.equal((await workspace.prepareCopy(request)).reusedExisting, true)
+  await workspace.releaseMapping(first.mappingId)
+  assert.equal((await workspace.inspect(UUID_A, request.remotePath)).copyState, 'copy_removed')
+  assert.deepEqual(await fsp.readFile(first.path), request.bytes)
+})
+
+test('LINK-04 independent verified conflict copies survive main copy removal and restart without changing the baseline', async t => {
+  const { workspace, store, dataDir, stores } = await fixture(t)
+  const first = await workspace.prepareCopy({ connectionId: UUID_A, remotePath: '/srv/current', bytes: Buffer.from('main'), size: 4, mtime: 42 })
+  const mappingId = first.mappingId
+  const copies = await Promise.all(['local', 'remote', 'saveAs', 'saveAs'].map(async kind => {
+    const bytes = kind === 'remote' ? Buffer.alloc(0) : Buffer.from([0, 10, 255])
+    const input = Uint8Array.from(bytes)
+    const pending = workspace.saveConflictCopy({ mappingId, kind, bytes: input, sha256: sha256(bytes) })
+    input.fill(42)
+    const copy = await pending
+    assert.deepEqual(copy, { id: copy.id, kind, name: path.basename(copy.path), path: copy.path, size: bytes.length, sha256: sha256(bytes) })
+    assert.ok(path.isAbsolute(copy.path))
+    assert.equal(path.dirname(copy.path), path.join(workspace.root, 'conflicts'))
+    assert.deepEqual(await fsp.readFile(copy.path), bytes)
+    if (process.platform !== 'win32') {
+      assert.equal((await fsp.stat(copy.path)).mode & 0o777, 0o600)
+      assert.equal((await fsp.stat(path.dirname(copy.path))).mode & 0o777, 0o700)
+    }
+    return copy
+  }))
+  assert.equal(new Set(copies.map(copy => copy.id)).size, copies.length)
+  assert.equal(new Set(copies.map(copy => copy.path)).size, copies.length)
+  const collision = t.mock.method(crypto, 'randomUUID', () => copies[0].id)
+  const different = Buffer.from('must not overwrite')
+  await assert.rejects(workspace.saveConflictCopy({ mappingId, kind: 'local', bytes: different, sha256: sha256(different) }), { code: 'WORKSPACE_FOREIGN_FILE' })
+  collision.mock.restore()
+  assert.equal(sha256(await fsp.readFile(copies[0].path)), copies[0].sha256)
+  assert.equal(await fsp.readFile(first.path, 'utf8'), 'main')
+  assert.deepEqual((await workspace.inspect(UUID_A, '/srv/current')).baseline, first.baseline)
+  await fsp.unlink(first.path)
+  await workspace.releaseMapping(mappingId)
+  store.close()
+  const reopened = openShellDockStore({ dataDir }); stores.push(reopened)
+  const restored = createManagedWorkspace({ store: reopened })
+  assert.equal((await restored.inspect(UUID_A, '/srv/current')).copyState, 'copy_removed')
+  for (const copy of copies) assert.equal(sha256(await fsp.readFile(copy.path)), copy.sha256)
+})
+
+test('LINK-04 rejects invalid requests, foreign and redirected conflict directories and lost workspace ownership', async t => {
+  const { workspace, base } = await fixture(t, { maxLocalBytes: 4 })
+  const bytes = Buffer.from('main')
+  const { mappingId } = await workspace.prepareCopy({ connectionId: UUID_A, remotePath: '/srv/main', bytes, size: bytes.length })
+  const input = { mappingId, kind: 'local', bytes, sha256: sha256(bytes) }
+  const directory = path.join(workspace.root, 'conflicts')
+  for (const [overrides, code] of [
+    [{ mappingId: '../path' }, 'WORKSPACE_MAPPING_INVALID'], [{ mappingId: sha256('unknown') }, 'WORKSPACE_MAPPING_NOT_FOUND'],
+    [{ kind: '../path' }, 'WORKSPACE_CONFLICT_KIND_INVALID'], [{ bytes: 'not bytes' }, 'WORKSPACE_BYTES_REQUIRED'],
+    [{ sha256: sha256('wrong') }, 'WORKSPACE_SOURCE_INVALID'], [{ sha256: null }, 'WORKSPACE_SOURCE_INVALID'],
+    [{ bytes: Buffer.from('large'), sha256: sha256('large') }, 'WORKSPACE_COPY_TOO_LARGE'],
+  ]) await assert.rejects(workspace.saveConflictCopy({ ...input, ...overrides }), { code })
+  assert.equal(fs.existsSync(directory), false)
+  await fsp.mkdir(directory)
+  await assert.rejects(workspace.saveConflictCopy(input), { code: 'WORKSPACE_METADATA_CORRUPT' })
+  assert.deepEqual(await fsp.readdir(directory), [])
+  await fsp.rmdir(directory)
+  const outside = path.join(base, 'outside'); await fsp.mkdir(outside)
+  await fsp.symlink(outside, directory, process.platform === 'win32' ? 'junction' : 'dir')
+  await assert.rejects(workspace.saveConflictCopy(input), { code: 'WORKSPACE_LINK_UNSAFE' })
+  assert.deepEqual(await fsp.readdir(outside), [])
+  await fsp.unlink(directory)
+  await fsp.writeFile(path.join(workspace.root, WORKSPACE_MARKER), 'broken')
+  await assert.rejects(workspace.saveConflictCopy(input), { code: 'WORKSPACE_METADATA_CORRUPT' })
+  assert.equal(fs.existsSync(directory), false)
+})

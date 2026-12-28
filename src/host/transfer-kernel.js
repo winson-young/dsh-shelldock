@@ -347,11 +347,31 @@ export async function hashRemoteFile(sftp, where, maxBytes) {
   }
 }
 
-async function verifyRemoteBackup(sftp, backup, expected) {
-  return await hashRemoteFile(sftp, backup, expected.size) === expected.sha256
+async function checkRemoteOriginal(sftp, where, expected) {
+  const checkAttrs = async () => {
+    const attrs = await sftpCall(sftp, 'lstat', where)
+    if (kindFromAttrs(attrs) !== 'file') throw kernelError('TRANSFER_TYPE_MISMATCH', '远端目标已不是普通文件')
+    if (Number(attrs.size) !== expected.size) throw kernelError('TRANSFER_BASELINE_CHANGED', '远端文件大小已变化，取消覆盖')
+  }
+  try {
+    await checkAttrs()
+    const digest = await hashRemoteFile(sftp, where, expected.size)
+    if (!digest || digest !== expected.sha256) throw kernelError('TRANSFER_BASELINE_CHANGED', '远端文件内容已变化，取消覆盖')
+    // An opened handle can outlive a path swap, including a swap to a link.
+    await checkAttrs()
+  } catch (error) {
+    if (isMissingSftpError(error)) throw kernelError('TRANSFER_TARGET_MISSING', '远端目标文件已不存在')
+    throw error
+  }
 }
 
-export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, hooks = {}, allowCreate = false, expectedOriginal = null }) {
+function unsupportedAtomicRename(error) {
+  // ssh2 throws synchronously if the server did not advertise posix-rename.
+  return [8, 'OP_UNSUPPORTED', 'SFTP_OP_UNSUPPORTED', 'ENOTSUP', 'EOPNOTSUPP'].includes(error?.code)
+    || (error?.code == null && /^(?:Server does not support this extended request|Operation (?:not supported|unsupported)|unsupported)$/i.test(error?.message))
+}
+
+export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, hooks = {}, allowCreate = false, expectMissing = false, expectedOriginal = null, preferAtomic = false }) {
   if (!Buffer.isBuffer(bytes)) throw kernelError('TRANSFER_SOURCE_INVALID', '回传内容必须是已读取的字节快照')
   const checkpoint = typeof hooks.checkpoint === 'function' ? hooks.checkpoint : async () => {}
   const onBytes = typeof hooks.onBytes === 'function' ? hooks.onBytes : async () => {}
@@ -371,7 +391,7 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
   const ambiguous = error => {
     const code = error?.code
     return [6, 7, 8, 'NOT_CONNECTED', 'SFTP_CONNECTION_LOST', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT'].includes(code)
-      || /not connected|no connection|connection (?:lost|closed|reset)|sftp session (?:closed|termination)/i.test(String(error?.message || ''))
+      || /not connected|no connection|no response from server|connection (?:lost|closed|reset)|sftp session (?:closed|termination)/i.test(String(error?.message || ''))
   }
   try {
     handle = await sftpCall(sftp, 'open', part, 'wx', { mode: 0o600 })
@@ -394,12 +414,13 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
     let previous = null
     try { previous = await sftpCall(sftp, 'lstat', target) }
     catch (error) {
-      if (isMissingSftpError(error) && allowCreate) previous = null
+      if (isMissingSftpError(error) && allowCreate && !expectedOriginal) previous = null
       else if (isMissingSftpError(error)) throw kernelError('TRANSFER_TARGET_MISSING', '远端目标文件已不存在')
       else throw error
     }
     txn.targetExisted = previous !== null
     if (previous !== null) {
+      if (expectMissing) throw kernelError('TRANSFER_BASELINE_CHANGED', '远端目标已重新出现，取消创建')
       if (kindFromAttrs(previous) !== 'file') throw kernelError('TRANSFER_TYPE_MISMATCH', '远端目标已不是普通文件')
       if (typeof previous.mode !== 'number' || !Number.isFinite(previous.mode)) throw kernelError('TRANSFER_METADATA_UNAVAILABLE', '远端未提供可保留的文件权限，取消覆盖')
       const attrs = { mode: previous.mode & 0o7777 }
@@ -414,8 +435,27 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
       catch { throw kernelError('TRANSFER_METADATA_PRESERVE_FAILED', '无法在发布前保留远端原文件的权限或属主，取消覆盖') }
     }
 
-    if (previous !== null) {
+    const beforePublish = async () => {
       await checkpoint()
+      if (expectedOriginal) await checkRemoteOriginal(sftp, target, expectedOriginal)
+      await hooks.beforePublish?.()
+    }
+    await beforePublish()
+    if (previous !== null) {
+      if (preferAtomic && typeof sftp.ext_openssh_rename === 'function') {
+        try {
+          await sftpCall(sftp, 'ext_openssh_rename', part, target)
+          txn.published = true; txn.committed = true; txn.originalState = 'replaced'
+          return { bytes: bytes.length, chunks: Math.ceil(bytes.length / TRANSFER_CHUNK_BYTES), transaction: snapshotTransaction(txn) }
+        } catch (error) {
+          // Never issue a second publish if the first might have succeeded.
+          if (!unsupportedAtomicRename(error)) {
+            if (ambiguous(error)) { txn.originalState = 'unknown'; txn.residualPart = true; txn.needsRecovery = true; handled = true }
+            throw error
+          }
+          await beforePublish()
+        }
+      }
       try { await sftpCall(sftp, 'rename', target, backup) }
       catch (error) {
         if (isMissingSftpError(error) && !txn.backupMoved) throw kernelError('TRANSFER_TARGET_MISSING', '远端目标文件已不存在')
@@ -431,14 +471,12 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
     }
 
     try {
-      await checkpoint()
+      if (previous !== null) await checkpoint()
       // The live baseline read and the publish are separate SFTP operations. Once
       // the old target is moved aside, verify those exact backup bytes in bounded
       // chunks before replacing it. A writer racing that window is restored, not lost.
-      if (previous !== null && expectedOriginal) {
-        const unchanged = await verifyRemoteBackup(sftp, backup, expectedOriginal)
-        if (!unchanged) throw kernelError('TRANSFER_BASELINE_CHANGED', '远端原文件在基线检查后已变化；已保留新内容并取消覆盖')
-      }
+      if (previous !== null && expectedOriginal) await checkRemoteOriginal(sftp, backup, expectedOriginal)
+      // Standard SFTP rename must refuse a concurrent creation at the final name.
       await sftpCall(sftp, 'rename', part, target)
       txn.published = true; txn.committed = true; txn.originalState = previous === null ? 'created' : 'replaced'
     } catch (publishError) {
@@ -447,6 +485,11 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
         // ambiguous rename keep the part name for reconciliation; otherwise
         // the outer catch removes it and leaves the target absent.
         if (ambiguous(publishError)) { txn.originalState = 'unknown'; txn.residualPart = true; txn.needsRecovery = true; handled = true }
+        else if (expectMissing && [4, 11, 'EEXIST', 'FILE_ALREADY_EXISTS'].includes(publishError?.code)) {
+          // SFTP v3 can return generic FAILURE rather than FILE_ALREADY_EXISTS.
+          const appeared = await sftpCall(sftp, 'lstat', target).catch(() => null)
+          if (appeared) throw kernelError('TRANSFER_BASELINE_CHANGED', '远端目标已重新出现，取消创建')
+        }
         throw publishError
       }
       let restored = false

@@ -1,4 +1,4 @@
-/** Stage 05 LINK-02: private, app-owned local workspace and durable remote mappings. */
+/** Stage 05 LINK-02/04: private workspace, remote baselines and isolated conflict copies. */
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -13,6 +13,8 @@ export const WORKSPACE_MAX_PATH_BYTES = 32 * 1024
 const CONNECTION_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const HASH = /^[a-f0-9]{64}$/
 const REMOTE_KINDS = new Set(['file', 'directory', 'symlink'])
+const CONFLICT_FORMAT = 'shelldock-conflict-copies'
+const CONFLICT_KINDS = new Set(['local', 'remote', 'saveAs'])
 const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$|clock\$)$/i
 const WINDOWS_BAD = /[<>:"/\\|?*\x00-\x1f]/
 
@@ -31,10 +33,15 @@ const samePath = (left, right, platform) => {
   return platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
 }
 const copyState = value => value === 'copy_present' || value === 'copy_removed' ? value : null
+const makeBaseline = (sha256, size, mtime) => mtime == null ? { sha256, size } : { sha256, size, mtime }
+// The additive workspace table uses TEXT: bind canonical seconds, not a SQLite REAL.
+const storedMtime = value => value == null ? null : String(value)
 const baselineOf = row => {
-  if (row.baseline_sha256 === null && row.baseline_size === null) return null
+  const mtime = row.remote_mtime === null ? null : Number(row.remote_mtime)
+  if (mtime !== null && (!Number.isSafeInteger(mtime) || storedMtime(mtime) !== row.remote_mtime)) return undefined
+  if (row.baseline_sha256 === null && row.baseline_size === null && mtime === null) return null
   if (!HASH.test(row.baseline_sha256 || '') || !Number.isSafeInteger(row.baseline_size) || row.baseline_size < 0) return undefined
-  return { sha256: row.baseline_sha256, size: row.baseline_size }
+  return makeBaseline(row.baseline_sha256, row.baseline_size, mtime)
 }
 
 /** Lexical remote POSIX normalization. It never resolves a .. escape or treats a drive/UNC as a remote absolute path. */
@@ -46,7 +53,7 @@ export function normalizeRemotePath(raw, { kind = 'file', linkTarget = null } = 
   for (const segment of raw.split('/')) if (segment === '..') fail('REMOTE_PATH_TRAVERSAL', '远端路径包含 .. 片段，已拒绝；不会用父目录跳转生成映射。', 400)
   let canonical = path.posix.normalize(raw)
   if (canonical.length > 1) canonical = canonical.replace(/\/+$/, '')
-  if (kind === 'file' && (canonical === '/' || raw.endsWith('/') || raw.endsWith('/.'))) fail('INVALID_REMOTE_PATH', '远端文件路径缺少文件名。', 400)
+  if (kind !== 'directory' && (canonical === '/' || raw.endsWith('/') || raw.endsWith('/.'))) fail('INVALID_REMOTE_PATH', '远端文件路径缺少文件名。', 400)
   if (kind !== 'symlink') {
     if (linkTarget !== null && linkTarget !== undefined) fail('INVALID_LINK_TARGET', '只有符号链接映射可以携带链接目标。', 400)
     return { originalPath: raw, canonicalPath: canonical, remoteKind: kind, linkTarget: null, resolvedLinkTarget: null }
@@ -147,20 +154,24 @@ export function createManagedWorkspace({
     }
   }
 
+  async function assertOwnerMarker(marker, format) {
+    const markerStat = await fsp.lstat(marker).catch(() => null)
+    if (!markerStat || markerStat.isSymbolicLink() || !markerStat.isFile() || markerStat.nlink !== 1) fail('WORKSPACE_METADATA_CORRUPT', '受管工作区所有权标记不是普通文件或不可读取；不会覆盖或跟随它。', 409)
+    let parsed
+    try { parsed = JSON.parse(await fsp.readFile(marker, 'utf8')) } catch { fail('WORKSPACE_METADATA_CORRUPT', '受管工作区所有权标记损坏；不会覆盖或清理该目录，请保留现场。', 409) }
+    const stored = store.meta('workspace_owner_token')
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.format !== format || parsed.version !== WORKSPACE_FORMAT_VERSION || typeof parsed.ownerToken !== 'string' || !CONNECTION_ID.test(parsed.ownerToken) || stored !== parsed.ownerToken) {
+      fail('WORKSPACE_OWNERSHIP_MISMATCH', '该目录的所有权标记不属于当前 ShellDock 工作区存档；不会覆盖或把它当作自己的目录。', 409)
+    }
+  }
+
   async function initializeRoot() {
     await createRootChain()
     if (!(await assertRootPhysical())) fail('WORKSPACE_ROOT_UNSAFE', '受管工作区根目录不存在，已停止。', 500)
     const marker = path.join(absoluteRoot, WORKSPACE_MARKER)
     const entries = await fsp.readdir(absoluteRoot)
     if (entries.includes(WORKSPACE_MARKER)) {
-      const markerStat = await fsp.lstat(marker).catch(() => null)
-      if (!markerStat || markerStat.isSymbolicLink() || !markerStat.isFile()) fail('WORKSPACE_METADATA_CORRUPT', '受管工作区所有权标记不是普通文件或不可读取；不会覆盖或跟随它。', 409)
-      let parsed
-      try { parsed = JSON.parse(await fsp.readFile(marker, 'utf8')) } catch { fail('WORKSPACE_METADATA_CORRUPT', '受管工作区所有权标记损坏；不会覆盖或清理该目录，请保留现场。', 409) }
-      const stored = store.meta('workspace_owner_token')
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.format !== WORKSPACE_FORMAT || parsed.version !== WORKSPACE_FORMAT_VERSION || typeof parsed.ownerToken !== 'string' || !CONNECTION_ID.test(parsed.ownerToken) || stored !== parsed.ownerToken) {
-        fail('WORKSPACE_OWNERSHIP_MISMATCH', '该目录的所有权标记不属于当前 ShellDock 工作区存档；不会覆盖或把它当作自己的目录。', 409)
-      }
+      await assertOwnerMarker(marker, WORKSPACE_FORMAT)
       await ensurePrivateDirectory(absoluteRoot)
       await assertRootPhysical()
       return
@@ -201,6 +212,7 @@ export function createManagedWorkspace({
   function validateRow(row, connectionId, normalized, plan) {
     const baseline = baselineOf(row)
     const state = copyState(row.copy_state)
+    if (row.remote_kind !== normalized.remoteKind && (row.remote_kind === 'symlink' || normalized.remoteKind === 'symlink')) fail('WORKSPACE_LINK_TARGET_CHANGED', '远端符号链接类型已变；不会沿用原映射或跟随新目标。', 409)
     if (!row || row.id !== plan.id || row.connection_id !== connectionId || row.canonical_path !== normalized.canonicalPath || row.path_hash !== plan.id || row.local_filename !== plan.filename || row.local_rel_path !== plan.rel || row.remote_kind !== normalized.remoteKind || !state || baseline === undefined) {
       fail('WORKSPACE_METADATA_CORRUPT', '受管映射元数据损坏或与确定性的映射不匹配；不会沿用、覆盖或删除关联的本地内容。', 409)
     }
@@ -263,6 +275,7 @@ export function createManagedWorkspace({
       if (newLeaf) fail('WORKSPACE_FOREIGN_PATH', '受管映射目录在创建前已存在，不会接管或覆盖其中的内容。', 409)
     } else {
       try { await fsp.mkdir(child, { mode: 0o700 }) } catch (error) {
+        if (newLeaf && error?.code === 'EEXIST') fail('WORKSPACE_FOREIGN_PATH', '受管目录创建时出现竞争，不会接管已有目录。', 409)
         if (error?.code !== 'EEXIST') fail('WORKSPACE_WRITE_FAILED', '无法创建私有受管副本目录，未修改远端文件。', 500)
       }
       st = await physicalDirectory(child)
@@ -298,22 +311,26 @@ export function createManagedWorkspace({
   async function updateBaselineRow(row, baseline) {
     const stamp = now()
     return store._tx(() => {
-      const result = store.db.prepare("UPDATE workspace_mappings SET baseline_sha256=?,baseline_size=?,copy_state='copy_present',updated_at=? WHERE id=?").run(baseline.sha256, baseline.size, stamp, row.id)
+      const result = store.db.prepare("UPDATE workspace_mappings SET baseline_sha256=?,baseline_size=?,remote_mtime=?,copy_state='copy_present',updated_at=? WHERE id=?").run(baseline.sha256, baseline.size, storedMtime(baseline.mtime), stamp, row.id)
       if (Number(result.changes) !== 1) fail('WORKSPACE_METADATA_WRITE_FAILED', '无法持久化受管副本基线，未继续。', 503)
     }, 'workspace-baseline-update')
   }
 
-  async function prepareCopy({ connectionId: rawConnection, remotePath, bytes, sha256, size, maxBytes = maxLocalBytes } = {}) {
+  async function prepareCopy({ connectionId: rawConnection, remotePath, bytes, sha256, size, mtime = null, linkTarget = null, maxBytes = maxLocalBytes } = {}) {
+    if (mtime !== null && !Number.isSafeInteger(mtime)) fail('WORKSPACE_BASELINE_INVALID', '远端修改时间必须是整数秒或空值。', 400)
+    const targetPath = typeof linkTarget === 'string' && linkTarget.length ? linkTarget : null
+    const remoteKind = targetPath === null ? 'file' : 'symlink'
     if (!Buffer.isBuffer(bytes) && !(bytes instanceof Uint8Array)) fail('WORKSPACE_BYTES_REQUIRED', '创建受管副本需要已读取的本地字节快照。', 400)
     const payload = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes)
     const expectedHash = sha256 || digest(payload)
     if (!HASH.test(expectedHash) || payload.length !== size || digest(payload) !== expectedHash) fail('WORKSPACE_SOURCE_INVALID', '远端内容快照与摘要不一致，未创建或覆盖本地副本。', 409)
     return serialized(async () => {
       const connectionId = validateConnection(rawConnection)
-      const ensured = await ensureMappingInternal({ connectionId, remotePath, remoteKind: 'file', requireFile: true })
+      const ensured = await ensureMappingInternal({ connectionId, remotePath, remoteKind, linkTarget: targetPath })
       const row = store.db.prepare('SELECT * FROM workspace_mappings WHERE id=?').get(ensured.mapping.id)
-      const plan = planFor(connectionId, normalizeRemotePath(remotePath, { kind: 'file' }))
-      const checked = validateRow(row, connectionId, normalizeRemotePath(remotePath, { kind: 'file' }), plan)
+      const normalized = normalizeRemotePath(remotePath, { kind: remoteKind, linkTarget: targetPath })
+      const checked = validateRow(row, connectionId, normalized, planFor(connectionId, normalized))
+      const baseline = makeBaseline(expectedHash, payload.length, mtime)
       const target = leafPath(row)
       const expectedDirectory = path.join(absoluteRoot, 'connections', connectionId, row.id.slice(0, 32))
       if (path.dirname(target) !== expectedDirectory) fail('WORKSPACE_PATH_OUTSIDE_ROOT', '受管副本路径不符合隔离目录规则，已停止。', 409)
@@ -331,15 +348,10 @@ export function createManagedWorkspace({
         let actual
         try { actual = await fileFingerprint(target, { maxBytes }) } catch { fail('WORKSPACE_COPY_UNREADABLE', '已有受管副本无法读取，未覆盖或删除它。', 409) }
         if (actual.tooLarge || !HASH.test(actual.sha256)) fail('WORKSPACE_COPY_TOO_LARGE', '已有受管副本超过本阶段可校验大小，未覆盖或回传它。', 409)
-        const remoteNow = { sha256: expectedHash, size: payload.length }
-        if (checked.baseline.sha256 === remoteNow.sha256 && checked.baseline.size === remoteNow.size) {
-          return { directory: dirs.directory, path: target, filename: row.local_filename, size: actual.size, sha256: actual.sha256, createdAt: row.created_at, managed: true, mappingId: row.id, reusedExisting: true, baseline: checked.baseline }
-        }
-        // The remote changed while the app was closed. It may only be adopted if the existing local copy already equals it;
-        // otherwise retain both sides and require conflict handling rather than silently overwriting either.
-        if (actual.sha256 === remoteNow.sha256 && actual.size === remoteNow.size) {
-          await updateBaselineRow(row, remoteNow)
-          return { directory: dirs.directory, path: target, filename: row.local_filename, size: actual.size, sha256: actual.sha256, createdAt: row.created_at, managed: true, mappingId: row.id, reusedExisting: true, baseline: remoteNow }
+        // A touch refreshes metadata without replacing local edits. Adopt changed content only if already local.
+        if (checked.baseline.sha256 === expectedHash || (actual.sha256 === expectedHash && actual.size === payload.length)) {
+          if (checked.baseline.sha256 !== expectedHash || checked.baseline.size !== baseline.size || checked.baseline.mtime !== baseline.mtime) await updateBaselineRow(row, baseline)
+          return { directory: dirs.directory, path: target, filename: row.local_filename, size: actual.size, sha256: actual.sha256, createdAt: row.created_at, managed: true, mappingId: row.id, reusedExisting: true, baseline }
         }
         fail('WORKSPACE_REMOTE_CHANGED', '远端文件在本地副本未打开期间已变化，且与现有受管副本不同；未覆盖任一侧，也未启动编辑器。本地副本和映射已保留。', 409)
       }
@@ -363,7 +375,6 @@ export function createManagedWorkspace({
           const fileMode = await fsp.lstat(target)
           if ((fileMode.mode & 0o077) !== 0) throw new Error('not private')
         }
-        const baseline = { sha256: expectedHash, size: payload.length }
         const actual = await fileFingerprint(target, { maxBytes })
         if (actual.sha256 !== expectedHash || actual.size !== payload.length) fail('WORKSPACE_COPY_VERIFY_FAILED', '新建受管副本校验不一致，未继续；原远端未被修改。', 500)
         // Only advertise a verified private copy as present; a failed read-back must not leave a new baseline behind.
@@ -381,13 +392,68 @@ export function createManagedWorkspace({
     })
   }
 
-  async function recordBaseline({ id, sha256, size } = {}) {
-    if (typeof id !== 'string' || !HASH.test(id) || !HASH.test(sha256 || '') || !Number.isSafeInteger(size) || size < 0) fail('WORKSPACE_BASELINE_INVALID', '受管映射基线参数无效。', 400)
+  async function recordBaseline({ id, sha256, size, mtime = null } = {}) {
+    if (typeof id !== 'string' || !HASH.test(id) || typeof sha256 !== 'string' || !HASH.test(sha256) || !Number.isSafeInteger(size) || size < 0 || (mtime !== null && !Number.isSafeInteger(mtime))) fail('WORKSPACE_BASELINE_INVALID', '受管映射基线参数无效。', 400)
     return serialized(async () => {
       const stamp = now()
-      const changes = store._tx(() => store.db.prepare('UPDATE workspace_mappings SET baseline_sha256=?,baseline_size=?,updated_at=? WHERE id=?').run(sha256, size, stamp, id), 'workspace-baseline-update')
+      const changes = store._tx(() => store.db.prepare('UPDATE workspace_mappings SET baseline_sha256=?,baseline_size=?,remote_mtime=?,updated_at=? WHERE id=?').run(sha256, size, storedMtime(mtime), stamp, id), 'workspace-baseline-update')
       if (Number(changes.changes) !== 1) fail('WORKSPACE_MAPPING_NOT_FOUND', '受管映射不存在，无法更新基线。', 404)
-      return { id, baseline: { sha256, size }, updatedAt: stamp }
+      return { id, baseline: makeBaseline(sha256, size, mtime), updatedAt: stamp }
+    })
+  }
+
+  async function conflictDirectory() {
+    await ensureRoot()
+    await assertRootPhysical()
+    await assertOwnerMarker(path.join(absoluteRoot, WORKSPACE_MARKER), WORKSPACE_FORMAT)
+    const directory = path.join(absoluteRoot, 'conflicts')
+    const marker = path.join(directory, WORKSPACE_MARKER)
+    const existing = await physicalDirectory(directory)
+    // Even an empty pre-existing conflict directory must prove ownership before we change its permissions.
+    if (existing) await assertOwnerMarker(marker, CONFLICT_FORMAT)
+    await privateChild(absoluteRoot, 'conflicts', { newLeaf: !existing })
+    if (!existing) {
+      const body = JSON.stringify({ format: CONFLICT_FORMAT, version: WORKSPACE_FORMAT_VERSION, ownerToken: store.meta('workspace_owner_token') })
+      await fsp.writeFile(marker, body, { flag: 'wx', mode: 0o600, flush: true })
+    }
+    await assertOwnerMarker(marker, CONFLICT_FORMAT)
+    return directory
+  }
+
+  async function saveConflictCopy({ mappingId, kind, bytes, sha256 } = {}) {
+    if (typeof mappingId !== 'string' || !HASH.test(mappingId)) fail('WORKSPACE_MAPPING_INVALID', '受管映射 ID 无效。', 400)
+    if (!CONFLICT_KINDS.has(kind)) fail('WORKSPACE_CONFLICT_KIND_INVALID', '冲突副本类型无效。', 400)
+    if (!(bytes instanceof Uint8Array)) fail('WORKSPACE_BYTES_REQUIRED', '保存冲突副本需要字节快照。', 400)
+    if (bytes.length > maxLocalBytes) fail('WORKSPACE_COPY_TOO_LARGE', '冲突副本超过可校验大小，未写入。', 409)
+    const payload = Buffer.from(bytes)
+    if (typeof sha256 !== 'string' || !HASH.test(sha256) || digest(payload) !== sha256) fail('WORKSPACE_SOURCE_INVALID', '冲突副本快照与摘要不一致，未写入。', 409)
+    return serialized(async () => {
+      const row = store._tx(() => store.db.prepare('SELECT * FROM workspace_mappings WHERE id=?').get(mappingId), 'workspace-mapping-read')
+      if (!row) fail('WORKSPACE_MAPPING_NOT_FOUND', '受管映射不存在，无法保存冲突副本。', 404)
+      const normalized = normalizeRemotePath(row.canonical_path, { kind: row.remote_kind, linkTarget: row.link_target })
+      const checked = validateRow(row, validateConnection(row.connection_id), normalized, planFor(row.connection_id, normalized))
+      if (checked.state !== 'copy_present' || !checked.baseline || row.remote_kind === 'directory') fail('WORKSPACE_COPY_MISSING', '没有可关联的受管文件副本。', 409)
+      const id = crypto.randomUUID()
+      const name = kind + '-' + mappingId.slice(0, 16) + '-' + id + '.bin'
+      try {
+        const target = path.join(await conflictDirectory(), name)
+        const handle = await fsp.open(target, 'wx+', 0o600)
+        try {
+          await handle.writeFile(payload)
+          await handle.sync()
+          // Read back the exclusive handle, never reopen a pathname that could have become a link.
+          const hash = crypto.createHash('sha256')
+          for await (const chunk of handle.createReadStream({ start: 0, autoClose: false })) hash.update(chunk)
+          const st = await handle.stat()
+          const entry = await fsp.lstat(target)
+          if (!entry.isFile() || entry.isSymbolicLink() || st.nlink !== 1 || entry.ino !== st.ino || entry.dev !== st.dev || st.size !== payload.length || hash.digest('hex') !== sha256) fail('WORKSPACE_COPY_VERIFY_FAILED', '冲突副本写入后校验失败，已停止。', 500)
+          return { id, name, kind, path: target, sha256, size: payload.length }
+        } finally { await handle.close() }
+      } catch (error) {
+        if (error instanceof WorkspaceError) throw error
+        if (error?.code === 'EEXIST') fail('WORKSPACE_FOREIGN_FILE', '冲突副本位置已被占用，不会覆盖已有文件。', 409)
+        fail('WORKSPACE_WRITE_FAILED', '无法安全保存冲突副本，未修改受管副本或基线。', 500)
+      }
     })
   }
 
@@ -402,14 +468,15 @@ export function createManagedWorkspace({
 
   async function inspect(connectionId, remotePath, options = {}) {
     const connection = validateConnection(connectionId)
-    const normalized = normalizeRemotePath(remotePath, { kind: options.remoteKind || 'file', linkTarget: options.linkTarget ?? null })
+    let normalized = normalizeRemotePath(remotePath, { kind: options.remoteKind || (options.linkTarget ? 'symlink' : 'file'), linkTarget: options.linkTarget || null })
     const plan = planFor(connection, normalized)
     await ensureRoot()
     const row = store._tx(() => store.db.prepare('SELECT * FROM workspace_mappings WHERE id=?').get(plan.id), 'workspace-mapping-read')
     if (!row) return null
+    if (row.remote_kind === 'symlink' && options.remoteKind === undefined && options.linkTarget === undefined) normalized = normalizeRemotePath(remotePath, { kind: 'symlink', linkTarget: row.link_target })
     const checked = validateRow(row, connection, normalized, plan)
     return publicMapping(row, checked.baseline)
   }
 
-  return { root: absoluteRoot, ensureRoot, ensureMapping, prepareCopy, recordBaseline, releaseMapping, inspect }
+  return { root: absoluteRoot, ensureRoot, ensureMapping, prepareCopy, recordBaseline, saveConflictCopy, releaseMapping, inspect }
 }

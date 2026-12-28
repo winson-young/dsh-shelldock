@@ -812,7 +812,7 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       if (typeof body.path !== 'string' || !body.path || body.path.length > 4096 || body.path.includes('\0') || !body.path.startsWith('/') || body.path.endsWith('/')) {
         throw fail(400, 'INVALID_PATH', 'path 必须是以 / 开头且不以 / 结尾的远端普通文件绝对路径')
       }
-      const result = await editor.open({ sessionId: body.sessionId, path: body.path })
+      const result = await editor.open({ sessionId: body.sessionId, path: body.path, linkTarget: body.linkTarget })
       return send(res, 200, { ok: true, session: result.session, reused: result.reused === true }), true
     }
     if (route === '/editor/action') {
@@ -820,7 +820,7 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       const body = await readJson(req, 16 * 1024)
       if (typeof body.id !== 'string' || !body.id) throw fail(400, 'INVALID_EDITOR_SESSION_ID', '缺少外部编辑器会话 id')
       if (typeof body.action !== 'string' || !body.action) throw fail(400, 'INVALID_EDITOR_ACTION', '缺少外部编辑器动作')
-      const session = await editor.act({ id: body.id, action: body.action, confirm: body.confirm === true })
+      const session = await editor.act({ id: body.id, action: body.action, confirm: body.confirm === true, conflictToken: body.conflictToken, backupId: body.backupId })
       return send(res, 200, { ok: true, session }), true
     }
     if (route === '/commands/run') {

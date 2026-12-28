@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import { execFileSync } from 'node:child_process'
 import {
   createExternalEditorService, parseEditorArguments, EDITOR_MAX_BYTES, EDITOR_POLL_MS, EDITOR_SETTLE_MS,
   EDITOR_ACTIONS, EDITOR_STATES, EDITOR_TEMP_PREFIX, securePrivateDirectory,
@@ -194,9 +195,14 @@ const until = async (check, label, limit = 6000) => {
   throw new Error('Timed out: ' + label + '; last=' + (last && last.stack ? last.stack : last))
 }
 const defaultMode = node => node.kind === 'directory' ? 0o040755 : node.kind === 'symlink' ? 0o120777 : 0o100644
-const attrs = node => ({ mode: node.mode ?? defaultMode(node), size: node.bytes?.length || 0, ...(node.uid !== undefined ? { uid: node.uid } : {}), ...(node.gid !== undefined ? { gid: node.gid } : {}), isDirectory: () => node.kind === 'directory', isFile: () => node.kind === 'file', isSymbolicLink: () => node.kind === 'symlink' })
+const attrs = node => ({ mtime: node.mtime, mode: node.mode ?? defaultMode(node), size: node.bytes?.length || 0, ...(node.uid !== undefined ? { uid: node.uid } : {}), ...(node.gid !== undefined ? { gid: node.gid } : {}), isDirectory: () => node.kind === 'directory', isFile: () => node.kind === 'file', isSymbolicLink: () => node.kind === 'symlink' })
 const gone = () => Object.assign(new Error('No such file'), { code: 2, level: 'server' })
 
+
+async function decide(service, id, action) {
+  const review = await service.act({ id, action: 'review' })
+  return service.act({ id, action, confirm: true, conflictToken: review.conflict.token })
+}
 /** In-memory SFTP fixture for the editor service: real readFile/lstat semantics and injectable failures. */
 class FakeSftp {
   constructor() { this.nodes = new Map([['/', { kind: 'directory' }]]); this.handles = new Map(); this.next = 1; this.failures = new Map(); this.prefixFailures = []; this.whereFailures = []; this.afterFailures = []; this.calls = []; this.afterRead = null; this.afterOpenRead = null; this.user = { uid: 1000, gid: 1000 } }
@@ -424,7 +430,7 @@ test('LINK-03 AC2: initial handoff and confirmed reload never echo; the next use
   sftp.put(linkTarget, 'upstream')
   await fsp.writeFile(local, 'conflicting')
   await until(() => current().state === 'conflict', 'conflict')
-  await service.act({ id: session.id, action: 'reload', confirm: true })
+  await decide(service, session.id, 'reload')
   sftp.calls.length = 0
   await delay(380)
   assert.equal(await fsp.readFile(local, 'utf8'), 'upstream')
@@ -514,7 +520,7 @@ test('04.7 service: constants, action list and argv templates without a shell', 
   assert.equal(EDITOR_SETTLE_MS, 350)
   assert.equal(EDITOR_TEMP_PREFIX, 'shelldock-editor-')
   assert.deepEqual([...EDITOR_STATES], ['editing', 'uploading', 'uploaded', 'conflict', 'error', 'ended'])
-  assert.deepEqual([...EDITOR_ACTIONS], ['overwrite', 'reload', 'retry', 'end', 'cleanup'])
+  assert.deepEqual([...EDITOR_ACTIONS], ['overwrite', 'reload', 'retry', 'end', 'cleanup', 'review', 'saveAs', 'revealBackup'])
   assert.deepEqual(parseEditorArguments('{file}'), ['{file}'])
   assert.deepEqual(parseEditorArguments('--reuse "{file}" --wait'), ['--reuse', '{file}', '--wait'])
   assert.deepEqual(parseEditorArguments("--flag ' spaced arg ' {file}"), ['--flag', ' spaced arg ', '{file}'])
@@ -687,7 +693,7 @@ test('04.7 AC3: a changed or missing remote becomes a conflict that never overwr
 
   await assert.rejects(service.act({ id: session.id, action: 'overwrite' }), error => error.status === 409 && error.code === 'EDITOR_CONFIRMATION_REQUIRED')
   assert.equal(sftp.value('/remote/note.txt').toString('utf8'), '别人在远端改的\n', 'a missing confirmation never overwrites')
-  const overwritten = await service.act({ id: session.id, action: 'overwrite', confirm: true })
+  const overwritten = await decide(service, session.id, 'overwrite')
   assert.equal(overwritten.state, 'uploaded')
   assert.ok(sftp.value('/remote/note.txt').equals(newer), 'confirmed overwrite writes the current local copy')
   assert.equal(overwritten.baseline.sha256, sha256(newer))
@@ -702,7 +708,7 @@ test('04.7 AC3: reload rewrites the local copy from the remote and republishes t
   await until(async () => sessionOf(service).state === 'conflict', 'conflict detected')
   await assert.rejects(service.act({ id: session.id, action: 'reload' }), error => error.code === 'EDITOR_CONFIRMATION_REQUIRED' && error.status === 409)
   assert.equal(await fsp.readFile(session.localPath, 'utf8'), 'local edit\n', 'an unconfirmed reload keeps the local copy')
-  const reloaded = await service.act({ id: session.id, action: 'reload', confirm: true })
+  const reloaded = await decide(service, session.id, 'reload')
   assert.equal(reloaded.state, 'editing')
   assert.equal(await fsp.readFile(session.localPath, 'utf8'), '远端新的版本\n')
   assert.equal(reloaded.baseline.sha256, sha256(Buffer.from('远端新的版本\n')))
@@ -716,7 +722,7 @@ test('04.7 AC3: reload rewrites the local copy from the remote and republishes t
   assert.equal(missing.conflict.code, 'EDITOR_REMOTE_MISSING')
   assert.equal(sftp.nodes.has('/remote/note.txt'), false, 'the deleted remote file is not silently recreated')
   // An explicit overwrite decision recreates it with the confirmed local copy.
-  const recreated = await service.act({ id: session.id, action: 'overwrite', confirm: true })
+  const recreated = await decide(service, session.id, 'overwrite')
   assert.equal(recreated.state, 'uploaded')
   assert.equal(sftp.value('/remote/note.txt').toString('utf8'), '又改了\n')
 })
@@ -885,6 +891,206 @@ test('04.7 AC1/AC2/AC6: a real detached script editor writes the copy through co
 
 const hiddenFiles = sftp => sftp.names('/remote').filter(name => name.startsWith('.'))
 const publishedWrites = sftp => sftp.calls.filter(call => ['write', 'createWriteStream', 'appendFile', 'setstat', 'rename'].includes(call[0]))
+
+const note = '/remote/note.txt'
+const waitForConflict = service => until(() => sessionOf(service).state === 'conflict' && sessionOf(service), 'LINK-04 conflict')
+
+// A separate process edits the backing directory. The SFTP callback adapter uses real
+// file handles and a portable readlink fixture (no Windows symlink privileges needed).
+test('LINK-04 AC1: external touch, same-size edit, deletion and retargeting of a confirmed link', async t => {
+  const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'sd-link04-remote-'))
+  t.after(() => fsp.rm(root, { recursive: true, force: true }))
+  const at = name => path.join(root, path.posix.basename(name))
+  const target = '/remote/file.txt'
+  const alias = '/remote/link.txt'
+  const other = '/remote/other.txt'
+  const regular = '/remote/plain.txt'
+  const writes = []
+  const attrsOf = st => ({ size: st.size, mode: st.mode, mtime: Math.floor(st.mtimeMs / 1000) })
+  const sftp = { channel: () => ({
+    end() {},
+    lstat(name, cb) { fs.lstat(at(name), (err, st) => cb(err, st && (name === alias ? { mode: 0o120777 } : attrsOf(st)))) },
+    readlink(name, cb) { fs.readFile(at(name), 'utf8', cb) },
+    realpath(name, cb) { fs.readFile(at(name), 'utf8', (err, link) => cb(err, link && path.posix.resolve('/remote', link))) },
+    open(name, flags, ...tail) { if (flags !== 'r') writes.push(name); fs.open(at(name), flags, 0o600, tail.at(-1)) },
+    fstat(handle, cb) { fs.fstat(handle, (err, st) => cb(err, st && attrsOf(st))) },
+    read: fs.read, write: fs.write, close: fs.close,
+    setstat(name, attrs, cb) { fs.chmod(at(name), attrs.mode, cb) },
+    rename(from, to, cb) { fs.rename(at(from), at(to), cb) },
+    unlink(name, cb) { fs.unlink(at(name), cb) },
+  }) }
+  const change = (name, op) => execFileSync(process.execPath, ['-e', [
+    "const fs = require('node:fs'); const [file, op] = process.argv.slice(1)",
+    "if (op === 'delete') fs.unlinkSync(file)",
+    "else { if (op !== 'touch') fs.writeFileSync(file, op); fs.utimesSync(file, 1800000000, 1800000000) }",
+  ].join('\n'), at(name), op], { stdio: 'inherit', timeout: 10000 })
+  for (const name of [target, other, regular]) await fsp.writeFile(at(name), 'base')
+  await fsp.writeFile(at(alias), 'file.txt')
+  const { service, workspace } = await managedSetup(t, { sftp })
+  const open = async (name, linkTarget) => (await service.open({ sessionId: 'S1', path: name, linkTarget })).session
+  await assert.rejects(open(alias), { code: 'EDITOR_TARGET_SYMLINK' })
+  const link = await open(alias, 'file.txt')
+  assert.equal(link.resolvedLinkTarget, target)
+  assert.equal((await workspace.inspect(WS_HOST_A, alias)).resolvedLinkTarget, target)
+  await fsp.writeFile(link.localPath, 'same')
+  await until(() => sessionOf(service).state === 'uploaded', 'confirmed target written')
+  assert.equal(await fsp.readFile(at(alias), 'utf8'), 'file.txt')
+  assert.equal(await fsp.readFile(at(target), 'utf8'), 'same')
+  change(other, 'same')
+  change(alias, 'other.txt')
+  writes.length = 0
+  await fsp.writeFile(link.localPath, 'must not follow')
+  assert.equal((await waitForConflict(service)).conflict.reasonCode, 'EDITOR_LINK_CHANGED')
+  const reviewed = await service.act({ id: link.id, action: 'review' })
+  assert.equal(reviewed.conflict.canOverwrite, false)
+  assert.equal(reviewed.conflict.canReload, false)
+  assert.deepEqual(writes, [])
+  await service.act({ id: link.id, action: 'end' })
+  const item = await open(regular)
+  const state = () => service.list({ sessionId: 'S1' }).find(entry => entry.id === item.id)
+  assert.equal(item.baseline.mtime, (await workspace.inspect(WS_HOST_A, regular)).baseline.mtime)
+  change(regular, 'touch')
+  await fsp.writeFile(item.localPath, 'edit')
+  await until(() => state().state === 'uploaded', 'touch is not a conflict')
+  const uploaded = state().baseline
+  assert.equal(await fsp.readFile(at(regular), 'utf8'), 'edit')
+  assert.equal(uploaded.mtime, Math.floor((await fsp.stat(at(regular))).mtimeMs / 1000))
+  assert.deepEqual(uploaded, (await workspace.inspect(WS_HOST_A, regular)).baseline)
+  writes.length = 0
+  change(regular, 'evil')
+  await fsp.utimes(at(regular), uploaded.mtime, uploaded.mtime)
+  await fsp.writeFile(item.localPath, 'local')
+  await until(() => state().conflict?.code === 'EDITOR_REMOTE_CHANGED', 'same size and mtime conflict')
+  assert.deepEqual(writes, [])
+  await decide(service, item.id, 'reload')
+  change(regular, 'delete')
+  await fsp.writeFile(item.localPath, 'new content')
+  await until(() => state().conflict?.remoteMissing, 'deleted remote conflict')
+  const missing = await service.act({ id: item.id, action: 'review' })
+  change(regular, 'recreated')
+  await assert.rejects(service.act({ id: item.id, action: 'overwrite', confirm: true, conflictToken: missing.conflict.token }), { code: 'EDITOR_CONFLICT_STALE' })
+  assert.equal(await fsp.readFile(at(regular), 'utf8'), 'recreated')
+  assert.deepEqual(writes, [])
+})
+
+
+async function conflictFixture(t, options = {}) {
+  const sftp = new FakeSftp().put(note, 'one\nbase\nthree\n')
+  const env = await managedSetup(t, { sftp, ...options })
+  const { session } = await env.service.open({ sessionId: 'S1', path: note })
+  const act = (action, extra = {}) => env.service.act({ id: session.id, action, ...extra })
+  sftp.calls.length = 0
+  sftp.put(note, 'one\nthem\nthree\n')
+  await fsp.writeFile(session.localPath, 'one\nmine\nthree\n')
+  await waitForConflict(env.service)
+  return { ...env, act, session }
+}
+
+test('LINK-04 AC2/3: bounded read-only review, cancel, private save-as and confirmed overwrite with retained remote', async t => {
+  const revealed = []
+  const { service, act, session, sftp, workspace } = await conflictFixture(t, { reveal: async (...args) => revealed.push(args) })
+  const review = await act('review')
+  const { token, diff } = review.conflict
+  assert.deepEqual(diff.lines.map(line => [line.side, line.number, line.text.trim().split(' ')[0]]), [['local', 2, 'mine'], ['remote', 2, 'them']])
+  assert.equal(sessionOf(service).conflict.diff, undefined)
+  assert.equal(sessionOf(service).backup, null)
+  assert.equal(fs.existsSync(path.join(workspace.root, 'conflicts')), false)
+  await assert.rejects(act('overwrite', { conflictToken: token }), { code: 'EDITOR_CONFIRMATION_REQUIRED' })
+  await assert.rejects(act('reload', { confirm: true, conflictToken: 'unseen' }), { code: 'EDITOR_CONFLICT_STALE' })
+  const copy = await act('saveAs', { confirm: true, conflictToken: token })
+  assert.equal(copy.state, 'conflict')
+  assert.deepEqual(copy.baseline, session.baseline)
+  assert.equal((await workspace.inspect(WS_HOST_A, note)).baseline.sha256, session.baseline.sha256)
+  assert.equal(await fsp.readFile(copy.backup.path, 'utf8'), 'one\nmine\nthree\n')
+  await assert.rejects(act('revealBackup', { backupId: session.localPath }), { code: 'EDITOR_BACKUP_NOT_FOUND' })
+  await act('revealBackup', { backupId: copy.backup.id })
+  assert.deepEqual(revealed, [[copy.backup.path, 'reveal']])
+  await assert.rejects(act('overwrite', { confirm: true, conflictToken: token }), { code: 'EDITOR_CONFLICT_STALE' })
+  assert.deepEqual(publishedWrites(sftp), [])
+  const saved = await decide(service, session.id, 'overwrite')
+  assert.equal(saved.state, 'uploaded')
+  assert.equal(saved.backup.kind, 'remote')
+  assert.equal(sftp.value(note).toString(), 'one\nmine\nthree\n')
+  await fsp.writeFile(session.localPath, 'edited after resolution')
+  await until(() => sftp.value(note)?.toString() === 'edited after resolution', 'new edits upload normally')
+  await act('end')
+  assert.equal(await fsp.readFile(saved.backup.path, 'utf8'), 'one\nthem\nthree\n')
+  assert.equal(await fsp.readFile(copy.backup.path, 'utf8'), 'one\nmine\nthree\n')
+})
+
+test('LINK-04 AC2: reload retains the local candidate without echoing, binary review has no text', async t => {
+  const { service, act, session, sftp } = await conflictFixture(t)
+  sftp.put(note, Buffer.from([0, 255, 20]))
+  const { conflict } = await act('review')
+  assert.deepEqual(conflict.diff.lines, [])
+  assert.match(conflict.diff.summary, /二进制/)
+  assert.equal(conflict.remoteSha256, sha256(sftp.value(note)))
+  assert.equal(conflict.canReload, false)
+  await assert.rejects(act('reload', { confirm: true, conflictToken: conflict.token }), { code: 'EDITOR_CONFLICT_BLOCKED' })
+  sftp.put(note, 'reloaded')
+  const reloaded = await decide(service, session.id, 'reload')
+  assert.equal(reloaded.backup.kind, 'local')
+  assert.equal(await fsp.readFile(reloaded.backup.path, 'utf8'), 'one\nmine\nthree\n')
+  assert.deepEqual(await fsp.readFile(session.localPath), sftp.value(note))
+  await delay(350)
+  assert.deepEqual(publishedWrites(sftp), [])
+  await fsp.writeFile(session.localPath, 'still watching')
+  await until(() => sftp.value(note)?.toString() === 'still watching', 'reload resumes monitoring')
+})
+
+test('LINK-04 AC3: stale confirmation, failed backup and another writer during backup never publish', async t => {
+  const { act, session, sftp, workspace, service } = await conflictFixture(t)
+  const stale = { code: 'EDITOR_CONFLICT_STALE' }
+  const approve = token => act('overwrite', { confirm: true, conflictToken: token })
+  const first = await act('review')
+  await fsp.writeFile(session.localPath, 'mine 2')
+  await assert.rejects(approve(first.conflict.token), stale)
+  const second = await act('review')
+  sftp.put(note, 'changed again')
+  await assert.rejects(approve(second.conflict.token), stale)
+  const preserve = workspace.saveConflictCopy
+  workspace.saveConflictCopy = async () => { throw new Error('disk full') }
+  for (const action of ['overwrite', 'reload']) await assert.rejects(decide(service, session.id, action), { code: 'EDITOR_BACKUP_FAILED' })
+  workspace.saveConflictCopy = async data => { const saved = await preserve(data); sftp.put(note, 'another writer'); return saved }
+  await assert.rejects(decide(service, session.id, 'overwrite'), stale)
+  assert.equal(await fsp.readFile(sessionOf(service).backup.path, 'utf8'), 'changed again')
+  workspace.saveConflictCopy = async data => { const saved = await preserve(data); await fsp.writeFile(session.localPath, 'mine 3'); return saved }
+  await assert.rejects(decide(service, session.id, 'reload'), stale)
+  assert.equal(await fsp.readFile(session.localPath, 'utf8'), 'mine 3')
+  assert.equal((await act('review')).conflict.remoteSha256, sha256(Buffer.from('another writer')))
+  assert.equal(sessionOf(service).state, 'conflict')
+  assert.equal(sftp.value(note).toString(), 'another writer')
+  assert.deepEqual(publishedWrites(sftp), [])
+})
+
+test('LINK-04 AC3: a mismatch at readback does not advance the reviewed baseline', async t => {
+  const { service, sftp, act, session, workspace } = await conflictFixture(t, { uploadCopy: async args => {
+    const result = await replaceRemoteFile(args)
+    sftp.put(note, 'external save after publish')
+    return result
+  } })
+  const result = await decide(service, session.id, 'overwrite')
+  assert.equal(result.state, 'conflict')
+  assert.equal(result.conflict.code, 'EDITOR_VERIFY_MISMATCH')
+  assert.equal(result.lastUpload.verified, false)
+  assert.deepEqual(result.baseline, session.baseline)
+  assert.equal((await workspace.inspect(WS_HOST_A, note)).baseline.sha256, session.baseline.sha256)
+  assert.equal((await act('review')).conflict.remoteSha256, sha256(sftp.value(note)))
+})
+
+test('LINK-04 AC3: remote changes during staging, fresh conflict instead of publishing the reviewed candidate', async t => {
+  const { service, session, sftp, act } = await conflictFixture(t, { uploadCopy: args => {
+    sftp.put(note, 'one\nlate\nthree\n')
+    return replaceRemoteFile(args)
+  } })
+  const result = await decide(service, session.id, 'overwrite')
+  assert.equal(result.state, 'conflict')
+  assert.equal(result.conflict.reasonCode, 'TRANSFER_BASELINE_CHANGED')
+  assert.equal(sftp.value(note).toString(), 'one\nlate\nthree\n')
+  assert.deepEqual(hiddenFiles(sftp), [])
+  assert.ok((await act('review')).conflict.diff.lines.some(row => row.text.includes('late')))
+})
+
 
 test('04.7 remote replacement preserves mode, uid and gid and leaves no staging artifacts', async t => {
   const sftp = new FakeSftp().dir('/remote').put('/remote/note.txt', 'original\n', { mode: 0o100640, uid: 2001, gid: 2002 })
@@ -1193,7 +1399,7 @@ test('04.7 explicit overwrite of a missing target reconciles both an unpublished
     await fsp.writeFile(current.localPath, text)
     const missing = await until(async () => { const item = service.list({ sessionId: 'S1' }).find(entry => entry.id === id); return item.state === 'conflict' && item.conflict?.code === 'EDITOR_REMOTE_MISSING' ? item : null }, 'missing remote before explicit overwrite')
     assert.equal(missing.id, id)
-    const attempted = await service.act({ id, action: 'overwrite', confirm: true })
+    const attempted = await decide(service, id, 'overwrite')
     assert.equal(attempted.state, 'error')
     assert.equal(attempted.recoveryPending, true)
     return attempted
@@ -1212,7 +1418,7 @@ test('04.7 explicit overwrite of a missing target reconciles both an unpublished
   assert.equal(resolved.recoveryPending, false)
   assert.deepEqual(hiddenFiles(sftp), [], 'unpublished explicit-create staging bytes are cleaned up')
   assert.equal(sftp.nodes.has('/remote/note.txt'), false)
-  const recreated = await service.act({ id: first.session.id, action: 'overwrite', confirm: true })
+  const recreated = await decide(service, first.session.id, 'overwrite')
   assert.equal(recreated.state, 'uploaded')
   assert.equal(recreated.lastUpload.mode, 'overwrite')
   assert.equal(sftp.value('/remote/note.txt').toString(), 'created by overwrite\n')

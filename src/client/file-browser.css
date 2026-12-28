@@ -61,6 +61,7 @@
 .xd-files .xd-context-menu { position:fixed; z-index:10150; display:flex; flex-direction:column; gap:2px; min-width:188px; max-width:min(280px,calc(100vw - 8px)); padding:5px; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 14px 34px #000a, 0 0 0 1px #ffffff0a inset; }
 .xd-files .xd-context-item { display:block; width:100%; padding:6px 9px; border:1px solid transparent; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Microsoft YaHei UI",sans-serif; white-space:nowrap; }
 .xd-files .xd-context-item:hover, .xd-files .xd-context-item:focus-visible { background:#24bfa821; border-color:#24bfa866; outline:none; color:#effffb; }
+.xd-files .xd-context-item[data-menu-item=external-edit-target] { max-width:196px; overflow:hidden; text-overflow:ellipsis; }
 .xd-files .xd-context-item.danger { color:#ffabb5; }
 .xd-files .xd-context-item.danger:hover, .xd-files .xd-context-item.danger:focus-visible { background:#ff8e9e18; border-color:#ff8e9e55; color:#ffd0d6; }
  .xd-files .xd-context-item[aria-disabled="true"] { color:#8299a6; opacity:.78; cursor:not-allowed; }
@@ -217,7 +218,18 @@
 .xd-files .xd-editor-action { flex:none; min-height:27px; padding:3px 10px; }
 .xd-files .xd-editor-confirm-dialog .sd-dialog-head { padding:13px 16px; }
 .xd-files .xd-editor-confirm-dialog .xd-dialog-actions { gap:8px; }
-.xd-editor-confirm-overlay { z-index:10250; }
+.xd-files .xd-editor-confirm-overlay { z-index:10250; }
+.xd-files .xd-editor-backup { color:#a4dccf; font-size:11px; overflow-wrap:anywhere; }
+.xd-files .xd-editor-review-dialog { width:min(660px,calc(100vw - 32px)); }
+.xd-files .xd-editor-confirm-overlay .xd-editor-path { display:block; margin-bottom:10px; }
+.xd-files .xd-editor-version { margin-bottom:8px; color:#c6dcdd; font-size:12px; line-height:1.6; }
+.xd-files .xd-editor-version code { display:block; font-size:11px; color:#a2bdc7; overflow-wrap:anywhere; }
+.xd-files .xd-editor-diff { max-height:28vh; overflow:auto; overscroll-behavior:contain; border:1px solid #88b9c529; border-radius:6px; font:12px/1.65 Consolas,monospace; }
+.xd-files .xd-editor-diff > div { display:grid; grid-template-columns:7em minmax(0,1fr); padding:2px 8px; }
+.xd-files .xd-editor-diff code { white-space:pre-wrap; overflow-wrap:anywhere; unicode-bidi:plaintext; }
+.xd-files .xd-editor-diff [data-side=local] { color:#a5f3d2; background:#13362f; }
+.xd-files .xd-editor-diff [data-side=remote] { color:#ffbfca; background:#381d29; }
+.xd-files .xd-editor-confirm-overlay :focus-visible { outline:2px solid var(--sd-focus,#7bd9ff); outline-offset:2px; }
 @media (max-width:620px) {
   .xd-files .xd-editor-panel { gap:5px; }
   .xd-files .xd-editor-actions { gap:4px; }
