@@ -1262,6 +1262,30 @@ try {
   assert.equal(JSON.parse(repairedRows.find(item => item.key === 'monitor.refreshMs').value_json), 5000)
   assert.deepEqual(current.errors, [], 'no uncaught browser errors during recovery')
   console.log('PASS SET-01/2 UI repair: save monitor.refreshMs=5000 -> revision ' + beforeRepair.revision + '->' + afterSave.revision + ', warnings cleared, SQLite all 19 rows valid JSON, only monitor interval changed (other 18 incl. repaired fallbacks and valid reduceMotion/concurrent/confirmOverwrite retained); live monitor resampled after ' + immediateDelay + 'ms then periods ' + JSON.stringify(repairedGaps) + '; same terminal kept')
+
+  // Seed the legacy rows only in this disposable database, after the repair assertions.
+  const legacyKeys = ['general.language', 'sync.conflictPolicy', 'sync.wifiOnly', 'terminal.linkOpen']
+  const seed = new DatabaseSync(dbPath)
+  try {
+    const insert = seed.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?)')
+    for (const key of legacyKeys) insert.run(key, 'true', new Date().toISOString())
+    seed.prepare('UPDATE settings SET value_json=? WHERE key=?').run('9999', 'monitor.refreshMs')
+  } finally { seed.close() }
+  const legacyPage = await launchPage(current.context)
+  const notice = legacyPage.locator('.sd-unknown-settings')
+  await notice.waitFor({ state: 'visible' })
+  for (const key of legacyKeys) assert.ok((await notice.innerText()).includes(key))
+  const dismiss = notice.getByRole('button', { name: '关闭并不再提示这些未知设置' })
+  await dismiss.press('Enter')
+  await notice.waitFor({ state: 'hidden' })
+  assert.equal(await legacyPage.locator('.sd-top button:focus').innerText(), '选项中心')
+  assert.ok((await legacyPage.locator('.sd-recovery-banner').innerText()).includes('monitor.refreshMs'))
+  await legacyPage.close()
+  const reopened = await launchPage(current.context)
+  assert.equal(await reopened.locator('.sd-unknown-settings').count(), 0)
+  assert.ok((await reopened.locator('.sd-recovery-banner').innerText()).includes('monitor.refreshMs'))
+  assert.equal((await bootstrap()).warnings.filter(w => w.code === 'UNKNOWN_SETTING').length, 4)
+  assert.deepEqual(current.errors, [])
   console.log('BROWSER_STAGE01_SETTINGS_OK: SET-01/1 + SET-01/2 — 19 settings UI-backed SQLite/production services/real Chrome')
 } catch (error) {
   console.error('BROWSER_STAGE01_SETTINGS_FAILED:', error && error.stack ? error.stack : error)

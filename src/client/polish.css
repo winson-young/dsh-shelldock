@@ -217,6 +217,9 @@
 }
 .sd-root .sd-banner.error { border-color: rgba(255, 142, 158, .3); background: linear-gradient(90deg, rgba(255, 142, 158, .113), rgba(255, 142, 158, .03)); color: #ffd0d6; box-shadow: inset 3px 0 0 rgba(255, 142, 158, .72); }
 .sd-root .sd-banner strong { color: #fff1cc; }
+.sd-root .sd-unknown-settings { align-items: center; padding-block: 5px; }
+.sd-root .sd-unknown-settings > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sd-root .sd-unknown-settings > .sd-iconbtn { flex: none; color: inherit; font-size: 18px; }
 
 /* ── 04 · Tideglass panels and headers ──────────────────────────────── */
 /* Stacked columns have no separator in flow. Keep both panes sized, even in reverse order. */

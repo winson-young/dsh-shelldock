@@ -66,14 +66,47 @@ test('persisted settings recover each bad value independently with warnings', ()
   assert.deepEqual(sanitizePersistedSettings(null).value, DEFAULT_SETTINGS)
 })
 
-test('browser table matches canonical settings and pure policies behave predictably', async () => {
+function browserSettings(localStorage) {
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   let registration
-  const window = { __ModuleLoader__: { load(entry) { registration = entry } } }
+  const window = { localStorage, __ModuleLoader__: { load(entry) { registration = entry } } }
   vm.runInNewContext(source, { window })
   assert.equal(registration.id, '@local/shelldock')
   const React = { createElement() {}, useState() {}, useEffect() {}, useRef() {}, useMemo() {}, useCallback() {} }
-  const module = registration.factory(() => React)
+  return registration.factory(() => React)
+}
+
+test('dismissal remembers only existing unknown keys, never real recovery warnings', () => {
+  const entries = new Map()
+  const storage = { getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value) }
+  const keys = ['general.language', 'sync.conflictPolicy', 'sync.wifiOnly', 'terminal.linkOpen']
+  const { warnings } = sanitizePersistedSettings(Object.fromEntries(keys.map(key => [key, true])))
+  const t = browserSettings(storage).__test
+  const fallback = '布局存档损坏，已回退默认四区尺寸'
+  const mixed = t.normalizeBootstrap({ settings: { values: {}, warnings }, layout: { value: {}, warnings: [fallback] } })
+  assert.deepEqual([...t.recoveryNotices(mixed.warnings, new Set(keys)).important].map(w => w.message), [fallback])
+  const initial = t.recoveryNotices([...warnings, warnings[0]], t.readDismissedSettings())
+  assert.deepEqual([...initial.unknown], keys)
+  assert.equal(initial.important.length, 0)
+  assert.equal(t.rememberDismissedSettings(t.readDismissedSettings(), initial.unknown).saved, true)
+  const reloaded = browserSettings(storage).__test
+  const errors = [{ code: 'INVALID_SETTING', key: keys[0] }, { code: 'SETTINGS_JSON_CORRUPT' }, { code: 'INVALID_LAYOUT' }]
+  const more = [...warnings.reverse(), { code: 'UNKNOWN_SETTING', key: 'future.key' }, ...errors]
+  const visible = reloaded.recoveryNotices(more, reloaded.readDismissedSettings())
+  assert.deepEqual([...visible.unknown], ['future.key'])
+  assert.deepEqual([...visible.important], errors)
+  reloaded.rememberDismissedSettings(new Set(), visible.unknown)
+  assert.equal(t.recoveryNotices(more, t.readDismissedSettings()).unknown.length, 0)
+  for (const key of entries.keys()) entries.set(key, '{broken')
+  assert.deepEqual([...t.recoveryNotices(warnings, t.readDismissedSettings()).unknown].sort(), keys)
+  const unavailable = browserSettings(undefined).__test
+  const result = unavailable.rememberDismissedSettings(unavailable.readDismissedSettings(), keys)
+  assert.equal(result.saved, false)
+  assert.equal(unavailable.recoveryNotices(warnings, result.next).unknown.length, 0)
+})
+
+test('browser table matches canonical settings and pure policies behave predictably', async () => {
+  const module = browserSettings()
   assert.deepEqual([...module.inject], ['slots', 'layout'])
   assert.equal(module.__test.PANEL_ID, 'shelldock')
   assert.deepEqual({ ...module.__test.DEFAULT_SETTINGS }, DEFAULT_SETTINGS)
