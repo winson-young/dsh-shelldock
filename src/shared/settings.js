@@ -25,6 +25,7 @@ const rows = [
   ['transfer.askDownloadLocation', 'transfer', '每次下载时询问保存位置', false, 'boolean', 'immediate'],
   ['editor.program', 'transfer', '外部编辑器程序', '', 'string', 'next-open'],
   ['editor.arguments', 'transfer', '外部编辑器参数模板', '{file}', 'string', 'next-open'],
+  ['editor.debounceMs', 'transfer', '自动回传防抖（毫秒）', 500, ['integer', 100, 5000], 'next-open'],
   ['monitor.refreshMs', 'monitor', '监控刷新周期', 2000, ['enum-number', [1000, 2000, 5000]], 'immediate'],
 ]
 

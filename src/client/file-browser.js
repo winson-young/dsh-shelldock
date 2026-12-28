@@ -94,6 +94,8 @@ export function externalEditorStateLabel(session) {
     if (session.recoveryPending === true) return localFailed ? '已结束（清理失败·远端待清理）' : '已结束（远端待清理）';
     return localFailed ? '已结束（清理失败）' : '已结束';
   }
+  if (session.localMissing) return session.state === 'conflict' ? '冲突 · 本地缺失' : session.state === 'error' ? '失败 · 本地缺失' : '本地缺失';
+  if (session.pendingSave && session.state === 'uploading') return '回传中 · 新版待回传';
   if (session.state === 'uploaded' && session.recoveryPending === true) return '已回传（待清理）';
   return EDITOR_STATE_LABELS[session.state] || String(session.state || '未知状态');
 }
@@ -102,17 +104,23 @@ export function externalEditorMessage(session) {
   const state = session.state;
   if (state === 'ended') {
     const cleanup = session.cleanup || {};
+    if (cleanup.shared) return '本标签已结束编辑。其他标签仍在使用该副本，将继续监看。';
     const remotePending = session.recoveryPending === true ? '上次回传的远端临时备份/恢复事务仍待重试清理，不会重新启动监视或再次回传本地内容。' : '';
     if (cleanup.removed === true) return '已结束编辑并清理临时副本。' + remotePending;
     if (cleanup.removed === false) return '已结束编辑，但清理临时副本失败：' + ((cleanup.error && cleanup.error.message) || '未知原因') + '（临时目录已保留，可再次清理）。' + remotePending;
     return '已结束编辑。' + remotePending;
   }
+  if (session.localMissing) {
+    const detail = session.conflict?.message || session.error?.message || (session.recoveryPending ? '远端临时备份仍待清理。' : '');
+    return '本地副本缺失，不会删除远端文件。请把文件保存回原位置，或结束编辑。' + detail;
+  }
   if (state === 'conflict') return (session.conflict && session.conflict.message) || '远端内容在打开后已变化，未回传；本地副本保留。';
   if (state === 'error') return (session.error && session.error.message) || '回传失败，远端原内容未被替换。';
+  if (state === 'uploading' && session.pendingSave) return '当前回传完成后，将核对并回传最新保存的版本。';
   if (state === 'uploading') return '正在把保存后的本地副本回传到远端原路径…';
   if (state === 'uploaded' && session.recoveryPending === true) return '远端内容已发布，临时备份清理待重试；不会再次回传本地内容。请保持连接后重试清理。' + (session.uploadedAt ? '最近回传：' + String(session.uploadedAt) : '');
   if (state === 'uploaded') return '已回传远端并更新基线，继续观察后续保存。' + (session.uploadedAt ? '最近回传：' + String(session.uploadedAt) : '');
-  return '正在等待外部编辑器保存本地副本（内容变化并稳定 ≥350 ms 后自动回传）。';
+  return '等待外部编辑器保存。内容变化后约 ' + (session.debounceMs || 500) + ' 毫秒内没有新修改，就会尝试自动回传。';
 }
 /** The menu entry refuses folder / multi-select / symlink / non-regular targets and explains why. */
 export function externalEditorOpenBlockReason(selectedEntries) {
@@ -194,12 +202,12 @@ export function externalEditorSessionActions(session) {
   if (!session) return [];
   const state = session.state; const list = [];
   if (state === 'conflict') {
-    list.push({ action: 'overwrite', label: '覆盖远端', className: 'danger', title: '以当前本地副本覆盖远端已变化的文件（会先弹出确认）' });
+    list.push({ action: 'overwrite', label: '覆盖远端', disabled: Boolean(session.localMissing), className: 'danger', title: '以当前本地副本覆盖远端已变化的文件（会先弹出确认）' });
     list.push({ action: 'reload', label: '重新载入远端', title: '放弃本地未回传的修改，用远端当前内容重写本地副本（会先弹出确认）' });
   }
   if (state === 'error' || ((state === 'uploaded' || state === 'ended') && session.recoveryPending === true)) {
     const cleanupOnly = session.recoveryPending === true && (state === 'uploaded' || state === 'ended');
-    const blockedReason = session.disconnected === true ? (session.retryBlockedReason || '所属连接已断开，请先在原标签重新连接再重试。') : (session.retryBlockedReason || '');
+    const blockedReason = session.localMissing && !cleanupOnly ? '请先恢复本地副本' : session.disconnected === true ? (session.retryBlockedReason || '所属连接已断开，请先在原标签重新连接再重试。') : (session.retryBlockedReason || '');
     list.push({
       action: 'retry', label: cleanupOnly ? '重试清理' : '重试回传', className: cleanupOnly ? 'ghost' : 'primary', disabled: Boolean(blockedReason),
       title: blockedReason || (cleanupOnly
@@ -209,7 +217,7 @@ export function externalEditorSessionActions(session) {
   }
   if (state === 'ended') {
     if (session.cleanup && session.cleanup.removed === false) list.push({ action: 'cleanup', label: '再次清理', title: '重新尝试删除本次本地临时副本目录' });
-  } else list.push({ action: 'end', label: '结束编辑', title: '结束本次外部编辑并删除临时副本（外部编辑器进程不由 ShellDock 结束）' });
+  } else list.push({ action: 'end', label: '结束编辑', disabled: Boolean(session.pendingSave), title: session.pendingSave ? '请等待最新保存回传完成' : '结束本次外部编辑；最后一个使用该副本的标签结束时清理副本，不关闭外部编辑器进程' });
   return list;
 }
 
@@ -825,7 +833,7 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, pollIn
   for (const item of sessions) if (item && item.remotePath && item.state !== 'ended') byPath.set(item.remotePath, item);
   const panelView = () => sessions.length === 0 ? null : h('div', { className: 'xd-editor-panel', role: 'region', 'aria-label': '外部编辑器会话', 'data-editor-count': sessions.length },
     h('div', { className: 'xd-editor-scope-note', 'data-editor-scope-note': '' }, '外部编辑器在运行 ShellDock 的宿主电脑上打开本地副本（不是浏览器所在设备）。启动成功只表示已交付副本并开始监看，不保证自动回传成功；上传中、离线重试、冲突或失败时，请以下方会话状态为准并保留本地副本。'),
-    sessions.map(session => h('div', { key: session.id, className: 'xd-editor-session xd-editor-' + String(session.state), 'data-editor-session': session.id, 'data-editor-state': session.state, 'data-editor-path': session.remotePath },
+    sessions.map(session => h('div', { key: session.id, className: 'xd-editor-session xd-editor-' + String(session.state), 'data-editor-session': session.id, 'data-editor-state': session.state, 'data-local-missing': session.localMissing || undefined, 'data-editor-path': session.remotePath },
       h('div', { className: 'xd-editor-head' }, h('strong', { className: 'xd-editor-name' }, session.filename || session.remotePath), h('span', { className: 'xd-editor-state' }, externalEditorStateLabel(session)), h('code', { className: 'xd-editor-path', title: session.remotePath }, session.remotePath)),
       h('div', { className: 'xd-editor-message', role: 'status' }, externalEditorMessage(session)),
       session.retryBlockedReason ? h('div', { className: 'xd-editor-blocked', role: 'status', 'data-editor-blocked': 'retry' }, session.retryBlockedReason) : null,
@@ -1248,7 +1256,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify }) {
             h('button', { type: 'button', className: 'xd-sort-button' + (active ? ' active' : ''), 'data-sort-key': key, 'aria-label': '按' + label + '排序' + (active ? '（当前' + (sortDir === 'asc' ? '升序' : '降序') + '，点击切换为' + nextDirection + '）' : '，点击升序'), title: '按' + label + '排序，点击切换为' + nextDirection, onClick: () => controller.toggleSort(key) }, h('span', { className: 'xd-sort-label' }, label), active ? h('span', { className: 'xd-sort-arrow', 'aria-hidden': 'true' }, sortDir === 'asc' ? '↑' : '↓') : null)); }))),
           h('tbody', null, visibleEntries.map((entry, index) => { const selected = snapshot.selectedNames.includes(entry.name); const broken = entry.broken === true; const editorSession = editorByPath.get(joinRemotePath(snapshot.data.path, entry.name)); return h('tr', { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, 'data-file-name': entry.name, 'data-file-index': index, 'data-file-type': entry.type || 'file', 'data-broken': broken ? 'true' : undefined, 'data-editor-state': editorSession ? editorSession.state : undefined, 'aria-selected': selected, className: (selected ? 'xd-selected' : '') + (broken ? ' xd-broken' : '') + (editorSession ? ' xd-editing' : ''), onClick: event => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onContextMenu: event => openTableMenu(event, entry), onDoubleClick: () => { if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); }, onKeyDown: event => onRowKeyDown(event, entry, index) },
             h('td', null, h('button', { type: 'button', className: 'xd-filename', tabIndex: -1, title: entry.name + (broken ? '（失效链接）' : ''), onClick: event => { event.stopPropagation(); controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }); }, onDoubleClick: event => { event.stopPropagation(); if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); } }, entry.type === 'directory' ? '📁 ' : entry.type === 'symlink' ? '🔗 ' : '📄 ', entry.name, entry.linkTarget ? ' → ' + entry.linkTarget : ''),
-              editorSession ? h('span', { className: 'xd-editor-mark', 'data-editor-state': editorSession.state, 'data-editor-session': editorSession.id, title: '外部编辑状态：' + externalEditorStateLabel(editorSession) }, '外部编辑 · ' + externalEditorStateLabel(editorSession)) : null),
+              editorSession ? h('span', { className: 'xd-editor-mark', 'data-editor-state': editorSession.state, 'data-local-missing': editorSession.localMissing || undefined, 'data-editor-session': editorSession.id, title: '外部编辑状态：' + externalEditorStateLabel(editorSession) }, '外部编辑 · ' + externalEditorStateLabel(editorSession)) : null),
             h('td', { className: 'xd-file-size' }, entry.type === 'directory' || broken ? '—' : fmtBytes(entry.size)), h('td', { className: 'xd-file-type' }, fileTypeLabel(entry, snapshot.locale)), h('td', { className: 'xd-file-mtime', title: entry.mtime ? String(entry.mtime) : undefined }, formatFileMtime(entry.mtime)), h('td', { className: 'xd-file-perms' }, entry.permissions || '—')); })))) : null,
         h('div', { className: 'xd-hint' }, '仅操作此 SSH 会话的 SFTP 目录；切换会话后各页保留目录。右键项目或目录树可新建、重命名、删除（/ 不可改名或删除）。选中后 F2 重命名，Delete（macOS ⌘⌫）删除。点列头排序，搜索仅筛选当前目录且不递归。双击目录或按 Enter 进入，Ctrl/⌘ 多选，Shift 连选。'))),
     h('div', { className: 'xd-hint xd-files-foot' }, '当前目录：' + ((snapshot.data && snapshot.data.path) || snapshot.path || '—') + ' · 上传/下载通过传输队列执行，不阻塞终端。'),

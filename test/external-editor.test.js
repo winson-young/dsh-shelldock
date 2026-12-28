@@ -11,6 +11,7 @@ import {
   EDITOR_ACTIONS, EDITOR_STATES, EDITOR_TEMP_PREFIX, securePrivateDirectory,
 } from '../src/host/external-editor.js'
 import { launchExternalEditor, createEditableCopy } from '../src/host/external-editor-probe.js'
+import { createLocalSaveMonitor } from '../src/host/local-save-watcher.js'
 import { TRANSFER_CHUNK_BYTES, replaceRemoteFile } from '../src/host/transfer-kernel.js'
 import { openShellDockStore } from '../src/host/storage.js'
 import { createManagedWorkspace } from '../src/host/managed-workspace.js'
@@ -296,7 +297,7 @@ async function setup(t, { sftp = new FakeSftp(), settings = {}, platform = 'win3
   const launches = []
   const service = createExternalEditorService({
     connections, getSettings: () => settingsState.values, tempDir, platform, env: {},
-    pollMs: 12, settleMs: 60, exposeLocalPaths: true,
+    debounceMs: 60, maxWaitMs: 400, missingGraceMs: 120, fallbackPollMs: 300, exposeLocalPaths: true,
     secureDirectory: async () => ({ secured: true }),
     launch: async (invocation, options) => { launches.push({ invocation, options }); return { pid: 4242, launchedAt: Date.now() } },
     ...serviceOptions,
@@ -306,6 +307,206 @@ async function setup(t, { sftp = new FakeSftp(), settings = {}, platform = 'win3
 }
 
 const sessionOf = (service, sessionId = 'S1') => service.list({ sessionId })[0]
+
+test('LINK-03 AC1: continuous changes hit the maximum wait; stale reads and late events are ignored', async t => {
+  let time = 0; let epoch = 0; let value = 'base'; let event; let reads = 0
+  const abort = new AbortController()
+  const stable = []
+  const watcher = new EventEmitter()
+  watcher.close = () => { watcher.closed = true }
+  const monitor = createLocalSaveMonitor({
+    filePath: path.resolve('example.txt'), initialSha: 'base', now: () => time, getToken: () => epoch,
+    signal: abort.signal, debounceMs: 100, maxWaitMs: 250, fallbackPollMs: 0,
+    fingerprint: async () => { reads++; return { sha256: value } },
+    watchFactory: (_, options, listener) => { event = listener; return watcher },
+    onInvalidate() {}, onMissingChange() {}, onError: () => assert.fail('unexpected monitor error'),
+    onStable: (fp, token) => stable.push([fp.sha256, token]),
+  })
+  t.after(() => abort.abort())
+  await monitor.scan()
+  event('change', 'sibling.txt')
+  assert.equal(reads, 1)
+  for (time of [0, 60, 120, 180, 240]) { value = String(time); await monitor.scan() }
+  assert.deepEqual(stable, [])
+  time = 250; await monitor.scan()
+  assert.deepEqual(stable, [['240', 0]])
+  time = 300; value = 'old'; await monitor.scan()
+  time = 400; const stale = monitor.scan(); epoch++; value = 'new'
+  await stale; await Promise.resolve()
+  time = 500; await monitor.scan()
+  assert.deepEqual(stable, [['240', 0], ['new', 1]])
+  abort.abort()
+  const count = reads
+  event('rename', null)
+  assert.equal(reads, count)
+  assert.equal(watcher.closed, true)
+})
+
+const linkTarget = '/remote/note.txt'
+async function linkedEditor(t, options = {}) {
+  const sftp = new FakeSftp().put(linkTarget, 'base')
+  const writes = []
+  const env = await managedSetup(t, { sftp, uploadCopy: args => {
+    writes.push(args.bytes.toString())
+    return replaceRemoteFile(args)
+  }, ...options })
+  const { session } = await env.service.open({ sessionId: 'S1', path: linkTarget })
+  sftp.calls.length = 0
+  const current = () => sessionOf(env.service)
+  const uploaded = text => until(() => current().state === 'uploaded' && current().baseline.sha256 === sha256(text), 'upload ' + text)
+  return { ...env, session, local: session.localPath, current, uploaded, writes }
+}
+
+test('LINK-03 AC1: direct and atomic saves coalesce; touches and unrelated files make no requests', async t => {
+  const { local, sftp, writes, uploaded } = await linkedEditor(t, { fallbackPollMs: 0, debounceMs: 120 })
+  await fsp.utimes(local, new Date(), new Date(Date.now() + 10000))
+  const temp = local + '.saving'
+  await fsp.writeFile(temp, 'unregistered')
+  await delay(220)
+  assert.deepEqual(sftp.calls, [])
+  for (const version of ['p', 'part', 'complete']) await fsp.writeFile(local, version)
+  await uploaded('complete')
+  for (const version of ['replace', 'last']) {
+    await fsp.writeFile(temp, version)
+    await fsp.rename(temp, local)
+  }
+  await uploaded('last')
+  await delay(200)
+  assert.deepEqual(writes, ['complete', 'last'])
+  assert.deepEqual(sftp.value(linkTarget), await fsp.readFile(local))
+})
+
+test('LINK-03 AC1: debounce defaults to 500 ms and settings only affect newly monitored files', async t => {
+  const { session, service, settingsState, sftp } = await linkedEditor(t, { debounceMs: null })
+  assert.equal(session.debounceMs, 500)
+  settingsState.values['editor.debounceMs'] = 175
+  const same = await service.open({ sessionId: 'S1', path: linkTarget })
+  assert.equal(same.session.debounceMs, 500)
+  sftp.put('/remote/other.txt', 'other')
+  const next = await service.open({ sessionId: 'S1', path: '/remote/other.txt' })
+  assert.equal(next.session.debounceMs, 175)
+})
+
+for (const final of ['latest', 'base']) {
+  test('LINK-03 AC2: two saves during upload, newest wins even when reverting to ' + final, async t => {
+    const gate = Promise.withResolvers()
+    const writes = []
+    let active = 0; let peak = 0
+    const { current, local, uploaded, sftp } = await linkedEditor(t, { uploadCopy: async args => {
+      writes.push(args.bytes.toString())
+      peak = Math.max(peak, ++active)
+      try {
+        if (writes.length === 1) await gate.promise
+        return await replaceRemoteFile(args)
+      } finally { active-- }
+    } })
+    try {
+      await fsp.writeFile(local, 'first')
+      await until(() => active === 1, 'first upload blocked')
+      await fsp.writeFile(local, 'second')
+      await until(() => current().pendingSave && current().local.sha256 === sha256('second'), 'second version queued')
+      await fsp.writeFile(local, final)
+      await until(() => current().pendingSave && current().local.sha256 === sha256(final), 'last version queued')
+      assert.deepEqual(writes, ['first'])
+    } finally { gate.resolve() }
+    await uploaded(final)
+    assert.equal(peak, 1)
+    assert.equal(current().pendingSave, false)
+    assert.deepEqual(writes, ['first', final])
+    assert.deepEqual(sftp.value(linkTarget), await fsp.readFile(local))
+  })
+}
+
+test('LINK-03 AC2: initial handoff and confirmed reload never echo; the next user edit still uploads', async t => {
+  const { service, session, current, sftp, local, writes, uploaded } = await linkedEditor(t)
+  await delay(180)
+  assert.deepEqual(sftp.calls, [])
+  sftp.put(linkTarget, 'upstream')
+  await fsp.writeFile(local, 'conflicting')
+  await until(() => current().state === 'conflict', 'conflict')
+  await service.act({ id: session.id, action: 'reload', confirm: true })
+  sftp.calls.length = 0
+  await delay(380)
+  assert.equal(await fsp.readFile(local, 'utf8'), 'upstream')
+  assert.deepEqual(sftp.calls, [])
+  await fsp.writeFile(local, 'user edit')
+  await uploaded('user edit')
+  assert.deepEqual(writes, ['user edit'])
+})
+
+test('LINK-03 AC3: grace, confirmed disappearance and recovery never propagate deletion', async t => {
+  const { current, sftp, local, uploaded, writes, service, session } = await linkedEditor(t, { missingGraceMs: 200 })
+  await fsp.unlink(local)
+  await delay(50)
+  assert.equal(current().localMissing, false)
+  await fsp.writeFile(local, 'base')
+  await delay(260)
+  assert.equal(current().localMissing, false)
+  await fsp.unlink(local)
+  await until(() => current().localMissing, 'local missing')
+  assert.equal(current().local.sha256, null)
+  assert.deepEqual(sftp.calls, [])
+  assert.equal(sftp.value(linkTarget).toString(), 'base')
+  await fsp.writeFile(local, 'restored')
+  await uploaded('restored')
+  assert.equal(current().localMissing, false)
+  assert.deepEqual(writes, ['restored'])
+  sftp.calls.length = 0
+  await fsp.unlink(local)
+  await until(() => current().localMissing, 'editor closed without copy')
+  await service.act({ id: session.id, action: 'end' })
+  assert.deepEqual(sftp.calls, [])
+  assert.equal(sftp.value(linkTarget).toString(), 'restored')
+})
+
+test('LINK-03 AC2/AC3: tabs sharing a mapping have one watcher and one writer; only last end releases it', async t => {
+  const watches = []
+  const { service, addRemoteSession, sftp, session, local, writes, uploaded } = await linkedEditor(t, {
+    watchFactory(directory, options, callback) {
+      const watcher = fs.watch(directory, options, callback)
+      const trace = { directory, options, closed: false, callback }
+      watcher.once('close', () => { trace.closed = true })
+      watches.push(trace)
+      return watcher
+    },
+  })
+  addRemoteSession('S2', WS_HOST_A, sftp, 'other-tab')
+  const other = await service.open({ sessionId: 'S2', path: linkTarget })
+  assert.notEqual(other.session.id, session.id)
+  assert.equal(watches.length, 1)
+  assert.equal(watches[0].directory, path.dirname(local))
+  assert.equal(watches[0].options.recursive, false)
+  await fsp.writeFile(local, 'shared')
+  await uploaded('shared')
+  assert.equal(sessionOf(service, 'S2').baseline.sha256, sha256('shared'))
+  const detached = await service.act({ id: session.id, action: 'end' })
+  assert.equal(detached.cleanup.shared, true)
+  assert.equal(watches[0].closed, false)
+  await fsp.writeFile(local, 'remaining tab')
+  await until(() => sessionOf(service, 'S2').baseline.sha256 === sha256('remaining tab'), 'second tab still watched')
+  assert.deepEqual(writes, ['shared', 'remaining tab'])
+  await service.act({ id: other.session.id, action: 'end' })
+  await until(() => watches[0].closed, 'last handle closed')
+  sftp.calls.length = 0
+  await fsp.mkdir(path.dirname(local), { recursive: true })
+  await fsp.writeFile(local, 'not registered')
+  watches[0].callback('change', path.basename(local))
+  await delay(420)
+  assert.deepEqual(sftp.calls, [])
+})
+
+test('LINK-03 AC3: lost directory events fall back to polling without logging private paths', async t => {
+  const messages = []
+  const { local, uploaded, writes } = await linkedEditor(t, { fallbackPollMs: 40,
+    watchFactory(directory) { throw new Error('private: ' + directory) },
+    logger: { warn: line => messages.push(line) },
+  })
+  await delay(100)
+  await fsp.writeFile(local, 'polled')
+  await uploaded('polled')
+  assert.deepEqual(writes, ['polled'])
+  assert.ok(messages.length && !messages.join('').includes(path.dirname(local)))
+})
 
 test('04.7 service: constants, action list and argv templates without a shell', () => {
   assert.equal(EDITOR_MAX_BYTES, 2 * 1024 * 1024)
@@ -432,7 +633,7 @@ test('04.7 AC2: a stable local save is written back through the 64 KiB streaming
   assert.equal(fixture.methods().includes('fastGet'), false)
   assert.ok(fixture.calls.some(call => call[0] === 'open' && call[2] === 'wx' && String(call[1]).startsWith('/remote/.shelldock-')))
   assert.ok(fixture.calls.some(call => call[0] === 'rename'))
-  assert.ok(Date.now() - started >= 60, 'the save had to stay stable for settleMs before the write-back')
+  assert.ok(Date.now() - started >= 60, 'the save had to stay stable for the debounce interval before the write-back')
   assert.equal(uploaded.state, 'uploaded')
 
   // A second save in the same session is also detected and written back.

@@ -16,13 +16,18 @@
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { normalizeRemotePath } from './managed-workspace.js'
 import { randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { TextDecoder } from 'node:util'
 import {
   createEditableCopy, buildEditorInvocation, launchExternalEditor, fileFingerprint,
-  waitForStableSave, removeEditableDirectory, probeInternals,
+  removeEditableDirectory, probeInternals,
 } from './external-editor-probe.js'
+import {
+  createLocalSaveMonitor, EDITOR_DEBOUNCE_MS, EDITOR_FALLBACK_POLL_MS, EDITOR_MAX_WAIT_MS,
+  EDITOR_MISSING_GRACE_MS,
+} from './local-save-watcher.js'
 import { replaceRemoteFile, hashRemoteFile, kindFromAttrs, isMissingSftpError, sftpCall, TRANSFER_CHUNK_BYTES } from './transfer-kernel.js'
 
 export const EDITOR_MAX_BYTES = 2 * 1024 * 1024
@@ -31,8 +36,6 @@ export const EDITOR_SETTLE_MS = 350
 export const EDITOR_TEMP_PREFIX = 'shelldock-editor-'
 export const EDITOR_STATES = Object.freeze(['editing', 'uploading', 'uploaded', 'conflict', 'error', 'ended'])
 export const EDITOR_ACTIONS = Object.freeze(['overwrite', 'reload', 'retry', 'end', 'cleanup'])
-/** How long one idle save-detection wait runs before re-arming with the same baseline. */
-const WATCH_IDLE_MS = 60000
 const MAX_REMOTE_PATH = 4096
 const decodeUtf8 = new TextDecoder('utf-8', { fatal: true })
 const sha256 = probeInternals.sha256
@@ -282,17 +285,18 @@ export function createExternalEditorService({
   spawnImpl,
   platform = process.platform,
   env = process.env,
-  pollMs = EDITOR_POLL_MS,
-  settleMs = EDITOR_SETTLE_MS,
+  debounceMs = null,
+  maxWaitMs = EDITOR_MAX_WAIT_MS,
+  missingGraceMs = EDITOR_MISSING_GRACE_MS,
+  fallbackPollMs = EDITOR_FALLBACK_POLL_MS,
   maxBytes = EDITOR_MAX_BYTES,
   now = Date.now,
-  sleepImpl,
   logger = null,
   // Test seams. Production always uses the probe primitives and the streaming kernel.
   createCopy = createEditableCopy,
   fingerprint = fileFingerprint,
   launch = launchExternalEditor,
-  watch = waitForStableSave,
+  watchFactory = null,
   removeDirectory = removeEditableDirectory,
   uploadCopy = replaceRemoteFile,
   secureDirectory = null,
@@ -300,8 +304,7 @@ export function createExternalEditorService({
   exposeLocalPaths = false,
 } = {}) {
   if (!connections || typeof connections.getSessionClient !== 'function') throw new TypeError('connections is required')
-  const records = new Map()
-  const watchers = new Set()
+  const records = new Map() // editor session id -> shared mapping
   const opening = new Map()
   let disposed = false
 
@@ -343,6 +346,13 @@ export function createExternalEditorService({
 
   /** Current connection for a record, following the 04.6 owner key across a same-tab reconnect. */
   function lookupConnection(record) {
+    if (record.views) {
+      for (const view of record.views.values()) {
+        const current = lookupConnection(view)
+        if (current) return current
+      }
+      return null
+    }
     if (record.transferOwner && typeof connections.getTransferConnection === 'function') {
       let current = null
       try { current = connections.getTransferConnection(record.transferOwner) } catch { current = null }
@@ -359,14 +369,14 @@ export function createExternalEditorService({
     catch { try { logger?.warn?.('external editor: managed workspace baseline persistence will be reconciled on next open') } catch { /* logging is best effort */ } }
   }
 
-  function snapshot(record) {
-    const connection = lookupConnection(record)
+  function snapshot(record, view = record.views.values().next().value) {
+    const connection = lookupConnection(view)
     const disconnected = !connection
     const retryable = record.state === 'error' || ((record.state === 'uploaded' || record.state === 'ended') && Boolean(record.pendingRecovery))
     const out = {
-      id: record.id,
-      sessionId: connection ? connection.sessionId : record.sessionId,
-      ownerKey: record.transferOwner,
+      id: view.id,
+      sessionId: connection ? connection.sessionId : view.sessionId,
+      ownerKey: view.transferOwner,
       remotePath: record.remotePath,
       remoteDir: record.remoteDir,
       filename: record.filename,
@@ -384,11 +394,15 @@ export function createExternalEditorService({
       error: record.error ? { ...record.error } : null,
       cleanup: record.cleanup ? { ...record.cleanup } : null,
       lastUpload: record.lastUpload ? { ...record.lastUpload } : null,
-      editor: { ...record.editor },
+      editor: { ...view.editor },
       disconnected,
       canRetry: retryable && !disconnected,
       retryBlockedReason: retryable && disconnected ? '所属连接已断开，请先在原标签重新连接再重试。' : null,
       recoveryPending: Boolean(record.pendingRecovery),
+      localMissing: Boolean(record.localMissing),
+      pendingSave: Boolean(record.pending),
+      generation: record.generation || 0,
+      debounceMs: record.debounceMs,
     }
     return out
   }
@@ -547,13 +561,18 @@ export function createExternalEditorService({
   }
 
   async function attemptUpload(record, localHint, mode) {
+    record.writing = true
+    try { await writeSnapshot(record, localHint, mode) }
+    finally { record.writing = false }
+  }
+
+  async function writeSnapshot(record, localHint, mode) {
     const connection = lookupConnection(record)
     if (!connection) {
       record.watchedSha = localHint?.sha256 || record.watchedSha
       noteError(record, 'EDITOR_DISCONNECTED', '所属连接已断开，无法回传；请先在原标签重新连接，再重试回传。')
       return
     }
-    if (!record.transferOwner && connection.sessionId !== record.sessionId) record.sessionId = connection.sessionId
 
     // Resolve an interrupted earlier publish/cleanup before allowing another write.
     const recovery = await reconcilePending(record, connection)
@@ -566,8 +585,17 @@ export function createExternalEditorService({
     try { local = await readLocalTextCopy(record.localPath, maxBytes) }
     catch (error) {
       const code = mapFailureCode(error?.code, 'EDITOR_LOCAL_COPY_MISSING')
+      if (localHint?.epoch !== undefined && code === 'EDITOR_LOCAL_COPY_MISSING') {
+        record.monitor.recheck() // possible delete/recreate during an atomic save
+        return
+      }
       record.watchedSha = localHint?.sha256 || record.watchedSha
       noteError(record, code, '回传前校验本地临时副本失败（' + localFailureReason(code) + '），未写入任何远端内容，本地副本保留。')
+      return
+    }
+    if (localHint?.epoch !== undefined && local.sha256 !== localHint.sha256) {
+      // A later edit won the race with the queued save. Never send unvalidated new bytes.
+      record.monitor.recheck()
       return
     }
     record.localSha = local.sha256; record.localSize = local.size; record.updatedAt = stamp()
@@ -672,58 +700,69 @@ export function createExternalEditorService({
     record.updatedAt = stamp()
   }
 
-  async function handleStableSave(record, saved) {
-    if (disposed || record.state === 'ended') return
+  function resolveDebounceMs(settings) {
+    if (Number.isInteger(debounceMs) && debounceMs > 0) return debounceMs
+    const value = settings['editor.debounceMs']
+    return Number.isInteger(value) && value >= 100 && value <= 5000 ? value : EDITOR_DEBOUNCE_MS
+  }
+
+  // A mapping owns one serial chain (including explicit actions). Queue at most one
+  // drain behind the running operation, and take the newest generation at execution.
+  function observeStable(record, saved, epoch) {
+    if (disposed || record.state === 'ended' || epoch !== record.localEpoch) return
     record.localSha = saved.tooLarge ? null : saved.sha256
     record.localSize = saved.size
     record.updatedAt = stamp()
-    if (saved.sha256 === record.watchedSha) return
-    if (record.state === 'conflict') {
-      // AC3: a later local save stays in conflict; it never overwrites on its own.
-      record.watchedSha = saved.sha256
-      record.conflict = { ...(record.conflict || {}), localSha: saved.tooLarge ? null : saved.sha256, localSize: saved.size }
-      return
-    }
-    if (record.state === 'error') { record.watchedSha = saved.sha256; return }
-    await attemptUpload(record, { sha256: saved.sha256, size: saved.size }, 'save')
+    if (saved.sha256 === record.watchedSha && !record.writing) return
+    record.generation += 1
+    record.pending = { ...saved, epoch }
+    if (record.saveQueued) return
+    record.saveQueued = true
+    serialize(record, async () => {
+      record.saveQueued = false
+      const candidate = record.pending
+      record.pending = null
+      if (!candidate || disposed || record.state === 'ended' || candidate.epoch !== record.localEpoch) return
+      if (candidate.sha256 === record.watchedSha) return
+      if (record.state === 'conflict' || record.state === 'error') {
+        record.watchedSha = candidate.sha256
+        if (record.conflict) Object.assign(record.conflict, { localSha: record.localSha, localSize: record.localSize })
+        return
+      }
+      if (candidate.sha256 === record.baseline.sha256) {
+        record.watchedSha = candidate.sha256
+        return
+      }
+      await attemptUpload(record, candidate, 'save')
+    }).catch(() => { logger?.warn?.('external editor: save processing failed') })
   }
 
   function startWatcher(record) {
-    const run = (async () => {
-      while (!disposed && !record.abort.signal.aborted && record.state !== 'ended') {
-        const result = await watch({
-          filePath: record.localPath,
-          baseline: { sha256: record.watchedSha },
-          timeoutMs: WATCH_IDLE_MS,
-          pollMs,
-          settleMs,
-          signal: record.abort.signal,
-          maxBytes,
-          now,
-          ...(sleepImpl ? { sleepImpl } : {}),
-        })
-        if (disposed || record.abort.signal.aborted || record.state === 'ended') return
-        if (result.status !== 'saved') continue
-        const saved = result.fingerprint
-        if (!saved || saved.sha256 === record.watchedSha) continue
-        await serialize(record, () => handleStableSave(record, saved))
-      }
-    })().catch(error => { try { logger?.warn?.('external editor watcher stopped: ' + (error?.message || error)) } catch { /* logging is best effort */ } })
-    watchers.add(run)
-    run.then(() => watchers.delete(run), () => watchers.delete(run))
-    record.watcher = run
+    record.monitor = createLocalSaveMonitor({
+      filePath: record.localPath, maxBytes, fingerprint, now, initialSha: record.watchedSha,
+      debounceMs: record.debounceMs, maxWaitMs, missingGraceMs, fallbackPollMs,
+      signal: record.abort.signal, getToken: () => record.localEpoch,
+      onInvalidate: () => { record.pending = null },
+      onStable: (saved, epoch) => observeStable(record, saved, epoch),
+      onMissingChange: missing => {
+        record.localMissing = missing
+        if (missing) { record.localSha = null; record.localSize = null }
+        record.updatedAt = stamp()
+      },
+      onError: () => logger?.warn?.('external editor: monitor unavailable or copy unreadable; polling will retry'),
+      ...(watchFactory ? { watchFactory } : {}),
+    })
   }
 
-  function reuseCandidate(ownerKey, remotePath) {
-    for (const record of records.values()) {
-      if (record.ownerKey === ownerKey && record.remotePath === remotePath && record.state !== 'ended') return record
-    }
-    return null
+  // Tabs retain their own session ids and launch metadata, but share one copy,
+  // baseline, monitor and action chain until the last tab ends the mapping.
+  function findView(record, ownerKey) {
+    return [...record.views.values()].find(view => view.ownerKey === ownerKey)
   }
 
   function pruneEnded(ownerKey, remotePath) {
     for (const [id, record] of records) {
-      if (record.ownerKey !== ownerKey || record.remotePath !== remotePath) continue
+      if (record.views.get(id).ownerKey !== ownerKey || record.remotePath !== remotePath) continue
       if (record.state !== 'ended') continue
       if (record.cleanup?.removed !== true) continue // a leftover copy is still tracked so cleanup can be retried
       if (record.pendingRecovery) continue // never forget an unresolved remote transaction just because the local editor ended
@@ -743,24 +782,22 @@ export function createExternalEditorService({
     if (!filename || filename === '.' || filename === '..') throw editorError(400, 'INVALID_PATH', '远端文件路径缺少有效的文件名')
 
     const owner = ownerOf(sessionId)
-    const existing = reuseCandidate(owner.ownerKey, remotePath)
-    if (existing) {
-      existing.sessionId = sessionId
+    const managedConnectionId = workspace ? connections.getSessionHostId?.(sessionId) : null
+    if (workspace && (typeof managedConnectionId !== 'string' || !managedConnectionId)) throw editorError(409, 'WORKSPACE_IDENTITY_UNAVAILABLE', '外部编辑器需要已保存连接分配的稳定内部连接 ID，未创建本地副本或启动编辑器。')
+    const key = JSON.stringify([workspace ? managedConnectionId.toLowerCase() : owner.ownerKey, workspace ? normalizeRemotePath(remotePath).canonicalPath : remotePath])
+    const existing = [...records.values()].find(item => item.key === key && item.state !== 'ended')
+    const view = existing && findView(existing, owner.ownerKey)
+    if (view) {
+      view.sessionId = sessionId
       existing.updatedAt = stamp()
-      return { session: snapshot(existing), reused: true }
+      return { session: snapshot(existing, view), reused: true }
     }
-
-    // Register before the first await. Double-click / two tabs sharing an owner
-    // must join this open instead of creating and launching a second private copy.
-    const key = owner.ownerKey + '\0' + remotePath
-    const inFlight = opening.get(key)
-    if (inFlight) {
-      const result = await inFlight
-      return { session: result.session, reused: true }
+    // Serialize first launch by mapping, even for different tab owners.
+    if (opening.has(key)) {
+      await opening.get(key)
+      return open({ sessionId, path: remotePath })
     }
-    const run = (async () => {
-      const managedConnectionId = workspace ? connections.getSessionHostId?.(sessionId) : null
-      if (workspace && (typeof managedConnectionId !== 'string' || !managedConnectionId)) throw editorError(409, 'WORKSPACE_IDENTITY_UNAVAILABLE', '外部编辑器需要已保存连接分配的稳定内部连接 ID，未创建本地副本或启动编辑器。')
+    const launchCopy = async () => {
       const remote = await readRemoteText(client, remotePath, maxBytes)
       if (disposed) throw editorError(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务已释放')
 
@@ -829,11 +866,17 @@ export function createExternalEditorService({
       }
 
       pruneEnded(owner.ownerKey, remotePath)
+      const view = {
+        id: 'editor-' + randomUUID(), sessionId, ...owner,
+        editor: { kind: program ? 'configured-program' : (env?.SHELLDOCK_EXTERNAL_EDITOR ? 'configured-program-env' : 'os-default'), command: invocation.command, arguments: invocation.args.length, pid: launched?.pid ?? null, launchedAt: launched?.launchedAt ? new Date(launched.launchedAt).toISOString() : stamp() },
+      }
+      if (existing && existing.state !== 'ended' && existing.mappingId === copy.mappingId) {
+        existing.views.set(view.id, view)
+        records.set(view.id, existing)
+        return { session: snapshot(existing, view), reused: false }
+      }
       const record = {
-        id: 'editor-' + randomUUID(),
-        sessionId,
-        ownerKey: owner.ownerKey,
-        transferOwner: owner.transferOwner,
+        key, views: new Map([[view.id, view]]),
         remotePath,
         remoteDir,
         filename,
@@ -858,14 +901,17 @@ export function createExternalEditorService({
         createdAt: stamp(),
         updatedAt: stamp(),
         endedAt: null,
-        editor: { kind: program ? 'configured-program' : (env?.SHELLDOCK_EXTERNAL_EDITOR ? 'configured-program-env' : 'os-default'), command: invocation.command, arguments: invocation.args.length, pid: launched?.pid ?? null, launchedAt: launched?.launchedAt ? new Date(launched.launchedAt).toISOString() : stamp() },
         chain: Promise.resolve(),
         abort: new AbortController(),
+        debounceMs: resolveDebounceMs(settings),
+        localEpoch: 0, generation: 0, pending: null, saveQueued: false, writing: false,
+        localMissing: false, monitor: null,
       }
-      records.set(record.id, record)
+      records.set(view.id, record)
       startWatcher(record)
-      return { session: snapshot(record), reused: false }
-    })()
+      return { session: snapshot(record, view), reused: false }
+    }
+    const run = existing ? serialize(existing, launchCopy) : launchCopy()
     opening.set(key, run)
     try { return await run }
     finally { if (opening.get(key) === run) opening.delete(key) }
@@ -875,51 +921,50 @@ export function createExternalEditorService({
     if (typeof sessionId !== 'string' || !sessionId) throw editorError(400, 'INVALID_SESSION', '缺少有效的 sessionId')
     const owner = ownerOf(sessionId)
     const out = []
-    for (const record of records.values()) {
-      // Same connection owner (04.6 key) or the exact session that opened it. After a
-      // disconnect the tab keeps its stale session id and still reads its own sessions.
-      if (record.ownerKey !== owner.ownerKey && record.sessionId !== sessionId) continue
-      out.push(snapshot(record))
+    for (const [id, record] of records) {
+      const view = record.views.get(id)
+      if (view.ownerKey !== owner.ownerKey && view.sessionId !== sessionId) continue
+      out.push(snapshot(record, view))
     }
     out.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
     return out
   }
 
-  async function actRetry(record) {
+  async function actRetry(record, view) {
     const cleanupOnly = (record.state === 'uploaded' || record.state === 'ended') && Boolean(record.pendingRecovery)
     if (record.state !== 'error' && !cleanupOnly) throw editorError(409, 'EDITOR_NOT_FAILED', '只有失败或已提交但待清理的外部编辑会话可以重试；当前状态：' + record.state)
     const connection = lookupConnection(record)
     if (!connection) {
       const message = '所属连接已断开，无法重试回传或清理；请先在原标签重新连接。'
       if (!cleanupOnly) noteError(record, 'EDITOR_DISCONNECTED', message)
-      throw editorError(409, 'EDITOR_DISCONNECTED', message, { session: snapshot(record) })
+      throw editorError(409, 'EDITOR_DISCONNECTED', message, { session: snapshot(record, view) })
     }
     // A committed save needing only remote cleanup must not automatically upload
     // any newer local bytes. Resolve the leftovers, and nothing else.
     if (cleanupOnly) {
       await reconcilePending(record, connection)
-      return snapshot(record)
+      return snapshot(record, view)
     }
     // attemptUpload validates and freezes the local file itself, resolves any
     // interrupted remote transaction, then re-checks the live remote baseline.
     await attemptUpload(record, { sha256: record.localSha, size: record.localSize }, 'save')
-    return snapshot(record)
+    return snapshot(record, view)
   }
 
-  async function actOverwrite(record) {
+  async function actOverwrite(record, view) {
     if (record.state !== 'conflict') throw editorError(409, 'EDITOR_NOT_CONFLICT', '只有冲突状态的外部编辑会话可以覆盖远端；当前状态：' + record.state)
     await attemptUpload(record, { sha256: record.localSha, size: record.localSize }, 'overwrite')
-    return snapshot(record)
+    return snapshot(record, view)
   }
 
-  async function actReload(record) {
+  async function actReload(record, view) {
     if (record.state !== 'conflict') throw editorError(409, 'EDITOR_NOT_CONFLICT', '只有冲突状态的外部编辑会话可以重新载入远端；当前状态：' + record.state)
     const connection = lookupConnection(record)
     if (!connection) {
       const message = '所属连接已断开，无法重新载入远端内容；请先在原标签重新连接。'
       record.conflict = { ...(record.conflict || {}), code: 'EDITOR_DISCONNECTED', message, at: stamp() }
       record.updatedAt = stamp()
-      throw editorError(409, 'EDITOR_DISCONNECTED', message, { session: snapshot(record) })
+      throw editorError(409, 'EDITOR_DISCONNECTED', message, { session: snapshot(record, view) })
     }
     let remote
     try { remote = await readRemoteText(connection.client, record.remotePath, maxBytes) }
@@ -928,26 +973,31 @@ export function createExternalEditorService({
       const message = '无法重新载入远端内容（' + why + '）；本地副本未改写。'
       record.conflict = { ...(record.conflict || {}), code: 'EDITOR_RELOAD_FAILED', message, at: stamp() }
       record.updatedAt = stamp()
-      throw editorError(error?.status && error.status < 500 ? error.status : 409, 'EDITOR_RELOAD_FAILED', message, { session: snapshot(record) })
+      throw editorError(error?.status && error.status < 500 ? error.status : 409, 'EDITOR_RELOAD_FAILED', message, { session: snapshot(record, view) })
     }
+    // LINK-03 self-write suppression: bump the local epoch before writing, so the
+    // monitor's view of our own reload is tagged and never uploaded as a user save.
+    record.localEpoch += 1
+    record.pending = null
     try { await fsp.writeFile(record.localPath, remote.bytes) }
     catch (error) {
       const message = '无法用远端内容重写本地副本，可能仍被外部编辑器占用；本地副本可能未完整更新，请关闭外部编辑器后重试。'
       record.conflict = { ...(record.conflict || {}), code: 'EDITOR_RELOAD_FAILED', message, at: stamp() }
       record.updatedAt = stamp()
-      throw editorError(409, 'EDITOR_RELOAD_FAILED', message, { session: snapshot(record) })
+      throw editorError(409, 'EDITOR_RELOAD_FAILED', message, { session: snapshot(record, view) })
     }
     record.baseline = { sha256: remote.sha256, size: remote.size }
     record.watchedSha = remote.sha256
     record.localSha = remote.sha256
     record.localSize = remote.size
+    record.localMissing = false
     record.reloadedAt = stamp()
     record.conflict = null
     record.error = null
     record.state = 'editing'
     record.updatedAt = stamp()
     await persistManagedBaseline(record)
-    return snapshot(record)
+    return snapshot(record, view)
   }
 
   async function attemptCleanup(record) {
@@ -959,7 +1009,8 @@ export function createExternalEditorService({
 
   async function actEnd(record) {
     if (record.state === 'ended') return snapshot(record)
-    try { record.abort.abort() } catch { /* the watcher is already gone */ }
+    record.abort.abort()
+    record.pending = null
     record.state = 'ended'
     record.endedAt = stamp()
     record.updatedAt = stamp()
@@ -983,9 +1034,16 @@ export function createExternalEditorService({
         : '重新载入会放弃本地未回传的修改，需要显式确认；未改写本地副本。')
     }
     return serialize(record, async () => {
-      if (action === 'retry') return actRetry(record)
-      if (action === 'overwrite') return actOverwrite(record)
-      if (action === 'reload') return actReload(record)
+      const view = record.views.get(id)
+      if (!view) throw editorError(404, 'EDITOR_SESSION_NOT_FOUND', '外部编辑器会话已释放')
+      if (action === 'end' && record.views.size > 1) {
+        record.views.delete(id)
+        records.delete(id)
+        return { ...snapshot(record, view), state: 'ended', endedAt: stamp(), pendingSave: false, recoveryPending: false, cleanup: { shared: true } }
+      }
+      if (action === 'retry') return actRetry(record, view)
+      if (action === 'overwrite') return actOverwrite(record, view)
+      if (action === 'reload') return actReload(record, view)
       if (action === 'end') return actEnd(record)
       return actCleanup(record)
     })
@@ -994,13 +1052,12 @@ export function createExternalEditorService({
   async function dispose() {
     if (disposed) return
     disposed = true
-    for (const record of records.values()) { try { record.abort.abort() } catch { /* ignore */ } }
+    for (const record of new Set(records.values())) record.abort.abort()
     // Let every already-registered open settle before taking the final inventory;
     // a late open may clean its own copy and reject with EDITOR_UNAVAILABLE.
     await Promise.allSettled([...opening.values()])
-    await Promise.allSettled([...watchers])
-    for (const record of records.values()) {
-      await Promise.allSettled([record.chain])
+    for (const record of new Set(records.values())) {
+      await record.chain
       if (record.pendingRecovery) {
         const connection = lookupConnection(record)
         if (connection) {

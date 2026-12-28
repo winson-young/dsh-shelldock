@@ -326,6 +326,18 @@ test('FILE-01 API returns explicit status/code for permission, missing, non-dire
   const throws = { sftp() { throw new Error('Not connected') } }; await assert.rejects(list({ getSessionClient: () => throws }), err => err.status === 409 && err.code === 'NOT_CONNECTED')
 })
 
+test('LINK-03: editor feedback distinguishes missing copies, queued versions and shared sessions', () => {
+  const missing = { state: 'uploaded', localMissing: true };
+  assert.equal(externalEditorStateLabel(missing), '本地缺失');
+  assert.match(externalEditorMessage(missing), /不会删除远端文件.*原位置/);
+  assert.match(externalEditorMessage({ state: 'editing', debounceMs: 750 }), /750 毫秒/);
+  const queued = { state: 'uploading', pendingSave: true };
+  assert.match(externalEditorStateLabel(queued), /新版待回传/);
+  assert.equal(externalEditorSessionActions(queued).find(item => item.action === 'end').disabled, true);
+  assert.equal(externalEditorSessionActions({ ...missing, state: 'conflict' }).find(item => item.action === 'overwrite').disabled, true);
+  assert.match(externalEditorMessage({ state: 'ended', cleanup: { shared: true } }), /其他标签仍在使用/);
+});
+
 test('EXT-01 action notices report success only for server-confirmed terminal states', () => {
   const uploaded = { state: 'uploaded' };
   const successOverwrite = externalEditorActionNotice('overwrite', uploaded);
