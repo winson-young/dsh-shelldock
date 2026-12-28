@@ -446,6 +446,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       session = { client:previous, chain:attempt.chain, attemptId, sessionId, hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, connectedAt, keepalives:attempt.keepalives, transferKey, snapshot:Object.freeze({ name:host.name, address:host.address, port:host.port, username:host.username, authType:host.auth_type, privateKeyPath:host.private_key_path, terminal:Object.freeze(targetTerminal), proxy:Object.freeze({ ...targetProxy }), jumps, execEnabled:readHostOptions(host.options_json).exec.enabled }) }
       store._tx(() => { const latest = db.prepare('SELECT MAX(last_connect_at) AS value FROM hosts').get()?.value; if (typeof latest === 'string' && latest >= connectedAt) { const next = Date.parse(latest); if (Number.isFinite(next)) connectedAt = new Date(next + 1).toISOString() } const result = db.prepare('UPDATE hosts SET last_connect_at=? WHERE id=? AND deleted_at IS NULL').run(connectedAt, host.id); if (Number(result.changes) !== 1) fail('HOST_DELETED', '主机在握手期间已被删除；会话未创建', 409) }, 'host-connected'); session.connectedAt = connectedAt
       sessions.set(sessionId, session)
+      emitSession({ type:'session', status:'connected', sessionId, hostId:session.hostId, at:session.connectedAt })
       return publicSession(session)
     } catch (error) {
       if (loss) throw loss

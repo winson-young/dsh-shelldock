@@ -11,7 +11,7 @@ export function createLocalSaveMonitor({
   filePath, maxBytes, fingerprint, getToken, initialSha, signal, now = Date.now,
   debounceMs = EDITOR_DEBOUNCE_MS, maxWaitMs = EDITOR_MAX_WAIT_MS, missingGraceMs = EDITOR_MISSING_GRACE_MS,
   fallbackPollMs = EDITOR_FALLBACK_POLL_MS, watchFactory = fs.watch,
-  onStable, onInvalidate, onMissingChange, onError,
+  onObserved, onStable, onInvalidate, onMissingChange, onError,
 }) {
   const basename = path.basename(filePath)
   const directory = path.dirname(filePath)
@@ -59,6 +59,7 @@ export function createLocalSaveMonitor({
     const time = now()
     if (epoch !== token || next !== key) {
       onInvalidate()
+      onObserved?.(fp)
       if (epoch !== token) deadline = null
       token = epoch
       key = next

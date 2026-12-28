@@ -360,6 +360,75 @@ test('LINK-04: only a newly issued saveAs backup confirms a copy; review and rev
   }
 })
 
+test('LINK-05: local saves, queued uploads and acknowledgements have separate status and receipt labels', () => {
+  const saved = { state: 'uploaded', syncState: 'saved', generation: 2, dirty: true }
+  const queued = { ...saved, syncState: 'queued', pendingSave: true }
+  const uploading = { ...queued, state: 'uploading', syncState: 'uploading' }
+  const uploaded = { state: 'uploaded', syncState: 'uploaded', dirty: false }
+  assert.equal(externalEditorStateLabel({ state: 'editing', syncState: 'editing' }), '等待保存')
+  assert.equal(externalEditorStateLabel(saved), '本地已保存')
+  assert.match(externalEditorMessage(saved), /尚未上传/)
+  assert.equal(externalEditorStateLabel(queued), '等待上传')
+  assert.match(externalEditorMessage(queued), /等待上传.*核对远端/)
+  assert.equal(externalEditorStateLabel({ ...uploading, pendingSave: false }), '上传中')
+  assert.match(externalEditorStateLabel(uploading), /上传中.*新版待回传/)
+  assert.equal(externalEditorSessionActions(uploading).find(item => item.action === 'end').disabled, true)
+  for (const session of [saved, queued, uploading]) {
+    assert.equal(externalEditorRetryOutcome(session), 'unsuccessful')
+    assert.equal(externalEditorActionKind('retry', session), 'error')
+    assert.doesNotMatch(externalEditorActionNotice('retry', session), /已重新回传|已同步/)
+  }
+  assert.equal(externalEditorStateLabel(uploaded), '已同步')
+  const recovered = { ...uploaded, lastUpload: { mode: 'recovery' } }
+  assert.match(externalEditorMessage(recovered), /一致.*未重复回传/)
+  assert.match(externalEditorActionNotice('retry', recovered), /一致.*未再次回传/)
+})
+
+test('LINK-05: offline retries require canRetry; only the same saved connection resumes automatic sync', () => {
+  const offline = { state: 'error', syncState: 'offline', error: { code: 'EDITOR_DISCONNECTED' }, autoRetry: true, dirty: true, pendingSave: true, canRetry: false }
+  assert.match(externalEditorStateLabel(offline), /离线.*等待重试/)
+  assert.match(externalEditorMessage(offline), /本地修改已保存.*尚未确认同步.*同一已保存连接.*自动重试.*核对远端.*最新/)
+  const interrupted = { ...offline, recoveryPending: true, error: { code: 'EDITOR_RECOVERY_PENDING', message: '远端恢复尚未确认，不要手动删除隐藏文件。' } }
+  assert.match(externalEditorMessage(interrupted), /远端恢复尚未确认.*不要手动删除隐藏文件.*重连/)
+  assert.match(externalEditorActionNotice('retry', offline), /尚未确认/)
+  assert.equal(externalEditorActionKind('retry', offline), 'error')
+  const retry = changes => externalEditorSessionActions({ ...offline, ...changes }).find(item => item.action === 'retry')
+  assert.equal(retry({}).disabled, true)
+  assert.equal(retry({ canRetry: undefined }).disabled, true)
+  assert.equal(retry({ canRetry: true }).disabled, false)
+  assert.equal(retry({ canRetry: true, localMissing: true }).disabled, true)
+  assert.equal(externalEditorSessionActions(offline).find(item => item.action === 'end').disabled, false)
+  assert.match(externalEditorMessage({ ...offline, autoRetry: false }), /不会自动重试.*手动重试/)
+})
+
+test('LINK-05: authorization failures require intervention and conflicts keep their review gate', () => {
+  for (const [code, reason] of [['EDITOR_PERMISSION_DENIED', /写入权限/], ['EDITOR_AUTH_FAILED', /鉴权凭据/]]) {
+    const session = { state: 'error', syncState: 'error', dirty: true, autoRetry: false, error: { code, message: '请求被拒绝。' }, canRetry: true }
+    assert.match(externalEditorStateLabel(session), /失败.*需处理/)
+    assert.match(externalEditorMessage(session), reason)
+    assert.match(externalEditorActionNotice('retry', session), /请求被拒绝.*不会自动重试.*手动重试/)
+    assert.equal(externalEditorSessionActions(session).find(item => item.action === 'retry').disabled, false)
+    assert.equal(externalEditorSessionActions({ ...session, canRetry: false }).find(item => item.action === 'retry').disabled, true)
+  }
+  const conflict = { state: 'conflict', syncState: 'conflict', dirty: true }
+  assert.equal(externalEditorStateLabel(conflict), '冲突')
+  assert.deepEqual(externalEditorSessionActions(conflict).map(item => item.action), ['review', 'end'])
+})
+
+test('LINK-05: ending unsynced managed edits preserves both copy and pending information without a cleanup action', () => {
+  const ended = { state: 'ended', syncState: 'ended', dirty: true, cleanup: { removed: false, preserved: true } }
+  assert.match(externalEditorStateLabel(ended), /已结束.*保留/)
+  assert.equal(externalEditorActionKind('end', ended), '')
+  for (const message of [externalEditorMessage(ended), externalEditorActionNotice('end', ended), externalEditorActionNotice('cleanup', ended)]) {
+    assert.match(message, /本地副本和待上传信息已保留.*停止监看/)
+    assert.doesNotMatch(message, /清理失败|已清理|已删除|自动重试/)
+  }
+  assert.deepEqual(externalEditorSessionActions(ended), [])
+  const pending = { ...ended, recoveryPending: true }
+  assert.deepEqual(externalEditorSessionActions(pending).map(item => item.label), ['重试清理'])
+  assert.match(externalEditorMessage(pending), /保留.*远端.*待重试清理/)
+})
+
 test('LINK-03: editor feedback distinguishes missing copies, queued versions and shared sessions', () => {
   const missing = { state: 'uploaded', localMissing: true };
   assert.equal(externalEditorStateLabel(missing), '本地缺失');

@@ -176,10 +176,15 @@ test('LINK-02 service: new managed warning logs never include document bodies, c
   const secretBody = 'LOG-BODY-MUST-NOT-APPEAR'; const secretCredential = 'password=LOG-CREDENTIAL-MUST-NOT-APPEAR'; const secretError = 'password=RAW-ERROR-SECRET'
   workspace.recordBaseline = async () => { throw new Error(secretError) }
   await fsp.writeFile(opened.session.localPath, secretBody + '\n' + secretCredential + '\n')
-  await until(async () => service.list({ sessionId: 'S1' })[0]?.state === 'uploaded' ? true : null, 'upload completes despite baseline warning')
+  await until(() => sessionOf(service).error?.code === 'EDITOR_PENDING_FAILED', 'journal failure requires attention')
+  assert.equal(sessionOf(service).dirty, true)
+  assert.equal(sessionOf(service).lastUpload.verified, true)
   workspace.releaseMapping = async () => { throw new Error(secretError) }
   const ended = await service.act({ id: opened.session.id, action: 'end' })
-  assert.equal(ended.cleanup.removed, true)
+  assert.equal(ended.cleanup.preserved, true, 'failed durable baseline must not discard the pending copy')
+  sftp.put('/remote/clean.txt', 'clean')
+  const clean = await service.open({ sessionId: 'S1', path: '/remote/clean.txt' })
+  assert.equal((await service.act({ id: clean.session.id, action: 'end' })).cleanup.removed, true)
   assert.equal(logs.length, 2, 'both best-effort persistence warnings were emitted')
   const serialized = logs.join('\n')
   for (const secret of [secretBody, secretCredential, secretError, 'RAW-ERROR-SECRET', opened.session.localPath, workspace.root]) assert.equal(serialized.includes(secret), false, 'managed warnings omit: ' + secret)
@@ -286,8 +291,11 @@ class FakeSftp {
 function createConnections(sftp) {
   const sessions = new Map()
   const client = () => ({ destroyed: false, sftp: callback => queueMicrotask(() => callback(null, sftp.channel())) })
+  const listeners = new Set()
   return {
     sessions,
+    listeners, onSessionEvent(fn) { listeners.add(fn); return () => listeners.delete(fn) },
+    emit(event) { for (const listen of listeners) listen(event) },
     connect(sessionId, transferKey = null) { sessions.set(sessionId, { transferKey, client: client() }); return this },
     disconnect(sessionId) { sessions.delete(sessionId); return this },
     getSessionClient(sessionId) { return sessions.get(sessionId)?.client || null },
@@ -1782,3 +1790,162 @@ test('04.7 recovery hashes a growing remote target only up to its recorded uploa
   assert.ok(reads.every(call => call[4] > 0 && call[4] <= recordedSize + 1), 'recovery never requests bytes beyond the recorded bound')
   assert.equal(sftp.calls.some(call => call[0] === 'write' || call[0] === 'rename'), false, 'an unresolved recovery never rewrites or publishes')
 });
+
+// A real workspace and SQLite journal behind synthetic SSH session events.
+async function offlineEditor(t, options = {}) {
+  const remote = '/remote/note.txt'
+  const sftp = new FakeSftp().put(remote, 'base')
+  const env = await managedSetup(t, { sftp, ...options })
+  const { service, connections, workspace } = env
+  const { session } = await service.open({ sessionId: 'S1', path: remote })
+  const { id } = await workspace.inspect(WS_HOST_A, remote)
+  const reconnect = (sessionId = 'S2', hostId = WS_HOST_A, server = sftp, key = 'new-tab') => {
+    env.addRemoteSession(sessionId, hostId, server, key)
+    connections.emit({ status: 'connected', sessionId, hostId })
+  }
+  const current = (sid = 'S1') => sessionOf(service, sid)
+  return { ...env, remote, session, current, reconnect, pending: () => workspace.getPending(id),
+    save: value => fsp.writeFile(session.localPath, value), retry: () => service.act({ id: session.id, action: 'retry' }) }
+}
+
+test('LINK-05 AC1: link lost on second chunk, latest offline save wins across tabs and never crosses hosts', async t => {
+  const { remote, sftp, session, connections, reconnect, current, pending, save, service } = await offlineEditor(t)
+  sftp.failWhere('write', args => args[4] === TRANSFER_CHUNK_BYTES, 'ECONNRESET')
+  await save('X'.repeat(TRANSFER_CHUNK_BYTES + 20))
+  await until(() => current().syncState === 'offline', 'second chunk failed')
+  assert.equal(current().autoRetry, true); assert.equal(current().canRetry, true)
+  assert.equal(sftp.value(remote).toString(), 'base')
+  assert.equal(pending().state, 'offline')
+  const initial = pending().generation
+  connections.disconnect('S1')
+  await save('intermediate')
+  await until(() => pending()?.sha256 === sha256('intermediate'), 'offline change journaled')
+  assert.ok(pending().generation > initial); assert.equal(current().dirty, true)
+  const other = new FakeSftp().put(remote, 'base')
+  reconnect('B', WS_HOST_B, other, 'tab-1')
+  assert.deepEqual(service.list({ sessionId: 'B' }), [])
+  await save('still offline')
+  await until(() => pending()?.sha256 === sha256('still offline'), 'another offline save')
+  assert.equal(current().canRetry, false); assert.equal(other.calls.length, 0)
+  sftp.clearFailures(); sftp.calls.length = 0
+  await save('final') // reconnect even before the final debounce has settled
+  reconnect()
+  await until(() => current('S2')?.syncState === 'uploaded' && !pending(), 'reconnected and verified')
+  assert.equal(current('S2').id, session.id); assert.equal(current('S2').dirty, false)
+  assert.equal(sftp.value(remote).toString(), 'final')
+  assert.deepEqual(sftp.calls.filter(c => c[0] === 'write').map(c => c[2].toString()), ['final'])
+  assert.deepEqual(hiddenFiles(sftp), []); assert.equal(other.calls.length, 0)
+})
+
+test('LINK-05 AC1: SFTP interruption during attribute preservation resumes on a fresh connection', async t => {
+  const { remote, sftp, current, reconnect, pending, save } = await offlineEditor(t)
+  sftp.failPrefix('setstat', '/remote/.shelldock-', 7)
+  await save('saved before publication')
+  await until(() => current().syncState === 'offline', 'setstat interrupted')
+  assert.equal(sftp.value(remote).toString(), 'base')
+  assert.equal(pending().state, 'offline')
+  sftp.clearFailures(); reconnect()
+  await until(() => current('S2')?.syncState === 'uploaded' && !pending(), 'channel restarted')
+  assert.equal(sftp.value(remote).toString(), 'saved before publication')
+})
+
+test('LINK-05 AC3: failed local journal blocks publication; manual retry still reads the latest file', async t => {
+  const { remote, sftp, current, workspace, pending, save, retry } = await offlineEditor(t)
+  const persist = workspace.setPending
+  workspace.setPending = () => { throw new Error('private-storage-detail') }
+  await save('retain')
+  await until(() => current().error?.code === 'EDITOR_PENDING_FAILED', 'pending write failure')
+  assert.equal(current().autoRetry, false); assert.equal(current().dirty, true)
+  assert.equal(sftp.value(remote).toString(), 'base'); assert.equal(pending(), null)
+  workspace.setPending = persist
+  await save('after repair')
+  assert.equal((await retry()).syncState, 'uploaded')
+  assert.equal(sftp.value(remote).toString(), 'after repair'); assert.equal(pending(), null)
+})
+
+for (const target of ['published', 'base', 'third', 'newer']) {
+  test('LINK-05 AC2: lost publish acknowledgement, retry with ' + target, async t => {
+    const { remote, sftp, connections, current, reconnect, pending, save, session, service } = await offlineEditor(t)
+    sftp.failAfter('rename', args => args[0].endsWith('.part') && args[1] === remote, 7)
+    await save('published')
+    await until(() => current().syncState === 'offline' && current().recoveryPending, 'lost acknowledgement')
+    connections.disconnect('S1'); sftp.clearFailures(); sftp.calls.length = 0
+    if (target === 'newer') await save('newer')
+    else sftp.put(remote, target)
+    reconnect()
+    if (target === 'third') {
+      await until(() => current('S2')?.syncState === 'conflict', 'third version needs LINK-04')
+      assert.equal(pending().state, 'conflict'); assert.equal(current('S2').autoRetry, false)
+      const review = await service.act({ id: session.id, action: 'review' })
+      assert.equal(review.conflict.canOverwrite, true)
+      assert.equal(sftp.value(remote).toString(), 'third')
+      assert.equal(await fsp.readFile(session.localPath, 'utf8'), 'published')
+    } else {
+      await until(() => current('S2')?.syncState === 'uploaded' && !pending(), 'idempotent convergence')
+      assert.equal(sftp.value(remote).toString(), target === 'newer' ? 'newer' : 'published')
+      assert.deepEqual(hiddenFiles(sftp), [])
+    }
+    assert.equal(sftp.calls.filter(c => c[0] === 'write').length, ['base', 'newer'].includes(target) ? 1 : 0)
+    if (target === 'published') assert.equal(current('S2').lastUpload.mode, 'recovery')
+  })
+}
+
+test('LINK-05 AC2: manual retry after readback lost checks content without a second write', async t => {
+  const { remote, sftp, current, save, retry, pending } = await offlineEditor(t)
+  sftp.failWhere('open', args => args[0] === remote && sftp.value(remote)?.toString() === 'saved', 'EPIPE')
+  await save('saved')
+  await until(() => current().syncState === 'offline', 'readback unavailable')
+  assert.equal(pending().sha256, sha256('saved')); assert.equal(current().canRetry, true)
+  sftp.clearFailures(); sftp.calls.length = 0
+  const result = await retry()
+  assert.equal(result.syncState, 'uploaded'); assert.equal(result.lastUpload.mode, 'recovery')
+  assert.equal(pending(), null); assert.equal(sftp.methods().includes('write'), false)
+})
+
+for (const [raw, code] of [['EROFS', 'EDITOR_PERMISSION_DENIED'], ['AUTH_FAILED', 'EDITOR_AUTH_FAILED']]) {
+  test('LINK-05 AC3: ' + raw + ' waits for explicit retry, even after new saves and reconnect', async t => {
+    const { remote, sftp, connections, current, reconnect, pending, save, retry } = await offlineEditor(t)
+    sftp.failPrefix('open', '/remote/.shelldock-', raw)
+    await save('blocked')
+    await until(() => current().syncState === 'error', 'permanent failure')
+    assert.equal(current().error.code, code); assert.equal(current().autoRetry, false)
+    connections.disconnect('S1')
+    await assert.rejects(retry(), { code: 'EDITOR_DISCONNECTED' })
+    sftp.clearFailures(); sftp.calls.length = 0
+    reconnect(); await save('latest')
+    await until(() => pending()?.sha256 === sha256('latest'), 'latest save retained')
+    assert.equal(pending().code, code); assert.equal(sftp.calls.length, 0)
+    assert.equal((await retry()).syncState, 'uploaded'); assert.equal(pending(), null)
+    assert.equal(sftp.value(remote).toString(), 'latest')
+  })
+}
+
+test('LINK-05 AC3: end inside debounce retains file and pending row; reopening requires manual review', async t => {
+  const { session, service, save, pending, sftp, remote } = await offlineEditor(t, { debounceMs: 1000 })
+  await save('last saved bytes')
+  const ended = await service.act({ id: session.id, action: 'end' })
+  assert.equal(ended.cleanup.preserved, true)
+  await service.act({ id: session.id, action: 'cleanup' })
+  assert.equal(pending().sha256, sha256('last saved bytes'))
+  assert.equal(await fsp.readFile(session.localPath, 'utf8'), 'last saved bytes')
+  const reopened = await service.open({ sessionId: 'S1', path: remote })
+  assert.equal(reopened.session.canRetry, true); assert.equal(reopened.session.autoRetry, false)
+  assert.equal(sftp.value(remote).toString(), 'base')
+  assert.equal((await service.act({ id: reopened.session.id, action: 'retry' })).syncState, 'uploaded')
+  assert.equal(pending(), null)
+})
+
+test('LINK-05 AC3: shutdown before debounce keeps the real SQLite journal and local bytes after restart', async t => {
+  const { service, connections, session, save, store, root, remote } = await offlineEditor(t, { debounceMs: 1000 })
+  connections.disconnect('S1'); await save('shutdown'); await service.dispose()
+  assert.equal(connections.listeners.size, 0)
+  store.close()
+  const reopened = openShellDockStore({ dataDir: path.join(path.dirname(root), 'data') })
+  try {
+    const workspace = createManagedWorkspace({ store: reopened, root })
+    const mapping = await workspace.inspect(WS_HOST_A, remote)
+    assert.equal(mapping.baseline.sha256, sha256('base'))
+    assert.equal(workspace.getPending(mapping.id).sha256, sha256('shutdown'))
+    assert.equal(await fsp.readFile(session.localPath, 'utf8'), 'shutdown')
+  } finally { reopened.close() }
+})

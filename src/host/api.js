@@ -76,12 +76,17 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
     }
     publish('session', event)
   })
+  let closing = null
   const closeEvents = () => {
+    if (closing) return closing
     unsubscribeSessions?.()
     for (const job of pendingExec) job.cancel()
-    try { void editorService?.dispose?.() } catch { /* editor cleanup is best effort on shutdown */ }
+    let editorClosed
+    try { editorClosed = editorService?.dispose?.() } catch { /* best effort on shutdown */ }
     for (const client of listeners) { try { client.end() } catch {} }
     listeners.clear()
+    closing = Promise.resolve(editorClosed).catch(() => logger?.warn?.('external editor: final save check failed'))
+    return closing
   }
   const openEvents = (req, res) => {
     res.writeHead(200, { ...headers, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'Content-Encoding': 'identity' }); res.flushHeaders?.(); res.write('retry: 1500\n: shelldock catalog events\n\n')
@@ -93,9 +98,10 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
   const shelldockApi = async function (req, res) {
     try {
       const url = new URL(req.url || '/', 'http://shelldock.local'); let route = url.pathname.slice(PREFIX.length) || '/'; if (!route.startsWith('/')) route = '/' + route
+      if (req.method === 'GET' && route === '/health') return send(res, 200, { ok: true, service: 'shelldock', schemaVersion: SCHEMA_VERSION, ready: !closing && !store.closed })
+      if (closing) return send(res, 503, { ok: false, error: { code: 'SERVICE_CLOSING', message: 'ShellDock 正在关闭。' } })
       if (route === '/events') { if (req.method !== 'GET') return send(res, 405, { ok:false, error:{ code:'METHOD_NOT_ALLOWED', message:'事件流仅支持 GET' } }); openEvents(req, res); return }
       if (req.method === 'GET') {
-        if (route === '/health') return send(res, 200, { ok: true, service: 'shelldock', schemaVersion: SCHEMA_VERSION, ready: !store.closed })
         if (route === '/bootstrap') return send(res, 200, { ok: true, schemaVersion: SCHEMA_VERSION, settings: store.settingsSnapshot(), layout: store.layoutSnapshot(), archives: store.listArchives(), backups: store.listBackups(), ...(await catalog.bootstrap(url.searchParams.get('includeDeleted') === '1')) })
         if (route === '/catalog') return send(res, 200, { ok: true, ...(await catalog.bootstrap(url.searchParams.get('includeDeleted') === '1')) })
         if (route === '/sessions') return send(res, 200, { ok: true, sessions: catalog.getSessions() })

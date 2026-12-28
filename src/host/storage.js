@@ -68,6 +68,14 @@ CREATE TABLE IF NOT EXISTS workspace_mappings (
   UNIQUE(connection_id, canonical_path)
 );
 CREATE INDEX IF NOT EXISTS workspace_mappings_connection ON workspace_mappings(connection_id, canonical_path);
+CREATE TABLE IF NOT EXISTS workspace_pending (
+  mapping_id TEXT PRIMARY KEY NOT NULL REFERENCES workspace_mappings(id),
+  sha256 TEXT NOT NULL CHECK(length(sha256)=64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
+  size INTEGER NOT NULL CHECK(size >= 0), generation INTEGER NOT NULL CHECK(generation >= 0),
+  state TEXT NOT NULL CHECK(state IN ('saved','queued','uploading','offline','error','conflict')),
+  code TEXT CHECK(code GLOB 'EDITOR_[A-Z]*' AND code NOT GLOB '*[^A-Z0-9_]*' AND length(code) <= 96),
+  updated_at TEXT NOT NULL
+);
 `
 
 const SCHEMA = `

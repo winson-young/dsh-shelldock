@@ -318,3 +318,116 @@ test('LINK-04 rejects invalid requests, foreign and redirected conflict director
   await assert.rejects(workspace.saveConflictCopy(input), { code: 'WORKSPACE_METADATA_CORRUPT' })
   assert.equal(fs.existsSync(directory), false)
 })
+
+test('LINK-05 upgrades an existing v3 store and reopens the latest private save without adopting remote changes', async t => {
+  const { workspace, store, dataDir, stores } = await fixture(t)
+  const request = { connectionId: UUID_A, remotePath: '/srv/notes.txt', bytes: Buffer.from('base'), size: 4, mtime: 10 }
+  const first = await workspace.prepareCopy(request)
+  const id = first.mappingId
+  store.db.exec('DROP TABLE workspace_pending') // Pre-LINK-05 database, including a mapping and feature version.
+  store.close()
+  const upgraded = openShellDockStore({ dataDir }); stores.push(upgraded)
+  const stamp = '2026-10-10T12:00:00.000Z'
+  const ws = createManagedWorkspace({ store: upgraded, now: () => stamp })
+  assert.equal(upgraded.db.prepare('PRAGMA user_version').get().user_version, 3)
+  assert.equal(upgraded.meta('feature_schema_version'), '1')
+  assert.equal(ws.getPending(id), null)
+  assert.deepEqual(upgraded.db.prepare('PRAGMA table_info(workspace_pending)').all().map(row => row.name),
+    ['mapping_id', 'sha256', 'size', 'generation', 'state', 'code', 'updated_at'])
+  await fsp.writeFile(first.path, 'edit')
+  ws.setPending({ id, sha256: sha256('edit'), size: 4, generation: 1, state: 'uploading' })
+  const local = Buffer.from('PRIVATE-CONTENT-FINAL')
+  await fsp.writeFile(first.path, local)
+  const pending = { id, sha256: sha256(local), size: local.length, generation: 2, state: 'offline', code: 'EDITOR_DISCONNECTED' }
+  ws.setPending({ ...pending, path: first.path, bytes: local, error: 'RAW-ERROR-DETAIL' })
+  const rows = upgraded.db.prepare('SELECT * FROM workspace_pending').all()
+  assert.equal(rows.length, 1)
+  assert.deepEqual({ ...rows[0] }, { mapping_id: id, sha256: pending.sha256, size: local.length, generation: 2, state: 'offline', code: pending.code, updated_at: stamp })
+  upgraded.close()
+  const reopened = openShellDockStore({ dataDir }); stores.push(reopened)
+  const restored = createManagedWorkspace({ store: reopened })
+  assert.deepEqual(restored.getPending(id), pending)
+  for (const bytes of [Buffer.from('third version'), request.bytes, local]) {
+    const copy = await restored.prepareCopy({ ...request, bytes, size: bytes.length, mtime: 20 })
+    assert.deepEqual(copy, { ...first, reusedExisting: true, size: local.length, sha256: pending.sha256, pending })
+  }
+  assert.deepEqual((await restored.inspect(UUID_A, request.remotePath)).baseline, first.baseline)
+  assert.deepEqual(await fsp.readFile(first.path), local)
+  // A save while the watcher was down must not be mistaken for the persisted candidate.
+  const newer = Buffer.from('newer on disk')
+  await fsp.writeFile(first.path, newer)
+  const changed = await restored.prepareCopy({ ...request, bytes: local, size: local.length })
+  assert.deepEqual(changed, { ...first, reusedExisting: true, size: newer.length, sha256: sha256(newer), pending })
+  if (process.platform === 'win32') assert.equal((await securePrivateDirectory(first.directory)).secured, true)
+  else assert.equal((await fsp.stat(first.path)).mode & 0o777, 0o600)
+})
+
+test('LINK-05 commits baseline and matching acknowledgement atomically, even when a newer generation arrives', async t => {
+  const { workspace, store } = await fixture(t)
+  const request = { connectionId: UUID_A, remotePath: '/srv/ack', bytes: Buffer.from('old'), size: 3 }
+  const { mappingId: id } = await workspace.prepareCopy(request)
+  const previous = { id, sha256: sha256('v1'), size: 2, generation: 1, state: 'uploading' }
+  const latest = { id, sha256: sha256('v2'), size: 2, generation: 2, state: 'queued', code: null }
+  workspace.setPending(previous)
+  const ack = workspace.recordBaseline({ ...previous, clearPending: true })
+  workspace.setPending(latest)
+  const { baseline } = await ack
+  assert.deepEqual(workspace.getPending(id), latest)
+  store.db.exec(`CREATE TEMP TRIGGER fail_ack BEFORE DELETE ON workspace_pending BEGIN SELECT RAISE(ABORT, 'ack rollback'); END`)
+  await assert.rejects(workspace.recordBaseline({ ...latest, clearPending: true }), /ack rollback/)
+  store.db.exec('DROP TRIGGER fail_ack')
+  assert.deepEqual((await workspace.inspect(UUID_A, request.remotePath)).baseline, baseline)
+  assert.deepEqual(workspace.getPending(id), latest)
+  await workspace.recordBaseline(latest)
+  assert.deepEqual(workspace.getPending(id), latest)
+  await workspace.recordBaseline({ ...latest, clearPending: true, mtime: 0 })
+  assert.equal(workspace.getPending(id), null)
+  assert.deepEqual((await workspace.inspect(UUID_A, request.remotePath)).baseline, { sha256: latest.sha256, size: 2, mtime: 0 })
+})
+
+test('LINK-05 cannot release or recreate a pending copy, nor bypass private directory checks', async t => {
+  const { workspace, store } = await fixture(t)
+  const request = { connectionId: UUID_A, remotePath: '/srv/retained', bytes: Buffer.from('base'), size: 4 }
+  const copy = await workspace.prepareCopy(request)
+  const id = copy.mappingId
+  await fsp.writeFile(copy.path, 'local')
+  const pending = { id, sha256: sha256('local'), size: 5, generation: 1, state: 'error', code: 'EDITOR_PERMISSION_DENIED' }
+  workspace.setPending(pending)
+  const denied = createManagedWorkspace({ store, protectDirectory: async directory => ({ secured: directory !== copy.directory }) })
+  await assert.rejects(denied.prepareCopy(request), { code: 'WORKSPACE_PRIVATE_FAILED' })
+  await assert.rejects(workspace.releaseMapping(id), { code: 'WORKSPACE_PENDING_EXISTS' })
+  assert.equal((await workspace.inspect(UUID_A, request.remotePath)).copyState, 'copy_present')
+  assert.equal(await fsp.readFile(copy.path, 'utf8'), 'local')
+  await fsp.unlink(copy.path)
+  await assert.rejects(workspace.prepareCopy(request), { code: 'WORKSPACE_COPY_MISSING' })
+  assert.equal(fs.existsSync(copy.path), false)
+  assert.deepEqual(workspace.getPending(id), pending)
+  assert.equal(workspace.clearPending(id), true)
+  assert.equal(workspace.getPending(id), null)
+  assert.equal((await workspace.releaseMapping(id)).released, true)
+  assert.equal((await workspace.prepareCopy(request)).reusedExisting, false)
+})
+
+test('LINK-05 validates metadata on write and read, rejects raw errors and fails closed on corruption', async t => {
+  const { workspace, store } = await fixture(t)
+  const request = { connectionId: UUID_A, remotePath: '/srv/check', bytes: Buffer.alloc(0), size: 0 }
+  const { mappingId: id } = await workspace.prepareCopy(request)
+  const pending = { id, sha256: sha256(''), size: 0, generation: 0, state: 'saved' }
+  for (const state of ['saved', 'queued', 'uploading', 'offline', 'error', 'conflict']) {
+    workspace.setPending({ ...pending, state })
+    assert.deepEqual(workspace.getPending(id), { ...pending, state, code: null })
+  }
+  for (const call of [workspace.getPending, workspace.clearPending]) assert.throws(() => call('../bad'), { code: 'WORKSPACE_MAPPING_INVALID' })
+  assert.throws(() => workspace.setPending({ ...pending, id: sha256('missing') }), { code: 'WORKSPACE_MAPPING_NOT_FOUND' })
+  for (const override of [
+    { sha256: 'bad' }, { size: -1 }, { generation: 1.5 }, { generation: -1 }, { generation: Number.MAX_SAFE_INTEGER + 1 },
+    { state: 'synced' }, { code: 'EACCES' }, { code: 'EDITOR_bad' }, { code: 'EDITOR_' }, { code: 'EDITOR_ERROR /private/path' },
+  ]) assert.throws(() => workspace.setPending({ ...pending, ...override }), { code: 'WORKSPACE_PENDING_INVALID' })
+  store.failNext('workspace-pending-set')
+  assert.throws(() => workspace.setPending(pending), { code: 'INJECTED_FAILURE' })
+  assert.deepEqual(workspace.getPending(id), { ...pending, state: 'conflict', code: null })
+  store.db.prepare('UPDATE workspace_pending SET generation=? WHERE mapping_id=?').run(1.5, id)
+  assert.throws(() => workspace.getPending(id), { code: 'WORKSPACE_METADATA_CORRUPT' })
+  await assert.rejects(workspace.prepareCopy(request), { code: 'WORKSPACE_METADATA_CORRUPT' })
+  assert.equal(store.db.prepare('SELECT count(*) AS n FROM workspace_pending').get().n, 1)
+})

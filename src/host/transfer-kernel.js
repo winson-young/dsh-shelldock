@@ -432,7 +432,11 @@ export async function replaceRemoteFile({ sftp, bytes, target, sha256 = null, ho
       if (Number.isFinite(previous.uid) && (!stagedKnown || (Number.isFinite(staged?.uid) && previous.uid !== staged.uid))) attrs.uid = previous.uid
       if (Number.isFinite(previous.gid) && (!stagedKnown || (Number.isFinite(staged?.gid) && previous.gid !== staged.gid))) attrs.gid = previous.gid
       try { await sftpCall(sftp, 'setstat', part, attrs) }
-      catch { throw kernelError('TRANSFER_METADATA_PRESERVE_FAILED', '无法在发布前保留远端原文件的权限或属主，取消覆盖') }
+      catch (cause) {
+        const error = kernelError('TRANSFER_METADATA_PRESERVE_FAILED', '无法在发布前保留远端原文件的权限或属主，取消覆盖')
+        Object.defineProperty(error, 'cause', { value: cause })
+        throw error
+      }
     }
 
     const beforePublish = async () => {

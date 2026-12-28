@@ -28,14 +28,15 @@ export function apply(ctx) {
       const handler = createApiHandler({ store, connections, terminal, transfers, monitor, logger: ctx.logger })
       try { disposeRoute = ctx.webServer.register({ kind: 'prefix', path: SHELLDOCK_API_PREFIX, auth: 'required', handler }) }
       catch (error) { handler.dispose(); throw error }
-      return () => {
+      return async () => {
         try { disposeRoute?.() } finally {
-          handler.dispose();
+          const editorClosed = handler.dispose()
           try { terminal?.dispose() } catch {}
           try { monitor?.dispose() } catch {}
           try { void transfers?.dispose?.() } catch {}
           try { void connections?.dispose?.() } catch {}
-          store.close()
+          // Keep SQLite open for the last save, even if its debounce timer had not fired.
+          try { await editorClosed } finally { store.close() }
         }
       }
     } catch (error) {

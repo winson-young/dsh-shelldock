@@ -94,6 +94,30 @@ function host(name, port, keepaliveSeconds, jump = null) {
     options:{ terminal:{ keepaliveSeconds }, exec:{ enabled:false }, jump:{ hostId:jump?.id ?? null } } }
 }
 
+test('LINK-05: only a successful target session notifies listeners, with live lookups during the callback', async t => {
+  const clients = []
+  const service = fixture(t, { sshClientFactory:() => {
+    const client = fakeClient()
+    client.forwardOut = (address, port, dest, destPort, done) => done(null, {})
+    if (clients.length === 1) client.connect = () => client.emit('error', Object.assign(new Error('denied'), { level:'client-authentication' }))
+    clients.push(client)
+    return client
+  } })
+  const jump = await service.saveHost(host('jump', 22, 0))
+  const target = await service.saveHost(host('target', 2222, 0, jump))
+  const events = []
+  service.onSessionEvent(event => events.push({
+    event, hostId:service.getSessionHostId(event.sessionId), client:service.getSessionClient(event.sessionId)
+  }))
+  await assert.rejects(service.connect({ id:target.id }), { code:'SSH_AUTH_FAILED' })
+  assert.deepEqual(events, [])
+  const session = await service.connect({ id:target.id })
+  assert.equal(events.length, 1)
+  assert.deepEqual(events[0].event, { type:'session', status:'connected', sessionId:session.sessionId, hostId:target.id, at:session.connectedAt })
+  assert.equal(events[0].hostId, target.id)
+  assert.equal(events[0].client, clients.at(-1))
+})
+
 test('SES-06: timeout removes a live session immediately, even without close; stale callbacks cannot affect reconnect', async t => {
   const service = fixture(t, { sshClientFactory:fakeClient })
   const target = await service.saveHost(host('direct', 22, 1))
@@ -107,12 +131,13 @@ test('SES-06: timeout removes a live session immediately, even without close; st
   t.mock.timers.tick(1000)
   assert.equal(client.destroyed, true)
   assert.deepEqual(service.getSessions(), [])
-  assert.equal(events[0].reason, 'keepalive-timeout')
-  assert.equal(events[0].sessionId, first.sessionId)
+  assert.equal(events[1].reason, 'keepalive-timeout')
+  assert.equal(events[1].sessionId, first.sessionId)
   const next = await service.connect({ id:target.id })
   client._callbacks.shift()(true)
   client.emit('close')
-  assert.equal(events.length, 1)
+  assert.deepEqual(events.map(event => event.status), ['connected', 'disconnected', 'connected'])
+  assert.equal(events[2].sessionId, next.sessionId)
   const replacement = service.getSessionClient(next.sessionId)
   await service.disconnect(next)
   t.mock.timers.tick(10000)

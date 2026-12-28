@@ -187,9 +187,8 @@
 
 /* Stage 04.7 external editor sessions: per-file marker, readable state panel and explicit actions. */
 .xd-editor-mark { display:inline-block; margin-left:7px; padding:1px 6px; border:1px solid #64d8cc66; border-radius:999px; background:#0f2b3044; color:#9fe6d8; font-size:10px; line-height:1.6; white-space:nowrap; vertical-align:middle; }
-.xd-editor-mark[data-editor-state="uploaded"] { border-color:#7ee0a466; color:#9df0bb; }
-.xd-editor-mark[data-editor-state="conflict"], .xd-editor-mark[data-editor-state="error"] { border-color:#ff7d8777; color:#ffb0ba; background:#2a141a55; }
-.xd-editor-mark[data-editor-state="uploading"] { border-color:#f0b96577; color:#ffd79b; }
+.xd-editor-mark[data-editor-sync-state="uploaded"] { border-color:#7ee0a466; color:#9df0bb; }
+.xd-editor-mark[data-editor-sync-state="conflict"], .xd-editor-mark[data-editor-sync-state="error"] { border-color:#ff7d8777; color:#ffb0ba; background:#2a141a55; }
 /* Session stack has its own bounded scroller so many editors never push the file table out of the pane. */
 .xd-files .xd-editor-panel { flex:0 1 auto; min-height:0; max-height:min(38%,280px); display:flex; flex-direction:column; gap:6px; margin-top:6px; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
 .xd-files .xd-editor-scope-note { flex:none; padding:6px 9px; border:1px solid #83b9c533; border-radius:7px; background:#0a1b2a99; color:#a8c9ce; font-size:11px; line-height:1.65; overflow-wrap:anywhere; }
@@ -210,6 +209,9 @@
 .xd-files .xd-editor-name { font-size:12px; color:#dff1f6; overflow-wrap:anywhere; }
 .xd-files .xd-editor-state { font-size:10.5px; padding:1px 6px; border-radius:999px; border:1px solid #64d8cc66; color:#9fe6d8; }
 .xd-files .xd-editor-conflict .xd-editor-state, .xd-files .xd-editor-error .xd-editor-state, .xd-files .xd-editor-ended .xd-editor-state { border-color:#ff7d8777; color:#ffb0ba; }
+.xd-files .xd-editor-uploaded .xd-editor-state { border-color:#7ee0a466; color:#9df0bb; }
+.xd-files .xd-editor-mark:is([data-editor-sync-state="offline"], [data-editor-sync-state="queued"], [data-editor-sync-state="uploading"]),
+.xd-files :is(.xd-editor-offline, .xd-editor-queued, .xd-editor-uploading) .xd-editor-state,
 .xd-files .xd-editor-session[data-local-missing] .xd-editor-state, .xd-files .xd-editor-mark[data-local-missing] { border-color:#f0b96577; color:#ffd79b; }
 .xd-files .xd-editor-path { font-family:'Cascadia Mono',Consolas,monospace; font-size:10.5px; color:#89a8ae; overflow-wrap:anywhere; }
 .xd-files .xd-editor-message { font-size:11.5px; line-height:1.6; color:#cfe3ec; overflow-wrap:anywhere; }

@@ -1839,25 +1839,34 @@
     return { start: 0, end: dot > 0 ? dot : text.length };
   }
   var EDITOR_STATE_LABELS = Object.freeze({ editing: "\u7B49\u5F85\u4FDD\u5B58", uploading: "\u56DE\u4F20\u4E2D", uploaded: "\u5DF2\u56DE\u4F20", conflict: "\u51B2\u7A81", error: "\u5931\u8D25", ended: "\u5DF2\u7ED3\u675F" });
+  var EDITOR_SYNC_LABELS = { ...EDITOR_STATE_LABELS, saved: "\u672C\u5730\u5DF2\u4FDD\u5B58", queued: "\u7B49\u5F85\u4E0A\u4F20", uploading: "\u4E0A\u4F20\u4E2D", uploaded: "\u5DF2\u540C\u6B65", error: "\u5931\u8D25 \xB7 \u9700\u5904\u7406" };
+  function editorSyncState(session) {
+    return session?.syncState || session?.state;
+  }
   function externalEditorStateLabel(session) {
     if (!session) return "";
-    if (session.state === "ended") {
+    const state = editorSyncState(session);
+    if (state === "ended") {
+      if (session.cleanup?.preserved) return session.recoveryPending ? "\u5DF2\u7ED3\u675F\uFF08\u672C\u5730\u5DF2\u4FDD\u7559\xB7\u8FDC\u7AEF\u5F85\u6E05\u7406\uFF09" : "\u5DF2\u7ED3\u675F\uFF08\u672C\u5730\u5DF2\u4FDD\u7559\uFF09";
       const localFailed = session.cleanup && session.cleanup.removed === false;
       if (session.recoveryPending === true) return localFailed ? "\u5DF2\u7ED3\u675F\uFF08\u6E05\u7406\u5931\u8D25\xB7\u8FDC\u7AEF\u5F85\u6E05\u7406\uFF09" : "\u5DF2\u7ED3\u675F\uFF08\u8FDC\u7AEF\u5F85\u6E05\u7406\uFF09";
       return localFailed ? "\u5DF2\u7ED3\u675F\uFF08\u6E05\u7406\u5931\u8D25\uFF09" : "\u5DF2\u7ED3\u675F";
     }
-    if (session.localMissing) return session.state === "conflict" ? "\u51B2\u7A81 \xB7 \u672C\u5730\u7F3A\u5931" : session.state === "error" ? "\u5931\u8D25 \xB7 \u672C\u5730\u7F3A\u5931" : "\u672C\u5730\u7F3A\u5931";
-    if (session.pendingSave && session.state === "uploading") return "\u56DE\u4F20\u4E2D \xB7 \u65B0\u7248\u5F85\u56DE\u4F20";
-    if (session.state === "uploaded" && session.recoveryPending === true) return "\u5DF2\u56DE\u4F20\uFF08\u5F85\u6E05\u7406\uFF09";
-    return EDITOR_STATE_LABELS[session.state] || String(session.state || "\u672A\u77E5\u72B6\u6001");
+    if (session.localMissing) return state === "conflict" ? "\u51B2\u7A81 \xB7 \u672C\u5730\u7F3A\u5931" : state === "error" ? "\u5931\u8D25 \xB7 \u672C\u5730\u7F3A\u5931" : "\u672C\u5730\u7F3A\u5931";
+    if (state === "offline") return session.autoRetry ? "\u79BB\u7EBF \xB7 \u7B49\u5F85\u91CD\u8BD5" : "\u79BB\u7EBF \xB7 \u9700\u624B\u52A8\u91CD\u8BD5";
+    const label = (session.syncState ? EDITOR_SYNC_LABELS : EDITOR_STATE_LABELS)[state] || String(state || "\u672A\u77E5\u72B6\u6001");
+    if (session.pendingSave && state === "uploading") return label + " \xB7 \u65B0\u7248\u5F85\u56DE\u4F20";
+    if (state === "uploaded" && session.recoveryPending) return label + "\uFF08\u5F85\u6E05\u7406\uFF09";
+    return label;
   }
   function externalEditorMessage(session) {
     if (!session) return "";
-    const state = session.state;
+    const state = editorSyncState(session);
     if (state === "ended") {
       const cleanup = session.cleanup || {};
       if (cleanup.shared) return "\u672C\u6807\u7B7E\u5DF2\u7ED3\u675F\u7F16\u8F91\u3002\u5176\u4ED6\u6807\u7B7E\u4ECD\u5728\u4F7F\u7528\u8BE5\u526F\u672C\uFF0C\u5C06\u7EE7\u7EED\u76D1\u770B\u3002";
       const remotePending = session.recoveryPending === true ? "\u4E0A\u6B21\u56DE\u4F20\u7684\u8FDC\u7AEF\u4E34\u65F6\u5907\u4EFD/\u6062\u590D\u4E8B\u52A1\u4ECD\u5F85\u91CD\u8BD5\u6E05\u7406\uFF0C\u4E0D\u4F1A\u91CD\u65B0\u542F\u52A8\u76D1\u89C6\u6216\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002" : "";
+      if (cleanup.preserved) return "\u5DF2\u7ED3\u675F\u7F16\u8F91\uFF0C\u672C\u5730\u526F\u672C\u548C\u5F85\u4E0A\u4F20\u4FE1\u606F\u5DF2\u4FDD\u7559\u3002\u5DF2\u505C\u6B62\u76D1\u770B\uFF0C\u4E0D\u4F1A\u7EE7\u7EED\u4E0A\u4F20\u3002" + remotePending;
       if (cleanup.removed === true) return "\u5DF2\u7ED3\u675F\u7F16\u8F91\u5E76\u6E05\u7406\u4E34\u65F6\u526F\u672C\u3002" + remotePending;
       if (cleanup.removed === false) return "\u5DF2\u7ED3\u675F\u7F16\u8F91\uFF0C\u4F46\u6E05\u7406\u4E34\u65F6\u526F\u672C\u5931\u8D25\uFF1A" + (cleanup.error && cleanup.error.message || "\u672A\u77E5\u539F\u56E0") + "\uFF08\u4E34\u65F6\u76EE\u5F55\u5DF2\u4FDD\u7559\uFF0C\u53EF\u518D\u6B21\u6E05\u7406\uFF09\u3002" + remotePending;
       return "\u5DF2\u7ED3\u675F\u7F16\u8F91\u3002" + remotePending;
@@ -1867,10 +1876,22 @@
       return "\u672C\u5730\u526F\u672C\u7F3A\u5931\uFF0C\u4E0D\u4F1A\u5220\u9664\u8FDC\u7AEF\u6587\u4EF6\u3002\u8BF7\u628A\u6587\u4EF6\u4FDD\u5B58\u56DE\u539F\u4F4D\u7F6E\uFF0C\u6216\u7ED3\u675F\u7F16\u8F91\u3002" + detail;
     }
     if (state === "conflict") return session.conflict && session.conflict.message || "\u8FDC\u7AEF\u5185\u5BB9\u5728\u6253\u5F00\u540E\u5DF2\u53D8\u5316\uFF0C\u672A\u56DE\u4F20\uFF1B\u672C\u5730\u526F\u672C\u4FDD\u7559\u3002";
-    if (state === "error") return session.error && session.error.message || "\u56DE\u4F20\u5931\u8D25\uFF0C\u8FDC\u7AEF\u539F\u5185\u5BB9\u672A\u88AB\u66FF\u6362\u3002";
+    if (state === "offline") {
+      const detail = session.error?.message || (session.dirty ? "\u672C\u5730\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u5C1A\u672A\u786E\u8BA4\u540C\u6B65\u3002" : "\u540C\u6B65\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\u3002");
+      return detail + (session.autoRetry ? "\u4EC5\u5728\u91CD\u8FDE\u540C\u4E00\u5DF2\u4FDD\u5B58\u8FDE\u63A5\u540E\u81EA\u52A8\u91CD\u8BD5\u3002\u5C06\u5148\u6838\u5BF9\u8FDC\u7AEF\uFF0C\u53EA\u540C\u6B65\u672C\u5730\u6700\u65B0\u4FDD\u5B58\u7684\u7248\u672C\u3002" : "\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\uFF0C\u8BF7\u6062\u590D\u8FDE\u63A5\u540E\u624B\u52A8\u91CD\u8BD5\u3002");
+    }
+    if (state === "error") {
+      const detail = session.error?.message || (session.dirty ? "\u540C\u6B65\u5931\u8D25\uFF0C\u672C\u5730\u526F\u672C\u4FDD\u7559\u3002" : "\u540C\u6B65\u5931\u8D25\u3002");
+      if (session.error?.code === "EDITOR_AUTH_FAILED") return detail + " \u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002\u8BF7\u6838\u5BF9\u9274\u6743\u51ED\u636E\uFF0C\u91CD\u65B0\u8FDE\u63A5\u540E\u624B\u52A8\u91CD\u8BD5\u3002";
+      if (session.error?.code === "EDITOR_PERMISSION_DENIED") return detail + " \u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002\u8BF7\u786E\u8BA4\u5199\u5165\u6743\u9650\u540E\u624B\u52A8\u91CD\u8BD5\u3002";
+      return detail;
+    }
+    if (state === "saved") return "\u4FEE\u6539\u5DF2\u4FDD\u5B58\u5230\u672C\u5730\u526F\u672C\uFF0C\u5C1A\u672A\u4E0A\u4F20\u5230\u8FDC\u7AEF\u3002";
+    if (state === "queued") return "\u6700\u65B0\u4FDD\u5B58\u7684\u7248\u672C\u6B63\u5728\u7B49\u5F85\u4E0A\u4F20\uFF0C\u4E0A\u4F20\u524D\u5C06\u6838\u5BF9\u8FDC\u7AEF\u5185\u5BB9\u3002";
     if (state === "uploading" && session.pendingSave) return "\u5F53\u524D\u56DE\u4F20\u5B8C\u6210\u540E\uFF0C\u5C06\u6838\u5BF9\u5E76\u56DE\u4F20\u6700\u65B0\u4FDD\u5B58\u7684\u7248\u672C\u3002";
     if (state === "uploading") return "\u6B63\u5728\u628A\u4FDD\u5B58\u540E\u7684\u672C\u5730\u526F\u672C\u56DE\u4F20\u5230\u8FDC\u7AEF\u539F\u8DEF\u5F84\u2026";
     if (state === "uploaded" && session.recoveryPending === true) return "\u8FDC\u7AEF\u5185\u5BB9\u5DF2\u53D1\u5E03\uFF0C\u4E34\u65F6\u5907\u4EFD\u6E05\u7406\u5F85\u91CD\u8BD5\uFF1B\u4E0D\u4F1A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002\u8BF7\u4FDD\u6301\u8FDE\u63A5\u540E\u91CD\u8BD5\u6E05\u7406\u3002" + (session.uploadedAt ? "\u6700\u8FD1\u56DE\u4F20\uFF1A" + String(session.uploadedAt) : "");
+    if (state === "uploaded" && session.lastUpload?.mode === "recovery") return "\u5DF2\u6838\u5BF9\u8FDC\u7AEF\u5185\u5BB9\u4E0E\u672C\u5730\u4FDD\u5B58\u7684\u7248\u672C\u4E00\u81F4\uFF0C\u672A\u91CD\u590D\u56DE\u4F20\u3002\u7EE7\u7EED\u89C2\u5BDF\u540E\u7EED\u4FDD\u5B58\u3002";
     if (state === "uploaded") return "\u5DF2\u56DE\u4F20\u8FDC\u7AEF\u5E76\u66F4\u65B0\u57FA\u7EBF\uFF0C\u7EE7\u7EED\u89C2\u5BDF\u540E\u7EED\u4FDD\u5B58\u3002" + (session.uploadedAt ? "\u6700\u8FD1\u56DE\u4F20\uFF1A" + String(session.uploadedAt) : "");
     return "\u7B49\u5F85\u5916\u90E8\u7F16\u8F91\u5668\u4FDD\u5B58\u3002\u5185\u5BB9\u53D8\u5316\u540E\u7EA6 " + (session.debounceMs || 500) + " \u6BEB\u79D2\u5185\u6CA1\u6709\u65B0\u4FEE\u6539\uFF0C\u5C31\u4F1A\u5C1D\u8BD5\u81EA\u52A8\u56DE\u4F20\u3002";
   }
@@ -1904,8 +1925,8 @@
     return session?.state === "conflict" && backup?.kind === "saveAs" && backup.id && backup.id !== previous?.backup?.id;
   }
   function externalEditorRetryOutcome(session, previousSession) {
-    const state = session && session.state;
-    const previousCleanupOnly = Boolean(previousSession && (previousSession.state === "uploaded" || previousSession.state === "ended") && previousSession.recoveryPending === true);
+    const state = editorSyncState(session);
+    const previousCleanupOnly = previousSession?.recoveryPending === true && ["uploaded", "ended"].includes(editorSyncState(previousSession));
     if (state === "ended") {
       if (session.recoveryPending === true) return "pending-cleanup";
       return previousCleanupOnly ? "cleanup-ended" : "unsuccessful";
@@ -1917,11 +1938,12 @@
     return "uploaded";
   }
   function externalEditorActionNotice(action, session, previousSession = null) {
-    const state = session && session.state;
+    const state = editorSyncState(session);
     const label = externalEditorStateLabel(session);
     if (action === "saveAs") return savedConflictCopy(session, previousSession) ? "\u5DF2\u53E6\u5B58\u672C\u5730\u51B2\u7A81\u526F\u672C\u300C" + session.backup.name + "\u300D\u3002\u8FDC\u7AEF\u548C\u57FA\u7EBF\u672A\u66F4\u6539\uFF0C\u4F1A\u8BDD\u4ECD\u5904\u4E8E\u51B2\u7A81\u72B6\u6001\u3002" : "\u672A\u786E\u8BA4\u53E6\u5B58\u6210\u529F\uFF0C\u8BF7\u91CD\u65B0\u67E5\u770B\u5DEE\u5F02\u3002" + externalEditorMessage(session);
     if (action === "revealBackup") return "\u5DF2\u8BF7\u6C42\u5728\u8FD0\u884C ShellDock \u7684\u5BBF\u4E3B\u7535\u8111\u4E0A\u5B9A\u4F4D\u5907\u4EFD\u3002";
     if (action === "overwrite") {
+      if (state === "uploaded" && session.lastUpload?.mode === "recovery") return externalEditorMessage(session);
       if (state === "uploaded" && previousSession?.conflict?.remoteMissing) return "\u5DF2\u7528\u672C\u5730\u526F\u672C\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\uFF0C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002";
       if (state === "uploaded") return "\u5DF2\u6309\u786E\u8BA4\u7528\u672C\u5730\u526F\u672C\u8986\u76D6\u8FDC\u7AEF\u539F\u8DEF\u5F84\uFF0C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002";
       if (state === "conflict" && session.conflict?.code === "EDITOR_VERIFY_MISMATCH") return "\u8986\u76D6\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\u3002" + externalEditorMessage(session);
@@ -1940,15 +1962,17 @@
         const outcome = externalEditorRetryOutcome(session, previousSession);
         if (outcome === "cleanup") return "\u5DF2\u6E05\u7406\u4E0A\u6B21\u56DE\u4F20\u7559\u4E0B\u7684\u4E34\u65F6\u5907\u4EFD\uFF1B\u8FDC\u7AEF\u5185\u5BB9\u4FDD\u6301\u6B64\u524D\u5DF2\u786E\u8BA4\u7684\u56DE\u4F20\u7ED3\u679C\uFF0C\u672A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\uFF0C\u4E5F\u672A\u6539\u5199\u57FA\u7EBF\u3002";
         if (outcome === "cleanup-ended") return "\u5DF2\u6E05\u7406\u4E0A\u6B21\u56DE\u4F20\u7559\u4E0B\u7684\u8FDC\u7AEF\u4E34\u65F6\u5907\u4EFD\u5E76\u5B8C\u6210\u6062\u590D\u4E8B\u52A1\uFF1B\u7F16\u8F91\u4FDD\u6301\u5DF2\u7ED3\u675F\uFF0C\u672A\u91CD\u542F\u76D1\u89C6\uFF0C\u4E5F\u672A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002";
-        if (outcome === "recovery") return "\u5DF2\u786E\u8BA4\u4E0A\u6B21\u5DF2\u63D0\u4EA4\u7684\u56DE\u4F20\u5185\u5BB9\u5E76\u5B8C\u6210\u6062\u590D\u6E05\u7406\uFF1B\u672A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002";
+        if (outcome === "recovery") return "\u5DF2\u786E\u8BA4\u4E0A\u6B21\u5DF2\u63D0\u4EA4\u7684\u56DE\u4F20\u5185\u5BB9\u4E0E\u672C\u5730\u4FDD\u5B58\u7684\u7248\u672C\u4E00\u81F4\uFF0C\u672A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002";
         if (outcome === "pending-cleanup") return state === "ended" ? "\u8FDC\u7AEF\u4E34\u65F6\u5907\u4EFD\u6E05\u7406\u4ECD\u5F85\u91CD\u8BD5\uFF0C\u7F16\u8F91\u4FDD\u6301\u5DF2\u7ED3\u675F\uFF1B\u4E0D\u4F1A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u6216\u91CD\u542F\u76D1\u89C6\u3002" : "\u672C\u5730\u5185\u5BB9\u5DF2\u56DE\u4F20\u5E76\u53D1\u5E03\uFF0C\u4F46\u4E34\u65F6\u5907\u4EFD\u6E05\u7406\u4ECD\u5F85\u91CD\u8BD5\uFF1B\u4E0D\u4F1A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002";
         if (state === "uploaded") return "\u5DF2\u91CD\u65B0\u56DE\u4F20\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002";
       }
       if (state === "conflict") return "\u91CD\u8BD5\u524D\u91CD\u65B0\u68C0\u67E5\u53D1\u73B0\u8FDC\u7AEF\u6216\u672C\u5730\u57FA\u7EBF\u5DF2\u53D8\u5316\uFF1A\u5DF2\u8F6C\u4E3A\u51B2\u7A81\u72B6\u6001\uFF0C\u672A\u8986\u76D6\u8FDC\u7AEF\u3002";
-      if (state === "error") return "\u91CD\u8BD5\u4ECD\u672A\u6210\u529F\uFF1A" + (session.error && session.error.message || "\u56DE\u4F20\u5931\u8D25");
+      if (state === "error") return "\u91CD\u8BD5\u4ECD\u672A\u6210\u529F\uFF1A" + externalEditorMessage(session);
+      if (state === "offline") return "\u91CD\u8BD5\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\u3002" + externalEditorMessage(session);
       return "\u91CD\u8BD5\u5C1A\u672A\u56DE\u4F20\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A" + label + "\uFF09\u3002" + externalEditorMessage(session);
     }
     if (action === "cleanup") {
+      if (state === "ended" && session.cleanup?.preserved) return externalEditorMessage(session);
       if (state === "ended" && session.cleanup && session.cleanup.removed === true) return "\u5DF2\u6E05\u7406\u4E34\u65F6\u526F\u672C\u3002";
       if (state === "ended" && session.cleanup && session.cleanup.removed === false) return "\u6E05\u7406\u4E34\u65F6\u526F\u672C\u5931\u8D25\uFF1A" + (session.cleanup.error && session.cleanup.error.message || "\u672A\u77E5\u539F\u56E0") + "\uFF08\u4E34\u65F6\u76EE\u5F55\u4ECD\u4FDD\u7559\uFF0C\u53EF\u518D\u6B21\u6E05\u7406\uFF09\u3002";
       return "\u6E05\u7406\u7ED3\u679C\u672A\u786E\u8BA4\uFF08\u5F53\u524D\u72B6\u6001\uFF1A" + label + "\uFF09\u3002" + (state === "ended" ? externalEditorMessage(session) : "\u672A\u6536\u5230\u4E34\u65F6\u526F\u672C\u5DF2\u5220\u9664\u7684\u786E\u8BA4\u3002");
@@ -1958,7 +1982,7 @@
     return "\u64CD\u4F5C\u7ED3\u679C\u672A\u786E\u8BA4\uFF08\u5F53\u524D\u72B6\u6001\uFF1A" + label + "\uFF09\u3002" + externalEditorMessage(session);
   }
   function externalEditorActionKind(action, session, previousSession = null) {
-    const state = session && session.state;
+    const state = editorSyncState(session);
     if (action === "saveAs") return savedConflictCopy(session, previousSession) ? "" : "error";
     if (action === "revealBackup") return "";
     if (action === "overwrite") return state === "uploaded" ? "" : "error";
@@ -1967,21 +1991,28 @@
     if (action === "cleanup") return state === "ended" && session.cleanup && session.cleanup.removed === true ? "" : "error";
     if (action === "end") {
       if (state !== "ended") return "error";
-      return session.cleanup && session.cleanup.removed === false ? "error" : "";
+      return session.cleanup?.removed === false && !session.cleanup.preserved ? "error" : "";
     }
-    return state === "error" || state === "conflict" ? "error" : "";
+    return state === "error" || state === "offline" || state === "conflict" ? "error" : "";
+  }
+  function editorRetryBlockedReason(session, state, cleanupOnly) {
+    if (session.localMissing && !cleanupOnly) return "\u8BF7\u5148\u6062\u590D\u672C\u5730\u526F\u672C";
+    if (session.retryBlockedReason) return session.retryBlockedReason;
+    if (session.disconnected) return "\u6240\u5C5E\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u8BF7\u5148\u5728\u539F\u6807\u7B7E\u91CD\u65B0\u8FDE\u63A5\u518D\u91CD\u8BD5\u3002";
+    if (session.canRetry === false || state === "offline" && !session.canRetry) return "\u6682\u65F6\u65E0\u6CD5\u91CD\u8BD5\uFF0C\u8BF7\u5148\u6062\u590D\u8FDE\u63A5\u6216\u7B49\u5F85\u5F53\u524D\u64CD\u4F5C\u5B8C\u6210\u3002";
+    return "";
   }
   function externalEditorSessionActions(session) {
     if (!session) return [];
-    const state = session.state;
+    const state = editorSyncState(session);
     const list = [];
     if (state === "conflict") {
       list.push({ action: "review", label: "\u67E5\u770B\u5DEE\u5F02 / \u5904\u7406\u51B2\u7A81", className: "primary", title: "\u53EA\u8BFB\u6BD4\u8F83\u672C\u5730\u526F\u672C\u4E0E\u8FDC\u7AEF\u5185\u5BB9\uFF0C\u9009\u62E9\u5982\u4F55\u5904\u7406\u51B2\u7A81" });
     }
     if (session.backup?.id) list.push({ action: "revealBackup", label: "\u5B9A\u4F4D\u5907\u4EFD", title: "\u5728\u5BBF\u4E3B\u7535\u8111\u4E0A\u5B9A\u4F4D\u300C" + session.backup.name + "\u300D" });
-    if (state === "error" || (state === "uploaded" || state === "ended") && session.recoveryPending === true) {
-      const cleanupOnly = session.recoveryPending === true && (state === "uploaded" || state === "ended");
-      const blockedReason = session.localMissing && !cleanupOnly ? "\u8BF7\u5148\u6062\u590D\u672C\u5730\u526F\u672C" : session.disconnected === true ? session.retryBlockedReason || "\u6240\u5C5E\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u8BF7\u5148\u5728\u539F\u6807\u7B7E\u91CD\u65B0\u8FDE\u63A5\u518D\u91CD\u8BD5\u3002" : session.retryBlockedReason || "";
+    const cleanupOnly = session.recoveryPending === true && (state === "uploaded" || state === "ended");
+    if (state === "error" || state === "offline" || cleanupOnly) {
+      const blockedReason = editorRetryBlockedReason(session, state, cleanupOnly);
       list.push({
         action: "retry",
         label: cleanupOnly ? "\u91CD\u8BD5\u6E05\u7406" : "\u91CD\u8BD5\u56DE\u4F20",
@@ -1991,8 +2022,11 @@
       });
     }
     if (state === "ended") {
-      if (session.cleanup && session.cleanup.removed === false) list.push({ action: "cleanup", label: "\u518D\u6B21\u6E05\u7406", title: "\u91CD\u65B0\u5C1D\u8BD5\u5220\u9664\u672C\u6B21\u672C\u5730\u4E34\u65F6\u526F\u672C\u76EE\u5F55" });
-    } else list.push({ action: "end", label: "\u7ED3\u675F\u7F16\u8F91", disabled: Boolean(session.pendingSave), title: session.pendingSave ? "\u8BF7\u7B49\u5F85\u6700\u65B0\u4FDD\u5B58\u56DE\u4F20\u5B8C\u6210" : "\u7ED3\u675F\u672C\u6B21\u5916\u90E8\u7F16\u8F91\uFF1B\u6700\u540E\u4E00\u4E2A\u4F7F\u7528\u8BE5\u526F\u672C\u7684\u6807\u7B7E\u7ED3\u675F\u65F6\u6E05\u7406\u526F\u672C\uFF0C\u4E0D\u5173\u95ED\u5916\u90E8\u7F16\u8F91\u5668\u8FDB\u7A0B" });
+      if (session.cleanup?.removed === false && !session.cleanup.preserved) list.push({ action: "cleanup", label: "\u518D\u6B21\u6E05\u7406", title: "\u91CD\u65B0\u5C1D\u8BD5\u5220\u9664\u672C\u6B21\u672C\u5730\u4E34\u65F6\u526F\u672C\u76EE\u5F55" });
+    } else {
+      const waiting = Boolean(session.pendingSave && (!session.syncState || state === "uploading"));
+      list.push({ action: "end", label: "\u7ED3\u675F\u7F16\u8F91", disabled: waiting, title: waiting ? "\u8BF7\u7B49\u5F85\u5F53\u524D\u4E0A\u4F20\u5B8C\u6210" : "\u7ED3\u675F\u672C\u6807\u7B7E\u7684\u7F16\u8F91\uFF0C\u4E0D\u5173\u95ED\u5916\u90E8\u7F16\u8F91\u5668\u3002\u6700\u540E\u4E00\u4E2A\u6807\u7B7E\u7ED3\u675F\u540E\u5C06\u505C\u6B62\u76D1\u770B\u548C\u81EA\u52A8\u91CD\u8BD5\u3002" });
+    }
     return list;
   }
   function externalEditorOpenFailure(errorText5) {
@@ -3304,10 +3338,10 @@
     const panelView = () => sessions.length === 0 ? null : h(
       "div",
       { className: "xd-editor-panel", role: "region", "aria-label": "\u5916\u90E8\u7F16\u8F91\u5668\u4F1A\u8BDD", "data-editor-count": sessions.length },
-      h("div", { className: "xd-editor-scope-note", "data-editor-scope-note": "" }, "\u5916\u90E8\u7F16\u8F91\u5668\u5728\u8FD0\u884C ShellDock \u7684\u5BBF\u4E3B\u7535\u8111\u4E0A\u6253\u5F00\u672C\u5730\u526F\u672C\uFF08\u4E0D\u662F\u6D4F\u89C8\u5668\u6240\u5728\u8BBE\u5907\uFF09\u3002\u542F\u52A8\u6210\u529F\u53EA\u8868\u793A\u5DF2\u4EA4\u4ED8\u526F\u672C\u5E76\u5F00\u59CB\u76D1\u770B\uFF0C\u4E0D\u4FDD\u8BC1\u81EA\u52A8\u56DE\u4F20\u6210\u529F\uFF1B\u4E0A\u4F20\u4E2D\u3001\u79BB\u7EBF\u91CD\u8BD5\u3001\u51B2\u7A81\u6216\u5931\u8D25\u65F6\uFF0C\u8BF7\u4EE5\u4E0B\u65B9\u4F1A\u8BDD\u72B6\u6001\u4E3A\u51C6\u5E76\u4FDD\u7559\u672C\u5730\u526F\u672C\u3002"),
+      h("div", { className: "xd-editor-scope-note", "data-editor-scope-note": "" }, "\u5916\u90E8\u7F16\u8F91\u5668\u5728\u8FD0\u884C ShellDock \u7684\u5BBF\u4E3B\u7535\u8111\u4E0A\u6253\u5F00\u672C\u5730\u526F\u672C\uFF08\u4E0D\u662F\u6D4F\u89C8\u5668\u6240\u5728\u8BBE\u5907\uFF09\u3002\u542F\u52A8\u6210\u529F\u53EA\u8868\u793A\u5DF2\u4EA4\u4ED8\u526F\u672C\u5E76\u5F00\u59CB\u76D1\u770B\uFF0C\u4E0D\u4FDD\u8BC1\u81EA\u52A8\u56DE\u4F20\u6210\u529F\u3002\u53EA\u4FDD\u62A4\u5DF2\u843D\u76D8\u7684\u5185\u5BB9\uFF0C\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\u7531\u7F16\u8F91\u5668\u6062\u590D\u3002\u79BB\u7EBF\u3001\u51B2\u7A81\u6216\u5931\u8D25\u65F6\uFF0C\u8BF7\u4FDD\u7559\u672C\u5730\u526F\u672C\u3002"),
       sessions.map((session) => h(
         "div",
-        { key: session.id, className: "xd-editor-session xd-editor-" + String(session.state), "data-editor-session": session.id, "data-editor-state": session.state, "data-local-missing": session.localMissing || void 0, "data-editor-path": session.remotePath },
+        { key: session.id, className: "xd-editor-session xd-editor-" + editorSyncState(session), "data-editor-session": session.id, "data-editor-state": session.state, "data-editor-sync-state": editorSyncState(session), "data-editor-dirty": session.dirty, "data-local-missing": session.localMissing || void 0, "data-editor-path": session.remotePath },
         h("div", { className: "xd-editor-head" }, h("strong", { className: "xd-editor-name" }, session.filename || session.remotePath), h("span", { className: "xd-editor-state" }, externalEditorStateLabel(session)), h("code", { className: "xd-editor-path", title: session.remotePath }, session.remotePath)),
         h("div", { className: "xd-editor-message", role: "status" }, externalEditorMessage(session)),
         session.resolvedLinkTarget ? h("div", { className: "xd-editor-path" }, "\u7F16\u8F91\u94FE\u63A5\u76EE\u6807\uFF1A", session.resolvedLinkTarget) : null,
@@ -4317,7 +4351,7 @@
               const editorSession = editorByPath.get(joinRemotePath(snapshot.data.path, entry.name));
               return h(
                 "tr",
-                { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, "data-file-name": entry.name, "data-file-index": index, "data-file-type": entry.type || "file", "data-broken": broken ? "true" : void 0, "data-editor-state": editorSession ? editorSession.state : void 0, "aria-selected": selected, className: (selected ? "xd-selected" : "") + (broken ? " xd-broken" : "") + (editorSession ? " xd-editing" : ""), onClick: (event) => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onContextMenu: (event) => openTableMenu(event, entry), onDoubleClick: () => {
+                { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, "data-file-name": entry.name, "data-file-index": index, "data-file-type": entry.type || "file", "data-broken": broken ? "true" : void 0, "data-editor-state": editorSession?.state, "data-editor-sync-state": editorSyncState(editorSession), "aria-selected": selected, className: (selected ? "xd-selected" : "") + (broken ? " xd-broken" : "") + (editorSession ? " xd-editing" : ""), onClick: (event) => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onContextMenu: (event) => openTableMenu(event, entry), onDoubleClick: () => {
                   if (entry.type === "directory") controller.navigate(joinRemotePath(snapshot.data.path, entry.name));
                 }, onKeyDown: (event) => onRowKeyDown(event, entry, index) },
                 h(
@@ -4330,7 +4364,7 @@
                     event.stopPropagation();
                     if (entry.type === "directory") controller.navigate(joinRemotePath(snapshot.data.path, entry.name));
                   } }, entry.type === "directory" ? "\u{1F4C1} " : entry.type === "symlink" ? "\u{1F517} " : "\u{1F4C4} ", entry.name, entry.linkTarget ? " \u2192 " + entry.linkTarget : ""),
-                  editorSession ? h("span", { className: "xd-editor-mark", "data-editor-state": editorSession.state, "data-local-missing": editorSession.localMissing || void 0, "data-editor-session": editorSession.id, title: "\u5916\u90E8\u7F16\u8F91\u72B6\u6001\uFF1A" + externalEditorStateLabel(editorSession) }, "\u5916\u90E8\u7F16\u8F91 \xB7 " + externalEditorStateLabel(editorSession)) : null
+                  editorSession ? h("span", { className: "xd-editor-mark", "data-editor-state": editorSession.state, "data-editor-sync-state": editorSyncState(editorSession), "data-local-missing": editorSession.localMissing || void 0, "data-editor-session": editorSession.id, title: "\u5916\u90E8\u7F16\u8F91\u72B6\u6001\uFF1A" + externalEditorStateLabel(editorSession) }, "\u5916\u90E8\u7F16\u8F91 \xB7 " + externalEditorStateLabel(editorSession)) : null
                 ),
                 h("td", { className: "xd-file-size" }, entry.type === "directory" || broken ? "\u2014" : fmtBytes(entry.size)),
                 h("td", { className: "xd-file-type" }, fileTypeLabel(entry, snapshot.locale)),
@@ -5895,9 +5929,8 @@
 
 /* Stage 04.7 external editor sessions: per-file marker, readable state panel and explicit actions. */
 .xd-editor-mark { display:inline-block; margin-left:7px; padding:1px 6px; border:1px solid #64d8cc66; border-radius:999px; background:#0f2b3044; color:#9fe6d8; font-size:10px; line-height:1.6; white-space:nowrap; vertical-align:middle; }
-.xd-editor-mark[data-editor-state="uploaded"] { border-color:#7ee0a466; color:#9df0bb; }
-.xd-editor-mark[data-editor-state="conflict"], .xd-editor-mark[data-editor-state="error"] { border-color:#ff7d8777; color:#ffb0ba; background:#2a141a55; }
-.xd-editor-mark[data-editor-state="uploading"] { border-color:#f0b96577; color:#ffd79b; }
+.xd-editor-mark[data-editor-sync-state="uploaded"] { border-color:#7ee0a466; color:#9df0bb; }
+.xd-editor-mark[data-editor-sync-state="conflict"], .xd-editor-mark[data-editor-sync-state="error"] { border-color:#ff7d8777; color:#ffb0ba; background:#2a141a55; }
 /* Session stack has its own bounded scroller so many editors never push the file table out of the pane. */
 .xd-files .xd-editor-panel { flex:0 1 auto; min-height:0; max-height:min(38%,280px); display:flex; flex-direction:column; gap:6px; margin-top:6px; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
 .xd-files .xd-editor-scope-note { flex:none; padding:6px 9px; border:1px solid #83b9c533; border-radius:7px; background:#0a1b2a99; color:#a8c9ce; font-size:11px; line-height:1.65; overflow-wrap:anywhere; }
@@ -5918,6 +5951,9 @@
 .xd-files .xd-editor-name { font-size:12px; color:#dff1f6; overflow-wrap:anywhere; }
 .xd-files .xd-editor-state { font-size:10.5px; padding:1px 6px; border-radius:999px; border:1px solid #64d8cc66; color:#9fe6d8; }
 .xd-files .xd-editor-conflict .xd-editor-state, .xd-files .xd-editor-error .xd-editor-state, .xd-files .xd-editor-ended .xd-editor-state { border-color:#ff7d8777; color:#ffb0ba; }
+.xd-files .xd-editor-uploaded .xd-editor-state { border-color:#7ee0a466; color:#9df0bb; }
+.xd-files .xd-editor-mark:is([data-editor-sync-state="offline"], [data-editor-sync-state="queued"], [data-editor-sync-state="uploading"]),
+.xd-files :is(.xd-editor-offline, .xd-editor-queued, .xd-editor-uploading) .xd-editor-state,
 .xd-files .xd-editor-session[data-local-missing] .xd-editor-state, .xd-files .xd-editor-mark[data-local-missing] { border-color:#f0b96577; color:#ffd79b; }
 .xd-files .xd-editor-path { font-family:'Cascadia Mono',Consolas,monospace; font-size:10.5px; color:#89a8ae; overflow-wrap:anywhere; }
 .xd-files .xd-editor-message { font-size:11.5px; line-height:1.6; color:#cfe3ec; overflow-wrap:anywhere; }

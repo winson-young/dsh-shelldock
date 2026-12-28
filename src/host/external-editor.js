@@ -284,6 +284,7 @@ function localFailureReason(code) {
 }
 
 function failureReason(code, fallback = '传输失败') {
+  if (code === 'EDITOR_AUTH_FAILED') return '身份验证失败，请检查凭据后手动重试'
   if (code === 'EDITOR_PERMISSION_DENIED') return '远端权限不足'
   if (code === 'EDITOR_DISCONNECTED') return '连接已断开'
   if (code === 'EDITOR_REMOTE_MISSING') return '远端文件已不存在'
@@ -295,10 +296,15 @@ function failureReason(code, fallback = '传输失败') {
 }
 
 function classifyFailure(error, fallback = 'EDITOR_UPLOAD_FAILED') {
+  if (error?.code === 'TRANSFER_METADATA_PRESERVE_FAILED' && error.cause) {
+    const cause = classifyFailure(error.cause)
+    if (['EDITOR_DISCONNECTED', 'EDITOR_AUTH_FAILED', 'EDITOR_PERMISSION_DENIED'].includes(cause)) return cause
+  }
   const raw = error?.code
   const message = String(error?.message || '')
-  if (raw === 3 || raw === 'EACCES' || /permission denied/i.test(message)) return 'EDITOR_PERMISSION_DENIED'
-  if ([6, 7, 8].includes(raw) || /not connected|no connection|connection (?:lost|closed)|sftp session (?:closed|termination)/i.test(message)) return 'EDITOR_DISCONNECTED'
+  if (['AUTH_FAILED', 'SSH_AUTH_FAILED', 'SFTP_AUTH_FAILED', 'AUTHENTICATION_FAILED'].includes(raw) || error?.level === 'client-authentication' || /authentication (?:failed|failure)|all configured authentication methods failed/i.test(message)) return 'EDITOR_AUTH_FAILED'
+  if ([3, 12, 'EACCES', 'EPERM', 'EROFS'].includes(raw) || /permission denied|read.only file system/i.test(message)) return 'EDITOR_PERMISSION_DENIED'
+  if ([6, 7, 'ECONNRESET', 'ECONNABORTED', 'ENOTCONN', 'EPIPE', 'ETIMEDOUT', 'ENETUNREACH', 'EHOSTUNREACH'].includes(raw) || /not connected|no connection|no response from server|connection (?:lost|closed|reset)|(?:sftp session|channel) (?:closed|termination)/i.test(message)) return 'EDITOR_DISCONNECTED'
   return mapFailureCode(raw, fallback)
 }
 
@@ -384,6 +390,10 @@ export function createExternalEditorService({
   /** Current connection for a record, following the 04.6 owner key across a same-tab reconnect. */
   function lookupConnection(record) {
     if (record.views) {
+      if (record.preferredView && record.views.has(record.preferredView.id)) {
+        const preferred = lookupConnection(record.preferredView)
+        if (preferred) return preferred
+      }
       for (const view of record.views.values()) {
         const current = lookupConnection(view)
         if (current) return current
@@ -393,17 +403,89 @@ export function createExternalEditorService({
     if (record.transferOwner && typeof connections.getTransferConnection === 'function') {
       let current = null
       try { current = connections.getTransferConnection(record.transferOwner) } catch { current = null }
-      if (current?.client && !current.client.destroyed) return { sessionId: current.sessionId, client: current.client }
-      return null
+      if (current?.client && !current.client.destroyed && sameHost(record, current.sessionId)) return { sessionId: current.sessionId, client: current.client }
+      if (!record.hostId) return null
     }
+    if (!sameHost(record, record.sessionId)) return null
     const client = typeof connections.getSessionClient === 'function' ? connections.getSessionClient(record.sessionId) : null
     return client && !client.destroyed ? { sessionId: record.sessionId, client } : null
   }
 
-  async function persistManagedBaseline(record) {
-    if (!record.mappingId || typeof workspace?.recordBaseline !== 'function') return
-    try { await workspace.recordBaseline({ id: record.mappingId, ...record.baseline }) }
-    catch { try { logger?.warn?.('external editor: managed workspace baseline persistence will be reconciled on next open') } catch { /* logging is best effort */ } }
+  // A tab key is a routing hint, never authority to write to a different saved host.
+  function sameHost(view, sessionId) {
+    return !view.hostId || connections.getSessionHostId?.(sessionId) === view.hostId
+  }
+
+  function sessionChanged({ status, sessionId }) {
+    if (disposed || status !== 'connected') return
+    const hostId = connections.getSessionHostId?.(sessionId)
+    if (!hostId || !connections.getSessionClient(sessionId)) return
+    const owner = ownerOf(sessionId)
+    for (const record of new Set(records.values())) {
+      if (record.hostId !== hostId || record.state === 'ended') continue
+      const views = [...record.views.values()]
+      const view = findView(record, owner.ownerKey) || views.find(item => !lookupConnection(item)) || (record.autoRetry && views[0])
+      if (!view) continue
+      Object.assign(view, owner, { sessionId })
+      record.preferredView = view
+      // The connection can come back while the old SFTP request is still unwinding.
+      // Wait for that receipt and debounce the file again, not the cached candidate.
+      serialize(record, () => {
+        if (disposed || record.state !== 'error' || !record.autoRetry || !lookupConnection(record)) return
+        record.resume = true
+        record.monitor.recheck()
+      }).catch(() => logger?.warn?.('external editor: reconnect check failed'))
+    }
+  }
+  const unsubscribe = workspace && connections.onSessionEvent?.(sessionChanged)
+
+  // Keep the durable candidate independent of the short-lived debounce queue. Only
+  // a confirmed hash may clear it; a newer save can arrive during any SFTP await.
+  function track(record, local) {
+    if (!local?.sha256 || local.tooLarge) return
+    if (record.candidate?.sha256 !== local.sha256) record.generation++
+    record.candidate = { sha256: local.sha256, size: local.size, generation: record.generation }
+  }
+
+  function syncState(record) {
+    if (record.state === 'error') return record.autoRetry ? 'offline' : 'error'
+    if (['conflict', 'ended', 'uploading'].includes(record.state)) return record.state
+    if (record.pending || record.writing) return 'queued'
+    if (record.candidate || record.settling) return 'saved'
+    return record.state
+  }
+
+  function journal(record) {
+    if (!record.mappingId || !record.candidate || !workspace.setPending) return true
+    const state = syncState(record)
+    try {
+      workspace.setPending({ id: record.mappingId, ...record.candidate, state, code: record.error?.code ?? record.conflict?.code ?? null })
+      return true
+    } catch {
+      record.state = 'error'; record.autoRetry = false
+      record.error = { code: 'EDITOR_PENDING_FAILED', message: '无法记录待上传状态，本地副本已保留。请检查本机存储后手动重试。', at: stamp() }
+      logger?.warn?.('external editor: candidate persistence failed')
+      return false
+    }
+  }
+
+  async function persistManagedBaseline(record, confirmed = false, replacedSha256 = null) {
+    const received = replacedSha256 ?? record.baseline.sha256
+    if (record.mappingId && workspace.recordBaseline) {
+      try {
+        await workspace.recordBaseline({ id: record.mappingId, ...record.baseline, clearPending: confirmed, replacedSha256 })
+      } catch {
+        logger?.warn?.('external editor: managed workspace baseline persistence will be reconciled on next open')
+        if (confirmed) noteError(record, 'EDITOR_PENDING_FAILED', '远端内容已核对，但保存本地同步记录失败。请检查本机存储后手动重试。')
+        return false
+      }
+    }
+    if (confirmed) {
+      record.autoRetry = record.resume = false
+      record.unverifiedSha = null
+      if (record.candidate?.sha256 === received) record.candidate = null
+    }
+    return true
   }
 
   function snapshot(record, view = record.views.values().next().value) {
@@ -420,6 +502,8 @@ export function createExternalEditorService({
       filename: record.filename,
       ...(exposeLocalPaths ? { localPath: record.localPath, directory: record.directory } : {}),
       state: record.state,
+      syncState: syncState(record), dirty: Boolean(record.candidate || record.settling),
+      autoRetry: record.state === 'error' && record.autoRetry,
       baseline: { ...record.baseline },
       backup: record.backup ? { ...record.backup.info, ...(exposeLocalPaths ? { path: record.backup.path } : {}) } : null,
       local: { sha256: record.localSha, size: record.localSize },
@@ -436,7 +520,7 @@ export function createExternalEditorService({
       editor: { ...view.editor },
       disconnected,
       canRetry: retryable && !disconnected,
-      retryBlockedReason: retryable && disconnected ? '所属连接已断开，请先在原标签重新连接再重试。' : null,
+      retryBlockedReason: retryable && disconnected ? '所属连接已断开，请先重新连接同一已保存连接再重试。' : null,
       recoveryPending: Boolean(record.pendingRecovery),
       localMissing: Boolean(record.localMissing),
       pendingSave: Boolean(record.pending),
@@ -454,18 +538,24 @@ export function createExternalEditorService({
 
   function noteConflict(record, code, message, extra = {}) {
     record.state = 'conflict'
+    record.unverifiedSha = null
     record.conflict = { code, message, ...extra, at: stamp() }
     record.error = null
     record.updatedAt = stamp()
     if (typeof extra.localSha === 'string') record.watchedSha = extra.localSha
+    record.autoRetry = record.resume = false
+    journal(record)
   }
 
-  function noteError(record, code, message) {
+  function noteError(record, code, message, cause = code) {
     // Ending an edit is irreversible, including when a later remote-cleanup retry
     // fails. Keep the ended receipt visible; never revive its watcher or save mode.
     if (record.state !== 'ended') record.state = 'error'
     record.error = { code, message, at: stamp() }
     record.updatedAt = stamp()
+    record.autoRetry = cause === 'EDITOR_DISCONNECTED' && record.state !== 'ended'
+    record.resume = false
+    if (record.state !== 'ended') journal(record)
   }
 
   /** Inspect the remote side of an interrupted transaction after reconnecting. Never overwrite a target whose bytes are not ours. */
@@ -476,20 +566,21 @@ export function createExternalEditorService({
     const keepSavedReceipt = (record.state === 'uploaded' || record.state === 'ended') && Boolean(record.lastUpload)
     if (!pending) return { resolved: true, committed: false }
 
-    function noteUnresolved(view, network = false) {
+    function noteUnresolved(view, cause = null) {
       record.pendingRecovery = view
       const unknown = view.originalState === 'unknown' || (!view.committed && view.originalState !== 'untouched' && view.originalState !== 'restored')
-      noteError(record, 'EDITOR_RECOVERY_PENDING', network
+      noteError(record, 'EDITOR_RECOVERY_PENDING', cause === 'EDITOR_DISCONNECTED'
         ? '连接已断开，上次回传的恢复或清理尚未完成；未再次写入远端内容，请保持连接后重试。'
         : unknown
           ? '上次回传中断后，远端原内容尚未确认恢复，可能仍保存在同目录的隐藏备份中；未再次写入。请由管理员检查并恢复原文件，不要手动覆盖或删除隐藏文件。'
-          : '上次回传留下的隐藏临时文件尚未清理，未再次写入；请保持连接后重试清理。')
+          : '上次回传留下的隐藏临时文件尚未清理，未再次写入；请保持连接后重试清理。', cause)
       return { resolved: false, committed: false }
     }
 
     let view
     try {
       view = await withSftp(connection.client, async sftp => {
+        await checkLink(sftp, record)
         const next = { ...pending }
         const statOrNull = async where => {
           try { return await sftpCall(sftp, 'lstat', where) }
@@ -519,7 +610,7 @@ export function createExternalEditorService({
           try { return await hashRemoteFile(sftp, where, maxBytes) === expected } catch { return false }
         }
 
-        if (next.committed || next.originalState === 'replaced') {
+        if (!record.unverifiedSha && (next.committed || next.originalState === 'replaced')) {
           const targetAttrs = await statOrNull(next.target)
           if (!targetAttrs || kindFromAttrs(targetAttrs) !== 'file') { next.resolved = false; next.needsRecovery = true; return next }
           return finish()
@@ -529,6 +620,24 @@ export function createExternalEditorService({
         const backupAttrs = await statOrNull(next.backup)
         const targetAttrs = await statOrNull(next.target)
         if (Number.isSafeInteger(targetAttrs?.mtime)) next.mtime = targetAttrs.mtime
+        // With an ambiguous publish, compare against the frozen attempt *and* the
+        // latest save. A later offline edit may have superseded the lost receipt.
+        if (record.mappingId && targetAttrs && kindFromAttrs(targetAttrs) === 'file') {
+          const hash = await hashRemoteFile(sftp, next.target, maxBytes)
+          if (hash && (hash === next.writtenSha256 || hash === record.candidate?.sha256)) {
+            if (hash !== next.writtenSha256) next.writtenSize = record.candidate.size
+            next.writtenSha256 = hash
+            next.committed = next.published = true; next.originalState = 'replaced'
+          } else if (hash && hash === next.expectedOriginalSha256) {
+            next.originalState = 'restored'
+          } else {
+            // Preserve any original backup as well as the third-party target.
+            return { ...next, diverged: true, remoteSha256: hash }
+          }
+          next.residualBackup = Boolean(backupAttrs)
+          if (backupAttrs && (kindFromAttrs(backupAttrs) !== 'file' || !await matches(next.backup, next.expectedOriginalSha256, next.expectedOriginalSize))) return next
+          return finish()
+        }
         if (backupAttrs && kindFromAttrs(backupAttrs) === 'file') {
           if (!targetAttrs) {
             try {
@@ -567,10 +676,21 @@ export function createExternalEditorService({
         if (!backupAttrs && next.rolledBack) { next.originalState = 'restored'; return finish() }
         next.resolved = false; next.needsRecovery = true; return next
       })
-    } catch {
-      return noteUnresolved({ ...pending }, true)
+    } catch (error) {
+      const cause = classifyFailure(error)
+      if (cause === 'EDITOR_AUTH_FAILED' || cause === 'EDITOR_PERMISSION_DENIED') {
+        noteError(record, cause, '无法核对上次回传（' + failureReason(cause) + '），本地副本已保留。')
+        return { resolved: false, committed: false }
+      }
+      return noteUnresolved({ ...pending }, cause)
     }
 
+    if (view.diverged) {
+      record.pendingRecovery = null
+      if (record.state === 'ended') return { resolved: true, committed: false }
+      noteConflict(record, 'EDITOR_REMOTE_CHANGED', '上次回传结果未确认，远端已出现其他版本。未覆盖任一侧，原有隐藏备份（如有）已保留。', { remoteSha256: view.remoteSha256, localSha: record.localSha, localSize: record.localSize })
+      return { resolved: false, committed: false }
+    }
     if (view.resolved) {
       record.pendingRecovery = null
       if (view.committed && record.lastUpload) record.lastUpload = { ...record.lastUpload, cleanupPending: false }
@@ -595,7 +715,7 @@ export function createExternalEditorService({
         record.state = 'uploaded'
       }
       record.error = null; record.conflict = null; record.updatedAt = stamp()
-      await persistManagedBaseline(record)
+      if (!wasEnded && !await persistManagedBaseline(record, true)) return { resolved: false, committed: false }
     }
     return { resolved: true, committed: view.committed === true }
   }
@@ -610,15 +730,13 @@ export function createExternalEditorService({
     const connection = lookupConnection(record)
     if (!connection) {
       record.watchedSha = localHint?.sha256 || record.watchedSha
-      noteError(record, 'EDITOR_DISCONNECTED', '所属连接已断开，无法回传；请先在原标签重新连接，再重试回传。')
+      noteError(record, 'EDITOR_DISCONNECTED', '所属连接已断开，无法回传；本地修改已保留，请重新连接同一已保存连接。')
       return
     }
 
     // Resolve an interrupted earlier publish/cleanup before allowing another write.
     const recovery = await reconcilePending(record, connection)
     if (!recovery.resolved) return
-    // A recovered commit with no newer stable save already is the requested result.
-    if (recovery.committed && mode !== 'overwrite' && localHint?.sha256 === record.uploadedSha) return
 
     // Validate and freeze the exact local bytes. Nothing below rereads this path.
     let local
@@ -639,6 +757,11 @@ export function createExternalEditorService({
       return
     }
     record.localSha = local.sha256; record.localSize = local.size; record.updatedAt = stamp()
+    if (recovery.committed && mode !== 'overwrite' && local.sha256 === record.uploadedSha) return
+    if (!record.pending && record.candidate?.sha256 !== local.sha256) {
+      track(record, local)
+      if (!journal(record)) return
+    }
 
     // Approval never bypasses the gate. It replaces the original baseline with
     // the version the user reviewed, only for this single publish.
@@ -661,6 +784,17 @@ export function createExternalEditorService({
         noteError(record, code, '回传前无法读取远端当前内容（' + failureReason(code, '读取失败') + '），未写入任何远端内容，本地副本保留。')
         return
       }
+      // A lost acknowledgement (including the post-publish readback) is not a
+      // reason to replace identical bytes. Adopt a verified previous attempt before
+      // checking a newer offline save against that newly established baseline.
+      if (remote.sha256 === local.sha256 || remote.sha256 === record.unverifiedSha) {
+        record.baseline = baselineOf(remote)
+        record.uploadedSha = remote.sha256; record.uploadedAt = stamp()
+        record.lastUpload = { ...record.baseline, at: record.uploadedAt, mode: 'recovery', verified: true, chunks: 0, cleanupPending: false }
+        record.state = 'uploaded'; record.error = record.conflict = null
+        if (!await persistManagedBaseline(record, true)) return
+        if (remote.sha256 === local.sha256) { record.watchedSha = local.sha256; return }
+      }
       if (remote.sha256 !== record.baseline.sha256) {
         noteConflict(record, 'EDITOR_REMOTE_CHANGED', '远端内容在打开或上次回传后已被修改，未回传；本地副本保留在临时目录。', { remoteSha256: remote.sha256, remoteSize: remote.size, remoteMtime: remote.mtime, localSha: local.sha256, localSize: local.size })
         return
@@ -674,6 +808,8 @@ export function createExternalEditorService({
     record.state = 'uploading'
     record.error = null
     record.updatedAt = stamp()
+    record.autoRetry = false
+    if (!journal(record)) return
 
     let outcome = null
     try {
@@ -713,7 +849,7 @@ export function createExternalEditorService({
       else if (originalState === 'restored') message = '回传失败（' + why + '），已恢复远端原内容，本地副本保留。' + (txn.needsRecovery ? '部分隐藏临时文件尚未清理，将在重试时继续清理。' : '')
       else if (originalState === 'unknown') message = '回传中断（' + why + '），远端原内容尚未确认恢复，可能仍保存在同目录的隐藏备份中；未再次写入。请保持连接并重试恢复，不要手动删除隐藏文件；本地副本保留。'
       else message = '回传结果未确认（' + why + '），无法确认远端原内容是否被替换；请保持连接后重试检查，本地副本保留。'
-      noteError(record, originalState === 'unknown' ? 'EDITOR_RECOVERY_PENDING' : code, message)
+      noteError(record, originalState === 'unknown' ? 'EDITOR_RECOVERY_PENDING' : code, message, code)
       return
     }
 
@@ -747,18 +883,19 @@ export function createExternalEditorService({
       record.baseline = baselineOf(remoteAfter)
       record.lastUpload.verified = true
       record.state = 'uploaded'; record.conflict = null; record.error = null
-      await persistManagedBaseline(record)
+      await persistManagedBaseline(record, true)
     } else if (remoteAfter) {
       record.lastUpload.verified = false
       record.state = 'conflict'; record.error = null
       record.conflict = { code: 'EDITOR_VERIFY_MISMATCH', message: '回传已完成但回读的远端字节与本次回传内容不一致，未自动重写；本地副本保留。', remoteSha256: remoteAfter.sha256, remoteSize: remoteAfter.size, localSha: writtenSha, localSize: writtenSize, at: stamp() }
+      journal(record)
     } else if (verifyError?.remoteMissing || REMOTE_CONTENT_GATES.has(verifyError?.code)) {
       record.lastUpload.verified = false
       noteConflict(record, 'EDITOR_VERIFY_MISMATCH', '回传已发布，但回读时文件已被删除、目标已变化或无法作为文本读取。请重新核对。', { reasonCode: verifyError.code, remoteMissing: Boolean(verifyError.remoteMissing), localSha: writtenSha, localSize: writtenSize })
     } else {
-      record.state = 'error'
-      const why = failureReason(classifyFailure(verifyError, 'EDITOR_UPLOAD_FAILED'), '读取失败')
-      record.error = { code: 'EDITOR_VERIFY_FAILED', message: '回传写入已完成，但回读远端内容失败（' + why + '），无法确认字节一致；本地副本保留。', at: stamp() }
+      record.unverifiedSha = writtenSha
+      const cause = classifyFailure(verifyError, 'EDITOR_VERIFY_FAILED')
+      noteError(record, cause, '回传写入已完成，但回读远端内容失败（' + failureReason(cause, '读取失败') + '），无法确认字节一致；本地副本保留。')
     }
     record.updatedAt = stamp()
   }
@@ -776,9 +913,15 @@ export function createExternalEditorService({
     record.localSha = saved.tooLarge ? null : saved.sha256
     record.localSize = saved.size
     record.updatedAt = stamp()
-    if (saved.sha256 === record.watchedSha && !record.writing) return
-    record.generation += 1
+    record.settling = false
+    const resume = record.resume && record.autoRetry
+    if (!resume && saved.sha256 === record.watchedSha && !record.writing) return
+    if (!record.writing && !record.candidate && saved.sha256 === record.baseline.sha256 && !resume) {
+      record.watchedSha = saved.sha256; return
+    }
+    track(record, saved)
     record.pending = { ...saved, epoch }
+    if (!journal(record)) { record.pending = null; return }
     if (record.saveQueued) return
     record.saveQueued = true
     serialize(record, async () => {
@@ -786,14 +929,18 @@ export function createExternalEditorService({
       const candidate = record.pending
       record.pending = null
       if (!candidate || disposed || record.state === 'ended' || candidate.epoch !== record.localEpoch) return
-      if (candidate.sha256 === record.watchedSha) return
-      if (record.state === 'conflict' || record.state === 'error') {
+      const retry = record.resume && record.autoRetry
+      record.resume = false
+      if (!retry && candidate.sha256 === record.watchedSha && !record.candidate) return
+      if (record.state === 'conflict' || (record.state === 'error' && !retry)) {
         record.watchedSha = candidate.sha256
         if (record.conflict) Object.assign(record.conflict, { localSha: record.localSha, localSize: record.localSize })
         return
       }
-      if (candidate.sha256 === record.baseline.sha256) {
+      if (retry) { record.state = 'editing'; record.error = null; record.autoRetry = false }
+      if (!retry && candidate.sha256 === record.baseline.sha256) {
         record.watchedSha = candidate.sha256
+        await persistManagedBaseline(record, true)
         return
       }
       await attemptUpload(record, candidate, 'save')
@@ -805,7 +952,8 @@ export function createExternalEditorService({
       filePath: record.localPath, maxBytes, fingerprint, now, initialSha: record.watchedSha,
       debounceMs: record.debounceMs, maxWaitMs, missingGraceMs, fallbackPollMs,
       signal: record.abort.signal, getToken: () => record.localEpoch,
-      onInvalidate: () => { record.pending = null },
+      onObserved: fp => { record.settling = fp.sha256 !== record.watchedSha },
+      onInvalidate: () => { record.pending = null; record.settling = false },
       onStable: (saved, epoch) => observeStable(record, saved, epoch),
       onMissingChange: missing => {
         record.localMissing = missing
@@ -827,7 +975,7 @@ export function createExternalEditorService({
     for (const [id, record] of records) {
       if (record.views.get(id).ownerKey !== ownerKey || record.remotePath !== remotePath) continue
       if (record.state !== 'ended') continue
-      if (record.cleanup?.removed !== true) continue // a leftover copy is still tracked so cleanup can be retried
+      if (record.cleanup?.removed !== true && !record.cleanup?.preserved) continue // a leftover copy is still tracked so cleanup can be retried
       if (record.pendingRecovery) continue // never forget an unresolved remote transaction just because the local editor ended
       records.delete(id)
     }
@@ -934,7 +1082,7 @@ export function createExternalEditorService({
 
       pruneEnded(owner.ownerKey, remotePath)
       const view = {
-        id: 'editor-' + randomUUID(), sessionId, ...owner,
+        id: 'editor-' + randomUUID(), sessionId, hostId: managedConnectionId, ...owner,
         editor: { kind: program ? 'configured-program' : (env?.SHELLDOCK_EXTERNAL_EDITOR ? 'configured-program-env' : 'os-default'), command: invocation.command, arguments: invocation.args.length, pid: launched?.pid ?? null, launchedAt: launched?.launchedAt ? new Date(launched.launchedAt).toISOString() : stamp() },
       }
       if (existing && existing.state !== 'ended' && existing.mappingId === copy.mappingId) {
@@ -950,7 +1098,8 @@ export function createExternalEditorService({
         directory: copy.directory,
         localPath: copy.path,
         mappingId: copy.mappingId || null,
-        baseline: baselineOf(remote),
+        hostId: managedConnectionId, baseline: copy.pending ? baselineOf(copy.baseline) : baselineOf(remote),
+        autoRetry: false, resume: false, candidate: null, settling: false,
         // A restored managed copy may already contain local edits. Its current hash is the watcher's starting point,
         // not an implicit instruction to upload work merely because the app was reopened.
         watchedSha: copy.reusedExisting ? copy.sha256 : remote.sha256,
@@ -971,8 +1120,16 @@ export function createExternalEditorService({
         chain: Promise.resolve(),
         abort: new AbortController(),
         debounceMs: resolveDebounceMs(settings),
-        localEpoch: 0, generation: 0, pending: null, saveQueued: false, writing: false,
+        localEpoch: 0, generation: copy.pending?.generation ?? 0, pending: null, saveQueued: false, writing: false,
         localMissing: false, monitor: null,
+      }
+      if (copy.pending) {
+        track(record, copy)
+        if (remote.sha256 !== record.baseline.sha256 && remote.sha256 !== copy.sha256) {
+          noteConflict(record, 'EDITOR_REMOTE_CHANGED', '待上传期间远端已变化，请查看差异。', { remoteSha256: remote.sha256, localSha: copy.sha256, localSize: copy.size })
+        } else {
+          noteError(record, copy.pending.code || 'EDITOR_PENDING_REVIEW', '已保留上次的本地修改，请手动重试以核对远端并继续。', null)
+        }
       }
       records.set(view.id, record)
       startWatcher(record)
@@ -991,6 +1148,7 @@ export function createExternalEditorService({
     for (const [id, record] of records) {
       const view = record.views.get(id)
       if (view.ownerKey !== owner.ownerKey && view.sessionId !== sessionId) continue
+      if (view.sessionId !== sessionId && !sameHost(view, sessionId)) continue
       out.push(snapshot(record, view))
     }
     out.sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
@@ -1002,8 +1160,7 @@ export function createExternalEditorService({
     if (record.state !== 'error' && !cleanupOnly) throw editorError(409, 'EDITOR_NOT_FAILED', '只有失败或已提交但待清理的外部编辑会话可以重试；当前状态：' + record.state)
     const connection = lookupConnection(record)
     if (!connection) {
-      const message = '所属连接已断开，无法重试回传或清理；请先在原标签重新连接。'
-      if (!cleanupOnly) noteError(record, 'EDITOR_DISCONNECTED', message)
+      const message = '所属连接已断开，无法重试回传或清理；请先重新连接同一已保存连接。'
       throw editorError(409, 'EDITOR_DISCONNECTED', message, { session: snapshot(record, view) })
     }
     // A committed save needing only remote cleanup must not automatically upload
@@ -1150,11 +1307,35 @@ export function createExternalEditorService({
     record.error = null
     record.state = 'editing'
     record.updatedAt = stamp()
-    await persistManagedBaseline(record)
+    await persistManagedBaseline(record, true, local.sha256)
     return snapshot(record, view)
   }
 
+  // A close can race the debounce timer. Snapshot only this handed-off leaf and
+  // retain it on any doubt (missing, invalid, too large, or journal unavailable).
+  async function retainPending(record) {
+    if (!record.mappingId) return false
+    let local
+    try { local = await readLocalTextCopy(record.localPath, maxBytes, true) }
+    catch { return true }
+    if (!record.candidate && local.sha256 === record.baseline.sha256) {
+      try { return Boolean(workspace.getPending?.(record.mappingId)) } catch { return true }
+    }
+    track(record, local)
+    record.localSha = local.sha256; record.localSize = local.size
+    journal(record)
+    return true
+  }
+
   async function attemptCleanup(record) {
+    if (record.cleanup?.preserved) return snapshot(record)
+    if (record.mappingId && record.cleanupAttempts) {
+      const reused = [...records.values()].some(item => item !== record && item.mappingId === record.mappingId && item.state !== 'ended')
+      if (reused || await retainPending(record)) {
+        record.cleanup = { removed: false, preserved: true }
+        return snapshot(record)
+      }
+    }
     record.cleanup = await removeCopy(record.directory, { mappingId: record.mappingId })
     record.cleanupAttempts = (record.cleanupAttempts || 0) + 1
     record.updatedAt = stamp()
@@ -1165,7 +1346,9 @@ export function createExternalEditorService({
     if (record.state === 'ended') return snapshot(record)
     record.abort.abort()
     record.pending = null
+    const keep = await retainPending(record)
     record.state = 'ended'
+    if (keep) record.cleanup = { removed: false, preserved: true }
     record.endedAt = stamp()
     record.updatedAt = stamp()
     return attemptCleanup(record)
@@ -1191,7 +1374,7 @@ export function createExternalEditorService({
       if (action === 'end' && record.views.size > 1) {
         record.views.delete(id)
         records.delete(id)
-        return { ...snapshot(record, view), state: 'ended', endedAt: stamp(), pendingSave: false, recoveryPending: false, cleanup: { shared: true } }
+        return { ...snapshot(record, view), state: 'ended', syncState: 'ended', autoRetry: false, endedAt: stamp(), pendingSave: false, recoveryPending: false, cleanup: { shared: true } }
       }
       if (action === 'retry') return actRetry(record, view)
       if (action === 'revealBackup') return revealBackup(record, view, backupId)
@@ -1204,13 +1387,14 @@ export function createExternalEditorService({
   async function dispose() {
     if (disposed) return
     disposed = true
+    unsubscribe?.()
     for (const record of new Set(records.values())) record.abort.abort()
     // Let every already-registered open settle before taking the final inventory;
     // a late open may clean its own copy and reject with EDITOR_UNAVAILABLE.
     await Promise.allSettled([...opening.values()])
     for (const record of new Set(records.values())) {
       await record.chain
-      if (record.pendingRecovery) {
+      if (record.pendingRecovery && !record.mappingId) {
         const connection = lookupConnection(record)
         if (connection) {
           try { await reconcilePending(record, connection) }
@@ -1219,6 +1403,7 @@ export function createExternalEditorService({
         if (record.pendingRecovery) { try { logger?.warn?.('external editor: unresolved remote recovery remains; local hidden backup may require administrator inspection') } catch { /* logging is best effort */ } }
       }
       // Only retry removal for sessions the user already ended; an open editor keeps its copy.
+      if (record.state !== 'ended') await retainPending(record)
       if (record.state === 'ended' && record.cleanup && record.cleanup.removed !== true) await attemptCleanup(record).catch(() => {})
     }
     records.clear()
