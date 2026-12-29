@@ -1350,7 +1350,7 @@ export function LocalDirectoryPicker({ h, R, api, initialPath, onCancel, onSelec
 
 export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName = '', paneKey = 'primary', paneCwd = '' }) {
   const controller = getFileBrowserController(api, sessionId, paneKey);
-  const preferCrumbs = settings?.['general.addressBarStyle'] === 'breadcrumb';
+  const preferCrumbs = settings?.['general.addressBarStyle'] !== 'path';
   const [breadcrumb, setBreadcrumb] = R.useState(preferCrumbs);
   R.useEffect(() => setBreadcrumb(preferCrumbs), [preferCrumbs]);
   const filesRef = R.useRef(null);

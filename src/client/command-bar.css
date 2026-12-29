@@ -1,0 +1,28 @@
+/* The input and its destination always belong to the same pane. */
+.sd-root[data-theme] .xd-term .xd-term-command.xd-composer {
+  display:flex; flex-direction:column; align-items:stretch; gap:1px; flex:none; height:auto;
+  margin:5px 7px; padding:3px 6px; overflow:visible; --xd-line:var(--sd-border);
+}
+.sd-root .xd-compose-line, .sd-root .xd-compose-meta, .sd-root .xd-compose-menu { display:flex; align-items:center; gap:5px; min-width:0; }
+.sd-root .xd-compose-line .sd-command-input { flex:1 1 0%; width:0; min-width:0; }
+.sd-root[data-theme] .xd-term .xd-composer textarea.sd-command-input { height:5.6em; resize:vertical; min-height:2.8em; max-height:26vh; line-height:1.4; white-space:pre-wrap; text-overflow:clip; }
+.sd-root .xd-compose-meta { border-top:1px solid var(--xd-line); padding-top:2px; }
+.sd-root .xd-compose-meta .xd-command-target { flex:1; min-width:0; max-width:none; font-size:11px; padding-left:2px; white-space:normal; overflow-wrap:anywhere; line-height:1.35; }
+.sd-root .xd-compose-action { flex:none; display:inline-flex; align-items:center; justify-content:center; font:inherit; font-size:12px; line-height:20px; min-width:22px; padding:0 5px; border:0; border-radius:4px; background:none; color:var(--sd-muted); cursor:pointer; }
+.sd-root .xd-compose-action:hover:not(:disabled), .sd-root .xd-compose-action[aria-expanded=true], .sd-root .xd-compose-action[aria-pressed=true] { background:var(--sd-panel2); color:var(--sd-accent); }
+.sd-root .xd-compose-meta [aria-pressed=true] { color:var(--sd-warn); box-shadow:inset 0 0 0 1px currentColor; }
+.sd-root .xd-compose-action:disabled { opacity:.52; cursor:default; }
+.sd-root .xd-compose-menu { justify-content:flex-end; flex-wrap:wrap; }
+.sd-root .xd-input-preview { width:min(520px, 88vw); max-height:80vh; box-sizing:border-box; padding:18px; margin:auto; color:var(--sd-text); background:var(--sd-panel); border:1px solid var(--sd-border); border-radius:12px; box-shadow:0 18px 64px #0005; }
+.sd-root .xd-input-preview::backdrop { background:#07111c96; }
+.sd-root .xd-input-preview h3 { font-size:16px; margin:0; }
+.sd-root .xd-input-preview p { font-size:13px; color:var(--sd-accent); overflow-wrap:anywhere; }
+.sd-root .xd-input-preview p[role=status] { color:var(--sd-warn); }
+.sd-root .xd-input-preview pre { max-height:38vh; overflow:auto; padding:12px; border-radius:7px; background:var(--sd-field); white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.55 Consolas,monospace; }
+.sd-root .xd-input-preview footer { display:flex; justify-content:flex-end; gap:8px; }
+@container sd-command (max-width: 300px) {
+  .sd-root .xd-compose-meta { flex-wrap:wrap; justify-content:flex-end; gap:2px; }
+  .sd-root .xd-compose-meta .xd-command-target { flex:1 0 100%; }
+  .sd-root .xd-compose-line { gap:1px; }
+  .sd-root .xd-compose-action { padding:0 3px; }
+}

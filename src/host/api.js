@@ -1,6 +1,7 @@
 /** Authenticated named HTTP resource for ShellDock. Secret values are only accepted by POST and never returned. */
 import { ShellDockStorageError, SCHEMA_VERSION } from './storage.js'
 import { createConnectionService } from './connections.js'
+import { createHistoryService } from './history.js'
 import { listLocalFiles, listLocalPrograms, programLocations } from './local-files.js'
 import { MAX_IMPORT_BYTES } from './connection-import.js'
 import { handleRemoteApi } from './api-remote.js'
@@ -46,6 +47,7 @@ function decodeArchiveBase64(raw) {
 
 export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger = null, connections = null, getCredentials = null, terminal = null, transfers = null, monitor = null, editor = null, workspace = null, workspaceRoot = null, openLocal = undefined }) {
   const catalog = connections || createConnectionService({ store, getCredentials })
+  const history = createHistoryService(store, catalog)
   // The managed workspace is host-local application data. Supplying editor/workspace stays
   // an explicit injection point for isolated tests; production defaults to durable copies.
   // Protocol-only tests may inject unrelated services without a SQLite store.
@@ -134,6 +136,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
         return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅传输暂存文件接口支持 PUT' } })
       }
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅支持 GET 与 POST' } })
+      if (route.startsWith('/history/')) return send(res, 200, { ok: true, ...await history(route.slice('/history/'.length), await readJson(req, MAX_JSON)) })
       if (route === '/settings') { const body = await readJson(req, MAX_JSON); if (!isRevision(body.baseRevision)) return send(res, 400, { ok: false, error: { code: 'INVALID_REVISION', message: 'baseRevision 必须是非负整数' } }); const saved = store.saveSettings(body.values, body.baseRevision); if (transfers && typeof transfers.setConcurrency === 'function') { try { transfers.setConcurrency(saved.values['transfer.concurrent']) } catch {} } if (transfers && typeof transfers.setDownloadPreferences === 'function') { try { transfers.setDownloadPreferences({ directory: saved.values['transfer.downloadDirectory'], askDownloadLocation: saved.values['transfer.askDownloadLocation'] }) } catch {} } return send(res, 200, { ok: true, settings: saved }) }
       if (route === '/layout') { const body = await readJson(req, MAX_JSON); if (!isRevision(body.baseRevision)) return send(res, 400, { ok: false, error: { code: 'INVALID_REVISION', message: 'baseRevision 必须是非负整数' } }); return send(res, 200, { ok: true, layout: store.saveLayout(body.layout, body.baseRevision) }) }
       if (route === '/archive') { const body = await readJson(req, Math.ceil(maxArchiveBytes * 4 / 3) + 65536); const data = decodeArchiveBase64(body.dataBase64); if (data.length > maxArchiveBytes) return send(res, 413, { ok: false, error: { code: 'ARCHIVE_TOO_LARGE', message: '存档正文超过上限' } }); return send(res, 201, { ok: true, archive: store.storeArchive({ id: body.id, kind: body.kind, title: body.title, data, state: body.state }) }) }

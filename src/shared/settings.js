@@ -9,7 +9,7 @@ export const SETTINGS_GROUPS = Object.freeze([
 
 const rows = [
   ['general.reduceMotion', 'general', '减少动效', false, 'boolean', 'immediate'],
-  ['general.addressBarStyle', 'general', '地址栏样式', 'path', ['path', 'breadcrumb'], 'immediate'],
+  ['general.addressBarStyle', 'general', '地址栏样式', 'breadcrumb', ['path', 'breadcrumb'], 'immediate'],
   ['general.language', 'general', '界面语言', 'system', ['system', 'en', 'zh-CN'], 'immediate'],
   ['general.appearance', 'general', '外观', 'system', ['system', 'light', 'dark'], 'immediate'],
   ['layout.autoSelectNewTab', 'layout', '新会话自动选中标签', true, 'boolean', 'immediate'],
@@ -20,6 +20,8 @@ const rows = [
   ['terminal.encoding', 'terminal', '编码', 'utf-8', ['utf-8', 'gb18030'], 'next-connection'],
   ['terminal.copyOnSelect', 'terminal', '选中即复制', false, 'boolean', 'immediate'],
   ['terminal.rightClickPaste', 'terminal', '右键粘贴', true, 'boolean', 'immediate'],
+  ['terminal.commandBar', 'terminal', '显示命令输入框', true, 'boolean', 'immediate'],
+  ['terminal.showHistory', 'terminal', '显示命令历史入口', true, 'boolean', 'immediate'],
   ['terminal.keepaliveSeconds', 'terminal', '保活间隔（秒）', 30, ['integer', 0, 3600], 'next-connection'],
   ['terminal.followAppearance', 'terminal', '配色跟随界面外观', false, 'boolean', 'immediate'],
   ['transfer.confirmOverwrite', 'transfer', '覆盖前确认', true, 'boolean', 'immediate'],

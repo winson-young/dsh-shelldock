@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#061118">
-<meta name="description" content="ShellDock 远港 · 2026-12-29。Stage 01–03 约定范围 81/81；04.1–04.7 已按修订范围交付，原始 24/30、EXT-01 独立 6/6。Stage 05 修订范围已交付，原始 18/21、LINK-01R 独立 6/6。Stage 06 已有分屏、重连历史和显示偏好，布局改为 Quiet Harbor 2.0。07.1 已实现分屏查找和日志阅读，下一批 07.2 命令草稿与本机历史。新版 Stage 07–15 采用三版路线；查看只读，编辑只用外部编辑器。全仓 139 项需求，桌面成品签收 0/421。">
+<meta name="description" content="ShellDock 远港 · 2026-12-29。Stage 01–03 约定范围 81/81；04.1–04.7 已按修订范围交付，原始 24/30、EXT-01 独立 6/6。Stage 05 修订范围已交付，原始 18/21、LINK-01R 独立 6/6。Stage 06 已有分屏、重连历史和显示偏好，布局改为 Quiet Harbor 2.0。07.1、07.2 已实现分屏查找、命令草稿、本机历史与粘贴保护。下一批 07.3 字体与配色。新版 Stage 07–15 采用三版路线；查看只读，编辑只用外部编辑器。全仓 139 项需求，桌面成品签收 0/421。">
 <title>ShellDock 开发旅程 · 15 站航线与交付状态（2026-12-29）</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%2363ead0%22%2F%3E%3Cpath%20d%3D%22M20%207.5v6%22%20stroke%3D%22%2305262d%22%20stroke-width%3D%222.1%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M22%2011.2L30.2%2024.5H22V11.2ZM18%2014.8V24.5H11.4L18%2014.8Z%22%20fill%3D%22%2305262d%22%2F%3E%3Cpath%20d%3D%22M9.4%2027.2h21.2l-2.8%204.6H13.1l-3.7-4.6Z%22%20fill%3D%22%2305262d%22%2F%3E%3C%2Fsvg%3E">
 <style>
@@ -1012,9 +1012,9 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
 .demo mark{background:#ffd78f;color:#392405;padding:1px 2px;border-radius:3px}.demo pre em{font-style:normal;color:var(--tone)}
 .demo .chip{display:inline-block;background:var(--pane);border:1px solid var(--edge);color:var(--tone);border-radius:6px;padding:3px 8px;font-size:.9em}
 .demo .approve{display:inline-block;border-radius:6px;padding:5px 11px;background:var(--tone);color:#0c2026;font-size:.89em;font-weight:700}
-.demo [data-show]{display:none}.demo[data-step="0"] [data-show~="0"],.demo[data-step="1"] [data-show~="1"],.demo[data-step="2"] [data-show~="2"]{display:block;animation:raiseFrame .34s ease both}
-.demo[data-step="0"] [data-focus~="0"],.demo[data-step="1"] [data-focus~="1"],.demo[data-step="2"] [data-focus~="2"]{border-color:var(--tone);background:color-mix(in srgb,var(--tone) 7%,var(--deep));box-shadow:inset 0 0 18px color-mix(in srgb,var(--tone) 6%,transparent)}
-.demo[data-step="0"] [data-focus~="0"] mark,.demo[data-step="1"] [data-focus~="1"] mark{animation:findHit .6s ease both}
+.demo [data-show]{display:none}.demo [data-show].in-frame{display:block;animation:raiseFrame .34s ease both}
+.demo [data-focus].in-frame{border-color:var(--tone);background:color-mix(in srgb,var(--tone) 7%,var(--deep));box-shadow:inset 0 0 18px color-mix(in srgb,var(--tone) 6%,transparent)}
+.demo [data-focus].in-frame mark{animation:findHit .6s ease both}
 .demo .big-num{font:600 clamp(22px,5cqi,40px)/1.3 var(--font-num);display:block;letter-spacing:-.035em}
 .spark{display:block;width:100%;height:70px;overflow:visible;color:var(--tone);background:repeating-linear-gradient(transparent 0 22px,var(--edge) 22px 23px)}
 .spark path,.flow path{stroke:currentColor;fill:none;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-dasharray:1;animation:inkPlot 1.45s ease-out both}
@@ -1036,7 +1036,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
 @media (max-width:700px){.route{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px 4px}.act-group:nth-child(-n+2){grid-column:1/-1}.act-group:nth-child(3){grid-column:span 3}.act-group:nth-child(4){grid-column:span 2}.act-caption .name{font-size:10px}.act-group:nth-child(4) .name{display:none}.stage-btn{padding:6px 2px}.stage-btn .short{font-size:11px}.stage-btn .st{font-size:9px}.act-group:first-child .st{display:none}.hero{gap:20px}.journey-links{gap:14px}.route-legend{gap:6px 10px}.visual:has(.demo) .runtime{display:none}.visual:has(.demo) .visual-tag{display:none}.visual:has(.demo) .visual-foot{min-height:62px}}
 @container (max-width:530px){.demo{font-size:12px}.duo{grid-template-columns:1fr}.trio{gap:6px}.demo .pane{padding:10px}.mock-main{gap:10px}.mock-app header,.app-status{padding:10px}.mock-app header small{display:none}.storyboard button{flex-direction:column;gap:3px;padding:7px 2px}.demo .code,.demo pre{font-size:11px;line-height:1.7}.mock-row,.pane-bar{gap:5px;padding:8px}.demo .big-num{font-size:20px}.desk-plan{grid-template-columns:1fr}.demo .flow{gap:4px}.flow b{font-size:.89em}}
 /* Active steps reveal the matching result; no repeating background motion. */
-.demo[data-step="0"] [data-focus~="0"] .chip,.demo[data-step="1"] [data-focus~="1"] .chip,.demo[data-step="2"] [data-focus~="2"] .chip{animation:raiseFrame .4s .25s both}
+.demo [data-focus].in-frame .chip{animation:raiseFrame .4s .25s both}
 [data-stage="09"] .demo[data-step="1"] [data-focus="1"] pre,[data-stage="09"] .demo[data-step="2"] [data-focus="2"] pre{animation:readLines .85s steps(3,end) both}
 [data-stage="11"] .demo[data-step="0"] mark{animation:selectLog .9s ease both}
 [data-stage="12"] .demo[data-step="1"] .flow{color:#ffae91}
@@ -1082,8 +1082,8 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     <div class="hero-copy">
       <p class="hero-kicker"><span>QUIET HARBOR 2.0</span><span class="sep"></span><span class="cn">远港 · 产品路线</span></p>
       <h1 id="heroTitle">从一行日志，<br>到<span class="hl">一次安全的修改。</span></h1>
-      <p class="hero-lead"><strong>07.1 · 分屏查找已实现。</strong>翻阅旧日志时，新输出不打断阅读。下一批 07.2：按主机查历史，按分屏留草稿。</p>
-      <div class="journey-links"><a href="#stage-07">演示终端查找 ↓</a><a href="#stage-09">查看与编辑 ↓</a><a href="#delivery">交付明细 ↓</a></div>
+      <p class="hero-lead"><strong>07.2 · 命令输入与历史已实现。</strong>按分屏留草稿，按主机查历史。粘贴多行命令时，先核对内容和发送目标。</p>
+      <div class="journey-links"><a href="#stage-07">演示命令与查找 ↓</a><a href="#stage-09">查看与编辑 ↓</a><a href="#delivery">交付明细 ↓</a></div>
     </div>
     <aside class="baseline-card" aria-label="当前交付与验收基线">
       <div class="baseline-head"><span class="eyebrow">DELIVERY / 交付与验收</span><span class="live-chip">Stage 01–03 已完成</span></div>
@@ -1099,7 +1099,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
       </div>
       <div class="baseline-stats">
         <div><strong>139</strong><span>项功能需求 · 421 条 AC</span></div>
-        <div><strong>452</strong><span>项 Node 测试通过 · 共 453 项，0 失败，1 项平台跳过</span></div>
+        <div><strong>471</strong><span>项 Node 测试通过 · 共 472 项，0 失败，1 项平台跳过</span></div>
         <div><strong>0 / 421</strong><span>真实 desktop 全量成品签收</span></div>
       </div>
     </aside>
@@ -1169,7 +1169,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     </div>
   </section>
 
-  <!-- STATUS-DATA — 2026-12-29 · Quiet Harbor 2.0 / 07.1 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
+  <!-- STATUS-DATA — 2026-12-29 · Quiet Harbor 2.0 / 07.2 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
   <section class="snapshot" id="delivery" aria-labelledby="snapshotTitle">
     <div class="snapshot-head">
       <h2 id="snapshotTitle">交付状态一览<small>DELIVERY SNAPSHOT · 源码侧与验收侧分开看</small></h2>
@@ -1188,14 +1188,16 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
         </ul>
       </article>
       <article class="snap-card progress" aria-labelledby="snapNext">
-        <div class="snap-top"><span class="snap-stage">STAGE 07 · 终端体验与操作效率</span><span class="snap-badge">07.1 · 已实现</span></div>
-        <h3 id="snapNext">分屏查找和日志阅读已通过回环验证</h3>
-        <div class="snap-num"><b>2</b><span>项首批对照 · 6 条 AC，重排后本站 10 项 / 30 条</span></div>
+        <div class="snap-top"><span class="snap-stage">STAGE 07 · 终端体验与操作效率</span><span class="snap-badge">07.2 · 已实现</span></div>
+        <h3 id="snapNext">分屏草稿、历史和粘贴保护已通过回环验证</h3>
+        <div class="snap-num"><b>4</b><span>项前两批对照 · 原始 12 条 AC，重排后本站 10 项 / 30 条</span></div>
         <ul>
           <li><strong>TERM-02 · 查找：</strong>Ctrl+Shift+F（Mac ⌘F）带入选区，Enter / F3 找更早的命中，加 Shift 反向。两个分屏独立计数，追加 128 行仍停在原处。</li>
           <li><strong>TERM-03 · 全屏：</strong>已验证双页面应用内全屏、Esc 分流与分屏还原。系统全屏、真实双窗口与 Vim 待验。</li>
           <li><strong>前置复核：</strong>在线回退须确认具体快照；已选命令目标变化，整批停发。<a href="implementation.md">实测记录</a> · <a href="release-gates.md">发布门槛</a></li>
-          <li><strong>下一批 07.2：</strong>按分屏留草稿、按主机查历史，多行粘贴先预览。<a href="stage07-plan.md">分批验收</a></li>
+          <li><strong>TERM-04 · 输入：</strong>F6 切换命令栏和 Shell。分屏各留草稿，多行先预览，目标变化时停止。</li>
+          <li><strong>TERM-06 · 历史：</strong>按主机搜索和收藏，选词只填入。敏感命令可跳过记录，读取远端默认关闭。</li>
+          <li><strong>下一批 07.3：</strong>字体、行距、缩放与六套终端配色。<a href="stage07-plan.md">分批验收</a></li>
         </ul>
       </article>
       <article class="snap-card delivered" aria-labelledby="snapLink">
@@ -1538,21 +1540,40 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
 <template id="tpl-07">
   <div class="demo" data-step="0">
     <div class="mock-app">
-      <header><span class="app-icon">&gt;_</span><b>终端 · 分屏查找</b><small>api-01 / 测试</small></header>
+      <header><span class="app-icon">&gt;_</span><b>终端 · 从草稿到发送</b><small>api-01 / 测试</small></header>
+      <div data-show="0 1 2"><div class="mock-main">
+        <h4>命令输入 <small>ops@api-01 · 测试 · 分屏 2</small></h4>
+        <div class="duo">
+          <div class="pane" data-focus="0">
+            <div class="pane-bar"><b>分屏 1</b><small>草稿已保留</small></div>
+            <pre>❯ tail -n 50 api.log</pre><span class="chip">未发送</span>
+          </div>
+          <div class="pane" data-focus="0 1 2">
+            <div data-show="0"><div class="pane-bar"><b>分屏 2</b><small>F6 · 命令栏</small></div><pre>❯ <em>grep ▍</em></pre><span class="chip">↑ 查历史</span></div>
+            <div data-show="1"><div class="pane-bar"><b>★ 本机历史</b><small>前缀</small></div><pre>❯ <mark>grep</mark> timeout api.log</pre><span class="chip">Enter · 只填入</span></div>
+            <div data-show="2"><div class="pane-bar"><b>预览多行草稿</b><small>2 行</small></div><pre>grep timeout api.log<br>tail -n 10 worker.log</pre><span class="hint">取消　</span><span class="approve">放入草稿</span></div>
+          </div>
+        </div>
+      </div></div>
+      <div data-show="3 4 5">
       <div class="mock-main">
         <h4>运行日志 <small>分屏独立查找　·　Aa　全词</small></h4>
         <div class="duo">
-          <div class="pane" data-focus="0 2"><div class="pane-bar"><b>A　timeout</b><small>3 / 27　↑ ↓</small></div>
-            <div data-show="0 1"><pre>14:02:10  GET  /orders<br>14:02:11  <mark>timeout</mark><br>14:02:12  retry  1/3<br>14:02:13  <em>connected</em></pre><span class="chip">↓ 128 行新输出</span></div>
-            <div data-show="2"><pre>14:05:20  GET  /orders<br>14:05:21  200  OK<br>14:05:22  <em>queue idle</em><br>14:05:23  <em>ready ▍</em></pre><span class="chip">已回到底部 · 跟随输出</span></div>
+          <div class="pane" data-focus="3 5"><div class="pane-bar"><b>A　timeout</b><small>3 / 27　↑ ↓</small></div>
+            <div data-show="3 4"><pre>14:02:10  GET  /orders<br>14:02:11  <mark>timeout</mark><br>14:02:12  retry  1/3<br>14:02:13  <em>connected</em></pre><span class="chip">↓ 128 行新输出</span></div>
+            <div data-show="5"><pre>14:05:20  GET  /orders<br>14:05:21  200  OK<br>14:05:22  <em>queue idle</em><br>14:05:23  <em>ready ▍</em></pre><span class="chip">已回到底部 · 跟随输出</span></div>
           </div>
-          <div class="pane" data-focus="1"><div class="pane-bar"><b>B　worker</b><small>1 / 4　↑ ↓</small></div><pre>14:02:07  <mark>worker</mark>-02<br>14:02:08  task #42<br>14:02:10  loaded<br>14:02:11  <em>done</em></pre><span class="chip">4 处匹配</span></div>
+          <div class="pane" data-focus="4"><div class="pane-bar"><b>B　worker</b><small>1 / 4　↑ ↓</small></div><pre>14:02:07  <mark>worker</mark>-02<br>14:02:08  task #42<br>14:02:10  loaded<br>14:02:11  <em>done</em></pre><span class="chip">4 处匹配</span></div>
         </div>
       </div>
+      </div>
       <div class="app-status">
-        <b class="tone" data-show="0">A · 阅读历史，暂停跟随</b>
-        <b class="tone" data-show="1">B · A 的位置和计数保持不变</b>
-        <b class="tone" data-show="2">A · 主动返回最新输出</b>
+        <b class="tone" data-show="0">切换分屏，各自保留草稿</b>
+        <b class="tone" data-show="1">历史只填入，不执行</b>
+        <b class="tone" data-show="2">先放入草稿，发送另行确认</b>
+        <b class="tone" data-show="3">A · 阅读历史，暂停跟随</b>
+        <b class="tone" data-show="4">B · A 的位置和计数保持不变</b>
+        <b class="tone" data-show="5">A · 主动返回最新输出</b>
         <span>2 个分屏</span>
       </div>
     </div>
@@ -2451,16 +2472,19 @@ window.STAGES = [
   },
   {
     "short": "终端体验与操作效率",
-    "headline": "在滚动的日志里找到出错的那一行。",
-    "problem": "日志还在刷屏。翻到一半切去另一个分屏，原来的位置和匹配数都不能丢。",
-    "after": "点击会话标签，光标回到上次使用的分屏，Shell 就绪即可输入。查找覆盖屏幕和回滚历史，上翻时保留阅读位置，点新输出提示回到底部。",
+    "headline": "从历史取一条命令，核对后再发送。",
+    "problem": "在两个分屏间切换时，怎么留住没写完的命令，又不把多行脚本直接发到远端？",
+    "after": "每个分屏各留一份草稿。按 ↑ 搜索这台主机的历史，回车只填入。粘贴多行内容时先看预览，再核对账号、环境和分屏。",
     "gains": [
       "07.1 已实现逐屏计数、循环定位、大小写与全词；系统全屏待验。",
-      "07.2 历史按主机隔离，默认只填入；多行先预览，远端历史默认关闭。",
+      "07.2 已验证草稿隔离、历史选词与多行确认。远端历史默认关闭。",
       "07.3–07.5 字体配色、快捷键、输入框补全与中文输入、长时间输出测试。"
     ],
-    "caption": "分屏 A 查找 timeout，分屏 B 仍保留自己的结果。",
+    "caption": "前三步演示草稿、历史和多行预览；后三步演示分屏查找与跟随输出。",
     "steps": [
+      "分屏草稿",
+      "历史填入",
+      "粘贴预览",
       "查找日志",
       "切换分屏",
       "回到底部"
@@ -2500,7 +2524,7 @@ window.STAGES = [
         "title": "命令输入框基础",
         "pri": "M2",
         "ac": 3,
-        "state": "07.2 · 增强"
+        "state": "07.2 · 草稿与预览已验"
       },
       {
         "id": "TERM-05",
@@ -2514,7 +2538,7 @@ window.STAGES = [
         "title": "命令输入框历史",
         "pri": "M2",
         "ac": 3,
-        "state": "07.2 · 远端默认关"
+        "state": "07.2 · 已实现，远端默认关"
       },
       {
         "id": "TERM-07",
@@ -2555,9 +2579,9 @@ window.STAGES = [
     "itemCount": 10,
     "acCount": 30,
     "status": "progress",
-    "statusLabel": "07.1 已实现 · 下一批 07.2",
+    "statusLabel": "07.2 已实现 · 下一批 07.3",
     "statusShort": "进行中",
-    "statusText": "分屏查找与日志阅读已通过隔离验证，桌面全屏待验。下一批做命令草稿和本机历史。",
+    "statusText": "命令输入、历史与分屏查找通过隔离验证，桌面专项待验。下一批做字体、缩放与配色。",
     "afterLabel": "当前体验",
     "reqNote": "下列为重新归组的原始编号、优先级与条数，含调整或暂缓项，不代表本阶段承诺或签收。",
     "nav": "终端效率"
@@ -3467,6 +3491,10 @@ window.STAGES = [
       clearTimeout(frameTimer);
       frameObserver?.disconnect();
       demo.dataset.step = String(frame);
+      for (const node of demo.querySelectorAll("[data-show], [data-focus]")) {
+        const steps = node.dataset.show ?? node.dataset.focus;
+        node.classList.toggle("in-frame", steps.split(" ").includes(String(frame)));
+      }
       frames.classList.toggle("auto", auto);
       Array.from(frames.children).forEach((btn, i) => btn.setAttribute("aria-pressed", String(i === frame)));
       const status = demo.querySelector(`.app-status [data-show="${frame}"]`);
@@ -3559,12 +3587,12 @@ window.STAGES = [
     els.tourBtn.setAttribute('aria-pressed', String(playing));
     els.tourIco.textContent = playing ? 'Ⅱ' : '▶';
     els.tourTxt.textContent = playing ? '巡航中' : '自动巡航';
-    els.tourBtn.title = playing ? '正在自动巡航，点击或按空格暂停' : '点击或按空格开始自动巡航，每站停留 12 秒';
+    els.tourBtn.title = playing ? '正在自动巡航，点击或按空格暂停' : '点击或按空格开始自动巡航，每站至少停留 12 秒';
   }
 
   function tick(now) {
     if (!playing) return;
-    const p = Math.min(1, (now - tickStart) / TOUR_MS);
+    const p = Math.min(1, (now - tickStart) / Math.max(TOUR_MS, (stages[idx].steps?.length || 0) * FRAME_MS));
     els.tourBar.style.width = (p * 100).toFixed(2) + '%';
     if (p >= 1) {
       if (idx < stages.length - 1) {

@@ -1,0 +1,51 @@
+/* Overlay only: never grow the command bar or resize a running shell. */
+.sd-root .xd-history {
+  --history-offset: min(40%, var(--xd-history-bottom, 72px));
+  position: absolute; z-index: 5; right: 6px; bottom: var(--history-offset);
+  display: flex; flex-direction: column; box-sizing: border-box;
+  width: min(450px, calc(100% - 12px)); max-height: calc(100% - var(--history-offset) - 6px);
+  overflow: auto; overscroll-behavior: contain;
+  color: var(--sd-text); background: var(--sd-panel); border: 1px solid var(--sd-border);
+  border-radius: 10px; box-shadow: var(--sd-shadow, 0 6px 22px #0004);
+  font: 500 12px/1.4 system-ui, sans-serif;
+}
+.sd-root .xd-history-head, .sd-root .xd-history-actions {
+  flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px;
+}
+.sd-root .xd-history-head { border-bottom: 1px solid var(--sd-border); }
+.sd-root .xd-history-head input {
+  flex: 1 1 96px; min-width: 0; padding: 5px 7px; background: var(--sd-field); color: inherit;
+  border: 1px solid var(--sd-border); border-radius: 6px;
+}
+.sd-root .xd-history-head input::placeholder { color: var(--sd-muted); }
+.sd-root .xd-history button {
+  min-width: 26px; min-height: 26px; padding: 2px 6px; border-radius: 5px; border: 1px solid transparent;
+  color: var(--sd-muted); background: transparent; font: inherit;
+}
+.sd-root .xd-history button:hover:not(:disabled), .sd-root .xd-history button[aria-pressed=true] {
+  color: var(--sd-accent); border-color: var(--sd-border); background: var(--sd-selected);
+}
+.sd-root .xd-history :focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 1px; }
+.sd-root .xd-history-list { flex: 0 1 auto; min-height: 34px; max-height: 210px; overflow: auto; overscroll-behavior: contain; }
+.sd-root .xd-history-list:empty { display: none; }
+.sd-root .xd-history-row { display: flex; align-items: center; gap: 5px; padding: 2px 6px 2px 10px; }
+.sd-root .xd-history-row:hover { background: var(--sd-hover); }
+.sd-root .xd-history-row[aria-selected=true] { background: var(--sd-selected); box-shadow: inset 3px 0 var(--sd-accent); }
+.sd-root .xd-history-row > :last-child { flex: none; color: var(--sd-muted); font-size: 11px; }
+.sd-root .xd-history-row button, .sd-root .xd-history-head button:last-child { font-size: 15px; }
+.sd-root .xd-history-value {
+  flex: 1; min-width: 0; padding: 4px 0; white-space: pre; overflow: hidden; text-overflow: ellipsis;
+  font: 13px/1.5 ui-monospace, Consolas, monospace; cursor: pointer;
+}
+.sd-root .xd-history-row[aria-selected=true] .xd-history-value { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sd-root .xd-history-value mark { background: var(--sd-accent); color: var(--sd-panel); border-radius: 3px; }
+.sd-root .xd-history :is([role=status], [role=alert]), .sd-root .xd-history-hint {
+  flex: none; padding: 5px 10px; color: var(--sd-muted); overflow-wrap: anywhere;
+}
+.sd-root .xd-history-hint { font-size: 11px; }
+.sd-root .xd-history-actions { border-top: 1px solid var(--sd-border); background: var(--sd-panel2); }
+.sd-root .xd-history-actions label { display: flex; align-items: center; gap: 3px; min-height: 26px; padding-right: 7px; cursor: pointer; }
+.sd-root .xd-history-actions input { accent-color: var(--sd-accent); }
+.sd-root .xd-history-actions button:last-child { margin-left: auto; }
+.sd-root .xd-history [role=alert], .sd-root .xd-history .xd-history-danger { color: var(--sd-danger); }
+.sd-root .xd-history-actions span[role=alert] { width: 100%; padding: 2px 4px; box-sizing: border-box; }

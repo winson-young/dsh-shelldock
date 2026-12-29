@@ -14,6 +14,8 @@ import STYLE from './ext-style.js'
 import POLISH from './polish.css'
 import QUIET from './quiet.css'
 import INSTRUMENTS from './quiet-instruments.css'
+import COMPOSER from './command-bar.css'
+import HISTORY from './command-history.css'
 import QUIET_TOOLS from './quiet-tools.css'
 import WELCOME_STYLE from './welcome.css'
 import PALETTE_STYLE from './palette.css'
@@ -28,7 +30,7 @@ window.__ShellDockExt = Object.freeze({
   brandIcon, SETTINGS, DEFAULT_SETTINGS, i18n, Welcome, CommandPalette,
   EditorProgramPicker,
   MonitorPanel, TerminalPanel, ToolsPane, StoragePanel,
-  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE].join('\n'),
+  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE, COMPOSER, HISTORY].join('\n'),
   invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
   formatBytes: Tools.formatBytes, formatRate: Tools.formatRate, normalizeTransfer: Tools.normalizeTransfer,
   joinRemote: Tools.joinRemote, parentRemote: Tools.parentRemote, arrayBufferToBase64: Tools.arrayBufferToBase64,

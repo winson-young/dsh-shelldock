@@ -30,7 +30,7 @@ const HOME = '/home/' + USERNAME
 const DEFAULTS = {
   'general.language': 'system', 'general.appearance': 'system', 'terminal.followAppearance': false,
   'general.reduceMotion': false,
-  'general.addressBarStyle': 'path',
+  'general.addressBarStyle': 'breadcrumb',
   'layout.autoSelectNewTab': true,
   'layout.confirmCloseWindow': true,
   'layout.confirmCloseSession': false,
@@ -38,7 +38,7 @@ const DEFAULTS = {
   'terminal.cursorStyle': 'block',
   'terminal.encoding': 'utf-8',
   'terminal.copyOnSelect': false,
-  'terminal.rightClickPaste': true,
+  'terminal.rightClickPaste': true, 'terminal.commandBar': true, 'terminal.showHistory': true,
   'terminal.keepaliveSeconds': 30,
   'transfer.confirmOverwrite': true,
   'transfer.concurrent': 2,
@@ -53,7 +53,7 @@ const APPLY = {
   'general.language': 'immediate', 'general.appearance': 'immediate', 'terminal.followAppearance': 'immediate',
   'general.reduceMotion': 'immediate', 'general.addressBarStyle': 'immediate', 'layout.autoSelectNewTab': 'immediate', 'layout.confirmCloseWindow': 'immediate',
   'layout.confirmCloseSession': 'immediate', 'layout.showGrid': 'immediate', 'terminal.cursorStyle': 'next-terminal',
-  'terminal.encoding': 'next-connection', 'terminal.copyOnSelect': 'immediate', 'terminal.rightClickPaste': 'immediate',
+  'terminal.encoding': 'next-connection', 'terminal.copyOnSelect': 'immediate', 'terminal.rightClickPaste': 'immediate', 'terminal.commandBar': 'immediate', 'terminal.showHistory': 'immediate',
   'terminal.keepaliveSeconds': 'next-connection', 'transfer.confirmOverwrite': 'immediate', 'transfer.concurrent': 'immediate',
   'transfer.downloadDirectory': 'immediate', 'transfer.askDownloadLocation': 'immediate', 'editor.program': 'next-open', 'editor.arguments': 'next-open', 'editor.debounceMs': 'next-open',
   'monitor.refreshMs': 'immediate',
@@ -62,7 +62,7 @@ const LABELS = {
   'general.language': '界面语言', 'general.appearance': '外观', 'terminal.followAppearance': '配色跟随界面外观',
   'general.reduceMotion': '减少动效', 'general.addressBarStyle': '地址栏样式', 'layout.autoSelectNewTab': '新会话自动选中标签', 'layout.confirmCloseWindow': '关闭主窗口前确认活动会话',
   'layout.confirmCloseSession': '关闭 SSH 会话标签前确认', 'layout.showGrid': '显示区域边界', 'terminal.cursorStyle': '光标形状',
-  'terminal.encoding': '编码', 'terminal.copyOnSelect': '选中即复制', 'terminal.rightClickPaste': '右键粘贴', 'terminal.keepaliveSeconds': '保活间隔（秒）',
+  'terminal.encoding': '编码', 'terminal.copyOnSelect': '选中即复制', 'terminal.rightClickPaste': '右键粘贴', 'terminal.commandBar': '显示命令输入框', 'terminal.showHistory': '显示命令历史入口', 'terminal.keepaliveSeconds': '保活间隔（秒）',
   'transfer.confirmOverwrite': '覆盖前确认', 'transfer.concurrent': '并发传输数', 'monitor.refreshMs': '监控刷新周期',
   'transfer.downloadDirectory': '默认下载目录', 'transfer.askDownloadLocation': '每次下载时询问保存位置',
   'editor.program': '外部编辑器程序', 'editor.arguments': '外部编辑器参数模板', 'editor.debounceMs': '自动回传防抖（毫秒）',
@@ -70,7 +70,7 @@ const LABELS = {
 const GROUPS = {
   general: ['general.reduceMotion', 'general.addressBarStyle', 'general.language', 'general.appearance'],
   layout: ['layout.autoSelectNewTab', 'layout.confirmCloseWindow', 'layout.confirmCloseSession', 'layout.showGrid'],
-  terminal: ['terminal.cursorStyle', 'terminal.encoding', 'terminal.copyOnSelect', 'terminal.rightClickPaste', 'terminal.keepaliveSeconds', 'terminal.followAppearance'],
+  terminal: ['terminal.cursorStyle', 'terminal.encoding', 'terminal.copyOnSelect', 'terminal.rightClickPaste', 'terminal.commandBar', 'terminal.showHistory', 'terminal.keepaliveSeconds', 'terminal.followAppearance'],
   transfer: ['transfer.confirmOverwrite', 'transfer.concurrent', 'transfer.downloadDirectory', 'transfer.askDownloadLocation', 'editor.program', 'editor.arguments', 'editor.debounceMs'],
   monitor: ['monitor.refreshMs'],
 }
@@ -537,7 +537,7 @@ try {
   current.fixture = await startSshFixture()
   current.runtime = await startRuntime(current.store, current.fixture, dataDir)
 
-  // The catalog is the 22 live settings including Stage 04.6 download and Stage 04.7 external-editor preferences.
+  // The catalog is the 24 live settings including Stage 04.6 download and Stage 04.7 external-editor preferences.
   const initial = await bootstrap()
   assert.deepEqual(Object.keys(initial.values).sort(), Object.keys(DEFAULTS).sort(), 'only the implemented settings are returned')
   assert.deepEqual(initial.warnings, [], 'fresh store has no settings warnings')
@@ -601,8 +601,8 @@ try {
       seenCatalog.push(LABELS[key])
     }
   }
-  assert.equal(seenCatalog.length, 22)
-  console.log('PASS catalog: real options center renders the 22 settings in 5 groups, labels/choices/defaults/apply tags match; saved-value controls are SQLite-backed')
+  assert.equal(seenCatalog.length, 24)
+  console.log('PASS catalog: real options center renders the 24 settings in 5 groups, labels/choices/defaults/apply tags match; saved-value controls are SQLite-backed')
 
   const cssState = () => current.page.evaluate(() => {
     const root = document.querySelector('.sd-root')
@@ -1067,8 +1067,8 @@ try {
   const beforeFailure = await bootstrap()
   assert.deepEqual(beforeFailure.values, {
     'general.language': 'system', 'general.appearance': 'system', 'terminal.followAppearance': false,
-    'general.addressBarStyle': 'path', 'general.reduceMotion': true, 'layout.autoSelectNewTab': true, 'layout.confirmCloseWindow': true, 'layout.confirmCloseSession': true, 'layout.showGrid': false,
-    'terminal.cursorStyle': 'underline', 'terminal.encoding': 'utf-8', 'terminal.copyOnSelect': false, 'terminal.rightClickPaste': true, 'terminal.keepaliveSeconds': 0,
+    'general.addressBarStyle': 'breadcrumb', 'general.reduceMotion': true, 'layout.autoSelectNewTab': true, 'layout.confirmCloseWindow': true, 'layout.confirmCloseSession': true, 'layout.showGrid': false,
+    'terminal.cursorStyle': 'underline', 'terminal.encoding': 'utf-8', 'terminal.copyOnSelect': false, 'terminal.rightClickPaste': true, 'terminal.commandBar': true, 'terminal.showHistory': true, 'terminal.keepaliveSeconds': 0,
     'transfer.confirmOverwrite': false, 'transfer.concurrent': 4, 'transfer.downloadDirectory': '', 'transfer.askDownloadLocation': false,
     'editor.program': '', 'editor.arguments': '{file}', 'editor.debounceMs': 500, 'monitor.refreshMs': 1000,
   })
@@ -1084,7 +1084,7 @@ try {
   assert.deepEqual(afterInvalidEnum.warnings, [])
   const cursorAfterInvalidEnum = await page.locator('.xd-term-screen').getAttribute('data-cursor-shape')
   assert.equal(cursorAfterInvalidEnum, 'underline', 'rejected enum does not alter the active terminal or its UI')
-  console.log('PASS SET-01/2 invalid enum POST: terminal.cursorStyle=sideways with valid sibling monitor.refreshMs=5000 -> HTTP 400 {code:INVALID_VALUE,message:设置值无效：terminal.cursorStyle}; revision ' + afterInvalidEnum.revision + ' and all 22 values unchanged; live cursor/UI untouched')
+  console.log('PASS SET-01/2 invalid enum POST: terminal.cursorStyle=sideways with valid sibling monitor.refreshMs=5000 -> HTTP 400 {code:INVALID_VALUE,message:设置值无效：terminal.cursorStyle}; revision ' + afterInvalidEnum.revision + ' and all 24 values unchanged; live cursor/UI untouched')
 
   // SET-01/2(B): a real SQLite write-lock failure, not an injected store fault or a CAS conflict.
   // Hold RESERVED with a second native SQLite connection; production store has busyTimeout=120ms, maxRetries=0.
@@ -1133,7 +1133,7 @@ try {
   assert.deepEqual((await openTerminals()).map(t => t.terminalId), liveTerminalIdsBeforeFailure, 'failed settings save does not reconnect/rebuild terminals')
   assert.equal(await page.locator('.xd-term-screen').getAttribute('data-cursor-shape'), 'underline')
   assert.equal(current.errors.length, requestErrorsBefore, 'failed save produces no uncaught page error')
-  console.log('PASS SET-01/2 SQLite write failure: real BEGIN IMMEDIATE lock -> POST /settings 503 STORE_BUSY; UI shows visible role=alert 未保存/修改未提交, draft (confirmOverwrite + showGrid) retained and retry enabled; persisted revision=' + rollbackBootstrap.revision + ' and all 22 values unchanged, old CSS and all 3 live terminals untouched')
+  console.log('PASS SET-01/2 SQLite write failure: real BEGIN IMMEDIATE lock -> POST /settings 503 STORE_BUSY; UI shows visible role=alert 未保存/修改未提交, draft (confirmOverwrite + showGrid) retained and retry enabled; persisted revision=' + rollbackBootstrap.revision + ' and all 24 values unchanged, old CSS and all 3 live terminals untouched')
 
   // Release the real lock, then retry the SAME dirty dialog without reopening or redoing edits.
   blocker.exec('ROLLBACK'); blocker.close(); blocker = null
@@ -1171,7 +1171,7 @@ try {
     assert.equal(Number(setRaw.run('"sideways"', 'terminal.cursorStyle').changes), 1)
     assert.equal(Number(setRaw.run('"forever"', 'terminal.keepaliveSeconds').changes), 1)
     assert.equal(Number(setRaw.run('9999', 'monitor.refreshMs').changes), 1)
-    assert.equal(Number(mutator.prepare("SELECT COUNT(*) AS n FROM settings WHERE value_json NOT IN ('null')").get().n), 22)
+    assert.equal(Number(mutator.prepare("SELECT COUNT(*) AS n FROM settings WHERE value_json NOT IN ('null')").get().n), 24)
   } finally { mutator.close() }
 
   // Real cold reopen: store tolerates per-row damage, UI surfaces every warning, defaults are live, good rows survive.
@@ -1184,11 +1184,11 @@ try {
   assert.equal(recovered.revision, afterRecovery.revision, 'damaged read does not advance revision')
   assert.deepEqual(recovered.values, {
     'general.language': 'system', 'general.appearance': 'system', 'terminal.followAppearance': false,
-    'general.addressBarStyle': 'path', 'general.reduceMotion': true, 'layout.autoSelectNewTab': true, 'layout.confirmCloseWindow': true, 'layout.confirmCloseSession': true, 'layout.showGrid': true,
-    'terminal.cursorStyle': 'block', 'terminal.encoding': 'utf-8', 'terminal.copyOnSelect': false, 'terminal.rightClickPaste': true, 'terminal.keepaliveSeconds': 30,
+    'general.addressBarStyle': 'breadcrumb', 'general.reduceMotion': true, 'layout.autoSelectNewTab': true, 'layout.confirmCloseWindow': true, 'layout.confirmCloseSession': true, 'layout.showGrid': true,
+    'terminal.cursorStyle': 'block', 'terminal.encoding': 'utf-8', 'terminal.copyOnSelect': false, 'terminal.rightClickPaste': true, 'terminal.commandBar': true, 'terminal.showHistory': true, 'terminal.keepaliveSeconds': 30,
     'transfer.confirmOverwrite': true, 'transfer.concurrent': 4, 'transfer.downloadDirectory': '', 'transfer.askDownloadLocation': false,
     'editor.program': '', 'editor.arguments': '{file}', 'editor.debounceMs': 500, 'monitor.refreshMs': 2000,
-  }, '4 corrupt rows independently fall back to their own defaults; 18 valid persisted values survive')
+  }, '4 corrupt rows independently fall back to their own defaults; 20 valid persisted values survive')
   assert.equal(recovered.warnings.filter(w => w.code === 'INVALID_SETTING').map(w => w.key).sort().join(','), ['monitor.refreshMs', 'terminal.cursorStyle', 'terminal.encoding', 'terminal.keepaliveSeconds'].sort().join(','))
   for (const key of ['monitor.refreshMs', 'terminal.cursorStyle', 'terminal.encoding', 'terminal.keepaliveSeconds']) {
     assert.ok(recovered.warnings.some(w => w.code === 'INVALID_SETTING' && w.key === key && w.message === '设置已损坏，' + key + ' 已回退默认值'), 'per-key warning for ' + key)
@@ -1215,7 +1215,7 @@ try {
     }
   }
   const normalizedUi = Object.fromEntries(Object.entries(uiValues).map(([k, v]) => [k, typeof DEFAULTS[k] === 'number' ? Number(v) : v]))
-  assert.deepEqual(normalizedUi, recovered.values, 'all 22 real dialog controls display sanitized values, not stale draft or false saved values')
+  assert.deepEqual(normalizedUi, recovered.values, 'all 24 real dialog controls display sanitized values, not stale draft or false saved values')
   await closeSettings()
   const cssRecovered = await cssState()
   assert.equal(cssRecovered.grid, 'true'); assert.equal(cssRecovered.reduce, 'true')
@@ -1234,9 +1234,9 @@ try {
   await until(() => monitorRequestsAfterReopen.length >= 3, 'monitor requests using recovered default period', 180, 100)
   const recoveredGaps = monitorRequestsAfterReopen.slice(1, 3).map((at, i) => at - monitorRequestsAfterReopen[i])
   assert.ok(recoveredGaps.every(gap => gap >= 1600 && gap <= 2800), 'recovered monitor default 2000ms actual request gaps=' + JSON.stringify(recoveredGaps))
-  console.log('PASS SET-01/2 damaged native SQLite rows cold reopen: 4 invalid rows -> block/utf-8/keepalive30/refresh2000 independently with 4 INVALID_SETTING + 1 SETTINGS_JSON_CORRUPT warnings; revision still ' + recovered.revision + '; all 15 valid rows retained (incl. reduceMotion=true, concurrent=4, confirmOverwrite=true, confirmSession=true); persistent warning banner shows all 5 warnings; all 22 real controls show sanitized values; recovered terminal=block/utf-8/keepalive30000 and actual monitor gaps=' + JSON.stringify(recoveredGaps))
+  console.log('PASS SET-01/2 damaged native SQLite rows cold reopen: 4 invalid rows -> block/utf-8/keepalive30/refresh2000 independently with 4 INVALID_SETTING + 1 SETTINGS_JSON_CORRUPT warnings; revision still ' + recovered.revision + '; all 15 valid rows retained (incl. reduceMotion=true, concurrent=4, confirmOverwrite=true, confirmSession=true); persistent warning banner shows all 5 warnings; all 24 real controls show sanitized values; recovered terminal=block/utf-8/keepalive30000 and actual monitor gaps=' + JSON.stringify(recoveredGaps))
 
-  // Repair one setting via the real UI. Saving rewrites all 22 rows (clears corrupt JSON), preserves every valid value, and updates live monitor cadence immediately.
+  // Repair one setting via the real UI. Saving rewrites all 24 rows (clears corrupt JSON), preserves every valid value, and updates live monitor cadence immediately.
   const beforeRepair = await bootstrap()
   const repairCountBefore = monitorRequestsAfterReopen.length
   const repairStartedAt = Date.now()
@@ -1256,7 +1256,7 @@ try {
   const checkDb = new DatabaseSync(dbPath, { readOnly: true })
   let repairedRows
   try { repairedRows = checkDb.prepare('SELECT key,value_json FROM settings ORDER BY key').all() } finally { checkDb.close() }
-  assert.equal(repairedRows.length, 22)
+  assert.equal(repairedRows.length, 24)
   for (const [key, expected] of Object.entries(afterSave.values)) {
     const row = repairedRows.find(item => item.key === key)
     assert.ok(row); assert.deepEqual(JSON.parse(row.value_json), expected, 'SQLite row '+key+' is valid JSON and equals API value after repair')
@@ -1264,7 +1264,7 @@ try {
   assert.equal(JSON.parse(repairedRows.find(item => item.key === 'terminal.encoding').value_json), 'utf-8')
   assert.equal(JSON.parse(repairedRows.find(item => item.key === 'monitor.refreshMs').value_json), 5000)
   assert.deepEqual(current.errors, [], 'no uncaught browser errors during recovery')
-  console.log('PASS SET-01/2 UI repair: save monitor.refreshMs=5000 -> revision ' + beforeRepair.revision + '->' + afterSave.revision + ', warnings cleared, SQLite all 22 rows valid JSON, only monitor interval changed (other 21 incl. repaired fallbacks and valid reduceMotion/concurrent/confirmOverwrite retained); live monitor resampled after ' + immediateDelay + 'ms then periods ' + JSON.stringify(repairedGaps) + '; same terminal kept')
+  console.log('PASS SET-01/2 UI repair: save monitor.refreshMs=5000 -> revision ' + beforeRepair.revision + '->' + afterSave.revision + ', warnings cleared, SQLite all 24 rows valid JSON, only monitor interval changed (other 23 incl. repaired fallbacks and valid reduceMotion/concurrent/confirmOverwrite retained); live monitor resampled after ' + immediateDelay + 'ms then periods ' + JSON.stringify(repairedGaps) + '; same terminal kept')
 
   // Unknown keys can be dismissed without hiding warnings for damaged values.
   const unknownKeys = ['general.unknown', 'custom.flag', 'custom.option', 'terminal.unknown']
@@ -1289,7 +1289,7 @@ try {
   assert.ok((await reopened.locator('.sd-recovery-banner').innerText()).includes('monitor.refreshMs'))
   assert.equal((await bootstrap()).warnings.filter(w => w.code === 'UNKNOWN_SETTING').length, unknownKeys.length)
   assert.deepEqual(current.errors, [])
-  console.log('BROWSER_STAGE01_SETTINGS_OK: SET-01/1 + SET-01/2 — 22 settings UI-backed SQLite/production services/real Chrome')
+  console.log('BROWSER_STAGE01_SETTINGS_OK: SET-01/1 + SET-01/2 — 24 settings UI-backed SQLite/production services/real Chrome')
 } catch (error) {
   console.error('BROWSER_STAGE01_SETTINGS_FAILED:', error && error.stack ? error.stack : error)
   if (current.page && !current.page.isClosed()) { console.error('PAGE URL', current.page.url()); try { console.error('PAGE ROOT', await current.page.locator('.sd-root').innerText().catch(() => '')) } catch {} }

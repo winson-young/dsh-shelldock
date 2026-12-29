@@ -2,6 +2,8 @@
 import { createEmulator, encodeKey } from './terminal-core.js';
 import { createTerminalSearch, highlightSpans } from './terminal-search.js';
 import { hostMessage, t } from './i18n.js';
+import { CommandBar } from './command-bar.js';
+import { useInputReview } from './input-review.js';
 
 const ANSI_COLORS = { black: '#1b222a', red: '#ff6b6b', green: '#7ee787', yellow: '#f2cc60', blue: '#79c0ff', magenta: '#d2a8ff', cyan: '#56d4dd', white: '#d7e3ea' };
 // Only the eight named ANSI colors follow the palette. Explicit RGB and indexed
@@ -68,13 +70,14 @@ export function terminalChannel(cache, sessionId, create) {
 // *after* earlier requests or clipboard reads finish, not just at keydown.
 export function terminalWriter(api, terminalId, isCurrent, onError) {
   let pending = Promise.resolve();
-  return data => {
-    if (!data || !isCurrent()) return;
+  return (data, guard = () => true) => {
+    if (!data || !isCurrent() || !guard()) return Promise.resolve(false);
     pending = pending.then(async () => {
-      if (!isCurrent()) return;
-      try { await api('/terminal/input', { method: 'POST', body: { terminalId, data } }); }
-      catch (err) { if (isCurrent()) onError(err); }
+      if (!isCurrent() || !guard()) return false;
+      try { await api('/terminal/input', { method: 'POST', body: { terminalId, data } }); return true; }
+      catch (err) { if (isCurrent()) onError(err); return false; }
     });
+    return pending;
   };
 }
 
@@ -120,7 +123,7 @@ function terminalMessage(error) {
   }
 }
 
-export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, onShellExit, onCwd, screenCache, paneId = 'primary', commandIdSuffix = '', onTerminalReady, onInputReady }) {
+export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, paneNumber = 1, focused = true, environment = '', onSplit, onShellExit, onCwd, screenCache, paneId = 'primary', commandIdSuffix = '', onTerminalReady, onInputReady }) {
   const sessionId = activeSession?.sessionId;
   const connected = Boolean(sessionId && activeSession.status === 'connected');
   const local = R.useRef({});
@@ -130,7 +133,6 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const [status, setStatus] = R.useState('idle');
   const [frame, setFrame] = R.useState(() => cache.screen?.snapshot({ fixedCells: true }));
   const [error, setError] = R.useState('');
-  const [draft, setDraft] = R.useState('');
   const writer = R.useRef(null);
   const screenRef = R.useRef(null);
   const inputRef = R.useRef(null);
@@ -156,7 +158,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   }, [cache, search]);
 
   R.useLayoutEffect(() => {
-    setError(''); setDraft(''); paint(); setOpenFailed(false);
+    setError(''); paint(); setOpenFailed(false);
     if (!connected) { setStatus('idle'); return; }
     setStatus('connecting');
     let disposed = false;
@@ -273,7 +275,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     return stop;
   }, [api, cache, connected, sessionId, paint, notify, retryNonce]);
 
-  const sendInput = R.useCallback((data, paste = false) => {
+  const sendInput = R.useCallback((data, paste = false, guard) => {
     if (!writer.current || !data) return;
     const em = cache.channel.emulator;
     if (!em.alternate) {
@@ -281,7 +283,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
       em.scrollToBottom();
       if (scrolled) paint();
     }
-    writer.current(paste && em.bracketedPasteMode ? '\x1b[200~' + data + '\x1b[201~' : data);
+    return writer.current(paste && em.bracketedPasteMode ? '\x1b[200~' + data + '\x1b[201~' : data, guard);
   }, [cache, paint]);
 
   const selectedText = () => {
@@ -300,7 +302,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     if (!send) return;
     try {
       const text = await navigator.clipboard.readText();
-      if (writer.current === send) sendInput(text, true);
+      if (writer.current === send) pasteToShell(text);
     } catch { notify?.(t("粘贴失败：浏览器未授予剪贴板读取权限，请使用 Ctrl+V"), 'error'); }
   };
 
@@ -309,8 +311,9 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     const lower = typeof key === 'string' ? key.toLowerCase() : '';
     if (event.ctrlKey && event.shiftKey && !event.altKey && lower === 'c') { event.preventDefault(); copySelection(); return; }
     if (!writer.current) return;
-    // F6 leaves terminal capture. Tab stays with the remote shell for completion.
-    if (key === 'F6' && !event.ctrlKey && !event.altKey && !event.shiftKey) { event.preventDefault(); commandRef.current?.focus(); return; }
+    // With no command bar F6 moves to the log, where Tab must be able to leave capture.
+    if (event.target === screenRef.current && key === 'Tab') return;
+    if (key === 'F6' && !event.ctrlKey && !event.altKey && !event.shiftKey) { event.preventDefault(); (commandRef.current || screenRef.current)?.focus(); return; }
     if (event.ctrlKey && event.shiftKey && !event.altKey && lower === 'v') { event.preventDefault(); pasteClipboard(); return; }
     if (event.keyCode === 229 || event.isComposing || event.nativeEvent?.isComposing || event.metaKey) return;
     if (event.ctrlKey && !event.altKey && !event.shiftKey && lower === 'v') return; // native paste -> onPaste
@@ -320,7 +323,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   };
   const onPaste = event => {
     event.preventDefault();
-    sendInput(event.clipboardData?.getData('text'), true);
+    pasteToShell(event.clipboardData?.getData('text'));
   };
   const onMouseUp = () => { if (settingsRef.current?.['terminal.copyOnSelect']) copySelection(); };
   const onContextMenu = event => {
@@ -415,23 +418,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     return () => root.removeEventListener('wheel', wheel);
   }, [cache, hasScreen, paint]);
 
-  R.useEffect(() => {
-    if (secondary || !commandEnabled || !commandInsert || !commandInsert.text) return;
-    setDraft(commandInsert.text);
-    // Remounting a pane must not replay an old command insertion’s focus change.
-    if (cache.lastInsertNonce === commandInsert.nonce) return;
-    const timer = setTimeout(() => {
-      cache.lastInsertNonce = commandInsert.nonce;
-      commandRef.current?.focus({ preventScroll: true });
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [cache, secondary, commandEnabled, commandInsert?.nonce]);
 
-  const submitCommand = event => {
-    event.preventDefault();
-    if (!writer.current || !active) return;
-    sendInput(draft + '\r'); setDraft('');
-  };
   const focusInput = () => { if (!selectedText()) inputRef.current?.focus({ preventScroll: true }); };
   const sessionStatus = activeSession?.status;
   const commandId = 'sd-command-input' + (secondary ? '-secondary' : '') + (commandIdSuffix ? '-' + commandIdSuffix : '');
@@ -442,18 +429,21 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     ? (address.includes(':') && !address.startsWith('[') ? '[' + address + ']' : address) + ':' + port : address;
   const endpoint = remote && activeSession.username ? activeSession.username + '@' + remote : remote;
   const identity = endpoint && endpoint !== name ? name + ' · ' + endpoint : name;
-  const destination = active ? t('发送至 {0}', identity) : t('终端未就绪，命令栏只读，无法发送');
-  const targetId = commandId + '-target';
-  const commandBar = show => show ? h('form', { className: 'sd-command-bar xd-term-command', onSubmit: submitCommand },
-    h('label', { htmlFor: commandId, className: 'sd-command-prompt', 'aria-label': t("命令输入提示符") }, '❯'),
-    h('input', { ref: commandRef, id: commandId, className: 'sd-command-input', type: 'text',
-      placeholder: active ? t('输入命令，Enter 发送') : destination,
-      'aria-label': t('命令输入'), 'aria-describedby': targetId, title: active ? t('Enter 发送命令；点击终端直接交互') : destination,
-      value: draft, onChange: event => setDraft(event.target.value), readOnly: !active, autoComplete: 'off', spellCheck: false }),
-    h('span', { className: 'xd-command-target', title: destination },
-      h('span', { id: targetId }, destination),
-      h('span', { className: 'xd-command-short', 'aria-hidden': true }, active ? name : t('只读'))),
-    h('button', { type: 'submit', className: 'sd-btn', title: destination, disabled: !active || !draft }, t('发送'))) : null;
+  const role = secondary ? 'secondary' : 'primary';
+  const paneLabel = secondary ? t('对比终端') : t('分屏 {0}', paneNumber);
+  const destination = t('发送至 {0}', [identity, environment || t('未标记环境'), paneLabel].join(' · '));
+  const target = active && focused ? { writer: writer.current, terminalId: cache.channel?.terminalId,
+    sessionId, hostId: activeSession?.hostId, paneId, destination, role } : null;
+  const { preview, review } = useInputReview({ h, R, target, writer, notify });
+  const pasteToShell = text => review(text, 'shell', (value, guard) => {
+    sendInput(cache.channel.emulator.bracketedPasteMode ? value : value.replace(/\n/g, '\r'), true, guard);
+    focusTerminal();
+  }, focusTerminal);
+  const commandBar = show => show && commandEnabled && settings?.['terminal.commandBar'] !== false && h(CommandBar, {
+    h, R, api, cache, commandId, commandRef, active, destination, review, focusTerminal, sendInput,
+    sessionId, hostId: activeSession?.hostId, notify, split: onSplit, commandInsert: secondary ? null : commandInsert,
+    historyEnabled: settings?.['terminal.showHistory'] !== false,
+  });
   if (!activeSession || sessionStatus === 'empty') {
     return h('div', { className: 'xd-term xd-term-idle' },
       h('div', { className: 'sd-screen', role: 'log', 'aria-label': t("终端状态"), tabIndex: 0 },
@@ -491,5 +481,5 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     visible?.offset > 0 && h('button', { type: 'button', className: 'xd-follow', onClick: returnToLive,
       'aria-label': t('回到底部'), title: t('回到底部') },
       '↓ ', visible.unread ? t('{0} 行新输出', visible.unread) : t('回到底部')),
-    commandBar((active || Boolean(commandInsert?.text)) && commandEnabled));
+    commandBar(true), preview);
 }
