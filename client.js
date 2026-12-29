@@ -6,6 +6,174 @@
       __defProp(target, name, { get: all[name], enumerable: true });
   };
 
+  // src/shared/terminal-keys.js
+  var ENCODINGS = Object.freeze([
+    "utf-8",
+    "gbk",
+    "gb18030",
+    "big5",
+    "shift_jis",
+    "euc-jp",
+    "euc-kr",
+    "iso-8859-1",
+    "windows-1252"
+  ]);
+  function eraseByte(backspace) {
+    return backspace === "ascii" ? 8 : 127;
+  }
+  function mapTerminalKey(event, settings = {}) {
+    if (event.isComposing || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+    if (event.key === "Backspace") {
+      const byte = eraseByte(settings["terminal.backspaceSend"] ?? settings.backspace);
+      return (event.altKey ? "\x1B" : "") + String.fromCharCode(byte);
+    }
+    if (event.key !== "Delete" || event.altKey) return null;
+    const send = settings["terminal.deleteSend"] ?? settings.deleteSend;
+    return send === "ascii" ? "\b" : send === "del" ? "\x7F" : "\x1B[3~";
+  }
+
+  // src/shared/shortcuts.js
+  var defaults = Object.freeze({
+    palette: "Ctrl+Shift+K",
+    find: "Ctrl+Shift+F",
+    fullscreen: "Ctrl+Shift+Enter",
+    tools: "Alt+Shift+T",
+    servers: "Alt+Shift+R",
+    paneLeft: "Ctrl+Alt+ArrowLeft",
+    paneRight: "Ctrl+Alt+ArrowRight",
+    paneUp: "Ctrl+Alt+ArrowUp",
+    paneDown: "Ctrl+Alt+ArrowDown",
+    splitRight: "",
+    splitDown: "",
+    reconnect: "",
+    ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => ["tab" + (i + 1), "Alt+" + (i + 1)])),
+    copy: "Ctrl+Shift+C",
+    paste: "Ctrl+Shift+V"
+  });
+  var macDefaults = Object.freeze({ ...defaults, find: "Meta+F", fullscreen: "Meta+Enter" });
+  var shortcutActions = Object.freeze(Object.keys(defaults));
+  function shortcutPlatform() {
+    const nav = globalThis.navigator;
+    const name = nav?.userAgentData?.platform || nav?.platform || globalThis.process?.platform || "";
+    return /^(mac|darwin)/i.test(name) ? "mac" : /^win/i.test(name) ? "win" : "linux";
+  }
+  var punctuation = {
+    Backquote: "`",
+    Minus: "-",
+    Equal: "=",
+    BracketLeft: "[",
+    BracketRight: "]",
+    Backslash: "\\",
+    Semicolon: ";",
+    Quote: "'",
+    Comma: ",",
+    Period: ".",
+    Slash: "/"
+  };
+  var modifiers = ["Control", "Shift", "Alt", "Meta", "AltGraph"];
+  function shortcutFromEvent(event) {
+    if (!event || event.isComposing || event.nativeEvent?.isComposing || event.keyCode === 229 || event.key === "Process" || modifiers.includes(event.key)) return "";
+    const { code, key } = event;
+    const main = /^Key[A-Z]$|^Digit[0-9]$/.test(code) ? code.at(-1) : Object.hasOwn(punctuation, code) ? punctuation[code] : key === " " ? "Space" : /^[a-z]$/.test(key) ? key.toUpperCase() : key || code;
+    if (!main) return "";
+    return [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift", event.metaKey && "Meta", main].filter(Boolean).join("+");
+  }
+  var namedKeys = /^(?:F(?:[1-9]|1[0-9]|2[0-4])|Arrow(?:Left|Right|Up|Down)|Enter|Tab|Escape|Space|Backspace|Insert|Delete|Home|End|PageUp|PageDown)$/;
+  var reserved = /* @__PURE__ */ new Set([
+    "Alt+F4",
+    "Alt+Space",
+    "Ctrl+Alt+Delete",
+    "Ctrl+Alt+Backspace",
+    "Ctrl+Shift+Delete",
+    "Ctrl+F4",
+    "Ctrl+W",
+    "Ctrl+N",
+    "Ctrl+T",
+    "Ctrl+R",
+    "Ctrl+L",
+    "Ctrl+Shift+T",
+    "Ctrl+Shift+N",
+    "Ctrl+Shift+W",
+    "Ctrl+Shift+R",
+    "Ctrl+Shift+I",
+    "Ctrl+Shift+J",
+    "Meta+Q",
+    "Meta+W",
+    "Meta+N",
+    "Meta+T",
+    "Meta+H",
+    "Meta+M",
+    "Meta+R",
+    "Meta+L",
+    "Meta+Space",
+    "Ctrl+Meta+Q",
+    "Alt+Meta+Escape",
+    "Alt+Meta+Space",
+    "Shift+Meta+Q",
+    "Shift+Meta+W",
+    "Shift+Meta+T",
+    "Shift+Meta+N",
+    "Shift+Meta+R",
+    "Ctrl+Meta+F"
+  ]);
+  function shortcutIssue(action, chord, platform = shortcutPlatform()) {
+    if (!chord) return "modifier";
+    const key = chord.split("+").at(-1);
+    const prefix = chord.slice(0, -key.length);
+    if (!/^(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:Meta\+)?$/.test(prefix) || !(/^[A-Z0-9]$/.test(key) || namedKeys.test(key) || Object.values(punctuation).includes(key))) return "unsupported";
+    if (["Escape", "Tab", "F3", "F6"].includes(key) || ["Ctrl+", "Meta+", "Ctrl+Shift+", "Shift+Meta+"].includes(prefix) && ["=", "-", "0"].includes(key)) return "fixed";
+    if (reserved.has(chord) || ["F5", "F11", "F12"].includes(key) || platform !== "mac" && prefix.includes("Meta") || /^Shift\+Meta\+[345]$/.test(chord) || /^Ctrl\+Alt\+F\d+$/.test(chord)) return "system";
+    if (platform === "win" && prefix.startsWith("Ctrl+Alt+") && /^[A-Z]$/.test(key)) return "altGr";
+    if (action === "reconnect" || /^F\d+$/.test(key)) return "";
+    if (prefix === "" || prefix === "Shift+") return "plain";
+    if (prefix === "Ctrl+") return "control";
+    if (prefix === "Alt+") {
+      if (/^tab[1-9]$/.test(action) && /^[0-9]$/.test(key)) return "";
+      if (platform === "mac" && (key.length === 1 || key === "Space")) return "option";
+      if (!/^(pane|split)/.test(action)) return "meta";
+    }
+    return "";
+  }
+  function parse(raw, platform) {
+    const base = platform === "mac" ? macDefaults : defaults;
+    if (raw === "") return base;
+    if (typeof raw !== "string" || raw.length > 1024) return null;
+    let overrides;
+    try {
+      overrides = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    if (!overrides || typeof overrides !== "object" || Array.isArray(overrides)) return null;
+    for (const [action, chord] of Object.entries(overrides)) {
+      if (!Object.hasOwn(base, action) || typeof chord !== "string" || chord && shortcutIssue(action, chord, platform)) return null;
+    }
+    const map = { ...base, ...overrides };
+    const used = Object.values(map).filter(Boolean);
+    return new Set(used).size === used.length ? map : null;
+  }
+  var cache;
+  function shortcutFor(action, raw = "", platform = shortcutPlatform()) {
+    if (!Object.hasOwn(defaults, action)) return "";
+    if (!cache || cache.raw !== raw || cache.platform !== platform) {
+      cache = { raw, platform, map: parse(raw, platform) || parse("", platform) };
+    }
+    return cache.map[action];
+  }
+  function matchesShortcut(action, event, raw, platform = shortcutPlatform()) {
+    const chord = shortcutFor(action, raw, platform);
+    return !!chord && !event?.getModifierState?.("AltGraph") && chord === shortcutFromEvent(event);
+  }
+  function changeShortcuts(raw, changes, platform = shortcutPlatform()) {
+    const base = parse("", platform);
+    const next = { ...parse(raw, platform) || base, ...changes };
+    const requested = new Set(Object.values(changes).filter(Boolean));
+    const conflicts = shortcutActions.filter((action) => !Object.hasOwn(changes, action) && requested.has(next[action]));
+    for (const action of conflicts) next[action] = "";
+    const diff = shortcutActions.filter((action) => next[action] !== base[action]);
+    return { conflicts, raw: diff.length ? JSON.stringify(Object.fromEntries(diff.map((action) => [action, next[action]]))) : "" };
+  }
+
   // src/shared/settings.js
   var SETTINGS_GROUPS = Object.freeze([
     { id: "general", title: "\u901A\u7528" },
@@ -26,6 +194,16 @@
   ];
   var DISPLAY_KEYS = Object.freeze(displayRows.map((row) => row[0]));
   var PREVIEW_KEYS = Object.freeze([...DISPLAY_KEYS, "terminal.followAppearance"]);
+  var inputRows = [
+    ["terminal.backspaceSend", "terminal", "\u9000\u683C\u952E", "del", ["del", "ascii"], "next-connection"],
+    ["terminal.deleteSend", "terminal", "Delete \u952E", "sequence", ["sequence", "del", "ascii"], "next-connection"],
+    ["terminal.rightClickAction", "terminal", "\u53F3\u952E\u64CD\u4F5C", "menu", ["menu", "paste", "copy", "smart", "ignore"], "next-terminal"],
+    ["terminal.openLinks", "terminal", "Ctrl / \u2318 \u5355\u51FB\u6253\u5F00\u94FE\u63A5", true, "boolean", "next-terminal"],
+    ["terminal.wheelLines", "terminal", "\u6EDA\u8F6E\u884C\u6570", 3, ["integer", 1, 20], "immediate"],
+    ["terminal.shortcuts", "terminal", "\u5FEB\u6377\u952E", "", "string", "immediate"],
+    ["terminal.optionAsAlt", "terminal", "Option \u4F5C\u4E3A Alt", false, "boolean", "next-terminal"]
+  ];
+  var INPUT_KEYS = Object.freeze(inputRows.map((row) => row[0]));
   var rows = [
     ["general.reduceMotion", "general", "\u51CF\u5C11\u52A8\u6548", false, "boolean", "immediate"],
     ["general.addressBarStyle", "general", "\u5730\u5740\u680F\u6837\u5F0F", "breadcrumb", ["path", "breadcrumb"], "immediate"],
@@ -36,9 +214,9 @@
     ["layout.confirmCloseSession", "layout", "\u5173\u95ED SSH \u4F1A\u8BDD\u6807\u7B7E\u524D\u786E\u8BA4", false, "boolean", "immediate"],
     ["layout.showGrid", "layout", "\u663E\u793A\u533A\u57DF\u8FB9\u754C", true, "boolean", "immediate"],
     ["terminal.cursorStyle", "terminal", "\u5149\u6807\u5F62\u72B6", "block", ["block", "bar", "underline"], "next-terminal"],
-    ["terminal.encoding", "terminal", "\u7F16\u7801", "utf-8", ["utf-8", "gb18030"], "next-connection"],
+    ["terminal.encoding", "terminal", "\u7F16\u7801", "utf-8", ENCODINGS, "next-connection"],
     ["terminal.copyOnSelect", "terminal", "\u9009\u4E2D\u5373\u590D\u5236", false, "boolean", "immediate"],
-    ["terminal.rightClickPaste", "terminal", "\u53F3\u952E\u7C98\u8D34", true, "boolean", "immediate"],
+    ...inputRows,
     ["terminal.commandBar", "terminal", "\u663E\u793A\u547D\u4EE4\u8F93\u5165\u6846", true, "boolean", "immediate"],
     ["terminal.showHistory", "terminal", "\u663E\u793A\u547D\u4EE4\u5386\u53F2\u5165\u53E3", true, "boolean", "immediate"],
     ["terminal.keepaliveSeconds", "terminal", "\u4FDD\u6D3B\u95F4\u9694\uFF08\u79D2\uFF09", 30, ["integer", 0, 3600], "next-connection"],
@@ -56,11 +234,11 @@
   function typeOf(spec) {
     return Array.isArray(spec) ? spec[0] === "enum-number" ? "enum-number" : ["integer", "number"].includes(spec[0]) ? spec[0] : "enum" : spec === "boolean" ? "boolean" : typeof spec;
   }
-  var SETTINGS = Object.freeze(rows.map(([key, group, label2, defaultValue, spec, apply]) => {
+  var SETTINGS = Object.freeze(rows.map(([key, group, label3, defaultValue, spec, apply]) => {
     const type = typeOf(spec);
     const choices = type === "enum" ? [...spec] : type === "enum-number" ? [...spec[1]] : void 0;
     const range = type === "integer" || type === "number" ? { min: spec[1], max: spec[2] } : {};
-    return Object.freeze({ key, group, label: label2, defaultValue, type, ...choices ? { choices } : {}, ...range, apply });
+    return Object.freeze({ key, group, label: label3, defaultValue, type, ...choices ? { choices } : {}, ...range, apply });
   }));
   var SETTINGS_BY_KEY = new Map(SETTINGS.map((item) => [item.key, item]));
   var DEFAULT_SETTINGS = Object.freeze(Object.fromEntries(SETTINGS.map((item) => [item.key, item.defaultValue])));
@@ -93,6 +271,21 @@
 
   // src/client/en-workbench.js
   var en_workbench_default = {
+    "\u5DE5\u5177": "Tools",
+    "\u64CD\u4F5C\u83DC\u5355": "Context menu",
+    "\u6709\u9009\u533A\u65F6\u590D\u5236\uFF0C\u5426\u5219\u7C98\u8D34": "Copy selection, otherwise paste",
+    "\u53F3\u952E\u64CD\u4F5C": "Right-click action",
+    "Ctrl / \u2318 \u5355\u51FB\u6253\u5F00\u94FE\u63A5": "Ctrl / \u2318 click to open links",
+    "\u6EDA\u8F6E\u884C\u6570": "Lines per wheel step",
+    "Delete \u952E": "Delete key",
+    "\u53EA\u6539\u53D8\u65E0\u4FEE\u9970\u952E\u7684 Delete\u3002": "Only affects Delete without modifiers.",
+    "\uFF1BEnter / F3 \u67E5\u627E\u66F4\u65E9\u8F93\u51FA\uFF0C\u52A0 Shift \u53CD\u5411\uFF0CEsc \u5173\u95ED\u3002": "; Enter / F3 for earlier, Shift for later, Esc to close.",
+    "\u3002\u65B9\u5411\u952E\u8C03\u6574\u5206\u9694\u6761\uFF0C\u53CC\u51FB\u6216\u6309 Enter \u6062\u590D\u9ED8\u8BA4\u3002": ". Adjust dividers with arrow keys. Double-click or press Enter to reset.",
+    "\u4ECE\u670D\u52A1\u5668\u5217\u8868\u9009\u62E9\u4E3B\u673A\uFF0C\u6216\u6253\u5F00\u547D\u4EE4\u9762\u677F\u641C\u7D22\u3002": "Choose a server or use the command palette to search.",
+    "\u5FFD\u7565": "Ignore",
+    "\u5FEB\u6377\u952E": "Shortcuts",
+    "Option \u4F5C\u4E3A Alt": "Use Option as Alt",
+    "\u9000\u683C\u952E": "Backspace key",
     "\u5B57\u4F53\u4E0E\u914D\u8272\u4F1A\u5728\u672C\u7A97\u53E3\u5B9E\u65F6\u9884\u89C8\u3002\u5E94\u7528\u5E76\u4FDD\u5B58\u540E\u540C\u6B65\u5230\u5176\u4ED6\u7A97\u53E3\uFF0C\u5173\u95ED\u5219\u64A4\u9500\u9884\u89C8\u3002": "Preview fonts and colors in this window. Apply and save to sync across windows, or close to undo the preview.",
     "\u6709 {0} \u9879\u672A\u4FDD\u5B58\uFF0C\u6B63\u5728\u9884\u89C8\u7EC8\u7AEF\u5916\u89C2\u3002": "Unsaved changes: {0}. Previewing terminal appearance.",
     "\u8BF7\u68C0\u67E5\u7EC8\u7AEF\u5B57\u53F7\u3001\u884C\u9AD8\u6216\u5B57\u4F53\u540D\u79F0\u3002": "Check the terminal font size, line height or font names.",
@@ -1903,6 +2096,70 @@
     "\u5C06 Ghostty \u914D\u8272\u6587\u4EF6\u653E\u5165 ShellDock \u6570\u636E\u76EE\u5F55\u4E0B\u7684 themes/\uFF0C\u91CD\u65B0\u6253\u5F00\u9009\u9879\u5373\u53EF\u5237\u65B0\u3002": "Place Ghostty theme files in themes/ under the ShellDock data directory. Reopen settings to refresh."
   };
 
+  // src/client/en-shortcuts.js
+  var en_shortcuts_default = {
+    "\u5FEB\u6377\u952E": "Keyboard shortcuts",
+    "Option \u4F5C\u4E3A Alt": "Option as Alt",
+    "\u5C06 Option \u7528\u4F5C Alt\uFF08Meta\uFF09": "Use Option as Alt (Meta)",
+    "\u7EC8\u7AEF\u67E5\u627E": "Find in terminal",
+    "\u5207\u6362\u7EC8\u7AEF\u5168\u5C4F": "Toggle terminal full screen",
+    "\u5207\u6362\u5DE5\u5177\u9762\u677F": "Toggle tools",
+    "\u5207\u6362\u670D\u52A1\u5668\u5217\u8868": "Toggle servers",
+    "\u805A\u7126\u5DE6\u4FA7\u5206\u5C4F": "Focus pane to the left",
+    "\u805A\u7126\u53F3\u4FA7\u5206\u5C4F": "Focus pane to the right",
+    "\u805A\u7126\u4E0A\u65B9\u5206\u5C4F": "Focus pane above",
+    "\u805A\u7126\u4E0B\u65B9\u5206\u5C4F": "Focus pane below",
+    "\u65AD\u7EBF\u91CD\u8FDE": "Reconnect after disconnect",
+    "\u5207\u6362\u5230\u6807\u7B7E {0}": "Switch to tab {0}",
+    "\u4E0D\u80FD\u53EA\u7528\u4FEE\u9970\u952E\uFF0C\u8BF7\u540C\u65F6\u6309\u4E0B\u5176\u4ED6\u952E\u3002": "Press another key with the modifier.",
+    "\u4E0D\u652F\u6301\u6B64\u952E\uFF0C\u8BF7\u6362\u4E00\u4E2A\u7EC4\u5408\u952E\u3002": "Unsupported key. Try another combination.",
+    "\u6B64\u952E\u5DF2\u7528\u4E8E\u5BFC\u822A\u3001\u67E5\u627E\u3001\u547D\u4EE4\u8F93\u5165\u6216\u7F29\u653E\uFF0C\u4E0D\u80FD\u91CD\u65B0\u7ED1\u5B9A\u3002": "Reserved for navigation, search, command input or zoom.",
+    "\u8FD9\u662F\u7CFB\u7EDF\u6216\u6D4F\u89C8\u5668\u4FDD\u7559\u7684\u5FEB\u6377\u952E\u3002": "Reserved by the system or browser.",
+    "Windows \u4F7F\u7528 Ctrl+Alt \u8F93\u5165 AltGr \u5B57\u7B26\uFF0C\u8BF7\u6362\u4E00\u4E2A\u7EC4\u5408\u952E\u3002": "Ctrl+Alt is used for AltGr input on Windows. Try another combination.",
+    "\u666E\u901A\u952E\u548C\u4EC5\u5E26 Shift \u7684\u666E\u901A\u952E\u7528\u4E8E\u8F93\u5165\uFF0C\u8BF7\u6DFB\u52A0\u5176\u4ED6\u4FEE\u9970\u952E\u3002": "Plain keys and Shift alone are for typing. Add another modifier.",
+    "\u4EC5\u5E26 Ctrl \u7684\u7EC4\u5408\u952E\u4FDD\u7559\u7ED9 Shell \u63A7\u5236\u547D\u4EE4\u3002": "Ctrl alone is reserved for shell control sequences.",
+    "macOS \u4F7F\u7528 Option \u8F93\u5165\u7279\u6B8A\u5B57\u7B26\uFF0C\u8BF7\u6DFB\u52A0\u5176\u4ED6\u4FEE\u9970\u952E\u3002": "Option types special characters on macOS. Add another modifier.",
+    "\u4EC5\u5E26 Alt \u7684\u7EC4\u5408\u952E\u4FDD\u7559\u7ED9 Shell \u7684 Meta \u64CD\u4F5C\u3002": "Alt alone is reserved for shell Meta commands.",
+    "\u672A\u7ED1\u5B9A": "Unassigned",
+    "\u5FEB\u6377\u952E\u51B2\u7A81\u3002\u7EE7\u7EED\u5C06\u89E3\u9664\u4EE5\u4E0B\u64CD\u4F5C\u7684\u7ED1\u5B9A\uFF1A{0}": "Shortcut conflict. Continuing will unassign: {0}",
+    "\u786E\u8BA4\u66FF\u6362": "Reassign",
+    "\u9009\u62E9\uFF1A{0}": "Select: {0}",
+    "\u8BF7\u6309\u7EC4\u5408\u952E\u2026": "Press keys\u2026",
+    "\u4FEE\u6539{0}\u5FEB\u6377\u952E\uFF1A{1}": "Change shortcut for {0}: {1}",
+    "\u6B64\u7EC4\u5408\u4F1A\u5360\u7528 Shell \u7684 Meta \u952E\u3002": "Overrides a shell Meta shortcut.",
+    "\u7528\u9ED8\u8BA4": "Reset",
+    "\u6062\u590D{0}\u9ED8\u8BA4\u5FEB\u6377\u952E": "Reset shortcut for {0}",
+    "\u6E05\u9664": "Clear",
+    "\u6E05\u9664{0}\u5FEB\u6377\u952E": "Clear shortcut for {0}",
+    "\u6062\u590D\u9009\u4E2D\u9879": "Reset selected",
+    "\u6062\u590D\u5168\u90E8\u5FEB\u6377\u952E": "Reset all shortcuts",
+    "\u70B9\u51FB\u5F53\u524D\u5FEB\u6377\u952E\u540E\u6309\u4E0B\u65B0\u7EC4\u5408\uFF0CEsc \u53D6\u6D88\u3002\u4FDD\u5B58\u540E\u7A97\u53E3\u5FEB\u6377\u952E\u7ACB\u5373\u751F\u6548\uFF1B\u590D\u5236\u548C\u7C98\u8D34\u5728\u65B0\u5EFA\u6216\u91CD\u8FDE\u7EC8\u7AEF\u65F6\u751F\u6548\u3002": "Click a shortcut and press new keys. Esc cancels. Window shortcuts apply on save. Copy and paste change when you open or reconnect a terminal.",
+    "Alt + \u6570\u5B57\u5207\u6362\u6807\u7B7E\u65F6\u4F1A\u5360\u7528 Shell \u6309\u952E\u3002\u91CD\u8FDE\u952E\u4EC5\u5728\u65AD\u5F00\u8FDE\u63A5\u65F6\u751F\u6548\u3002": "Alt + digit for tab switching overrides shell keys. Reconnect works only when disconnected.",
+    "\u5F53\u524D\u5FEB\u6377\u952E": "Current",
+    "\u9ED8\u8BA4\u5FEB\u6377\u952E": "Default",
+    "\u66F4\u6539\u7ED1\u5B9A": "Edit"
+  };
+
+  // src/client/en-completion.js
+  var en_completion_default = {
+    "\u8865\u5168\u4E0D\u53EF\u7528\uFF0C\u8BF7\u76F4\u63A5\u8F93\u5165": "Completion unavailable. You can still type directly.",
+    "\u547D\u4EE4\u8865\u5168": "Commands",
+    "\u8DEF\u5F84\u8865\u5168": "Paths",
+    "\u6B63\u5728\u8BFB\u53D6\u2026": "Loading\u2026",
+    "\u6CA1\u6709\u5339\u914D\u9879": "No matches",
+    "\u8FD8\u6709 {0} \u9879": "{0} more",
+    "\u65B9\u5411\u952E\u9009\u62E9\uFF0CTab \u6216 Enter \u586B\u5165\uFF0CEsc \u5173\u95ED": "Arrows to select, Tab or Enter to insert, Esc to close"
+  };
+
+  // src/client/en-mouse.js
+  var en_mouse_default = {
+    "\u7EC8\u7AEF\u64CD\u4F5C": "Terminal actions",
+    "\u5168\u9009": "Select all",
+    "\u590D\u5236\u94FE\u63A5": "Copy link",
+    "\u590D\u5236\u8DEF\u5F84": "Copy path",
+    "\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F": "Copied to clipboard"
+  };
+
   // src/client/en-host.js
   var en_host_default = {
     // Remote files and service availability
@@ -2590,7 +2847,8 @@
     "cols \u5FC5\u987B\u662F {n}..{n} \u4E4B\u95F4\u7684\u6574\u6570": "cols must be an integer from {0} to {1}.",
     "rows \u5FC5\u987B\u662F {n}..{n} \u4E4B\u95F4\u7684\u6574\u6570": "rows must be an integer from {0} to {1}.",
     "\u7EC8\u7AEF\u9009\u9879\u5FC5\u987B\u662F\u5BF9\u8C61": "Terminal options must be an object.",
-    "encoding \u53EA\u652F\u6301 utf-8 \u6216 gb18030": "encoding must be utf-8 or gb18030.",
+    "\u4E0D\u652F\u6301\u7684\u7EC8\u7AEF\u7F16\u7801": "Unsupported terminal encoding.",
+    "\u65E0\u6548\u7684\u7EC8\u7AEF\u9F20\u6807\u6570\u636E": "Invalid terminal mouse report.",
     "term \u5FC5\u987B\u662F 1..{n} \u4E2A\u53EF\u6253\u5370 ASCII \u5B57\u7B26": "term must contain 1 to {0} printable ASCII characters.",
     "\u7EC8\u7AEF\u4E0D\u5B58\u5728\u6216\u5DF2\u91CA\u653E": "Terminal not found or already closed.",
     "\u7EC8\u7AEF\u8BA2\u9605\u56DE\u8C03\u629B\u51FA\u5F02\u5E38\uFF0C\u5DF2\u5FFD\u7565": "Terminal subscription callback threw an exception. Ignored.",
@@ -2748,7 +3006,7 @@
   }
 
   // src/client/i18n.js
-  var english = Object.freeze({ ...en_files_default, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_connections_default, ...en_workbench_default, ...EN_HARBOR });
+  var english = Object.freeze({ ...en_files_default, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_shortcuts_default, ...en_completion_default, ...en_mouse_default, ...en_connections_default, ...en_workbench_default, ...EN_HARBOR });
   function resolveLanguage(mode, systemLanguage) {
     if (mode === "en" || mode === "zh-CN") return mode;
     return /^zh(?:[-_]|$)/i.test(systemLanguage || "") ? "zh-CN" : "en";
@@ -2813,6 +3071,181 @@
 
   // src/client/terminal-preferences.css
   var terminal_preferences_default = "/* Fit the settings pane, not the full desktop. Terminal colors live only in the samples. */\n.sd-root .sd-terminal-preferences {\n  display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; margin: 0; padding: 0; border: 0;\n  color: var(--sd-text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;\n}\n.sd-root .sd-tp-section {\n  display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 0 18px;\n  border-bottom: 1px solid var(--sd-border);\n}\n.sd-root .sd-tp-row, .sd-root .sd-tp-switch { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }\n.sd-root .sd-tp-row { justify-content: space-between; }\n.sd-root .sd-tp-row h4 { margin: 0; font-size: 14px; font-weight: 650; }\n.sd-root .sd-tp-switch { cursor: pointer; width: fit-content; max-width: 100%; }\n.sd-root .sd-tp-switch input { margin: 0; }\n.sd-root .sd-tp-section small { color: var(--sd-muted); font-size: 11.5px; line-height: 1.5; }\n.sd-root .sd-tp-section small[role=alert] { color: var(--sd-danger); }\n.sd-root .sd-tp-section :is(.sd-input, .sd-select) {\n  width: 100%; min-width: 0; height: 34px; padding: 5px 9px; color: var(--sd-text); background: var(--sd-field, var(--sd-bg));\n  border: 1px solid var(--sd-control-border, var(--sd-border)); border-radius: 7px; font-size: 13px;\n}\n.sd-root .sd-tp-section input.sd-input[aria-invalid=true] { border-color: var(--sd-danger); }\n.sd-root .sd-tp-section :is(button, input, select, [tabindex]):focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }\n.sd-root .sd-tp-family { display: flex; gap: 10px; flex-wrap: wrap; }\n.sd-root .sd-tp-family > :first-child { flex: 2 1 210px; }\n.sd-root .sd-tp-family > label { flex: 1 1 160px; }\n.sd-root .sd-tp-field { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 5px; }\n.sd-root .sd-tp-params {\n  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr)); gap: 12px; align-items: start;\n}\n.sd-root .sd-tp-params .sd-tp-switch { align-self: center; }\n.sd-root .sd-tp-section input[type=range] { width: 100%; min-width: 0; height: 16px; margin: 0; cursor: pointer; }\n.sd-root .sd-tp-section :is(input[type=range], input[type=radio]) { accent-color: var(--sd-accent); }\n\n.sd-root .sd-tp-modes, .sd-root .sd-tp-cards { display: grid; gap: 8px; }\n.sd-root .sd-tp-modes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }\n.sd-root .sd-tp-cards {\n  grid-template-columns: repeat(auto-fill, minmax(min(100%, 246px), 1fr));\n  max-height: 188px; overflow: auto; padding: 3px;\n}\n.sd-root .sd-tp-cards:empty { display: none; }\n.sd-root .sd-tp-card, .sd-root .sd-tp-modes button {\n  min-width: 0; cursor: pointer; border: 1px solid var(--sd-border); background: var(--sd-panel2);\n  color: var(--sd-text); text-align: start; border-radius: 8px; padding: 8px 10px;\n}\n.sd-root .sd-tp-modes button small { display: block; margin-top: 2px; }\n.sd-root .sd-tp-card { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }\n.sd-root .sd-tp-card input { cursor: pointer; margin: 0; width: 14px; height: 14px; }\n.sd-root .sd-tp-name { flex: 1 1 110px; }\n.sd-root .sd-tp-card:hover, .sd-root .sd-tp-modes button:hover { background: var(--sd-hover); border-color: var(--sd-accent); }\n.sd-root .sd-tp-card[data-selected=true], .sd-root .sd-tp-modes button[aria-pressed=true] {\n  border-color: var(--sd-accent); background: var(--sd-selected);\n}\n.sd-root .sd-tp-modes button[aria-pressed=true] { box-shadow: inset 3px 0 var(--sd-accent); }\n.sd-root .sd-tp-chips {\n  display: flex; align-items: center; gap: 4px; padding: 5px 7px; border-radius: 5px; font: 600 12px/1.25 monospace;\n  box-shadow: inset 0 0 0 1px #80808045;\n}\n.sd-root .sd-tp-chips i { width: 9px; height: 9px; border-radius: 50%; }\n\n.sd-root .sd-tp-preview, .sd-root .sd-tp-section > .sd-tp-sample { border: 1px solid var(--sd-border); border-radius: 9px; }\n.sd-root .sd-tp-preview { overflow: hidden; }\n.sd-root .sd-tp-preview .sd-tp-sample:focus-visible { outline-offset: -3px; }\n.sd-root .sd-tp-sample { padding: 13px 14px; white-space: pre; overflow: auto; letter-spacing: normal; }\n.sd-root .sd-tp-lines { line-height: var(--xd-line-step); }\n.sd-root .sd-tp-cursor { display: inline-block; width: .58em; height: 1em; vertical-align: -.15em; background: var(--xd-cursor); }\n.sd-root .sd-tp-ansi { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; padding: 0 14px 14px; }\n.sd-root .sd-tp-ansi span { height: 15px; border-radius: 3px; box-shadow: inset 0 0 0 1px #80808045; }\n";
+
+  // src/client/shortcut-preferences.js
+  var labels = {
+    palette: "\u547D\u4EE4\u9762\u677F",
+    find: "\u7EC8\u7AEF\u67E5\u627E",
+    fullscreen: "\u5207\u6362\u7EC8\u7AEF\u5168\u5C4F",
+    tools: "\u5207\u6362\u5DE5\u5177\u9762\u677F",
+    servers: "\u5207\u6362\u670D\u52A1\u5668\u5217\u8868",
+    paneLeft: "\u805A\u7126\u5DE6\u4FA7\u5206\u5C4F",
+    paneRight: "\u805A\u7126\u53F3\u4FA7\u5206\u5C4F",
+    paneUp: "\u805A\u7126\u4E0A\u65B9\u5206\u5C4F",
+    paneDown: "\u805A\u7126\u4E0B\u65B9\u5206\u5C4F",
+    splitRight: "\u5411\u53F3\u62C6\u5206\u5206\u5C4F",
+    splitDown: "\u5411\u4E0B\u62C6\u5206\u5206\u5C4F",
+    reconnect: "\u65AD\u7EBF\u91CD\u8FDE",
+    copy: "\u590D\u5236",
+    paste: "\u7C98\u8D34"
+  };
+  var label = (action) => action.startsWith("tab") ? t("\u5207\u6362\u5230\u6807\u7B7E {0}", action.slice(3)) : t(labels[action]);
+  var reasons = {
+    modifier: "\u4E0D\u80FD\u53EA\u7528\u4FEE\u9970\u952E\uFF0C\u8BF7\u540C\u65F6\u6309\u4E0B\u5176\u4ED6\u952E\u3002",
+    unsupported: "\u4E0D\u652F\u6301\u6B64\u952E\uFF0C\u8BF7\u6362\u4E00\u4E2A\u7EC4\u5408\u952E\u3002",
+    fixed: "\u6B64\u952E\u5DF2\u7528\u4E8E\u5BFC\u822A\u3001\u67E5\u627E\u3001\u547D\u4EE4\u8F93\u5165\u6216\u7F29\u653E\uFF0C\u4E0D\u80FD\u91CD\u65B0\u7ED1\u5B9A\u3002",
+    system: "\u8FD9\u662F\u7CFB\u7EDF\u6216\u6D4F\u89C8\u5668\u4FDD\u7559\u7684\u5FEB\u6377\u952E\u3002",
+    altGr: "Windows \u4F7F\u7528 Ctrl+Alt \u8F93\u5165 AltGr \u5B57\u7B26\uFF0C\u8BF7\u6362\u4E00\u4E2A\u7EC4\u5408\u952E\u3002",
+    plain: "\u666E\u901A\u952E\u548C\u4EC5\u5E26 Shift \u7684\u666E\u901A\u952E\u7528\u4E8E\u8F93\u5165\uFF0C\u8BF7\u6DFB\u52A0\u5176\u4ED6\u4FEE\u9970\u952E\u3002",
+    control: "\u4EC5\u5E26 Ctrl \u7684\u7EC4\u5408\u952E\u4FDD\u7559\u7ED9 Shell \u63A7\u5236\u547D\u4EE4\u3002",
+    option: "macOS \u4F7F\u7528 Option \u8F93\u5165\u7279\u6B8A\u5B57\u7B26\uFF0C\u8BF7\u6DFB\u52A0\u5176\u4ED6\u4FEE\u9970\u952E\u3002",
+    meta: "\u4EC5\u5E26 Alt \u7684\u7EC4\u5408\u952E\u4FDD\u7559\u7ED9 Shell \u7684 Meta \u64CD\u4F5C\u3002"
+  };
+  function ShortcutPreferences({ h, R, settings, saving, onChange }) {
+    const [recording, setRecording] = R.useState("");
+    const [notice, setNotice] = R.useState(null);
+    const [selected, setSelected] = R.useState([]);
+    const raw = settings["terminal.shortcuts"] || "";
+    const platform = shortcutPlatform();
+    const mac = platform === "mac";
+    const display = (chord) => chord ? mac ? chord.replace("Meta+", "Cmd+").replace("Alt+", "Option+") : chord : t("\u672A\u7ED1\u5B9A");
+    const button = (text, onClick, props) => h("button", { type: "button", className: "sd-btn ghost", onClick, ...props }, text);
+    const apply = (value) => {
+      setRecording("");
+      setNotice(null);
+      onChange({ "terminal.shortcuts": value });
+    };
+    const change = (at, changes) => {
+      const result = changeShortcuts(raw, changes, platform);
+      setRecording("");
+      if (result.conflicts.length) setNotice({ at, previous: raw, ...result });
+      else apply(result.raw);
+    };
+    const reset = (at, actions2) => change(at, Object.fromEntries(actions2.map((id) => [id, shortcutFor(id, "", platform)])));
+    const capture = (id, event) => {
+      event.stopPropagation();
+      if (event.key !== "Tab") event.preventDefault();
+      if (event.repeat) return;
+      const chord = shortcutFromEvent(event);
+      const issue = event.getModifierState?.("AltGraph") ? "altGr" : shortcutIssue(id, chord, platform);
+      if (event.key === "Escape" || event.key === "Tab") setRecording("");
+      if (issue) {
+        setNotice({ at: id, issue });
+        return;
+      }
+      change(id, { [id]: chord });
+    };
+    const feedback = (id) => {
+      if (notice?.at !== id) return null;
+      if (notice.issue) return h("small", { role: "alert" }, t(reasons[notice.issue]));
+      if (notice.previous !== raw) return null;
+      return h(
+        "div",
+        { className: "sd-sc-conflict", role: "alert" },
+        t("\u5FEB\u6377\u952E\u51B2\u7A81\u3002\u7EE7\u7EED\u5C06\u89E3\u9664\u4EE5\u4E0B\u64CD\u4F5C\u7684\u7ED1\u5B9A\uFF1A{0}", notice.conflicts.map(label).join(", ")),
+        button(t("\u786E\u8BA4\u66FF\u6362"), () => apply(notice.raw)),
+        button(t("\u53D6\u6D88"), () => setNotice(null))
+      );
+    };
+    const row = (id) => {
+      const current = shortcutFor(id, raw, platform), original = shortcutFor(id, "", platform);
+      const active = recording === id, name = label(id), checked = selected.includes(id);
+      const deferred = id === "copy" || id === "paste";
+      return h(
+        "tr",
+        { key: id, "data-shortcut": id },
+        h(
+          "th",
+          { scope: "row" },
+          h(
+            "label",
+            null,
+            h("input", {
+              type: "checkbox",
+              checked,
+              "aria-label": t("\u9009\u62E9\uFF1A{0}", name),
+              onChange: () => setSelected(checked ? selected.filter((item) => item !== id) : [...selected, id])
+            }),
+            name
+          ),
+          deferred && h("small", null, t("\u4E0B\u4E00\u4E2A\u65B0\u7EC8\u7AEF\u751F\u6548"))
+        ),
+        h(
+          "td",
+          null,
+          button(active ? t("\u8BF7\u6309\u7EC4\u5408\u952E\u2026") : display(current), (event) => {
+            event.currentTarget.focus();
+            setNotice(null);
+            setRecording(active ? "" : id);
+          }, {
+            className: "sd-sc-key",
+            "aria-label": t("\u4FEE\u6539{0}\u5FEB\u6377\u952E\uFF1A{1}", name, display(current)),
+            "aria-pressed": active,
+            "data-shortcut-recording": active || void 0,
+            onKeyDown: active ? (event) => capture(id, event) : void 0,
+            onBlur: () => {
+              if (active) setRecording("");
+            }
+          }),
+          /^(split|pane)/.test(id) && /^Alt\+[^+]+$/.test(current) && h("small", { className: "sd-sc-warn" }, t("\u6B64\u7EC4\u5408\u4F1A\u5360\u7528 Shell \u7684 Meta \u952E\u3002")),
+          feedback(id)
+        ),
+        h("td", null, display(original)),
+        h(
+          "td",
+          null,
+          button(t("\u7528\u9ED8\u8BA4"), () => reset(id, [id]), { disabled: current === original, "aria-label": t("\u6062\u590D{0}\u9ED8\u8BA4\u5FEB\u6377\u952E", name) }),
+          button(t("\u6E05\u9664"), () => change(id, { [id]: "" }), { disabled: !current, "aria-label": t("\u6E05\u9664{0}\u5FEB\u6377\u952E", name) })
+        )
+      );
+    };
+    return h(
+      "fieldset",
+      { className: "sd-shortcuts", id: "sd-control-terminal.shortcuts", disabled: saving, "aria-label": t("\u5FEB\u6377\u952E") },
+      h(
+        "div",
+        { className: "sd-sc-head" },
+        h("h4", null, t("\u5FEB\u6377\u952E")),
+        button(t("\u6062\u590D\u9009\u4E2D\u9879"), () => reset("selected", selected), { disabled: !selected.length }),
+        button(t("\u6062\u590D\u5168\u90E8\u5FEB\u6377\u952E"), () => apply(""), { disabled: !raw })
+      ),
+      h("small", null, t("\u70B9\u51FB\u5F53\u524D\u5FEB\u6377\u952E\u540E\u6309\u4E0B\u65B0\u7EC4\u5408\uFF0CEsc \u53D6\u6D88\u3002\u4FDD\u5B58\u540E\u7A97\u53E3\u5FEB\u6377\u952E\u7ACB\u5373\u751F\u6548\uFF1B\u590D\u5236\u548C\u7C98\u8D34\u5728\u65B0\u5EFA\u6216\u91CD\u8FDE\u7EC8\u7AEF\u65F6\u751F\u6548\u3002")),
+      h("small", { className: "sd-sc-warn" }, t("Alt + \u6570\u5B57\u5207\u6362\u6807\u7B7E\u65F6\u4F1A\u5360\u7528 Shell \u6309\u952E\u3002\u91CD\u8FDE\u952E\u4EC5\u5728\u65AD\u5F00\u8FDE\u63A5\u65F6\u751F\u6548\u3002")),
+      mac && h(
+        "label",
+        null,
+        h("input", {
+          id: "sd-control-terminal.optionAsAlt",
+          type: "checkbox",
+          role: "switch",
+          className: "sd-switch",
+          checked: settings["terminal.optionAsAlt"] === true,
+          onChange: (event) => onChange({ "terminal.optionAsAlt": event.target.checked })
+        }),
+        t("\u5C06 Option \u7528\u4F5C Alt\uFF08Meta\uFF09"),
+        " \xB7 ",
+        t("\u4E0B\u4E00\u4E2A\u65B0\u7EC8\u7AEF\u751F\u6548")
+      ),
+      feedback("selected"),
+      h("table", null, h("thead", null, h(
+        "tr",
+        null,
+        h("th", null, t("\u64CD\u4F5C")),
+        h("th", null, t("\u5F53\u524D\u5FEB\u6377\u952E")),
+        h("th", null, t("\u9ED8\u8BA4\u5FEB\u6377\u952E")),
+        h("th", null, t("\u66F4\u6539\u7ED1\u5B9A"))
+      )), h("tbody", null, shortcutActions.map(row)))
+    );
+  }
+
+  // src/client/shortcut-preferences.css
+  var shortcut_preferences_default = ".sd-root .sd-shortcuts {\n  min-width: 0; margin: 0; padding: 16px 0; border: 0; border-bottom: 1px solid var(--sd-border);\n  color: var(--sd-text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;\n}\n.sd-root .sd-sc-head, .sd-root .sd-shortcuts label, .sd-root .sd-sc-conflict {\n  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;\n}\n.sd-root .sd-sc-head h4 { margin: 0 auto 0 0; font-size: 14px; }\n.sd-root .sd-shortcuts small { display: block; margin-top: 4px; font-size: 11.5px; color: var(--sd-muted); }\n.sd-root .sd-shortcuts small[role=alert] { color: var(--sd-danger); }\n.sd-root .sd-shortcuts .sd-sc-warn, .sd-root .sd-sc-conflict { color: var(--sd-warn); }\n.sd-root .sd-shortcuts label { cursor: pointer; }\n.sd-root .sd-shortcuts > label, .sd-root .sd-sc-conflict { margin-top: 8px; }\n.sd-root .sd-shortcuts table { table-layout: fixed; border-collapse: collapse; width: 100%; margin-top: 10px; }\n.sd-root .sd-shortcuts :is(th, td) { padding: 6px 3px; text-align: start; border-top: 1px solid var(--sd-border); font-weight: 400; }\n.sd-root .sd-shortcuts thead, .sd-root .sd-shortcuts td:nth-child(3) { color: var(--sd-muted); font-size: 12px; }\n.sd-root .sd-shortcuts thead th:nth-child(2) { width: 29%; }\n.sd-root .sd-shortcuts thead th:last-child { width: 21%; }\n.sd-root .sd-shortcuts tbody input { margin: 0; accent-color: var(--sd-accent); }\n.sd-root .sd-shortcuts tbody .sd-btn { padding: 4px; font-size: 12px; white-space: normal; height: auto; min-width: 0; max-width: 100%; }\n.sd-root .sd-sc-key {\n  max-width: 100%; padding: 5px 7px; font: 12px/1.4 monospace; white-space: normal; overflow-wrap: anywhere;\n  border: 1px solid var(--sd-control-border, var(--sd-border)); border-radius: 6px; cursor: pointer;\n  background: var(--sd-panel2); color: var(--sd-text);\n}\n.sd-root .sd-sc-key:is(:hover, [aria-pressed=true]) { border-color: var(--sd-accent); background: var(--sd-selected); }\n.sd-root .sd-shortcuts :focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }\n";
+
+  // src/client/completion.css
+  var completion_default = ".sd-root .xd-term-command.xd-composer { position:relative; }\n.sd-root .xd-completion {\n  position:absolute; bottom:calc(100% + 4px); left:0; right:0; z-index:8; min-width:0;\n  padding:4px; background:var(--sd-panel); color:var(--sd-text); border:1px solid var(--sd-border);\n  border-radius:7px; box-shadow:0 6px 20px #0003; font-size:12px;\n}\n.sd-root .xd-completion-status { padding:3px 5px; color:var(--sd-muted); overflow-wrap:anywhere; }\n.sd-root .xd-completion-list {\n  display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));\n  gap:2px; max-height:min(26vh,212px); overflow:auto; overscroll-behavior:contain;\n}\n.sd-root .xd-completion-list button {\n  display:block; min-width:0; padding:3px 6px; border:none; border-radius:4px; background:transparent;\n  font:inherit; line-height:20px; color:inherit; cursor:pointer; text-align:start;\n  white-space:pre; overflow:hidden; text-overflow:ellipsis;\n}\n.sd-root .xd-completion-list [data-file-icon]::before { margin-inline-end:5px; }\n.sd-root .xd-completion-list button:is(:hover,[aria-selected=true]):enabled { background:var(--sd-panel2); color:var(--sd-accent); }\n.sd-root .xd-completion-list button:disabled { color:var(--sd-muted); opacity:.6; cursor:not-allowed; }\n";
+
+  // src/client/terminal-mouse.css
+  var terminal_mouse_default = ".sd-root .xd-term-screen[data-link] { cursor: pointer !important; }\n.sd-root .xd-mouse-menu {\n  position: absolute; z-index: 30; top: 0; left: 0; box-sizing: border-box;\n  display: grid; width: 180px; max-width: 100%; max-height: 100%; overflow: auto;\n  padding: 4px; border: 1px solid var(--sd-border); border-radius: 8px;\n  background: var(--sd-panel); color: var(--sd-text); box-shadow: 0 6px 24px #0003;\n}\n.sd-root .xd-mouse-menu button {\n  text-align: left; background: transparent; color: inherit; font: inherit; min-width: 0;\n  padding: 6px 10px; border: 0; border-radius: 4px; overflow-wrap: anywhere;\n}\n.sd-root .xd-mouse-menu button:disabled { color: var(--sd-muted); opacity: .65; }\n.sd-root .xd-mouse-menu button:is(:hover, :focus-visible):enabled { background: var(--sd-hover); }\n";
 
   // src/client/terminal-display.js
   var tones = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
@@ -2969,11 +3402,11 @@
       ]
     }
   ];
-  var defaults = ["JetBrains Mono", "Cascadia Mono", "Consolas", "Menlo", "DejaVu Sans Mono"];
+  var defaults2 = ["JetBrains Mono", "Cascadia Mono", "Consolas", "Menlo", "DejaVu Sans Mono"];
   function fontStack(raw) {
     const names = typeof raw === "string" ? raw.split(",") : [];
     const stack = /* @__PURE__ */ new Map();
-    for (const part of [...names, ...defaults]) {
+    for (const part of [...names, ...defaults2]) {
       const name = part.trim().replace(/^(["'])(.+)\1$/, "$2").trim();
       if (!/^[\p{L}\p{N}.][\p{L}\p{M}\p{N} ._+-]{0,99}$/u.test(name)) continue;
       const key = name.toLowerCase();
@@ -3061,10 +3494,10 @@
 
   // src/client/terminal-preferences.js
   var control = (key) => "sd-control-" + key;
-  var label = (key) => t(SETTINGS_BY_KEY.get(key).label);
-  var defaults2 = (keys) => Object.fromEntries(keys.map((key) => [key, DEFAULT_SETTINGS[key]]));
-  var fontDefaults = defaults2(["terminal.fontFamily", "terminal.fontSize", "terminal.lineHeight", "terminal.fontWeight", "terminal.ligatures"]);
-  var themeDefaults = defaults2(["terminal.theme", "terminal.lightTheme", "terminal.darkTheme", "terminal.followAppearance"]);
+  var label2 = (key) => t(SETTINGS_BY_KEY.get(key).label);
+  var defaults3 = (keys) => Object.fromEntries(keys.map((key) => [key, DEFAULT_SETTINGS[key]]));
+  var fontDefaults = defaults3(["terminal.fontFamily", "terminal.fontSize", "terminal.lineHeight", "terminal.fontWeight", "terminal.ligatures"]);
+  var themeDefaults = defaults3(["terminal.theme", "terminal.lightTheme", "terminal.darkTheme", "terminal.followAppearance"]);
   function installedMonospaceFonts(doc) {
     const candidates = [
       "JetBrains Mono",
@@ -3133,7 +3566,7 @@
     return h(
       "div",
       { className: "sd-tp-field" },
-      h("label", { htmlFor: id }, label(key), " ", h("small", null, unit)),
+      h("label", { htmlFor: id }, label2(key), " ", h("small", null, unit)),
       h("input", {
         id,
         type: "number",
@@ -3153,7 +3586,7 @@
         max,
         step,
         value: invalid2 ? DEFAULT_SETTINGS[key] : value,
-        "aria-label": t("\u8C03\u6574{0}", label(key)),
+        "aria-label": t("\u8C03\u6574{0}", label2(key)),
         onChange: (e) => update(key, Number(e.target.value))
       }),
       h(
@@ -3175,7 +3608,7 @@
         checked: settings[key],
         onChange: (e) => update(key, e.target.checked)
       }),
-      label(key)
+      label2(key)
     );
   }
   function sectionTitle(h, title, resetLabel, reset) {
@@ -3213,7 +3646,7 @@
         h(
           "div",
           { className: "sd-tp-field" },
-          h("label", { htmlFor: id }, label("terminal.fontFamily")),
+          h("label", { htmlFor: id }, label2("terminal.fontFamily")),
           h("input", {
             id,
             type: "text",
@@ -3249,7 +3682,7 @@
         h(
           "label",
           { className: "sd-tp-field" },
-          label("terminal.fontWeight"),
+          label2("terminal.fontWeight"),
           h(
             "select",
             {
@@ -3328,7 +3761,7 @@
             "aria-pressed": mode === appearance,
             onClick: () => selectMode(mode)
           },
-          label(target),
+          label2(target),
           h("small", null, resolveTerminalTheme({ ...settings, displayTheme: mode }).name)
         );
       })),
@@ -3343,11 +3776,11 @@
       }),
       h(
         "div",
-        { className: "sd-tp-cards", role: "radiogroup", "aria-label": label(key), id: follow ? void 0 : control(key) },
+        { className: "sd-tp-cards", role: "radiogroup", "aria-label": label2(key), id: follow ? void 0 : control(key) },
         matches.map((item) => themeCard(h, item, settings[key], (value) => onChange({ [key]: value })))
       ),
       !matches.length && h("small", { role: "status" }, t("\u6CA1\u6709\u5339\u914D\u7684\u914D\u8272\uFF0C\u8BF7\u5C1D\u8BD5\u5176\u4ED6\u5173\u952E\u8BCD\u3002")),
-      h("div", { className: "sd-tp-row" }, h("span", null, label(key), " \xB7 ", theme.name), h("small", null, "ANSI 16")),
+      h("div", { className: "sd-tp-row" }, h("span", null, label2(key), " \xB7 ", theme.name), h("small", null, "ANSI 16")),
       settings[key] !== theme.id && h("small", { role: "status" }, t("\u627E\u4E0D\u5230\u5DF2\u9009\u914D\u8272\uFF0C\u5DF2\u56DE\u9000\u5230\u9ED8\u8BA4\u914D\u8272\u3002")),
       h(
         "div",
@@ -3533,6 +3966,15 @@
     get cursorVisible() {
       return this._cursorVisible;
     }
+    get cursorShape() {
+      return this._cursorShape;
+    }
+    get mouseMode() {
+      return this._mouseMode;
+    }
+    get mouseEncoding() {
+      return this._mouseEncoding;
+    }
     get scrollOffset() {
       return this._scrollOffset;
     }
@@ -3554,6 +3996,12 @@
           return this._applicationCursor;
         case "cursorVisible":
           return this._cursorVisible;
+        case "cursorShape":
+          return this._cursorShape;
+        case "mouseMode":
+          return this._mouseMode;
+        case "mouseEncoding":
+          return this._mouseEncoding;
         case "origin":
         case "originMode":
           return this._originMode;
@@ -3587,6 +4035,7 @@
       this._cwd = "";
       this._scrollback = [];
       this._resizeWraps = /* @__PURE__ */ new WeakMap();
+      this._softWraps = /* @__PURE__ */ new WeakMap();
       this._historyHead = 0;
       this._unread = 0;
       this._reading = false;
@@ -3599,6 +4048,7 @@
       this._autoWrap = true;
       this._insertMode = false;
       this._bracketedPaste = false;
+      this._resetPointerModes();
       this._savedMain = null;
       this._alt = null;
       this._state = "ground";
@@ -4041,7 +4491,20 @@
       }
     }
     // ---- CSI dispatch ----------------------------------------------------
+    _resetPointerModes() {
+      this._cursorShape = "";
+      this._mouseMode = 0;
+      this._mouseEncoding = 0;
+    }
     _handleCsi(buf, final) {
+      if (final === "q" && /^[0-6]? $/.test(buf)) {
+        this._cursorShape = ["", "block", "block", "underline", "underline", "bar", "bar"][Number(buf)];
+        return;
+      }
+      if (final === "p" && buf === "!") {
+        this._resetPointerModes();
+        return;
+      }
       let prefix = "";
       let rest = buf;
       if (rest.length > 0) {
@@ -4396,6 +4859,38 @@
     get unreadLines() {
       return this._alternate ? 0 : this._unread;
     }
+    // Resolve a visible cell to a UTF-16 offset. Only follow actual adjacent
+    // soft breaks, never infer a continuation just because the row is full.
+    textAtCell(x, y) {
+      if (!Number.isInteger(x) || !Number.isInteger(y)) return null;
+      if (x < 0 || x >= this._cols || y < 0 || y >= this._rows) return null;
+      const history = this._alternate ? 0 : this._scrollback.length;
+      const at = (i) => i < history ? this._scrollback[i] : this._screen.lines[i - history];
+      const wrap = (i) => {
+        const row = at(i);
+        const link = this._softWraps.get(row) || this._resizeWraps.get(row);
+        return link && link.next === at(i + 1) ? link : null;
+      };
+      const target = history - this._scrollOffset + y;
+      let start = target;
+      while (start > 0 && wrap(start - 1)) {
+        start--;
+        if ((target - start) * this._cols > 8192) return null;
+      }
+      let text = "", offset = -1;
+      for (let i = start; ; i++) {
+        const row = at(i), link = wrap(i);
+        for (let col = 0; col < (link?.used ?? row.length); col++) {
+          const cell = row[col];
+          if (!cell.width) continue;
+          if (i === target && x >= col && x < col + cell.width) offset = text.length;
+          text += cell.text;
+          if (text.length > 8192) return null;
+        }
+        if (!link) break;
+      }
+      return offset < 0 ? null : { text, offset };
+    }
     forEachSearchRow(visit) {
       const text = (row) => this._rowToText(row);
       if (!this._alternate) {
@@ -4480,22 +4975,23 @@
       const wide = isWideCodePoint(cp) || cp >= 8960 && /\p{Emoji_Presentation}/u.test(ch);
       this._printGlyph(ch, wide ? 2 : 1, this._screen.pen);
     }
+    _softWrap(used) {
+      const s = this._screen, row = s.lines[s.cursor.y];
+      s.cursor.x = 0;
+      this._index();
+      this._softWraps.set(row, { used, next: s.lines[s.cursor.y] });
+    }
     _printGlyph(ch, width, style) {
       const cols = this._cols;
       if (width === 2 && cols < 2) width = 1;
       const s = this._screen;
       if (s.pendingWrap) {
-        if (this._autoWrap) {
-          s.cursor.x = 0;
-          this._index();
-        }
+        if (this._autoWrap) this._softWrap(cols);
         s.pendingWrap = false;
       }
       if (width === 2 && s.cursor.x + width > cols) {
-        if (this._autoWrap) {
-          s.cursor.x = 0;
-          this._index();
-        } else width = 1;
+        if (this._autoWrap) this._softWrap(s.cursor.x);
+        else width = 1;
       }
       if (this._insertMode) this._shiftRightForInsert(width);
       const x = s.cursor.x;
@@ -4559,6 +5055,17 @@
             this._cursorVisible = set;
             break;
           // DECTCEM
+          case 9:
+          case 1e3:
+          case 1002:
+          case 1003:
+            if (set || this._mouseMode === raw) this._mouseMode = set ? raw : 0;
+            break;
+          case 1005:
+          case 1006:
+          case 1015:
+            if (set || this._mouseEncoding === raw) this._mouseEncoding = set ? raw : 0;
+            break;
           case 47:
           case 1047:
           case 1049:
@@ -4588,6 +5095,9 @@
         autoWrap: this._autoWrap,
         insertMode: this._insertMode,
         bracketedPaste: this._bracketedPaste,
+        cursorShape: this._cursorShape,
+        mouseMode: this._mouseMode,
+        mouseEncoding: this._mouseEncoding,
         scrollOffset: this._scrollOffset
       };
       const alt = this._makeScreen();
@@ -4614,6 +5124,9 @@
       this._autoWrap = saved.autoWrap;
       this._insertMode = saved.insertMode;
       this._bracketedPaste = saved.bracketedPaste;
+      this._cursorShape = saved.cursorShape;
+      this._mouseMode = saved.mouseMode;
+      this._mouseEncoding = saved.mouseEncoding;
       this._scrollOffset = Math.max(0, Math.min(this._scrollback.length, saved.scrollOffset));
       this._savedMain = null;
     }
@@ -5583,10 +6096,10 @@
     }
     if (session.localMissing) return state === "conflict" ? t("\u51B2\u7A81 \xB7 \u672C\u5730\u7F3A\u5931") : state === "error" ? t("\u5931\u8D25 \xB7 \u672C\u5730\u7F3A\u5931") : t("\u672C\u5730\u7F3A\u5931");
     if (state === "offline") return session.autoRetry ? t("\u79BB\u7EBF \xB7 \u7B49\u5F85\u91CD\u8BD5") : t("\u79BB\u7EBF \xB7 \u9700\u624B\u52A8\u91CD\u8BD5");
-    const label2 = session.syncState && EDITOR_SYNC_LABELS[state] || EDITOR_STATE_LABELS[state] || String(state || t("\u672A\u77E5\u72B6\u6001"));
-    if (session.pendingSave && state === "uploading") return label2 + t(" \xB7 \u65B0\u7248\u5F85\u56DE\u4F20");
-    if (state === "uploaded") return label2 + (session.lastUpload?.nonAtomic ? t(" \xB7 \u975E\u539F\u5B50") : "") + (session.recoveryPending ? t("\uFF08\u5F85\u6E05\u7406\uFF09") : "");
-    return label2;
+    const label3 = session.syncState && EDITOR_SYNC_LABELS[state] || EDITOR_STATE_LABELS[state] || String(state || t("\u672A\u77E5\u72B6\u6001"));
+    if (session.pendingSave && state === "uploading") return label3 + t(" \xB7 \u65B0\u7248\u5F85\u56DE\u4F20");
+    if (state === "uploaded") return label3 + (session.lastUpload?.nonAtomic ? t(" \xB7 \u975E\u539F\u5B50") : "") + (session.recoveryPending ? t("\uFF08\u5F85\u6E05\u7406\uFF09") : "");
+    return label3;
   }
   function externalEditorMessage(session) {
     if (!session) return "";
@@ -5682,7 +6195,7 @@
   }
   function externalEditorActionNotice(action, session, previousSession = null) {
     const state = editorSyncState(session);
-    const label2 = externalEditorStateLabel(session);
+    const label3 = externalEditorStateLabel(session);
     if (action === "saveAs") return savedConflictCopy(session, previousSession) ? t("\u5DF2\u53E6\u5B58\u672C\u5730\u51B2\u7A81\u526F\u672C\u300C{0}\u300D\u3002\u8FDC\u7AEF\u548C\u57FA\u7EBF\u672A\u66F4\u6539\uFF0C\u4F1A\u8BDD\u4ECD\u5904\u4E8E\u51B2\u7A81\u72B6\u6001\u3002", session.backup.name) : t("\u672A\u786E\u8BA4\u53E6\u5B58\u6210\u529F\uFF0C\u8BF7\u91CD\u65B0\u67E5\u770B\u5DEE\u5F02\u3002") + externalEditorMessage(session);
     if (action === "revealBackup") return t("\u5DF2\u8BF7\u6C42\u5728\u8FD0\u884C ShellDock \u7684\u5BBF\u4E3B\u7535\u8111\u4E0A\u5B9A\u4F4D\u5907\u4EFD\u3002");
     if (action === "restoreBackup") return savedPreviousVersion(session, previousSession) ? t("\u5DF2\u5C06\u8FDC\u7AEF\u524D\u7248\u53E6\u5B58\u4E3A\u5BBF\u4E3B\u79C1\u6709\u6587\u4EF6\u300C{0}\u300D\u3002\u672A\u6539\u52A8\u8FDC\u7AEF\u6216\u53D7\u7BA1\u526F\u672C\uFF0C\u53EF\u5B9A\u4F4D\u5907\u4EFD\u67E5\u770B\u3002", session.backup.name) : t("\u672A\u786E\u8BA4\u524D\u7248\u53E6\u5B58\u6210\u529F\uFF0C\u8BF7\u6838\u5BF9\u540C\u6B65\u8BE6\u60C5\u3002");
@@ -5695,13 +6208,13 @@
       if (state === "conflict" && session.conflict?.code === "EDITOR_VERIFY_MISMATCH") return t("\u8986\u76D6\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\u3002") + externalEditorMessage(session);
       if (state === "conflict") return t("\u672A\u8986\u76D6\u8FDC\u7AEF\uFF1A\u4F1A\u8BDD\u5904\u4E8E\u51B2\u7A81\u72B6\u6001\u3002") + externalEditorMessage(session);
       if (state === "error") return t("\u8986\u76D6\u5931\u8D25\uFF1A{0}", externalEditorMessage(session));
-      return t("\u8986\u76D6\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label2) + externalEditorMessage(session);
+      return t("\u8986\u76D6\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label3) + externalEditorMessage(session);
     }
     if (action === "reload") {
       if (state === "editing") return t("\u5DF2\u7528\u8FDC\u7AEF\u5F53\u524D\u5185\u5BB9\u91CD\u5199\u672C\u5730\u526F\u672C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002\u8BF7\u5728\u5916\u90E8\u7F16\u8F91\u5668\u4E2D\u91CD\u65B0\u52A0\u8F7D\u6587\u4EF6\uFF0C\u907F\u514D\u628A\u65E7\u7F13\u51B2\u533A\u5199\u56DE\u3002");
       if (state === "conflict") return t("\u91CD\u65B0\u8F7D\u5165\u672A\u5B8C\u6210\uFF0C\u4F1A\u8BDD\u4ECD\u5904\u4E8E\u51B2\u7A81\u72B6\u6001\uFF1A{0}", externalEditorMessage(session));
       if (state === "error") return t("\u91CD\u65B0\u8F7D\u5165\u5931\u8D25\uFF1A{0}", externalEditorMessage(session));
-      return t("\u91CD\u65B0\u8F7D\u5165\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label2) + externalEditorMessage(session);
+      return t("\u91CD\u65B0\u8F7D\u5165\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label3) + externalEditorMessage(session);
     }
     if (action === "retry") {
       if (state === "uploaded" || state === "ended") {
@@ -5715,17 +6228,17 @@
       if (state === "conflict") return t("\u91CD\u8BD5\u524D\u91CD\u65B0\u68C0\u67E5\u53D1\u73B0\u8FDC\u7AEF\u6216\u672C\u5730\u57FA\u7EBF\u5DF2\u53D8\u5316\uFF1A\u5DF2\u8F6C\u4E3A\u51B2\u7A81\u72B6\u6001\uFF0C\u672A\u8986\u76D6\u8FDC\u7AEF\u3002");
       if (state === "error") return t("\u91CD\u8BD5\u4ECD\u672A\u6210\u529F\uFF1A{0}", externalEditorMessage(session));
       if (state === "offline") return t("\u91CD\u8BD5\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\u3002") + externalEditorMessage(session);
-      return t("\u91CD\u8BD5\u5C1A\u672A\u56DE\u4F20\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label2) + externalEditorMessage(session);
+      return t("\u91CD\u8BD5\u5C1A\u672A\u56DE\u4F20\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label3) + externalEditorMessage(session);
     }
     if (action === "cleanup") {
       if (state === "ended" && session.cleanup?.preserved) return externalEditorMessage(session);
       if (state === "ended" && session.cleanup && session.cleanup.removed === true) return t("\u5DF2\u6E05\u7406\u4E34\u65F6\u526F\u672C\u3002");
       if (state === "ended" && session.cleanup && session.cleanup.removed === false) return t("\u6E05\u7406\u4E34\u65F6\u526F\u672C\u5931\u8D25\uFF1A{0}\uFF08\u4E34\u65F6\u76EE\u5F55\u4ECD\u4FDD\u7559\uFF0C\u53EF\u518D\u6B21\u6E05\u7406\uFF09\u3002", hostMessage(session.cleanup.error?.message || "") || t("\u672A\u77E5\u539F\u56E0"));
-      return t("\u6E05\u7406\u7ED3\u679C\u672A\u786E\u8BA4\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label2) + (state === "ended" ? externalEditorMessage(session) : t("\u672A\u6536\u5230\u4E34\u65F6\u526F\u672C\u5DF2\u5220\u9664\u7684\u786E\u8BA4\u3002"));
+      return t("\u6E05\u7406\u7ED3\u679C\u672A\u786E\u8BA4\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label3) + (state === "ended" ? externalEditorMessage(session) : t("\u672A\u6536\u5230\u4E34\u65F6\u526F\u672C\u5DF2\u5220\u9664\u7684\u786E\u8BA4\u3002"));
     }
     if (state === "ended") return externalEditorMessage(session);
-    if (action === "end") return t("\u7ED3\u675F\u7F16\u8F91\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label2) + externalEditorMessage(session);
-    return t("\u64CD\u4F5C\u7ED3\u679C\u672A\u786E\u8BA4\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label2) + externalEditorMessage(session);
+    if (action === "end") return t("\u7ED3\u675F\u7F16\u8F91\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label3) + externalEditorMessage(session);
+    return t("\u64CD\u4F5C\u7ED3\u679C\u672A\u786E\u8BA4\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label3) + externalEditorMessage(session);
   }
   function externalEditorActionKind(action, session, previousSession = null) {
     const state = editorSyncState(session);
@@ -6988,11 +7501,11 @@
   function EditorSyncDetails({ h, session }) {
     const { hostId, generation, baseline, local: local2, previousVersion, lastUpload } = session;
     if (!session.managed || session.cleanup?.removed || session.cleanup?.residual) return null;
-    function version(label2, data, missing = false) {
+    function version(label3, data, missing = false) {
       return h(
         "div",
         { className: "xd-editor-version" },
-        h("strong", null, label2),
+        h("strong", null, label3),
         missing ? t(" \xB7 \u7F3A\u5931") : Number.isFinite(data?.size) ? t(" \xB7 {0} \u5B57\u8282", data.size) : null,
         Number.isFinite(data?.mtime) ? " \xB7 " + new Date(data.mtime * 1e3).toLocaleString(getLanguage()) : null,
         !missing && data?.sha256 ? h("code", null, "SHA-256 " + data.sha256) : null
@@ -7054,18 +7567,18 @@
       "details",
       { className: "xd-editor-details xd-editor-hashes" },
       h("summary", null, t("\u7248\u672C\u8BE6\u60C5 \xB7 SHA-256")),
-      known.map(([label2, hash]) => h("div", { key: label2, className: "xd-editor-version" }, label2, h("code", null, hash)))
+      known.map(([label3, hash]) => h("div", { key: label3, className: "xd-editor-version" }, label3, h("code", null, hash)))
     );
   }
   function EditorComparison({ h, session }) {
     const { conflict, baseline } = session;
     const { diff, localSha, localSize, remoteSha256, remoteSize: remoteSize2, remoteMissing } = conflict;
-    const version = (label2, sha, size, missing) => {
+    const version = (label3, sha, size, missing) => {
       const change = missing ? t("\u7F3A\u5931") : !sha || !baseline?.sha256 ? "" : sha === baseline.sha256 ? t("\u5185\u5BB9\u4E0E\u57FA\u7EBF\u76F8\u540C") : t("\u5185\u5BB9\u5DF2\u53D8\u5316");
       return h(
         "div",
         { className: "xd-editor-version" },
-        h("strong", null, label2, change && " \xB7 " + change),
+        h("strong", null, label3, change && " \xB7 " + change),
         !missing && Number.isFinite(size) ? t(" \xB7 {0} \u5B57\u8282", size) : null
       );
     };
@@ -7143,7 +7656,7 @@
     const choice = request.action && externalEditorConfirmation(session, request.action, action === "discard");
     const danger = overwrite || choice?.danger;
     const title = choice?.title || (review ? t("\u67E5\u770B\u5DEE\u5F02 / \u5904\u7406\u51B2\u7A81") : overwrite ? recreate ? t("\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\uFF1F") : t("\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF\u6587\u4EF6\uFF1F") : t("\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165\u8FDC\u7AEF\u5185\u5BB9\uFF1F"));
-    const label2 = choice?.label || (overwrite ? recreate ? t("\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA") : t("\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF") : t("\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165"));
+    const label3 = choice?.label || (overwrite ? recreate ? t("\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA") : t("\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF") : t("\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165"));
     const description = choice?.description || (overwrite ? (recreate ? t("\u8FDC\u7AEF\u6587\u4EF6\u5DF2\u5220\u9664\u3002\u5C06\u7528\u5DF2\u6838\u5BF9\u7684\u672C\u5730\u526F\u672C\u5728\u539F\u8DEF\u5F84\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\u3002") : t("\u5C06\u5148\u5907\u4EFD\u5F53\u524D\u8FDC\u7AEF\u6587\u4EF6\uFF0C\u518D\u7528\u5DF2\u6838\u5BF9\u7684\u672C\u5730\u526F\u672C\u8986\u76D6\u8FDC\u7AEF\u3002")) + t("\u5199\u5165\u524D\u4F1A\u518D\u6B21\u68C0\u67E5\uFF1B\u53D7\u670D\u52A1\u5668\u80FD\u529B\u9650\u5236\uFF0C\u6539\u540D\u65F6\u4ECD\u53EF\u80FD\u77ED\u6682\u4E2D\u65AD\u8BBF\u95EE\u6216\u4E0E\u5176\u4ED6\u5199\u5165\u51B2\u7A81\u3002") : t("\u5C06\u5148\u5907\u4EFD\u672C\u5730\u5DF2\u4FDD\u5B58\u7684\u4FEE\u6539\uFF0C\u518D\u7528\u8FDC\u7AEF\u5185\u5BB9\u91CD\u5199\u53D7\u7BA1\u526F\u672C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002\u65E0\u6CD5\u8BFB\u53D6\u7F16\u8F91\u5668\u4E2D\u5C1A\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\uFF0C\u8BF7\u5148\u81EA\u884C\u4FDD\u7559\uFF1B\u5B8C\u6210\u540E\u8BF7\u5728\u5916\u90E8\u7F16\u8F91\u5668\u4E2D\u91CD\u65B0\u52A0\u8F7D\u6587\u4EF6\u3002"));
     function accept(event) {
       if (action === "discard" && event.detail > 1) return;
@@ -7183,7 +7696,7 @@
             "data-editor-action": item.action,
             disabled: item.disabled,
             onClick: () => item.action === "saveAs" ? onConfirm(item.action) : setAction(item.action)
-          }, item.label)) : h("button", { type: "button", className: "sd-btn " + (danger ? "danger" : "primary") + " xd-editor-confirm-ok", onClick: accept }, label2)
+          }, item.label)) : h("button", { type: "button", className: "sd-btn " + (danger ? "danger" : "primary") + " xd-editor-confirm-ok", onClick: accept }, label3)
         )
       )
     );
@@ -8220,7 +8733,7 @@
       event.stopPropagation();
       const unavailable = uploadUnavailable();
       const reason = unavailable ? uploadUnavailableReason() : "";
-      const item = (id, label2) => ({ id, label: label2, disabled: unavailable, ...unavailable ? { reason, title: t("{0}\uFF08\u4E0D\u53EF\u7528\uFF1A{1}\uFF09", label2, reason) } : {} });
+      const item = (id, label3) => ({ id, label: label3, disabled: unavailable, ...unavailable ? { reason, title: t("{0}\uFF08\u4E0D\u53EF\u7528\uFF1A{1}\uFF09", label3, reason) } : {} });
       setMenu({ key: ++menuSeqRef.current, kind: "upload", items: [item("upload-files", t("\u4E0A\u4F20\u6587\u4EF6\u2026")), item("upload-folder", t("\u4E0A\u4F20\u6587\u4EF6\u5939\u2026")), item("paste", t("\u7C98\u8D34"))], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
     };
     const openRenameForEntry = (entry) => {
@@ -8384,11 +8897,11 @@
     const taskPercent = taskActive ? taskActive.state === "running" && taskSize === 0 ? 100 : Math.min(100, Math.round(taskBytes * 100 / Math.max(1, taskSize))) : 0;
     const uploadButtonLabel = busy === "reading" ? t("\u8BFB\u53D6\u4E0A\u4F20\u6E90\u2026") : busy === "checking" ? t("\u68C0\u67E5\u51B2\u7A81\u2026") : busy === "staging" ? uploadActivity && uploadActivity.phase === "cancelling" ? t("\u6B63\u5728\u53D6\u6D88\u2026") : uploadActivity && uploadActivity.phase === "committing" ? t("\u63D0\u4EA4\u4F20\u8F93\u2026") : t("\u5199\u5165\u79C1\u6709\u6682\u5B58\u2026") : busy === "uploading" ? uploadProgress && uploadProgress.state === "queued" ? t("\u7B49\u5F85\u4F20\u8F93\u961F\u5217\u2026") : uploadProgress && uploadProgress.state === "running" ? t("\u4E0A\u4F20\u4E2D {0}%", taskPercent) : t("\u63D0\u4EA4\u4F20\u8F93\u2026") : t("\u4E0A\u4F20\u6587\u4EF6\u2026");
     const localPhaseLabel = localActivity ? { creating: t("\u6B63\u5728\u521B\u5EFA\u79C1\u6709\u6682\u5B58\u2026"), writing: t("\u6B63\u5728\u8BFB\u53D6\u5E76\u5199\u5165\u79C1\u6709\u6682\u5B58"), cancelling: t("\u6B63\u5728\u53D6\u6D88\u5E76\u6E05\u7406\u79C1\u6709\u6682\u5B58\u2026"), committing: t("\u6B63\u5728\u63D0\u4EA4\u5230\u4F20\u8F93\u961F\u5217\uFF1B\u6B64\u9636\u6BB5\u7B49\u5F85\u670D\u52A1\u5668\u786E\u8BA4\u2026") }[localActivity.phase] || t("\u6B63\u5728\u51C6\u5907\u4E0A\u4F20\u2026") : "";
-    const iconButton = (name, label2, onClick, options = {}) => h("button", {
+    const iconButton = (name, label3, onClick, options = {}) => h("button", {
       type: "button",
       className: "sd-btn ghost xd-icon-action xd-files-" + name,
-      "aria-label": label2,
-      title: label2,
+      "aria-label": label3,
+      title: label3,
       onClick,
       ...options
     }, fileGlyph(h, name));
@@ -8553,13 +9066,13 @@
           } }, h(
             "table",
             { className: "xd-table xd-files-table", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u5185\u5BB9"), "aria-multiselectable": "true" },
-            h("thead", null, h("tr", null, fileSortHeaders().map(([key, label2]) => {
+            h("thead", null, h("tr", null, fileSortHeaders().map(([key, label3]) => {
               const active = sortState.key === key;
               const nextDirection = active && sortDir === "asc" ? t("\u964D\u5E8F") : t("\u5347\u5E8F");
               return h(
                 "th",
                 { key, scope: "col", className: "xd-sort-col xd-sort-col-" + key, "aria-sort": active ? sortDir === "asc" ? "ascending" : "descending" : "none" },
-                h("button", { type: "button", className: "xd-sort-button" + (active ? " active" : ""), "data-sort-key": key, "aria-label": active ? t("\u6309{0}\u6392\u5E8F\uFF08\u5F53\u524D{1}\uFF0C\u70B9\u51FB\u5207\u6362\u4E3A{2}\uFF09", label2, sortDir === "asc" ? t("\u5347\u5E8F") : t("\u964D\u5E8F"), nextDirection) : t("\u6309{0}\u6392\u5E8F\uFF0C\u70B9\u51FB\u5347\u5E8F", label2), title: t("\u6309{0}\u6392\u5E8F\uFF0C\u70B9\u51FB\u5207\u6362\u4E3A{1}", label2, nextDirection), onClick: () => controller.toggleSort(key) }, h("span", { className: "xd-sort-label" }, label2), active ? h("span", { className: "xd-sort-arrow", "aria-hidden": "true" }, sortDir === "asc" ? "\u2191" : "\u2193") : null)
+                h("button", { type: "button", className: "xd-sort-button" + (active ? " active" : ""), "data-sort-key": key, "aria-label": active ? t("\u6309{0}\u6392\u5E8F\uFF08\u5F53\u524D{1}\uFF0C\u70B9\u51FB\u5207\u6362\u4E3A{2}\uFF09", label3, sortDir === "asc" ? t("\u5347\u5E8F") : t("\u964D\u5E8F"), nextDirection) : t("\u6309{0}\u6392\u5E8F\uFF0C\u70B9\u51FB\u5347\u5E8F", label3), title: t("\u6309{0}\u6392\u5E8F\uFF0C\u70B9\u51FB\u5207\u6362\u4E3A{1}", label3, nextDirection), onClick: () => controller.toggleSort(key) }, h("span", { className: "xd-sort-label" }, label3), active ? h("span", { className: "xd-sort-arrow", "aria-hidden": "true" }, sortDir === "asc" ? "\u2191" : "\u2193") : null)
               );
             }))),
             h("tbody", null, renderedEntries.map((entry, index) => {
@@ -9051,11 +9564,11 @@
     return preset ? t(preset.name) : cmd.name;
   }
   function commandResult({ cmd, response, sessions }) {
-    const label2 = commandName(cmd);
+    const label3 = commandName(cmd);
     if (!sessions) {
       const routed = response.routed === "pane";
       return {
-        label: label2,
+        label: label3,
         command: cmd.command,
         code: routed ? "\u2014" : response.code,
         stderr: response.stderr,
@@ -9082,7 +9595,7 @@
       if (res.stderr) errs.push(prefix + " " + res.stderr);
     }
     lines.unshift(failed ? t("\u5DF2\u53D1\u9001\u5230 {0} \u4E2A\u4F1A\u8BDD\uFF0C\u5176\u4E2D {1} \u4E2A\u5931\u8D25\u3002", sessions.length, failed) : t("\u5DF2\u53D1\u9001\u5230 {0} \u4E2A\u4F1A\u8BDD\u3002", sessions.length));
-    return { label: t("{0} \xB7 \u6240\u9009\u4F1A\u8BDD", label2), command: cmd.command, code: failed || sessions.some((item) => item.res?.routed === "pane" || item.res?.code !== 0) ? "\u2014" : 0, stdout: lines.join("\n"), stderr: errs.join("\n") };
+    return { label: t("{0} \xB7 \u6240\u9009\u4F1A\u8BDD", label3), command: cmd.command, code: failed || sessions.some((item) => item.res?.routed === "pane" || item.res?.code !== 0) ? "\u2014" : 0, stdout: lines.join("\n"), stderr: errs.join("\n") };
   }
   function CommandPreview({ h, R, cmd, targets, commandTargets, onCancel, onConfirm }) {
     const ref = R.useRef(null);
@@ -9237,11 +9750,11 @@
       result ? h("div", { className: "xd-result" }, h("div", { className: "xd-result-head" }, h("strong", null, result.label || ""), h("code", null, result.command || ""), h("span", { className: "sd-pill" }, t("\u9000\u51FA\u7801 {0}", result.code ?? "\u2014"))), h("pre", { className: "xd-output", tabIndex: 0, "aria-label": t("\u547D\u4EE4\u8F93\u51FA") }, (result.stdout || "") + (result.stderr ? (result.stdout ? "\n" : "") + "[stderr]\n" + result.stderr : "") || t("\uFF08\u65E0\u8F93\u51FA\uFF09"))) : null
     );
   }
-  function execDisabledNotice(h, label2) {
+  function execDisabledNotice(h, label3) {
     return h(
       "div",
       { className: "xd-tool xd-placeholder", role: "status" },
-      h("strong", null, t("{0}\u5DF2\u505C\u7528 \xB7 \u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED", label2)),
+      h("strong", null, t("{0}\u5DF2\u505C\u7528 \xB7 \u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED", label3)),
       h("p", null, t("\u5982\u9700\u4F7F\u7528\uFF0C\u8BF7\u5728\u8FDE\u63A5\u7F16\u8F91\u5668\u4E2D\u542F\u7528\u201Cexec \u901A\u9053\uFF08\u670D\u52A1\u5668\u76D1\u63A7\uFF09\u201D\u5E76\u91CD\u65B0\u8FDE\u63A5\u3002\u7EC8\u7AEF\u548C SFTP \u4ECD\u53EF\u4F7F\u7528\u3002"))
     );
   }
@@ -9328,12 +9841,12 @@
     }
     return { active, roots: [...known].sort(), manual };
   }
-  function placeName({ label: label2, path }) {
+  function placeName({ label: label3, path }) {
     if (path === "~") return t("\u4E3B\u76EE\u5F55");
-    if (label2 === "\u6839\u76EE\u5F55") return t("\u6839\u76EE\u5F55");
-    if (label2 === "\u5E94\u7528\u7A0B\u5E8F") return t("\u5E94\u7528\u7A0B\u5E8F");
-    if (label2 === "\u7528\u6237\u7A0B\u5E8F") return t("\u7528\u6237\u7A0B\u5E8F");
-    return label2;
+    if (label3 === "\u6839\u76EE\u5F55") return t("\u6839\u76EE\u5F55");
+    if (label3 === "\u5E94\u7528\u7A0B\u5E8F") return t("\u5E94\u7528\u7A0B\u5E8F");
+    if (label3 === "\u7528\u6237\u7A0B\u5E8F") return t("\u7528\u6237\u7A0B\u5E8F");
+    return label3;
   }
   function EditorProgramPicker({ h, R, api, initialPath, onCancel, onSelect }) {
     const { useState, useRef, useEffect } = R;
@@ -9437,22 +9950,22 @@
         }
       }
     };
-    const nav = (label2, caption, action, disabled, title = label2) => h("button", {
+    const nav = (label3, caption, action, disabled, title = label3) => h("button", {
       type: "button",
       className: "sd-btn ghost",
-      "aria-label": label2,
+      "aria-label": label3,
       title,
       disabled,
       onClick: action
     }, caption);
-    const shortcut = (label2, path, drive) => h("button", {
+    const shortcut = (label3, path, drive) => h("button", {
       type: "button",
       key: path,
       className: "sd-program-place",
       title: path,
       "aria-current": (drive ? activeDrive === path : directory === path) ? "location" : void 0,
       onClick: () => load(path)
-    }, label2);
+    }, label3);
     const select = (full) => {
       editing.current = false;
       setAddress(directory);
@@ -9602,13 +10115,13 @@
   function appendReading(history, value) {
     return Number.isFinite(value) && value >= 0 && value <= 100 ? [...history.slice(1 - TRACE_LENGTH), value] : [];
   }
-  function metric(h, className, label2, readings, display) {
+  function metric(h, className, label3, readings, display) {
     const last = readings.at(-1);
     const points = readings.length > 1 ? readings.map((value, i) => 100 * i / (readings.length - 1) + "," + (100 - value)).join(" ") : "";
     return h(
       "div",
       { className: "sd-metric " + className },
-      h("div", { className: "sd-metric-label" }, label2),
+      h("div", { className: "sd-metric-label" }, label3),
       h("div", { className: "sd-metric-value" }, display, last == null ? null : h("small", null, "%")),
       h(
         "div",
@@ -9623,7 +10136,7 @@
       )
     );
   }
-  function MonitorDetails({ h, R, trigger, setTrigger, label: label2, children }) {
+  function MonitorDetails({ h, R, trigger, setTrigger, label: label3, children }) {
     const ref = R.useRef(null);
     R.useLayoutEffect(() => {
       const popup = ref.current;
@@ -9643,7 +10156,7 @@
       const dismiss = (event) => {
         if (!popup.contains(event.target) && !trigger.contains(event.target)) setTrigger(null);
       };
-      const escape = (event) => {
+      const escape2 = (event) => {
         if (event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
@@ -9660,20 +10173,20 @@
       window.addEventListener("scroll", place, true);
       document.addEventListener("pointerdown", dismiss, true);
       document.addEventListener("focusin", dismiss, true);
-      document.addEventListener("keydown", escape, true);
+      document.addEventListener("keydown", escape2, true);
       return () => {
         observer.disconnect();
         window.removeEventListener("resize", place);
         window.removeEventListener("scroll", place, true);
         document.removeEventListener("pointerdown", dismiss, true);
         document.removeEventListener("focusin", dismiss, true);
-        document.removeEventListener("keydown", escape, true);
+        document.removeEventListener("keydown", escape2, true);
         if (popup.isConnected) popup.hidePopover?.();
       };
     }, [trigger, setTrigger]);
     return h(
       "section",
-      { ref, className: "xd-monitor", popover: "manual", role: "dialog", tabIndex: -1, "aria-label": label2 },
+      { ref, className: "xd-monitor", popover: "manual", role: "dialog", tabIndex: -1, "aria-label": label3 },
       h(
         "div",
         { className: "xd-monitor-heading" },
@@ -9770,7 +10283,7 @@
     const ips = Array.isArray(sample2?.ips) ? sample2.ips.filter(Boolean).join(", ") : "";
     const host = sample2?.hostname || activeSession?.title || t("\u8FDC\u7AEF\u4E3B\u673A");
     const identity = error ? t("\u76D1\u63A7\u5F02\u5E38\uFF1A{0}", error) : !activeSession ? t("\u5C1A\u672A\u8FDE\u63A5 \xB7 \u65E0\u4F1A\u8BDD\u76D1\u63A7") : connected ? host + " \xB7 " + (ips || t("IP \u83B7\u53D6\u4E2D\u2026")) : [host, [activeSession.username, activeSession.address].filter(Boolean).join("@")].filter(Boolean).join(" \xB7 ");
-    const label2 = available ? t("\u5F53\u524D\u4F1A\u8BDD\u76D1\u63A7 CPU {0}%\uFF0C\u5185\u5B58 {1}%\uFF0C\u7F51\u7EDC {2}", cpu, mem, down + " " + up) : blocked ? t("\u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED\uFF0C\u76D1\u63A7\u5DF2\u505C\u7528") : error ? t("\u76D1\u63A7\u6682\u4E0D\u53EF\u7528") : connected ? t("\u6B63\u5728\u91C7\u6837\u2026") : t("\u76D1\u63A7\u672A\u8FDE\u63A5\uFF0C\u65E0\u9065\u6D4B\u6570\u636E");
+    const label3 = available ? t("\u5F53\u524D\u4F1A\u8BDD\u76D1\u63A7 CPU {0}%\uFF0C\u5185\u5B58 {1}%\uFF0C\u7F51\u7EDC {2}", cpu, mem, down + " " + up) : blocked ? t("\u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED\uFF0C\u76D1\u63A7\u5DF2\u505C\u7528") : error ? t("\u76D1\u63A7\u6682\u4E0D\u53EF\u7528") : connected ? t("\u6B63\u5728\u91C7\u6837\u2026") : t("\u76D1\u63A7\u672A\u8FDE\u63A5\uFF0C\u65E0\u9065\u6D4B\u6570\u636E");
     const open = Boolean(trigger);
     const jump = (tool) => {
       setTrigger(null);
@@ -9785,8 +10298,8 @@
         {
           type: "button",
           className: "xd-monitor-trigger",
-          title: label2,
-          "aria-label": label2,
+          title: label3,
+          "aria-label": label3,
           "aria-haspopup": "dialog",
           "aria-expanded": open,
           "data-error": Boolean(error && !blocked),
@@ -9797,13 +10310,13 @@
           { width: 15, height: 15, viewBox: "0 0 20 20", fill: "none", "aria-hidden": true },
           h("path", { d: "M1 10h4l3-7 4 14 3-7h4", stroke: "currentColor", strokeWidth: 1.7, strokeLinejoin: "round", strokeLinecap: "round" })
         ),
-        available ? h("span", { className: "xd-monitor-cpu" }, "CPU ", h("b", null, cpu === "\u2014" ? cpu : cpu + "%")) : h("span", { className: "xd-monitor-state" }, blocked ? t("\u76D1\u63A7\u5DF2\u505C\u7528") : error ? t("\u76D1\u63A7\u6682\u4E0D\u53EF\u7528") : connected ? label2 : t("\u76D1\u63A7")),
+        available ? h("span", { className: "xd-monitor-cpu" }, "CPU ", h("b", null, cpu === "\u2014" ? cpu : cpu + "%")) : h("span", { className: "xd-monitor-state" }, blocked ? t("\u76D1\u63A7\u5DF2\u505C\u7528") : error ? t("\u76D1\u63A7\u6682\u4E0D\u53EF\u7528") : connected ? label3 : t("\u76D1\u63A7")),
         available && h("span", { className: "xd-monitor-mem" }, t("\u5185\u5B58"), " ", h("b", null, mem === "\u2014" ? mem : mem + "%")),
         available && h("span", { className: "xd-monitor-rates" }, down, "  ", up)
       ),
       open && h(
         MonitorDetails,
-        { h, R, trigger, setTrigger, label: label2 },
+        { h, R, trigger, setTrigger, label: label3 },
         h("div", { className: "xd-monitor-id", title: identity, "data-error": !!error }, blocked ? host : identity),
         blocked ? execDisabledNotice(h, t("\u76D1\u63A7")) : available ? h(
           "div",
@@ -9815,7 +10328,7 @@
             { className: "sd-metric xd-net-metric", title: t("\u7F51\u7EDC \u2193 / \u2191") },
             h("div", { className: "sd-metric-value xd-netvalue" }, h("span", null, down), h("span", null, up))
           )
-        ) : connected && !error && h("div", null, label2),
+        ) : connected && !error && h("div", null, label3),
         onJump && h(
           "div",
           { className: "xd-monitor-jumps", role: "group", "aria-label": t("\u4ECE\u76D1\u63A7\u8DF3\u8F6C\u5230\u5DE5\u5177\u9875") },
@@ -9911,6 +10424,323 @@
     return output;
   }
 
+  // src/client/terminal-mouse.js
+  function terminalTarget({ text, offset } = {}) {
+    if (!text || offset < 0 || offset >= text.length) return null;
+    for (const token of text.matchAll(/"[^"\r\n]+"|'[^'\r\n]+'|[^\s"'\x60<>\x00-\x1f]+/gu)) {
+      if (offset < token.index || offset >= token.index + token[0].length) continue;
+      const raw = token[0].replace(/^["'(\[{（【]+/u, "");
+      const start = token.index + token[0].length - raw.length;
+      let value = raw.replace(/["'.,;:!?。，；：！？）】]+$/u, "");
+      for (const [open, close] of ["()", "[]", "{}"]) {
+        let extra = value.split(close).length - value.split(open).length;
+        while (extra-- > 0 && value.endsWith(close)) value = value.slice(0, -1);
+      }
+      if (offset < start || offset >= start + value.length || /[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u.test(value)) return null;
+      if (/^https?:\/\/[^/\\\s]/i.test(value) && !/[\s\\]/u.test(value)) {
+        try {
+          const url = new URL(value);
+          if (url.hostname && !url.username && !url.password) return { kind: "url", value, href: url.href };
+        } catch {
+        }
+        return null;
+      }
+      if (/^(?:\/(?!\/)|~\/|\.{1,2}[\\/]|[a-z]:[\\/]|\\\\|[\p{L}\p{N}_.-]+[\\/]).+/iu.test(value)) {
+        return { kind: "path", value };
+      }
+      return null;
+    }
+    return null;
+  }
+  function encodeMouse({ mode, encoding, charset, kind, button, x, y, altKey, ctrlKey }) {
+    const release = kind === "up", motion = kind === "move";
+    if (!mode || mode === 9 && kind !== "down") return null;
+    if (motion && mode !== 1003 && !(mode === 1002 && button !== 3)) return null;
+    const modifiers2 = mode === 9 ? 0 : (altKey ? 8 : 0) + (ctrlKey ? 16 : 0);
+    const code = (release && encoding !== 1006 ? 3 : button) + modifiers2 + (motion ? 32 : 0);
+    if (encoding === 1006) return { data: `\x1B[<${code};${x};${y}${release ? "m" : "M"}` };
+    if (encoding === 1015) return { data: `\x1B[${code + 32};${x};${y}M` };
+    const utf8 = encoding === 1005;
+    const limit = utf8 ? charset === "gb18030" ? 95 : 2015 : 223;
+    if (x > limit || y > limit) return null;
+    return { data: "\x1B[M" + String.fromCharCode(code + 32, x + 32, y + 32), raw: !utf8 };
+  }
+  function cellAt(event, em, grid, probe, clamp) {
+    if (!grid || !probe || !em) return null;
+    const box = grid.getBoundingClientRect(), cell = probe.getBoundingClientRect();
+    if (!cell.width || !cell.height) return null;
+    const x = Math.floor((event.clientX - box.left + grid.scrollLeft) * 100 / cell.width);
+    const y = Math.floor((event.clientY - box.top + grid.scrollTop) / cell.height);
+    if (!clamp && (x < 0 || x >= em.cols || y < 0 || y >= em.rows)) return null;
+    return { x: Math.max(0, Math.min(x, em.cols - 1)), y: Math.max(0, Math.min(y, em.rows - 1)) };
+  }
+  function selectVisible(grid) {
+    const lines = grid.querySelectorAll(".xd-term-line");
+    const selection = window.getSelection();
+    if (!selection || !lines.length) return;
+    const range = document.createRange();
+    range.setStartBefore(lines[0]);
+    range.setEndAfter(lines[lines.length - 1]);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+  function MouseMenu({ h, R, state, close, items }) {
+    const ref = R.useRef(null);
+    R.useLayoutEffect(() => {
+      const el = ref.current, pane = el.offsetParent;
+      const box = pane.getBoundingClientRect();
+      const x = (state.x - box.left) * pane.offsetWidth / box.width;
+      const y = (state.y - box.top) * pane.offsetHeight / box.height;
+      el.style.left = Math.max(0, Math.min(x, pane.clientWidth - el.offsetWidth)) + "px";
+      el.style.top = Math.max(0, Math.min(y, pane.clientHeight - el.offsetHeight)) + "px";
+      (el.querySelector("button:enabled") || el).focus({ preventScroll: true });
+      const outside = (e) => {
+        if (!el.contains(e.target)) close();
+      };
+      document.addEventListener("pointerdown", outside, true);
+      document.addEventListener("focusin", outside, true);
+      window.addEventListener("resize", close);
+      return () => {
+        document.removeEventListener("pointerdown", outside, true);
+        document.removeEventListener("focusin", outside, true);
+        window.removeEventListener("resize", close);
+      };
+    }, [state]);
+    const keyDown = (e) => {
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close(true);
+        return;
+      }
+      const buttons = [...ref.current.querySelectorAll("button:enabled")];
+      const index = buttons.indexOf(e.target), n = buttons.length;
+      if (!n) return;
+      const next = { ArrowUp: (index + n - 1) % n, ArrowDown: (index + 1) % n, Home: 0, End: n - 1 }[e.key];
+      if (next !== void 0) {
+        e.preventDefault();
+        buttons[next].focus();
+      }
+    };
+    return h(
+      "div",
+      {
+        ref,
+        tabIndex: -1,
+        role: "menu",
+        className: "xd-mouse-menu",
+        "aria-label": t("\u7EC8\u7AEF\u64CD\u4F5C"),
+        onKeyDown: keyDown,
+        onMouseDown: (e) => e.preventDefault(),
+        onContextMenu: (e) => e.preventDefault()
+      },
+      items.map(([label3, action, disabled, title]) => h("button", {
+        type: "button",
+        role: "menuitem",
+        key: label3,
+        disabled,
+        title,
+        onClick: () => {
+          close();
+          action();
+        }
+      }, label3))
+    );
+  }
+  function useTerminalMouse({
+    h,
+    R,
+    cache: cache2,
+    settings = {},
+    screenRef,
+    gridRef,
+    probeRef,
+    writer,
+    paint,
+    sendInput,
+    copySelection,
+    pasteClipboard,
+    selectedText,
+    focusInput,
+    active,
+    hasScreen,
+    notify,
+    openFind
+  }) {
+    const [popup, setPopup] = R.useState(null);
+    const gesture = R.useRef({});
+    const clearLink = () => {
+      const root = screenRef.current;
+      if (root?.dataset.link) {
+        delete root.dataset.link;
+        root.removeAttribute("title");
+      }
+    };
+    const channel = cache2.channel;
+    const copyOnSelect = settings["terminal.copyOnSelect"] === true;
+    const links = settings["terminal.openLinks"] !== false;
+    const lines = Math.max(1, Math.min(20, Math.trunc(Number(settings["terminal.wheelLines"] ?? 3)) || 3));
+    const tracking = (event) => active && writer.current && !event.shiftKey && cache2.channel === channel && channel?.emulator === cache2.screen && channel?.emulator?.mouseMode;
+    const targetAt = (event) => {
+      const em = cache2.screen;
+      const cell = cellAt(event, em, gridRef.current, probeRef.current, false);
+      const hit = cell && em.textAtCell(cell.x, cell.y);
+      return hit && terminalTarget(hit);
+    };
+    const report = (event, kind, button) => {
+      const em = channel.emulator;
+      const cell = cellAt(event, em, gridRef.current, probeRef.current, true);
+      if (!cell) return;
+      const mode = em.mouseMode, encoding = em.mouseEncoding;
+      const packet = encodeMouse({
+        mode,
+        encoding,
+        charset: channel.encoding,
+        kind,
+        button,
+        x: cell.x + 1,
+        y: cell.y + 1,
+        altKey: event.altKey,
+        ctrlKey: event.ctrlKey
+      });
+      if (!packet) return;
+      const drag = gesture.current;
+      if (kind === "move" && drag.last === packet.data) return;
+      drag.last = kind === "move" ? packet.data : null;
+      const guard = () => cache2.channel === channel && em.mouseMode === mode && em.mouseEncoding === encoding;
+      if (packet.raw) writer.current(packet.data, guard, true);
+      else sendInput(packet.data, false, guard);
+    };
+    const mouseUp = (event) => {
+      const drag = gesture.current;
+      if (drag.owner) {
+        if (drag.owner === writer.current && tracking(event)) report(event, "up", event.button);
+        drag.owner = null;
+      } else if (event.button === 0 && copyOnSelect && !tracking(event) && selectedText()) copySelection();
+    };
+    const wheel = (event) => {
+      const em = cache2.screen, grid = gridRef.current;
+      if (!em || !event.deltaY || event.ctrlKey) return;
+      const up = event.deltaY < 0;
+      if (!writer.current && grid && (up ? grid.scrollTop > 0 : grid.scrollTop + grid.clientHeight < grid.scrollHeight - 1)) return;
+      event.preventDefault();
+      if (tracking(event)) {
+        report(event, "wheel", up ? 64 : 65);
+        return;
+      }
+      const before = em.scrollOffset;
+      if (em.scroll(up ? lines : -lines) !== before) paint();
+    };
+    const handlers = R.useRef(null);
+    handlers.current = { wheel, mouseUp };
+    R.useLayoutEffect(() => {
+      const root = screenRef.current;
+      if (!root) return;
+      const scroll = (e) => handlers.current.wheel(e);
+      const release = (e) => {
+        if (gesture.current.owner && !root.contains(e.target)) handlers.current.mouseUp(e);
+      };
+      root.addEventListener("wheel", scroll, { passive: false });
+      document.addEventListener("mouseup", release, true);
+      return () => {
+        root.removeEventListener("wheel", scroll);
+        document.removeEventListener("mouseup", release, true);
+        gesture.current = {};
+      };
+    }, [channel, hasScreen, active]);
+    const screenProps = {
+      onMouseDown(event) {
+        const app = Boolean(tracking(event));
+        gesture.current = { app, owner: app ? writer.current : null };
+        if (app || event.button === 2) event.preventDefault();
+        if (!app || event.button > 2) return;
+        if (selectedText()) window.getSelection()?.removeAllRanges();
+        focusInput();
+        report(event, "down", event.button);
+      },
+      onMouseMove(event) {
+        const drag = gesture.current;
+        const app = tracking(event);
+        const root = screenRef.current;
+        const target = !app && !event.buttons && (event.metaKey || event.ctrlKey) && links && targetAt(event);
+        if (target?.href) {
+          root.dataset.link = target.href;
+          root.title = target.href;
+        } else clearLink();
+        if (!app || event.buttons && drag.owner !== writer.current) return;
+        const button = event.buttons & 1 ? 0 : event.buttons & 4 ? 1 : event.buttons & 2 ? 2 : 3;
+        if (app === 1003 || app === 1002 && button !== 3) report(event, "move", button);
+      },
+      onMouseLeave: clearLink,
+      onKeyUp(event) {
+        if (!event.ctrlKey && !event.metaKey) clearLink();
+      },
+      onMouseUp: mouseUp,
+      onClick(event) {
+        if (gesture.current.app || tracking(event)) return;
+        if (links && (event.ctrlKey || event.metaKey) && !event.altKey && !selectedText()) {
+          const target = targetAt(event);
+          if (target?.href) {
+            event.preventDefault();
+            window.open(target.href, "_blank", "noopener,noreferrer");
+            return;
+          }
+        }
+        focusInput();
+      },
+      onContextMenu(event) {
+        event.preventDefault();
+        if (tracking(event) || gesture.current.app && !event.shiftKey) return;
+        const action = settings["terminal.rightClickAction"];
+        if (action === "ignore") return;
+        const selection = selectedText();
+        if (action === "copy" || action === "smart" && selection) {
+          if (selection) copySelection();
+          return;
+        }
+        if (action === "paste" || action === "smart") {
+          if (active && writer.current) pasteClipboard();
+          return;
+        }
+        setPopup({ x: event.clientX, y: event.clientY, channel, owner: writer.current, selection, target: targetAt(event) });
+      }
+    };
+    const close = (restore) => {
+      setPopup(null);
+      if (restore === true) {
+        if (active && !selectedText()) focusInput();
+        else screenRef.current?.focus({ preventScroll: true });
+      }
+    };
+    let menu = null;
+    if (popup && hasScreen && popup.channel === channel && popup.owner === writer.current) {
+      const { selection, target } = popup;
+      const copy = async (value) => {
+        try {
+          await navigator.clipboard.writeText(value);
+          notify?.(t("\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F"), "info");
+        } catch {
+          notify?.(t("\u590D\u5236\u5931\u8D25\uFF1A\u6D4F\u89C8\u5668\u672A\u6388\u4E88\u526A\u8D34\u677F\u6743\u9650"), "error");
+        }
+      };
+      const all = () => {
+        selectVisible(gridRef.current);
+        if (copyOnSelect) copySelection();
+      };
+      const items = [
+        [t("\u590D\u5236"), () => copy(selection), !selection],
+        [t("\u7C98\u8D34"), () => {
+          if (popup.owner === writer.current) pasteClipboard();
+        }, !active || !writer.current],
+        [t("\u5168\u9009"), all, !cache2.screen],
+        [t("\u67E5\u627E\u7EC8\u7AEF\u8F93\u51FA"), openFind, !cache2.screen]
+      ];
+      if (target) items.push([target.href ? t("\u590D\u5236\u94FE\u63A5") : t("\u590D\u5236\u8DEF\u5F84"), () => copy(target.value), false, target.value]);
+      menu = h(MouseMenu, { h, R, state: popup, close, items });
+    }
+    return { screenProps, menu, cursorShape: active ? channel?.emulator?.cursorShape || "" : "" };
+  }
+
   // src/shared/history.js
   var invalid = /^[\s]|[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069\ufffd]/u;
   var sensitive = [
@@ -10002,7 +10832,7 @@
   }
   function HistoryPopup({ h, R, api, sessionId, initialText, caret, sensitive: sensitive2, onPick, onClose }) {
     const language2 = getLanguage();
-    const label2 = (zh, en) => language2 === "en" ? en : zh;
+    const label3 = (zh, en) => language2 === "en" ? en : zh;
     const panel = R.useRef(null), input = R.useRef(null), selected = R.useRef(null);
     const listId = R.useId();
     const [data, setData] = R.useState(null);
@@ -10132,9 +10962,9 @@
           { role: "gridcell", className: "xd-history-value", dir: "ltr" },
           part ? [command.slice(0, part.start), h("mark", { key: "word" }, command.slice(part.start, part.end)), command.slice(part.end)] : command
         ),
-        h("div", { role: "gridcell" }, remote ? label2("\u8FDC\u7AEF", "Remote") : button(
+        h("div", { role: "gridcell" }, remote ? label3("\u8FDC\u7AEF", "Remote") : button(
           favorite ? "\u2605" : "\u2606",
-          favorite ? label2("\u53D6\u6D88\u6536\u85CF", "Unstar") : label2("\u6536\u85CF", "Star"),
+          favorite ? label3("\u53D6\u6D88\u6536\u85CF", "Unstar") : label3("\u6536\u85CF", "Star"),
           void 0,
           { tabIndex: i === index ? 0 : -1, "aria-pressed": favorite, disabled: busy || confirm }
         ))
@@ -10147,12 +10977,12 @@
         request("favorite", { command: row.command, favorite: !row.favorite });
       } else if (event.target.closest(".xd-history-value")) pick(row);
     }
-    const prompt = label2("\u641C\u7D22\u547D\u4EE4\u5386\u53F2", "Search command history");
-    const clear = label2("\u6E05\u7A7A\u672C\u673A", "Clear local");
-    const hint = label2("\u2191\u2193 \u9009\u547D\u4EE4\u3000\u2190\u2192 \u9009\u8BCD\u3000Enter \u586B\u5165\uFF0C\u4E0D\u6267\u884C", "\u2191\u2193 Command \xB7 \u2190\u2192 Word \xB7 Enter to insert only");
+    const prompt = label3("\u641C\u7D22\u547D\u4EE4\u5386\u53F2", "Search command history");
+    const clear = label3("\u6E05\u7A7A\u672C\u673A", "Clear local");
+    const hint = label3("\u2191\u2193 \u9009\u547D\u4EE4\u3000\u2190\u2192 \u9009\u8BCD\u3000Enter \u586B\u5165\uFF0C\u4E0D\u6267\u884C", "\u2191\u2193 Command \xB7 \u2190\u2192 Word \xB7 Enter to insert only");
     return h(
       "div",
-      { ref: panel, className: "xd-history", role: "dialog", "aria-label": label2("\u547D\u4EE4\u5386\u53F2", "Command history"), onKeyDown: navigate },
+      { ref: panel, className: "xd-history", role: "dialog", "aria-label": label3("\u547D\u4EE4\u5386\u53F2", "Command history"), onKeyDown: navigate },
       h(
         "div",
         { className: "xd-history-head" },
@@ -10177,57 +11007,259 @@
           }
         }),
         button(
-          fuzzy ? label2("\u6A21\u7CCA", "Fuzzy") : label2("\u524D\u7F00", "Prefix"),
-          label2("\u6A21\u7CCA\u641C\u7D22", "Fuzzy search"),
+          fuzzy ? label3("\u6A21\u7CCA", "Fuzzy") : label3("\u524D\u7F00", "Prefix"),
+          label3("\u6A21\u7CCA\u641C\u7D22", "Fuzzy search"),
           () => {
             setFuzzy(!fuzzy);
             reset();
           },
           { "aria-pressed": fuzzy }
         ),
-        button("\u2605", label2("\u4EC5\u6536\u85CF", "Favorites only"), () => {
+        button("\u2605", label3("\u4EC5\u6536\u85CF", "Favorites only"), () => {
           setFavorites(!favorites);
           reset();
         }, { "aria-pressed": favorites }),
-        button("\xD7", label2("\u5173\u95ED\u5386\u53F2", "Close history"), () => onClose())
+        button("\xD7", label3("\u5173\u95ED\u5386\u53F2", "Close history"), () => onClose())
       ),
       h("div", { className: "xd-history-list", id: listId, role: "grid", "aria-label": prompt, "aria-busy": busy, onClick: activate }, entries),
-      !active && !failed && h("div", { role: "status" }, busy ? label2("\u8BFB\u53D6\u4E2D\u2026", "Loading\u2026") : rows2.length ? label2("\u6CA1\u6709\u5339\u914D\u7684\u547D\u4EE4", "No matching commands") : label2("\u6682\u65E0\u547D\u4EE4\u5386\u53F2", "No command history yet")),
+      !active && !failed && h("div", { role: "status" }, busy ? label3("\u8BFB\u53D6\u4E2D\u2026", "Loading\u2026") : rows2.length ? label3("\u6CA1\u6709\u5339\u914D\u7684\u547D\u4EE4", "No matching commands") : label3("\u6682\u65E0\u547D\u4EE4\u5386\u53F2", "No command history yet")),
       failed && h(
         "div",
         { role: "alert" },
-        failed === "full" ? label2("\u6536\u85CF\u5DF2\u6EE1\uFF0C\u8BF7\u5148\u53D6\u6D88\u4E00\u9879\u6536\u85CF", "Favorites full. Unstar a command first.") : label2("\u5386\u53F2\u64CD\u4F5C\u5931\u8D25", "History request failed"),
-        button(label2("\u91CD\u65B0\u52A0\u8F7D", "Reload"), label2("\u91CD\u65B0\u52A0\u8F7D\u5386\u53F2", "Reload history"), () => request("list"))
+        failed === "full" ? label3("\u6536\u85CF\u5DF2\u6EE1\uFF0C\u8BF7\u5148\u53D6\u6D88\u4E00\u9879\u6536\u85CF", "Favorites full. Unstar a command first.") : label3("\u5386\u53F2\u64CD\u4F5C\u5931\u8D25", "History request failed"),
+        button(label3("\u91CD\u65B0\u52A0\u8F7D", "Reload"), label3("\u91CD\u65B0\u52A0\u8F7D\u5386\u53F2", "Reload history"), () => request("list"))
       ),
       data?.remoteEnabled && data.remoteError && h(
         "div",
         { role: "status" },
-        label2("\u8FDC\u7AEF\u5386\u53F2\u8BFB\u53D6\u4E0D\u5B8C\u6574\uFF0C\u672C\u673A\u5386\u53F2\u4E0D\u53D7\u5F71\u54CD", "Remote history incomplete. Local history is unaffected.")
+        label3("\u8FDC\u7AEF\u5386\u53F2\u8BFB\u53D6\u4E0D\u5B8C\u6574\uFF0C\u672C\u673A\u5386\u53F2\u4E0D\u53D7\u5F71\u54CD", "Remote history incomplete. Local history is unaffected.")
       ),
       h("div", { id: listId + "-hint", className: "xd-history-hint" }, hint),
       h("div", { className: "xd-history-actions" }, confirm ? [
-        h("span", { key: "question", role: "alert" }, label2("\u6E05\u7A7A\u6B64\u4E3B\u673A\u7684\u672C\u673A\u5386\u53F2\u548C\u6536\u85CF\uFF1F\u8FDC\u7AEF\u4E0D\u53D8\u3002", "Clear local history and favorites for this host? Remote history stays intact.")),
-        button(label2("\u53D6\u6D88", "Cancel"), label2("\u53D6\u6D88", "Cancel"), reset, { key: "cancel", autoFocus: true }),
+        h("span", { key: "question", role: "alert" }, label3("\u6E05\u7A7A\u6B64\u4E3B\u673A\u7684\u672C\u673A\u5386\u53F2\u548C\u6536\u85CF\uFF1F\u8FDC\u7AEF\u4E0D\u53D8\u3002", "Clear local history and favorites for this host? Remote history stays intact.")),
+        button(label3("\u53D6\u6D88", "Cancel"), label3("\u53D6\u6D88", "Cancel"), reset, { key: "cancel", autoFocus: true }),
         button(clear, clear, () => request("clear"), { key: "clear", className: "xd-history-danger" })
       ] : [
-        toggle("recording", label2("\u672C\u673A\u8BB0\u5F55", "Record locally"), label2("\u8BB0\u5F55\u6B64\u4E3B\u673A\u53D1\u9001\u7684\u547D\u4EE4", "Record commands sent to this host")),
-        toggle("remoteEnabled", label2("\u8BFB\u53D6\u8FDC\u7AEF", "Read remote"), label2("\u53EA\u8BFB Bash/Zsh \u5386\u53F2\uFF0C\u6BCF\u6B21\u8FDE\u63A5\u6700\u591A\u8BFB\u53D6\u4E00\u6B21", "Read Bash/Zsh history once per connection, without saving it")),
+        toggle("recording", label3("\u672C\u673A\u8BB0\u5F55", "Record locally"), label3("\u8BB0\u5F55\u6B64\u4E3B\u673A\u53D1\u9001\u7684\u547D\u4EE4", "Record commands sent to this host")),
+        toggle("remoteEnabled", label3("\u8BFB\u53D6\u8FDC\u7AEF", "Read remote"), label3("\u53EA\u8BFB Bash/Zsh \u5386\u53F2\uFF0C\u6BCF\u6B21\u8FDE\u63A5\u6700\u591A\u8BFB\u53D6\u4E00\u6B21", "Read Bash/Zsh history once per connection, without saving it")),
         button(clear, clear, () => setConfirm(true), { key: "confirm", disabled: busy || !data?.local.length })
       ])
     );
   }
 
+  // src/client/completion.js
+  var unsafe = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069\ufffd]/u;
+  var escape = (value) => value.replace(/[^\p{L}\p{N}\p{M}_./+-]/gu, "\\$&");
+  var canInsert = (item) => item && !item.disabled && typeof item.name === "string" && item.name && item.name !== "." && item.name !== ".." && !item.name.includes("/") && !unsafe.test(item.name);
+  function displayName(name) {
+    return name.replace(new RegExp(unsafe, "gu"), (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+  }
+  function completionWord(text, caret) {
+    if (!Number.isInteger(caret) || caret < 0 || caret > text.length) return null;
+    let start = 0, first = true, quote = "", value = "", escaped = false;
+    for (let i = 0; ; i++) {
+      const ch = text[i];
+      if (ch === "\n" && (quote || escaped)) return null;
+      if (i === text.length || ch === "\n" || !quote && !escaped && /[ \t;|&<>]/.test(ch)) {
+        if (i >= caret) {
+          if (unsafe.test(value)) return null;
+          const kind = first && !/^[~.]|\//.test(value) ? "command" : "path";
+          if (value === "~" || value === "..") value += "/";
+          const split = value.lastIndexOf("/") + 1;
+          return { start, end: i, kind, directory: value.slice(0, split), prefix: value.slice(split) };
+        }
+        if (/[;|&\n]/.test(ch)) first = true;
+        else if (start !== i || /[<>]/.test(ch)) first = false;
+        start = i + 1;
+        value = "";
+      } else if (!escaped && ch === "\\" && quote !== "'") escaped = true;
+      else if (!escaped && ch === quote) quote = "";
+      else if (!escaped && !quote && (ch === '"' || ch === "'")) quote = ch;
+      else {
+        if (i < caret) value += ch;
+        escaped = false;
+      }
+    }
+  }
+  function completionBody(sessionId, word, cwd, panelPath) {
+    const { kind, prefix } = word;
+    let { directory } = word;
+    if (kind === "path" && !directory.startsWith("/") && !directory.startsWith("~/")) {
+      const base = [cwd, panelPath].find((path) => path?.startsWith("/") && !unsafe.test(path));
+      if (base) directory = base.replace(/\/+$/, "") + "/" + directory;
+    }
+    return { sessionId, kind, directory, prefix };
+  }
+  function replace(text, word, directory, suffix) {
+    const dir = directory.startsWith("~/") ? "~/" + escape(directory.slice(2)) : escape(directory);
+    const before = text.slice(0, word.start) + dir + suffix;
+    return { text: before + text.slice(word.end), caret: before.length };
+  }
+  function insertCompletion(text, word, item) {
+    if (!canInsert(item) || unsafe.test(word.directory)) return null;
+    const relativeOption = word.kind === "path" && !word.directory && item.name.startsWith("-");
+    const reuseSpace = item.type !== "directory" && text[word.end] === " ";
+    const separator = item.type === "directory" ? "/" : reuseSpace ? "" : " ";
+    const next = replace(text, word, relativeOption ? "./" : word.directory, escape(item.name) + separator);
+    if (reuseSpace) next.caret++;
+    return next;
+  }
+  function parentCompletion(text, word) {
+    const { directory } = word;
+    const trimmed = directory.replace(/\/+$/, "");
+    const parent = directory === "/" ? "/" : !trimmed || trimmed === "." ? "../" : trimmed === "~" || /(^|\/)\.\.$/.test(trimmed) ? trimmed + "/../" : trimmed.slice(0, trimmed.lastIndexOf("/") + 1) || "./";
+    return replace(text, word, parent, "");
+  }
+  function stepCompletion(items, index, delta) {
+    for (let i = 0; i < items.length; i++) {
+      index = (index + delta + items.length) % items.length;
+      if (canInsert(items[index])) return index;
+    }
+    return -1;
+  }
+  function useCompletion({ R, h, cache: cache2, paneId, sessionId, active, api, commandRef, commandId, store, draft, insert, notify }) {
+    const [query, setQuery] = R.useState(null);
+    const [result, setResult] = R.useState(null);
+    const [index, setIndex] = R.useState(-1);
+    const selected = R.useRef(null);
+    const listId = commandId + "-completions";
+    const close = () => setQuery(null);
+    const current = query && active && query.sessionId === sessionId && query.channel === cache2.channel && query.draft === draft;
+    const ready = current && result?.query === query;
+    const items = ready ? result.items : [];
+    const valid = () => current && store.read() === query.draft && cache2.channel === query.channel && commandRef.current?.selectionStart === query.caret && commandRef.current?.selectionEnd === query.caret;
+    function start(caret, typing = false) {
+      const next = store.read();
+      const word = completionWord(next.text, caret);
+      if (!word || typing && (word.start !== query.word.start || word.directory !== query.word.directory)) return close();
+      setQuery({ word, draft: next, channel: cache2.channel, sessionId, caret, typing });
+    }
+    R.useLayoutEffect(() => {
+      if (!current) {
+        if (query) close();
+        setResult(null);
+        return;
+      }
+      const controller = new AbortController();
+      const { signal } = controller;
+      async function load() {
+        try {
+          const { word } = query;
+          const relative = word.kind === "path" && !word.directory.startsWith("/") && !word.directory.startsWith("~/");
+          const panel = relative && !cache2.cwd ? getFileBrowserController(api, sessionId, paneId) : null;
+          const body = completionBody(sessionId, word, cache2.cwd, panel?.getSnapshot().data?.path);
+          const data = await api("/completion", { method: "POST", body, signal });
+          if (signal.aborted || !valid()) return;
+          setResult({ query, items: data.items, remaining: data.remaining });
+          setIndex(stepCompletion(data.items, -1, 1));
+        } catch {
+          if (signal.aborted || !valid()) return;
+          close();
+          notify?.(t("\u8865\u5168\u4E0D\u53EF\u7528\uFF0C\u8BF7\u76F4\u63A5\u8F93\u5165"), "error");
+        }
+      }
+      const timer = setTimeout(load, query.typing ? 160 : 0);
+      return () => {
+        clearTimeout(timer);
+        controller.abort();
+      };
+    }, [query, current]);
+    R.useLayoutEffect(() => {
+      selected.current?.scrollIntoView({ block: "nearest" });
+    }, [ready, index]);
+    function apply(next, again) {
+      if (!valid()) return close();
+      if (!next) return;
+      insert(next.text, next.caret);
+      if (again) start(next.caret);
+      else close();
+    }
+    function pick(item) {
+      apply(insertCompletion(draft.text, query.word, item), item?.type === "directory");
+    }
+    function onKeyDown(event) {
+      const { key, target } = event;
+      if (!active || target !== commandRef.current || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return false;
+      if (key === "Tab" && target.selectionStart === target.selectionEnd) {
+        if (!event.repeat) {
+          if (!valid()) start(target.selectionStart);
+          else if (ready) pick(items[index]);
+        }
+      } else if (!current) return false;
+      else if (key === "Escape") close();
+      else if (key === "Enter") {
+        if (ready && !event.repeat) pick(items[index]);
+      } else if (key === "Backspace" && !query.word.prefix && query.word.kind === "path") {
+        apply(parentCompletion(draft.text, query.word), true);
+      } else if (["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].includes(key)) {
+        const delta = key === "ArrowUp" || key === "ArrowLeft" ? -1 : 1;
+        setIndex(stepCompletion(items, index, delta));
+      } else return false;
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    }
+    const inputProps = {
+      "aria-autocomplete": "list",
+      "aria-controls": current ? listId : void 0,
+      "aria-activedescendant": ready && index >= 0 ? listId + "-" + index : void 0,
+      onBlur: close,
+      onClick: close,
+      onCompositionStart: close,
+      onSelect() {
+        if (current && store.read() === draft && !valid()) close();
+      },
+      onChange(event) {
+        store.edit({ text: event.target.value });
+        if (current && !event.nativeEvent?.isComposing) start(event.target.selectionStart, true);
+      }
+    };
+    const label3 = current && (query.word.kind === "command" ? t("\u547D\u4EE4\u8865\u5168") : t("\u8DEF\u5F84\u8865\u5168"));
+    const popup = current && h(
+      "div",
+      { className: "xd-completion", onMouseDown: (e) => e.preventDefault() },
+      h(
+        "div",
+        { className: "xd-completion-status", role: "status" },
+        label3,
+        " \xB7 ",
+        !ready ? t("\u6B63\u5728\u8BFB\u53D6\u2026") : !items.length ? t("\u6CA1\u6709\u5339\u914D\u9879") : result.remaining ? t("\u8FD8\u6709 {0} \u9879", result.remaining) : t("\u65B9\u5411\u952E\u9009\u62E9\uFF0CTab \u6216 Enter \u586B\u5165\uFF0CEsc \u5173\u95ED")
+      ),
+      h(
+        "div",
+        { className: "xd-completion-list", id: listId, role: "listbox", "aria-label": label3 },
+        items.map((item, i) => {
+          const name = displayName(item.name) + (item.type === "directory" ? "/" : "");
+          return h("button", {
+            type: "button",
+            role: "option",
+            key: i,
+            id: listId + "-" + i,
+            tabIndex: -1,
+            title: name,
+            disabled: !canInsert(item),
+            "aria-selected": index === i,
+            ref: index === i ? selected : null,
+            "data-file-icon": item.type === "command" ? "shell" : fileIconKind(item.name, item.type),
+            onClick: () => pick(item)
+          }, name);
+        })
+      )
+    );
+    return { inputProps, onKeyDown, popup };
+  }
+
   // src/client/command-bar.js
   var empty = Object.freeze({ text: "", expanded: false, sensitive: false });
-  function paneDraft(cache) {
-    if (cache.composer) return cache.composer;
+  function paneDraft(cache2) {
+    if (cache2.composer) return cache2.composer;
     let value = empty;
     const listeners = /* @__PURE__ */ new Set();
     const publish = (next) => {
       value = next;
       for (const fn of listeners) fn();
     };
-    return cache.composer = {
+    return cache2.composer = {
       read: () => value,
       subscribe(fn) {
         listeners.add(fn);
@@ -10259,12 +11291,13 @@
     h,
     R,
     api,
-    cache,
+    cache: cache2,
     commandRef,
     commandId,
     commandInsert,
     active,
     sessionId,
+    paneId,
     hostId,
     destination,
     historyEnabled,
@@ -10274,7 +11307,7 @@
     split,
     notify
   }) {
-    const store = paneDraft(cache);
+    const store = paneDraft(cache2);
     const draft = R.useSyncExternalStore(store.subscribe, store.read, store.read);
     const [history, setHistory] = R.useState(null);
     const [menu, setMenu] = R.useState(false);
@@ -10289,10 +11322,10 @@
       setHistory(null);
     };
     R.useLayoutEffect(() => {
-      if (!commandInsert?.text || cache.lastInsertNonce === commandInsert.nonce) return;
-      cache.lastInsertNonce = commandInsert.nonce;
+      if (!commandInsert?.text || cache2.lastInsertNonce === commandInsert.nonce) return;
+      cache2.lastInsertNonce = commandInsert.nonce;
       insert(commandInsert.text, commandInsert.text.length);
-    }, [cache, commandInsert?.nonce]);
+    }, [cache2, commandInsert?.nonce]);
     R.useLayoutEffect(() => {
       if (caret.current == null) return;
       focus();
@@ -10331,6 +11364,7 @@
     };
     const onKeyDown = (event) => {
       if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
+      if (completion.onKeyDown(event)) return;
       const key = event.key;
       if (key === "Escape" || key === "F6") {
         event.preventDefault();
@@ -10360,7 +11394,8 @@
       }
     };
     const targetId = commandId + "-target";
-    const button = (label2, title, onClick, attrs = {}) => h("button", {
+    const completion = useCompletion({ h, R, cache: cache2, paneId, sessionId, active, api, commandRef, commandId, store, draft, insert, notify });
+    const button = (label3, title, onClick, attrs = {}) => h("button", {
       type: "button",
       className: "xd-compose-action",
       title,
@@ -10368,7 +11403,7 @@
       disabled: !active,
       onClick,
       ...attrs
-    }, label2);
+    }, label3);
     const toggle = () => {
       caret.current = commandRef.current.selectionStart;
       store.edit({ expanded: !expanded });
@@ -10386,6 +11421,7 @@
             if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false);
           }
         },
+        completion.popup,
         h(
           "div",
           { className: "xd-compose-line" },
@@ -10400,7 +11436,7 @@
             "aria-describedby": targetId,
             placeholder: !active ? t("\u7EC8\u7AEF\u672A\u5C31\u7EEA\uFF0C\u547D\u4EE4\u680F\u53EA\u8BFB\uFF0C\u65E0\u6CD5\u53D1\u9001") : expanded ? t("Enter \u6362\u884C\uFF0CCtrl / \u2318 + Enter \u53D1\u9001") : t("\u8F93\u5165\u547D\u4EE4\uFF0CEnter \u53D1\u9001"),
             value: draft.text,
-            onChange: (e) => store.edit({ text: e.target.value }),
+            ...completion.inputProps,
             onPaste,
             readOnly: !active,
             autoComplete: "off",
@@ -10423,8 +11459,8 @@
           split && button("\u25EB", t("\u62C6\u5206\u5F53\u524D\u5206\u5C4F"), () => setMenu(!menu), { "aria-expanded": menu })
         ),
         menu && split && h("div", { className: "xd-compose-menu" }, ...["row", "col"].map((dir) => {
-          const label2 = dir === "row" ? t("\u5411\u53F3\u62C6\u5206\u5206\u5C4F") : t("\u5411\u4E0B\u62C6\u5206\u5206\u5C4F");
-          return button(label2, label2, () => {
+          const label3 = dir === "row" ? t("\u5411\u53F3\u62C6\u5206\u5206\u5C4F") : t("\u5411\u4E0B\u62C6\u5206\u5206\u5C4F");
+          return button(label3, label3, () => {
             setMenu(false);
             split(dir);
           }, { key: dir });
@@ -10575,19 +11611,19 @@
   function fontKey(settings) {
     return JSON.stringify(["fontFamily", "fontSize", "lineHeight", "fontWeight", "ligatures"].map((key) => settings?.["terminal." + key]));
   }
-  function usePaneZoom(R, cache, settings) {
+  function usePaneZoom(R, cache2, settings) {
     const saved = fontKey(settings?.savedFont || settings);
     const preview = saved !== fontKey(settings);
     const revision = settings?.fontRevision;
-    const [zoom, setZoom] = R.useState(() => cache.zoom);
+    const [zoom, setZoom] = R.useState(() => cache2.zoom);
     const current = zoom?.font === saved && zoom.revision === revision;
     const offset = current && !preview ? zoom.offset : 0;
     R.useLayoutEffect(() => {
       if (zoom && !current) {
-        delete cache.zoom;
+        delete cache2.zoom;
         setZoom(null);
       }
-    }, [cache, current, zoom]);
+    }, [cache2, current, zoom]);
     const change = (event) => {
       if (!event.ctrlKey && !event.metaKey || event.altKey || event.ctrlKey && event.metaKey || event.keyCode === 229 || event.isComposing || event.nativeEvent?.isComposing) return false;
       const delta = event.key === "+" || event.key === "=" ? 1 : event.key === "-" ? -1 : event.key === "0" ? 0 : null;
@@ -10597,8 +11633,8 @@
       if (preview) return true;
       const base = settings?.["terminal.fontSize"] ?? 13.5;
       const next = delta ? Math.max(6 - base, Math.min(48 - base, offset + delta)) : 0;
-      cache.zoom = { font: saved, revision, offset: next };
-      setZoom(cache.zoom);
+      cache2.zoom = { font: saved, revision, offset: next };
+      setZoom(cache2.zoom);
       return true;
     };
     return { offset, change };
@@ -10612,25 +11648,25 @@
     if (!Number.isFinite(cols) || !Number.isFinite(rows2) || !grid.clientWidth || !grid.clientHeight) return null;
     return { cols: Math.max(2, Math.min(500, cols)), rows: Math.max(2, Math.min(500, rows2)) };
   }
-  function terminalChannel(cache, sessionId, create) {
-    const sameSession = cache.channel?.sessionId === sessionId;
-    if (!sameSession || cache.channel?.openFailed) {
-      if (cache.channel?.emulator) cache.carry = cache.channel.emulator.exportMain();
-      else if (cache.channel?.carry) cache.carry = cache.channel.carry;
-      if (!sameSession) cache.cwd = "";
-      cache.channel = { sessionId, pending: create(), carry: cache.carry || null, historySeeded: false };
-      cache.carry = null;
+  function terminalChannel(cache2, sessionId, create) {
+    const sameSession = cache2.channel?.sessionId === sessionId;
+    if (!sameSession || cache2.channel?.openFailed) {
+      if (cache2.channel?.emulator) cache2.carry = cache2.channel.emulator.exportMain();
+      else if (cache2.channel?.carry) cache2.carry = cache2.channel.carry;
+      if (!sameSession) cache2.cwd = "";
+      cache2.channel = { sessionId, pending: create(), carry: cache2.carry || null, historySeeded: false };
+      cache2.carry = null;
     }
-    return cache.channel;
+    return cache2.channel;
   }
   function terminalWriter(api, terminalId, isCurrent, onError) {
     let pending = Promise.resolve();
-    return (data, guard = () => true) => {
+    return (data, guard = () => true, rawMouse = false) => {
       if (!data || !isCurrent() || !guard()) return Promise.resolve(false);
       pending = pending.then(async () => {
         if (!isCurrent() || !guard()) return false;
         try {
-          await api("/terminal/input", { method: "POST", body: { terminalId, data } });
+          await api("/terminal/input", { method: "POST", body: { terminalId, data, ...rawMouse ? { rawMouse: true } : {} } });
           return true;
         } catch (err) {
           if (isCurrent()) onError(err);
@@ -10640,8 +11676,8 @@
       return pending;
     };
   }
-  function applyTerminalOutput(cache, channel, output) {
-    if (cache.channel !== channel || output.terminalId !== channel.terminalId) return;
+  function applyTerminalOutput(cache2, channel, output) {
+    if (cache2.channel !== channel || output.terminalId !== channel.terminalId) return;
     const em = channel.emulator;
     if (output.replay && channel.seq === output.seq) return;
     if (!channel.historySeeded) {
@@ -10656,7 +11692,7 @@
     channel.seq = output.seq;
     if (!output.data) return;
     em.write(output.data);
-    cache.screen = em;
+    cache2.screen = em;
     const responses = em.takeResponses();
     if (!output.replay && responses.length) return responses.join("");
   }
@@ -10686,13 +11722,13 @@
     const sessionId = activeSession?.sessionId;
     const connected = Boolean(sessionId && activeSession.status === "connected");
     const local2 = R.useRef({});
-    const cache = screenCache || activeSession?.screenCache || local2.current;
-    const zoom = usePaneZoom(R, cache, settings);
+    const cache2 = screenCache || activeSession?.screenCache || local2.current;
+    const zoom = usePaneZoom(R, cache2, settings);
     const display = R.useMemo(() => terminalDisplayStyle(settings || {}, zoom.offset), [settings, zoom.offset]);
     const settingsRef = R.useRef(settings);
     settingsRef.current = settings;
     const [status, setStatus] = R.useState("idle");
-    const [frame, setFrame] = R.useState(() => cache.screen?.snapshot({ fixedCells: true }));
+    const [frame, setFrame] = R.useState(() => cache2.screen?.snapshot({ fixedCells: true }));
     const [error, setError] = R.useState("");
     const writer = R.useRef(null);
     const screenRef = R.useRef(null);
@@ -10710,14 +11746,14 @@
     const [retryNonce, setRetryNonce] = R.useState(0);
     const findRef = R.useRef(null);
     const focusFind = R.useRef(false);
-    const search = R.useMemo(createTerminalSearch, [cache]);
+    const search = R.useMemo(createTerminalSearch, [cache2]);
     const paint = R.useCallback((direction = null) => {
-      const em = cache.screen;
+      const em = cache2.screen;
       if (!em) {
         setFrame(null);
         return;
       }
-      const find2 = cache.find || (cache.find = { open: false, query: "", matchCase: false, whole: false });
+      const find2 = cache2.find || (cache2.find = { open: false, query: "", matchCase: false, whole: false });
       const results3 = search(em, find2, direction);
       find2.hit = results3.hit;
       setFrame({
@@ -10727,7 +11763,7 @@
         offset: em.scrollOffset,
         top: em.firstVisibleRow
       });
-    }, [cache, search]);
+    }, [cache2, search]);
     R.useLayoutEffect(() => {
       setError("");
       paint();
@@ -10742,12 +11778,20 @@
       let resizeObserver;
       let resizeTimer;
       const values = settingsRef.current || {};
-      const channel = terminalChannel(cache, sessionId, () => {
+      const channel = terminalChannel(cache2, sessionId, () => {
         const size = terminalSize(gridRef.current, probeRef.current) || { cols: 80, rows: 24 };
         return api("/terminal/create", { method: "POST", body: { sessionId, ...size, encoding: values["terminal.encoding"] || "utf-8", term: values["terminal.term"] || "xterm-256color", backspace: values["terminal.backspaceSend"] === "ascii" ? "ascii" : "del" } });
       });
       channel.cursorShape ?? (channel.cursorShape = normalizeCursorShape(values["terminal.cursorStyle"]));
-      const current = () => !disposed && cache.channel === channel;
+      channel.inputSettings ?? (channel.inputSettings = Object.fromEntries([
+        "terminal.rightClickAction",
+        "terminal.openLinks",
+        "terminal.shortcuts",
+        "terminal.optionAsAlt",
+        "terminal.backspaceSend",
+        "terminal.deleteSend"
+      ].map((key) => [key, values[key]])));
+      const current = () => !disposed && cache2.channel === channel;
       const stop = () => {
         disposed = true;
         writer.current = null;
@@ -10783,12 +11827,13 @@
           if (term.state !== "open") return closeWithReason(term.reason || "closed", { message: term.message });
           const id = term.terminalId;
           channel.terminalId = id;
+          channel.encoding = term.encoding || values["terminal.encoding"] || "utf-8";
           try {
             onTerminalReadyRef.current?.({ terminalId: id, paneId, sessionId });
           } catch {
           }
           const em = channel.emulator ?? (channel.emulator = createEmulator({ cols: term.cols, rows: term.rows, scrollback: 4e3, onCwd: (path) => {
-            cache.cwd = path;
+            cache2.cwd = path;
             try {
               onCwdRef.current?.(path);
             } catch {
@@ -10831,7 +11876,7 @@
             try {
               const output = JSON.parse(event.data);
               if (output.terminalId !== id) return;
-              const response = applyTerminalOutput(cache, channel, output);
+              const response = applyTerminalOutput(cache2, channel, output);
               paint();
               if (!exited && !writer.current && source.readyState === EventSource.OPEN) {
                 const send = terminalWriter(api, id, () => current() && writer.current === send && source.readyState === EventSource.OPEN, requestFailed);
@@ -10884,17 +11929,17 @@
       };
       init();
       return stop;
-    }, [api, cache, connected, sessionId, paint, notify, retryNonce]);
+    }, [api, cache2, connected, sessionId, paint, notify, retryNonce]);
     const sendInput = R.useCallback((data, paste = false, guard) => {
       if (!writer.current || !data) return;
-      const em = cache.channel.emulator;
+      const em = cache2.channel.emulator;
       if (!em.alternate) {
         const scrolled = em.scrollOffset;
         em.scrollToBottom();
         if (scrolled) paint();
       }
       return writer.current(paste && em.bracketedPasteMode ? "\x1B[200~" + data + "\x1B[201~" : data, guard);
-    }, [cache, paint]);
+    }, [cache2, paint]);
     const selectedText = () => {
       const sel = window.getSelection?.();
       const root = screenRef.current;
@@ -10921,14 +11966,21 @@
       }
     };
     const onKeyDown = (event) => {
-      if (zoom.change(event)) return;
+      if (event.keyCode === 229 || event.isComposing || event.nativeEvent?.isComposing) return;
+      const input = cache2.channel?.inputSettings || {};
+      const bindings = input["terminal.shortcuts"];
       const key = event.key;
-      const lower = typeof key === "string" ? key.toLowerCase() : "";
-      if (event.ctrlKey && event.shiftKey && !event.altKey && lower === "c") {
+      if (matchesShortcut("copy", event, bindings)) {
         event.preventDefault();
         copySelection();
         return;
       }
+      if (matchesShortcut("paste", event, bindings)) {
+        event.preventDefault();
+        if (writer.current) pasteClipboard();
+        return;
+      }
+      if (zoom.change(event)) return;
       if (!writer.current) return;
       if (event.target === screenRef.current && key === "Tab") return;
       if (key === "F6" && !event.ctrlKey && !event.altKey && !event.shiftKey) {
@@ -10936,14 +11988,17 @@
         (commandRef.current || screenRef.current)?.focus();
         return;
       }
-      if (event.ctrlKey && event.shiftKey && !event.altKey && lower === "v") {
-        event.preventDefault();
-        pasteClipboard();
-        return;
+      if (event.metaKey) return;
+      if (event.ctrlKey && !event.altKey && !event.shiftKey && key?.toLowerCase() === "v") return;
+      const mapped = mapTerminalKey(event, input);
+      let stroke = event;
+      if (mapped === null && event.altKey && !event.ctrlKey && shortcutPlatform() === "mac") {
+        if (input["terminal.optionAsAlt"] && /^Key[A-Z]$/.test(event.code)) {
+          const letter = event.code.slice(-1);
+          stroke = { key: event.shiftKey ? letter : letter.toLowerCase(), altKey: true };
+        } else if (!input["terminal.optionAsAlt"] && Array.from(key || "").length === 1) stroke = { key };
       }
-      if (event.keyCode === 229 || event.isComposing || event.nativeEvent?.isComposing || event.metaKey) return;
-      if (event.ctrlKey && !event.altKey && !event.shiftKey && lower === "v") return;
-      const sequence = key === "Backspace" && !event.ctrlKey && !event.altKey && settingsRef.current?.["terminal.backspaceSend"] === "ascii" ? "\b" : encodeKey(event, { applicationCursor: cache.channel.emulator.applicationCursor });
+      const sequence = mapped ?? encodeKey(stroke, { applicationCursor: cache2.channel.emulator.applicationCursor });
       if (sequence) {
         event.preventDefault();
         sendInput(sequence);
@@ -10953,50 +12008,42 @@
       event.preventDefault();
       pasteToShell(event.clipboardData?.getData("text"));
     };
-    const onMouseUp = () => {
-      if (settingsRef.current?.["terminal.copyOnSelect"]) copySelection();
-    };
-    const onContextMenu = (event) => {
-      if (!writer.current || settingsRef.current?.["terminal.rightClickPaste"] === false) return;
-      event.preventDefault();
-      pasteClipboard();
-    };
     const hasScreen = Boolean(connected || frame);
     const active = connected && status === "open";
     R.useLayoutEffect(() => {
       if (active && inputRef.current) onInputReady?.(inputRef.current);
     }, [active, onInputReady]);
-    const find = cache.find;
+    const find = cache2.find;
     const changeFind = (patch) => {
-      Object.assign(cache.find, patch, { hit: null });
+      Object.assign(cache2.find, patch, { hit: null });
       paint(0);
     };
     const focusTerminal = () => (inputRef.current || screenRef.current)?.focus({ preventScroll: true });
     const closeFind = () => {
-      cache.find.open = false;
+      cache2.find.open = false;
       paint();
       focusTerminal();
     };
     const openFind = () => {
-      if (!cache.screen || !cache.find) return;
+      if (!cache2.screen || !cache2.find) return;
       focusFind.current = true;
-      const selected = !cache.find.open && selectedText();
+      const selected = !cache2.find.open && selectedText();
       if (selected) changeFind({ open: true, query: selected.split(/\r?\n/)[0].slice(0, 512) });
       else {
-        const reopen = !cache.find.open;
-        cache.find.open = true;
+        const reopen = !cache2.find.open;
+        cache2.find.open = true;
         paint(reopen ? 0 : null);
       }
     };
     R.useLayoutEffect(() => {
-      cache.controls = { openFind, closeFind, step: paint, active, escape: () => sendInput("\x1B") };
+      cache2.controls = { openFind, closeFind, step: paint, active, escape: () => sendInput("\x1B") };
       if (focusFind.current && findRef.current) {
         focusFind.current = false;
         findRef.current.focus({ preventScroll: true });
         findRef.current.select();
       }
       return () => {
-        delete cache.controls;
+        delete cache2.controls;
       };
     });
     R.useLayoutEffect(() => {
@@ -11005,14 +12052,14 @@
       cell?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, [active, frame?.results?.hit?.row, frame?.results?.hit?.start]);
     const returnToLive = () => {
-      cache.screen?.scrollToBottom();
+      cache2.screen?.scrollToBottom();
       paint();
       focusTerminal();
     };
-    const findButton = (label2, symbol, onClick, options) => h("button", {
+    const findButton = (label3, symbol, onClick, options) => h("button", {
       type: "button",
-      title: label2,
-      "aria-label": label2,
+      title: label3,
+      "aria-label": label3,
       onClick,
       ...options
     }, symbol);
@@ -11053,24 +12100,29 @@
       const grid = gridRef.current;
       if (!active && grid) grid.scrollTop = grid.scrollHeight;
     }, [active, hasScreen]);
-    R.useEffect(() => {
-      const root = screenRef.current;
-      if (!root) return;
-      const wheel = (event) => {
-        const em = cache.screen;
-        if (!em || !event.deltaY || event.ctrlKey) return;
-        const grid = gridRef.current;
-        if (!writer.current && grid && (event.deltaY < 0 ? grid.scrollTop > 0 : grid.scrollTop + grid.clientHeight < grid.scrollHeight - 1)) return;
-        event.preventDefault();
-        const before = em.scrollOffset;
-        if (em.scroll(event.deltaY > 0 ? -3 : 3) !== before) paint();
-      };
-      root.addEventListener("wheel", wheel, { passive: false });
-      return () => root.removeEventListener("wheel", wheel);
-    }, [cache, hasScreen, paint]);
     const focusInput = () => {
       if (!selectedText()) inputRef.current?.focus({ preventScroll: true });
     };
+    const mouse = useTerminalMouse({
+      h,
+      R,
+      cache: cache2,
+      settings: { ...settings, ...cache2.channel?.inputSettings },
+      screenRef,
+      gridRef,
+      probeRef,
+      writer,
+      paint,
+      sendInput,
+      copySelection,
+      pasteClipboard,
+      selectedText,
+      focusInput,
+      active,
+      hasScreen,
+      notify,
+      openFind
+    });
     const sessionStatus = activeSession?.status;
     const commandId = "sd-command-input" + (secondary ? "-secondary" : "") + (commandIdSuffix ? "-" + commandIdSuffix : "");
     const name = activeSession?.customName || activeSession?.title || activeSession?.address || t("\u8FDC\u7AEF\u4E3B\u673A");
@@ -11084,7 +12136,7 @@
     const destination = t("\u53D1\u9001\u81F3 {0}", [identity, environment || t("\u672A\u6807\u8BB0\u73AF\u5883"), paneLabel].join(" \xB7 "));
     const target = active && focused ? {
       writer: writer.current,
-      terminalId: cache.channel?.terminalId,
+      terminalId: cache2.channel?.terminalId,
       sessionId,
       hostId: activeSession?.hostId,
       paneId,
@@ -11093,14 +12145,14 @@
     } : null;
     const { preview, review } = useInputReview({ h, R, target, writer, notify });
     const pasteToShell = (text) => review(text, "shell", (value, guard) => {
-      sendInput(cache.channel.emulator.bracketedPasteMode ? value : value.replace(/\n/g, "\r"), true, guard);
+      sendInput(cache2.channel.emulator.bracketedPasteMode ? value : value.replace(/\n/g, "\r"), true, guard);
       focusTerminal();
     }, focusTerminal);
     const commandBar = (show) => show && commandEnabled && settings?.["terminal.commandBar"] !== false && h(CommandBar, {
       h,
       R,
       api,
-      cache,
+      cache: cache2,
       commandId,
       commandRef,
       active,
@@ -11109,6 +12161,7 @@
       focusTerminal,
       sendInput,
       sessionId,
+      paneId,
       hostId: activeSession?.hostId,
       notify,
       split: onSplit,
@@ -11122,15 +12175,15 @@
         h(
           "div",
           { className: "sd-screen", role: "log", "aria-label": t("\u7EC8\u7AEF\u72B6\u6001"), tabIndex: 0 },
-          h("div", { className: "sd-screen-hint" }, h("span", { className: "sd-screen-prompt" }, "shelldock:~$ "), t("\u4ECE\u670D\u52A1\u5668\u5217\u8868\u9009\u62E9\u4E3B\u673A\uFF0C\u6216\u6309 Ctrl+Shift+K \u641C\u7D22\u3002"))
+          h("div", { className: "sd-screen-hint" }, h("span", { className: "sd-screen-prompt" }, "shelldock:~$ "), t("\u4ECE\u670D\u52A1\u5668\u5217\u8868\u9009\u62E9\u4E3B\u673A\uFF0C\u6216\u6253\u5F00\u547D\u4EE4\u9762\u677F\u641C\u7D22\u3002"))
         ),
         commandBar(Boolean(commandInsert?.text) && commandEnabled)
       );
     }
     const retry = connected ? openFailed ? false : status === "closed" || status === "reconnecting" : ["failed", "disconnected"].includes(sessionStatus);
     const message = connected ? terminalMessage(error) : sessionStatus === "failed" ? t("\u8FDE\u63A5\u5931\u8D25\uFF1A{0}", hostMessage(activeSession.rawError) || activeSession.error || t("\u8BF7\u68C0\u67E5\u4E3B\u673A\u8BBE\u7F6E\u3002")) : sessionStatus === "disconnected" ? t("SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00\u3002") : t("\u6B63\u5728\u9A8C\u8BC1\u4E3B\u673A\u5E76\u5EFA\u7ACB SSH \u4F1A\u8BDD\u2026");
-    const cursorShape = cache.channel?.cursorShape || "block";
-    const visible = active && cache.screen !== cache.channel?.emulator ? null : frame;
+    const cursorShape = mouse.cursorShape || cache2.channel?.cursorShape || "block";
+    const visible = active && cache2.screen !== cache2.channel?.emulator ? null : frame;
     const cursor = visible?.cursor;
     const inView = cursor && cursor.y < visible.rows;
     const position = inView ? { left: cursor.x + "ch", top: "calc(" + cursor.y + " * var(--xd-line-height))" } : void 0;
@@ -11146,7 +12199,7 @@
       ),
       hasScreen ? h(
         "div",
-        { className: "xd-term-screen sd-screen", ref: screenRef, role: "log", "aria-label": t("\u4EA4\u4E92\u5F0F\u7EC8\u7AEF\u8F93\u51FA"), "data-cursor-shape": cursorShape, "data-follow-appearance": settings?.["terminal.followAppearance"] === true, tabIndex: active ? -1 : 0, onKeyDown, onMouseUp, onContextMenu, onClick: focusInput, style: { ...display, cursor: "text", userSelect: "text" } },
+        { className: "xd-term-screen sd-screen", ref: screenRef, role: "log", "aria-label": t("\u4EA4\u4E92\u5F0F\u7EC8\u7AEF\u8F93\u51FA"), "data-cursor-shape": cursorShape, "data-follow-appearance": settings?.["terminal.followAppearance"] === true, tabIndex: active ? -1 : 0, onKeyDown, ...mouse.screenProps, style: { ...display, cursor: "text", userSelect: "text" } },
         h(
           "div",
           { className: "xd-term-lines", ref: gridRef, style: active ? void 0 : { overflow: "auto", overscrollBehavior: "contain" } },
@@ -11170,6 +12223,7 @@
           !retry && message
         )
       ),
+      mouse.menu,
       message && (hasScreen || retry || openFailed) ? h(
         "div",
         { className: "xd-term-status", role: "status" },
@@ -11387,15 +12441,15 @@
           warnings.push(local("\u4EE5\u4E0B\u8F83\u65B0\u7684\u5907\u4EFD\u4E0D\u53EF\u7528\uFF0C\u786E\u8BA4\u540E\u5C06\u6062\u590D\u66F4\u65E9\u7248\u672C\uFF1A", "Newer backups are unavailable. Confirm to use an older version: ") + rejected.join("; "));
         }
         if (target.registered === false) warnings.push(local("\u6B64\u6587\u4EF6\u672A\u767B\u8BB0\uFF0C\u4EC5\u6838\u9A8C\u7ED3\u6784\uFF0C\u65F6\u95F4\u4E3A\u6587\u4EF6\u4FEE\u6539\u65F6\u95F4\u3002\u8BF7\u5148\u6838\u5B9E\u6765\u6E90\u3002", "Unregistered file. Only structure verified; time is file modification time. Check the source first."));
-        const label2 = backupLabel(target);
-        warnings.push(t("\u5C06\u5173\u95ED\u5E76\u91CD\u5F00\u672C\u5730\u5B58\u50A8\uFF0C\u5E76\u4ECE\u300C{0}\u300D\u6062\u590D\u3002\u5907\u4EFD\u521B\u5EFA\u540E\u7684\u672C\u5730\u6570\u636E\u6539\u52A8\u4F1A\u88AB\u56DE\u6EDA\uFF0C\u6062\u590D\u671F\u95F4\u8BF7\u52FF\u64CD\u4F5C\u5176\u4ED6\u9875\u9762\u3002\u786E\u8BA4\u7EE7\u7EED\uFF1F", label2));
+        const label3 = backupLabel(target);
+        warnings.push(t("\u5C06\u5173\u95ED\u5E76\u91CD\u5F00\u672C\u5730\u5B58\u50A8\uFF0C\u5E76\u4ECE\u300C{0}\u300D\u6062\u590D\u3002\u5907\u4EFD\u521B\u5EFA\u540E\u7684\u672C\u5730\u6570\u636E\u6539\u52A8\u4F1A\u88AB\u56DE\u6EDA\uFF0C\u6062\u590D\u671F\u95F4\u8BF7\u52FF\u64CD\u4F5C\u5176\u4ED6\u9875\u9762\u3002\u786E\u8BA4\u7EE7\u7EED\uFF1F", label3));
         if (!await confirmAction(confirmed, t("\u6062\u590D\u5907\u4EFD"), warnings.join("\n"))) return;
         const body = { backupId: target.id, expectedSha256: target.sha256 };
         const res = await api("/storage/restore", { method: "POST", body });
         setVerifyReport(null);
         setEnforceReport(null);
         await reload(true);
-        notifyUser(notify, t("\u5DF2\u4ECE\u5907\u4EFD\u6062\u590D\u5E76\u91CD\u5F00\u5B58\u50A8") + " \xB7 " + label2 + (res.restored && res.restored.previousQuarantine ? t("\uFF1B\u539F\u4E3B\u5E93\u5DF2\u9694\u79BB\u4FDD\u7559") : ""), "");
+        notifyUser(notify, t("\u5DF2\u4ECE\u5907\u4EFD\u6062\u590D\u5E76\u91CD\u5F00\u5B58\u50A8") + " \xB7 " + label3 + (res.restored && res.restored.previousQuarantine ? t("\uFF1B\u539F\u4E3B\u5E93\u5DF2\u9694\u79BB\u4FDD\u7559") : ""), "");
       });
     }
     async function exportAudit() {
@@ -11416,11 +12470,11 @@
         setBusy("");
       }
     }
-    async function copyText(text, label2) {
+    async function copyText(text, label3) {
       try {
         if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
           await navigator.clipboard.writeText(String(text || ""));
-          notifyUser(notify, t("{0}\u5DF2\u590D\u5236", label2), "");
+          notifyUser(notify, t("{0}\u5DF2\u590D\u5236", label3), "");
         } else notifyUser(notify, t("\u5F53\u524D\u73AF\u5883\u4E0D\u652F\u6301\u526A\u8D34\u677F\uFF0C\u8BF7\u624B\u52A8\u590D\u5236"), "error");
       } catch (err) {
         notifyUser(notify, t("\u590D\u5236\u5931\u8D25\uFF1A{0}", errorText4(err)), "error");
@@ -12769,7 +13823,7 @@
     );
   }
   function harbor(h) {
-    const beacon = (x, y, radius, label2) => h(
+    const beacon = (x, y, radius, label3) => h(
       "g",
       { transform: `translate(${x} ${y})` },
       h("circle", { r: radius, opacity: 0.3 }),
@@ -12778,7 +13832,7 @@
       h("circle", { r: radius, className: "sd-harbor-pulse" }),
       h("circle", { r: 6.5, strokeWidth: 1.5 }),
       h("circle", { r: 3.5, fill: "currentColor", stroke: "none" }),
-      h("text", { y: label2 === "LOCAL" ? 69 : -radius - 22, fill: "currentColor", stroke: "none" }, label2)
+      h("text", { y: label3 === "LOCAL" ? 69 : -radius - 22, fill: "currentColor", stroke: "none" }, label3)
     );
     return h(
       "div",
@@ -13203,6 +14257,10 @@
     DEFAULT_SETTINGS,
     PREVIEW_KEYS,
     validDisplayValue,
+    ENCODINGS,
+    shortcutFor,
+    matchesShortcut,
+    ShortcutPreferences,
     TerminalPreferences,
     i18n: i18n_exports,
     Welcome,
@@ -13212,7 +14270,7 @@
     TerminalPanel,
     ToolsPane: ToolsPane2,
     StoragePanel,
-    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default].join("\n"),
+    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default].join("\n"),
     invalidateFileBrowser,
     resolveRemotePath,
     breadcrumbSegments,
@@ -13276,7 +14334,7 @@
         return { unknown: [...unknown], important };
       }
       /* Kept in sync with src/shared/settings.js; tests assert equality. */
-      const { SETTINGS: SETTINGS_META, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, i18n } = window.__ShellDockExt;
+      const { SETTINGS: SETTINGS_META, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, ENCODINGS, shortcutFor, matchesShortcut, i18n } = window.__ShellDockExt;
       const { t, hostMessage } = i18n;
       // Slot metadata can be read before the workbench mounts. SQLite wins once loaded.
       i18n.setLanguage(i18n.resolveLanguage(i18n.readDisplayModes(window)["general.language"], window.navigator?.language));
@@ -13481,7 +14539,9 @@
 
       function settingChoice(value) {
         const labels = { system: t("跟随系统"), light: t("浅色"), dark: t("深色"), en: "English", "zh-CN": t("简体中文"),
-          path: t("完整路径"), breadcrumb: t("面包屑"), block: t("方块"), bar: t("竖线"), underline: t("下划线") };
+          path: t("完整路径"), breadcrumb: t("面包屑"), block: t("方块"), bar: t("竖线"), underline: t("下划线"),
+          menu: t('操作菜单'), paste: t('粘贴'), copy: t('复制'), smart: t('有选区时复制，否则粘贴'), ignore: t('忽略'),
+          del: 'DEL (^?)', ascii: 'BS (^H)', sequence: 'ESC [ 3 ~' };
         return labels[value] || String(value);
       }
 
@@ -13499,6 +14559,7 @@
         useEffect(() => { if (!open) return; setProgramPicker({ open: false, initialPath: "" }); const returnTarget = returnFocusRef.current || (document.activeElement && document.activeElement.tagName !== "BODY" ? document.activeElement : null); setEdits({}); setSaving(false); setMessage({ kind: "", text: "" }); setGroup(initialGroup || "general"); const first = dialogRef.current?.querySelector("button,select,input"); first?.focus?.(); return () => { try { if (returnTarget && returnTarget.isConnected && !returnTarget.closest("[role=dialog]")) returnTarget.focus?.(); } catch {} }; }, [open]);
         useEffect(() => { if (!open || !saving) return; const active = document.activeElement; if (!active || active === document.body || active.disabled || !dialogRef.current?.contains(active)) dialogRef.current?.focus?.(); }, [open, saving]);
         useEffect(() => { if (!open) return; const node = dialogRef.current; const onKey = event => {
+            if (event.target?.closest?.('[data-shortcut-recording]')) return;
             if (programPicker.open) {
               if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setProgramPicker({ open: false, initialPath: "" }); setTimeout(() => { try { document.getElementById("sd-editor-program-browse")?.focus?.(); } catch {} }, 0); }
               return;
@@ -13539,7 +14600,11 @@
                   h, R: React, settings: { ...draft, displayTheme, userThemes }, saving,
                   onChange: changes => { editValues(changes); setMessage({ kind: "", text: "" }); },
                 }),
-                groupItems.filter(item => !PREVIEW_KEYS.includes(item.key)).map(item => { const id = "sd-control-" + item.key; const val = draft[item.key]; let control; if (item.type === "boolean") control = h("input", { id, className: "sd-switch", type: "checkbox", role: "switch", checked: Boolean(val), "aria-label": t(item.label), onChange: event => update(item, event.target.checked) }); else if (item.type === "integer") { const invalid = !Number.isInteger(val) || val < item.min || val > item.max; control = h("div", { className: "sd-integer-control" }, h("input", { id, type: "number", inputMode: "numeric", min: item.min, max: item.max, step: 1, value: val === "" ? "" : String(val), "aria-label": t(item.label), "aria-invalid": invalid ? "true" : undefined, "aria-describedby": id + "-hint", onChange: event => update(item, event.target.value) }), h("span", { id: id + "-hint", className: "sd-range-hint", "aria-live": "polite" }, invalid ? item.min + "–" + item.max + t(" 的整数") : item.key === "terminal.keepaliveSeconds" ? t("0 关闭 · 默认 30 · 最大 3600") : t("默认 ") + item.defaultValue + " · " + item.min + "–" + item.max)); } else if (item.type === "string") {
+                group === 'terminal' && h(window.__ShellDockExt.ShortcutPreferences, {
+                  h, R: React, settings: draft, saving,
+                  onChange: changes => { editValues(changes); setMessage({ kind: '', text: '' }); },
+                }),
+                groupItems.filter(item => !PREVIEW_KEYS.includes(item.key) && !['terminal.shortcuts', 'terminal.optionAsAlt'].includes(item.key)).map(item => { const id = "sd-control-" + item.key; const val = draft[item.key]; let control; if (item.type === "boolean") control = h("input", { id, className: "sd-switch", type: "checkbox", role: "switch", checked: Boolean(val), "aria-label": t(item.label), onChange: event => update(item, event.target.checked) }); else if (item.type === "integer") { const invalid = !Number.isInteger(val) || val < item.min || val > item.max; control = h("div", { className: "sd-integer-control" }, h("input", { id, type: "number", inputMode: "numeric", min: item.min, max: item.max, step: 1, value: val === "" ? "" : String(val), "aria-label": t(item.label), "aria-invalid": invalid ? "true" : undefined, "aria-describedby": id + "-hint", onChange: event => update(item, event.target.value) }), h("span", { id: id + "-hint", className: "sd-range-hint", "aria-live": "polite" }, invalid ? item.min + "–" + item.max + t(" 的整数") : item.key === "terminal.keepaliveSeconds" ? t("0 关闭 · 默认 30 · 最大 3600") : t("默认 ") + item.defaultValue + " · " + item.min + "–" + item.max)); } else if (item.type === "string") {
                   const textInput = h("input", { id, className: "sd-input sd-string-setting", type: "text", maxLength: 1024, value: val, "aria-label": t(item.label), "aria-describedby": id + "-hint", autoComplete: "off", spellCheck: false, onChange: event => update(item, event.target.value) });
                   if (item.key === "editor.program") {
                     const programValue = typeof val === "string" ? val.trim() : "";
@@ -13734,7 +14799,7 @@
       function HostEditor({ editor, folders, hosts = [], credentialsAvailable, terminalSettings = {}, onClose, onSaved, notify, dialogRef }) {
         const initial = editor.initial || {};
         const [tab, setTab] = useState('basic');
-        const [draft, setDraft] = useState({ name: initial.name || '', address: initial.address || '', port: initial.port == null ? '22' : String(initial.port), username: initial.username || '', note: initial.note || '', folderId: initial.folderId || '', authType: initial.authType || 'password', privateKeyPath: initial.privateKeyPath || '', password: '', passphrase: '', remember: true, clearCredential: false, terminalEncoding: initial.options?.terminal?.encoding || 'inherit', terminalTerm: initial.options?.terminal?.term || 'inherit', terminalBackspace: initial.options?.terminal?.backspace || 'inherit', terminalKeepalive: String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit'), terminalKeepaliveCustom: !['inherit','0','30','60'].includes(String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit')), jumpHostId: initial.options?.jump?.hostId || '', proxyMode: initial.options?.proxy?.mode || 'direct', proxyHost: initial.options?.proxy?.host || '', proxyPort: initial.options?.proxy?.port == null ? '1080' : String(initial.options.proxy.port), execEnabled: initial.options?.exec?.enabled ?? true });
+        const [draft, setDraft] = useState({ name: initial.name || '', address: initial.address || '', port: initial.port == null ? '22' : String(initial.port), username: initial.username || '', note: initial.note || '', folderId: initial.folderId || '', authType: initial.authType || 'password', privateKeyPath: initial.privateKeyPath || '', password: '', passphrase: '', remember: true, clearCredential: false, terminalEncoding: initial.options?.terminal?.encoding || 'inherit', terminalTerm: initial.options?.terminal?.term || 'inherit', terminalBackspace: initial.options?.terminal?.backspace || 'inherit', terminalDelete: initial.options?.terminal?.deleteSend || 'inherit', terminalKeepalive: String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit'), terminalKeepaliveCustom: !['inherit','0','30','60'].includes(String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit')), jumpHostId: initial.options?.jump?.hostId || '', proxyMode: initial.options?.proxy?.mode || 'direct', proxyHost: initial.options?.proxy?.host || '', proxyPort: initial.options?.proxy?.port == null ? '1080' : String(initial.options.proxy.port), execEnabled: initial.options?.exec?.enabled ?? true });
         const [errors, setErrors] = useState({}); const [message, setMessage] = useState({ kind:'', text:'' }); const [busy, setBusy] = useState(false); const [dirty, setDirty] = useState(false); const [deletedConflict, setDeletedConflict] = useState(false); const [revisionConflict, setRevisionConflict] = useState(false); const [pickerOpen, setPickerOpen] = useState(false);
         const editing = Boolean(editor.host && !editor.copy); const original = editor.copy ? null : (editor.host || null); const source = editor.host || null; const configured = Boolean(original?.credential?.configured); const sameAuth = !source || source.authType === draft.authType;
         useEffect(() => { dialogRef.current?.focus?.(); }, []);
@@ -13746,7 +14811,7 @@
           let credential = { mode:'keep' };
           if (enteredSecret) credential = draft.remember && credentialsAvailable ? { mode:'set', value:enteredSecret } : { mode:'clear' };
           else if (draft.clearCredential || (credentialsAvailable && configured && sameAuth && !draft.remember)) credential = { mode:'clear' };
-          const payload = { id: source?.id || null, ...(saveAsNew ? { saveAsNew:true } : {}), ...(original && !saveAsNew ? { baseRevision: original.revision } : {}), name:draft.name, address:draft.address, port:check.port, username:draft.username, note:draft.note, folderId:draft.folderId || null, authType:draft.authType, privateKeyPath:draft.authType === 'privateKey' ? draft.privateKeyPath : null, credential, options:{ terminal:{ encoding:draft.terminalEncoding, term:draft.terminalTerm, backspace:draft.terminalBackspace, keepaliveSeconds:draft.terminalKeepalive === 'inherit' ? 'inherit' : Number(draft.terminalKeepalive) }, jump:{ hostId:draft.jumpHostId || null }, proxy:draft.proxyMode === 'direct' ? { mode:'direct' } : { mode:draft.proxyMode, host:String(draft.proxyHost || '').trim(), port:Number(draft.proxyPort) }, exec:{ enabled:Boolean(draft.execEnabled) } } };
+          const payload = { id: source?.id || null, ...(saveAsNew ? { saveAsNew:true } : {}), ...(original && !saveAsNew ? { baseRevision: original.revision } : {}), name:draft.name, address:draft.address, port:check.port, username:draft.username, note:draft.note, folderId:draft.folderId || null, authType:draft.authType, privateKeyPath:draft.authType === 'privateKey' ? draft.privateKeyPath : null, credential, options:{ terminal:{ encoding:draft.terminalEncoding, term:draft.terminalTerm, backspace:draft.terminalBackspace, deleteSend:draft.terminalDelete, keepaliveSeconds:draft.terminalKeepalive === 'inherit' ? 'inherit' : Number(draft.terminalKeepalive) }, jump:{ hostId:draft.jumpHostId || null }, proxy:draft.proxyMode === 'direct' ? { mode:'direct' } : { mode:draft.proxyMode, host:String(draft.proxyHost || '').trim(), port:Number(draft.proxyPort) }, exec:{ enabled:Boolean(draft.execEnabled) } } };
           const oneTimeSecret = enteredSecret && !(draft.remember && credentialsAvailable) ? enteredSecret : null;
           setBusy(true); setMessage({ kind:'', get text() { return t('正在保存…'); } });
           try { const result = await api('/hosts/save', { method:'POST', body:payload }); setBusy(false); setDirty(false); onSaved(result.host, Boolean(saveAsNew), false, oneTimeSecret); }
@@ -13757,15 +14822,18 @@
         if (tab === 'basic') body = h('div', { className:'sd-form-grid' }, field('name',t('名称 *'),{ placeholder:t('例如：生产应用服务器') }), field('folderId',t('所在文件夹'),{ options:[h('option',{key:'root',value:''},t('根目录')), ...folders.filter(f => !f.deletedAt).map(f => h('option',{key:f.id,value:f.id},folderPathNames(folders,f.id).join(' / ')))] }), field('address',t('主机地址 *'),{ wide:true, placeholder:t('主机名或 IP（IPv4 / IPv6）') }), field('port',t('端口（留空默认 22）'),{ placeholder:'22' }), field('username',t('用户名 *'),{}), field('note',t('备注'),{ wide:true, multiline:true, placeholder:t('可选。支持多行；Enter 换行，Esc 不提交。') }));
         else if (tab === 'auth') { const pwd = draft.authType === 'password'; body = h('div', { className:'sd-form-grid' }, field('authType',t('认证方式 *'),{ wide:true, options:[h('option',{key:'password',value:'password'},t('密码认证')), h('option',{key:'privateKey',value:'privateKey'},t('私钥文件'))] }), pwd ? field('password', configured && sameAuth ? t('替换密码（已保存，不回显）') : t('密码'),{ wide:true, type:'password', autoComplete:'new-password', placeholder: configured && sameAuth ? t('已保存；留空表示保持不变') : t('输入密码') }) : field('privateKeyPath',t('本机私钥文件路径 *'),{ wide:true, placeholder:t('例如 C:\\Users\\you\\.ssh\\id_ed25519 或 ~/.ssh/id_ed25519') }), pwd ? null : h('div', { className:'sd-field wide' }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, 'aria-haspopup':'dialog', onClick:() => setPickerOpen(true) }, draft.privateKeyPath ? t('更换私钥文件…') : t('选择私钥文件…')), h('small', { 'aria-live':'polite' }, draft.privateKeyPath ? t('已选文件：') + draft.privateKeyPath : t('尚未选择私钥文件'))), pwd ? null : field('passphrase', configured && sameAuth ? t('替换私钥口令（已保存，不回显）') : t('私钥口令（无口令可留空）'),{ wide:true, type:'password', autoComplete:'new-password', placeholder: configured && sameAuth ? t('已保存；留空保留仅限仍勾选记住时，取消记住会清除') : t('仅加密私钥需要') }), h('div', { className:'sd-field wide' }, h('label', { style:{display:'flex',gap:'6px',alignItems:'center'} }, h('input', { type:'checkbox', checked:draft.remember && credentialsAvailable, disabled:!credentialsAvailable, onChange:e => update('remember', e.target.checked) }), t('在 DSH 凭据服务中记住本次输入的') + (pwd ? t('密码') : t('口令')) + t('（默认勾选）')), h('small', null, credentialsAvailable ? t('勾选时仅保存于 DSH 宿主凭据服务，SQLite 与主机存档只保留主机资料，界面不回显已保存值；取消勾选时：输入的密码或口令只用于保存后立即建立的本次会话，不写入凭据服务；若未输入新值，保存时会清除已保存的旧密码或私钥口令，下次需重新输入。') : t('DSH 凭据服务当前不可用，不能保存密码或口令；仍可用于本次连接，不会降级为明文或写入 SQLite。')), configured ? h('div', { style:{display:'flex',gap:'8px',alignItems:'center',marginTop:'4px'} }, h('span', { className:'sd-saved-pill' }, t('已保存凭据')), h('button', { type:'button', className:'sd-btn ghost', onClick:() => update('clearCredential', !draft.clearCredential) }, draft.clearCredential ? t('撤销清除（保留已保存凭据）') : t('清除已保存凭据'))) : null, draft.clearCredential ? h('small', { className:'sd-error-text' }, t('保存后将删除该连接在 DSH 凭据服务中的记录；下次连接需重新输入。')) : null), pwd ? null : h('div', { className:'sd-field wide' }, h('small', null, t('支持 OpenSSH 私钥；连接时校验文件存在、格式、Unix 权限与口令。文件缺失或口令错误会停止并提示，不会改用其他身份。')))); }
         else if (tab === 'terminal') {
+          const inheritedBackspace = terminalSettings['terminal.backspaceSend'] || 'del';
+          const inheritedDelete = terminalSettings['terminal.deleteSend'] || 'sequence';
           const inheritedEncoding = terminalSettings['terminal.encoding'] || 'utf-8'; const inheritedKeepalive = terminalSettings['terminal.keepaliveSeconds'] ?? 30;
           const pick = (kind, label, choices, hint) => h('label', { className:'sd-field', key:'terminal-' + kind }, label, h('select', { id:'sd-host-terminal-' + kind, className:'sd-select', value:String(draft['terminal' + kind]), onChange:e => update('terminal' + kind, e.target.value) }, choices.map(([value,text]) => h('option', { key:String(value), value:String(value) }, text))), h('small', null, hint));
-          const effectiveEncoding = draft.terminalEncoding === 'inherit' ? inheritedEncoding : draft.terminalEncoding; const effectiveTerm = draft.terminalTerm === 'inherit' ? 'xterm-256color' : draft.terminalTerm; const effectiveBackspace = draft.terminalBackspace === 'inherit' ? 'del' : draft.terminalBackspace; const effectiveKeepalive = draft.terminalKeepalive === 'inherit' ? inheritedKeepalive : /^[0-9]+$/.test(String(draft.terminalKeepalive)) ? Number(draft.terminalKeepalive) : NaN;
+          const effectiveEncoding = draft.terminalEncoding === 'inherit' ? inheritedEncoding : draft.terminalEncoding; const effectiveTerm = draft.terminalTerm === 'inherit' ? 'xterm-256color' : draft.terminalTerm; const effectiveBackspace = draft.terminalBackspace === 'inherit' ? inheritedBackspace : draft.terminalBackspace; const effectiveDelete = draft.terminalDelete === 'inherit' ? inheritedDelete : draft.terminalDelete; const effectiveKeepalive = draft.terminalKeepalive === 'inherit' ? inheritedKeepalive : /^[0-9]+$/.test(String(draft.terminalKeepalive)) ? Number(draft.terminalKeepalive) : NaN;
           body = h('div', { className:'sd-form-grid' },
-            pick('Encoding', t('字符编码'), [['inherit',t('继承全局（当前：') + inheritedEncoding + t('）')],['utf-8','UTF-8'],['gb18030','GB18030']], t('选择“继承”时使用全局终端设置；全局设置改变只影响之后建立的新连接。')),
+            pick('Encoding', t('字符编码'), [['inherit',t('继承全局（当前：') + inheritedEncoding + t('）')],...ENCODINGS.map(value => [value,value.toUpperCase()])], t('选择“继承”时使用全局终端设置；全局设置改变只影响之后建立的新连接。')),
             pick('Term', t('TERM 类型'), [['inherit',t('继承默认（xterm-256color）')],['xterm-256color','xterm-256color'],['xterm','xterm'],['screen-256color','screen-256color'],['vt100','vt100']], t('只对该主机覆盖；复制连接会保留已选值。')),
-            pick('Backspace', t('退格键'), [['inherit',t('继承默认（del）')],['ascii',t('ASCII 退格')],['del',t('DEL（0x7f）')]], t('按主机旧终端习惯选择退格字节，不影响密码或其他输入。')),
+            pick('Backspace', t('退格键'), [['inherit',t('继承全局（当前：') + settingChoice(inheritedBackspace) + t('）')],['ascii',t('ASCII 退格')],['del',t('DEL（0x7f）')]], t('按主机旧终端习惯选择退格字节，不影响密码或其他输入。')),
+            pick('Delete', t('Delete 键'), [['inherit',t('继承全局（当前：') + settingChoice(inheritedDelete) + t('）')], ...['sequence','del','ascii'].map(value => [value,settingChoice(value)])], t('只改变无修饰键的 Delete。')),
             h('label', { className:'sd-field', key:'terminal-Keepalive' }, t('SSH 保活间隔'), h('select', { id:'sd-host-terminal-Keepalive', className:'sd-select', value:draft.terminalKeepaliveCustom ? 'custom' : String(draft.terminalKeepalive), onChange:e => { const v = e.target.value; if (v === 'custom') { update('terminalKeepaliveCustom', true); if (['inherit','0','30','60'].includes(String(draft.terminalKeepalive))) update('terminalKeepalive', String(inheritedKeepalive)); } else { update('terminalKeepaliveCustom', false); update('terminalKeepalive', v); } } }, h('option', { value:'inherit' }, t('继承全局（当前：') + (inheritedKeepalive ? inheritedKeepalive + t(' 秒') : t('禁用')) + t('）')), h('option', { value:'0' }, t('关闭（0）')), h('option', { value:'30' }, t('30 秒')), h('option', { value:'60' }, t('60 秒')), h('option', { value:'custom' }, t('自定义（0–3600 秒）'))), draft.terminalKeepaliveCustom ? h('span', { style:{display:'flex',alignItems:'center',gap:'6px'} }, h('input', { id:'sd-host-terminalKeepalive', className:'sd-input', type:'number', inputMode:'numeric', min:0, max:3600, step:1, value:draft.terminalKeepalive, placeholder:'0–3600', 'aria-label':t('自定义 SSH 保活间隔（秒）'), 'aria-invalid':Boolean(errors.terminalKeepalive), onChange:e => update('terminalKeepalive', e.target.value) }), t('秒')) : null, errors.terminalKeepalive ? h('span', { className:'sd-error-text', role:'alert', id:'sd-err-terminalKeepalive' }, errorText(errors.terminalKeepalive)) : null, h('small', null, t('仅对此主机覆盖；新会话使用保存时的整数秒（0 关闭，最大 3600），已有会话不变。'))),
-            h('div', { className:'sd-warn wide', role:'note' }, h('strong', null, t('新会话生效范围：') + effectiveEncoding + ' · ' + effectiveTerm + t(' · 退格 ') + effectiveBackspace + ' · ' + (Number.isFinite(effectiveKeepalive) ? (effectiveKeepalive ? t('保活 ') + effectiveKeepalive + t(' 秒') : t('关闭保活')) : t('保活待填写'))), h('p', null, t('保存后仅影响新建立的会话或重连；已打开会话保留原参数。每段 SSH 链路独立发送 OpenSSH keepalive@openssh.com，连续三次、每次最多等待 15 秒无响应就断开并保留标签供重连。编码、TERM 与退格随会话冻结。'))),
+            h('div', { className:'sd-warn wide', role:'note' }, h('strong', null, t('新会话生效范围：') + effectiveEncoding + ' · ' + effectiveTerm + t(' · 退格 ') + settingChoice(effectiveBackspace) + ' · Delete ' + settingChoice(effectiveDelete) + ' · ' + (Number.isFinite(effectiveKeepalive) ? (effectiveKeepalive ? t('保活 ') + effectiveKeepalive + t(' 秒') : t('关闭保活')) : t('保活待填写'))), h('p', null, t('保存后仅影响新建立的会话或重连；已打开会话保留原参数。每段 SSH 链路独立发送 OpenSSH keepalive@openssh.com，连续三次、每次最多等待 15 秒无响应就断开并保留标签供重连。编码、TERM 与退格随会话冻结。'))),
             h('div', { className:'sd-warn wide', role:'note' }, h('strong', null, t('凭据说明')), h('p', null, t('这些终端选项保存在本机 SQLite 的主机记录中，不包含密码、口令或私钥；不会写入全局设置，也不随内容归档导出。'))));
         } else if (tab === 'jump') {
           const choices = hosts.filter(host => !host.deletedAt && host.id !== original?.id).map(host => h('option', { key:host.id, value:host.id }, host.name + ' — ' + host.username + '@' + host.address + ':' + host.port));
@@ -14455,7 +15523,9 @@
           if (boot.phase !== "ready") return;
           const onKey = event => {
             if (event.isComposing || !rootRef.current?.getClientRects().length || document.querySelector('dialog[open],[aria-modal=true]:not([hidden])')) return;
-            if (!terminalFullscreen && (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.code === 'KeyK') {
+            const raw = settingsRef.current.values['terminal.shortcuts'];
+            const matches = id => matchesShortcut(id, event, raw);
+            if (!terminalFullscreen && matches('palette')) {
               event.preventDefault(); event.stopPropagation(); showPalette(); return;
             }
             if (event.key === 'Escape' && drawer && !event.target.matches?.('input[type=search]:not(:placeholder-shown)')) { event.preventDefault(); setDrawer(false); return; }
@@ -14465,8 +15535,7 @@
                 (event.key === 'Escape' || (event.key === 'Enter' && !event.shiftKey)))) return;
             const pane = focusedScreen();
             const controls = pane?.controls;
-            const openFind = !event.altKey && (event.code === 'KeyF' || event.key?.toLowerCase() === 'f') &&
-              ((event.ctrlKey && event.shiftKey && !event.metaKey) || (event.metaKey && !event.shiftKey && !event.ctrlKey));
+            const openFind = matches('find');
             if (controls && openFind) {
               event.preventDefault(); event.stopPropagation(); controls.openFind(); return;
             }
@@ -14475,7 +15544,7 @@
               if (event.key === 'Escape') controls.closeFind(); else controls.step(event.shiftKey ? 1 : -1);
               return;
             }
-            const fullKey = (event.ctrlKey || event.metaKey) && !event.altKey && (event.code === "Enter" || event.key === "Enter") && (event.shiftKey || (event.metaKey && !event.ctrlKey));
+            const fullKey = matches('fullscreen');
             if (fullKey) { event.preventDefault(); event.stopPropagation(); toggleTerminalFullscreen(); return; }
             if (terminalFullscreen && event.key === 'Escape') {
               if (!controls?.active) {
@@ -14485,10 +15554,32 @@
               }
               return;
             }
-            if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && !editable) {
-              if (event.code === 'KeyT') { event.preventDefault(); event.stopPropagation(); plan.showTool ? hideTool() : openTool(layout.activeTool); }
-              else if (event.code === 'KeyR') { event.preventDefault(); event.stopPropagation(); toggleLeft(); }
+            const run = action => { event.preventDefault(); event.stopPropagation(); if (!event.repeat) action(); };
+            const tab = tabsRef.current.find(item => item.key === activeTabRef.current);
+            if (tab && ['disconnected', 'failed'].includes(tab.status) && !editable &&
+                !event.target.closest?.('button,a,[role=button]') && matches('reconnect')) {
+              run(() => reconnectTab(tab)); return;
             }
+            if (editable && !event.target.closest?.('.xd-term-screen')) return;
+            if (matches('tools')) return run(() => plan.showTool ? hideTool() : openTool(layout.activeTool));
+            if (matches('servers')) return run(toggleLeft);
+            const numbered = tabsRef.current.slice(0, 9).find((_, i) => matches('tab' + (i + 1)));
+            if (numbered) return run(() => selectTab(numbered));
+            if (tab?.status !== 'connected') return;
+            const split = matches('splitRight') ? 'row' : matches('splitDown') ? 'col' : null;
+            if (split) return run(() => splitPane(tab.key, activePaneOf(tab), split));
+            const dir = ['Left', 'Right', 'Up', 'Down'].find(side => matches('pane' + side));
+            if (!dir) return;
+            const ids = paneNodeIds(normalizePaneLayout(tab.paneLayout, 'primary'));
+            const rects = ids.flatMap(id => {
+              const rect = rootRef.current.querySelector('[data-pane-id="' + id + '"]')?.getBoundingClientRect();
+              return rect?.width && rect.height ? [{ id, left: rect.left, top: rect.top, width: rect.width, height: rect.height }] : [];
+            });
+            const next = nearestPaneInDirection(rects, activePaneOf(tab), dir.toLowerCase());
+            if (next) run(() => {
+              focusPane(tab.key, next);
+              requestAnimationFrame(() => rootRef.current?.querySelector('[data-pane-id="' + next + '"] .xd-term-capture')?.focus({ preventScroll: true }));
+            });
           };
           window.addEventListener("keydown", onKey, true);
           return () => window.removeEventListener("keydown", onKey, true);
@@ -14502,7 +15593,14 @@
         const updateTab = useCallback((key, patch) => { const next = tabsRef.current.map(tab => tab.key === key ? { ...tab, ...patch } : tab); tabsRef.current = next; setTabs(next); }, []);
         const tabTerminalSettings = tab => ({ ...settingsSnap.values, ...tab?.terminalProfile,
           ...terminalPreview, displayTheme: display.theme, userThemes, savedFont, fontRevision });
-        const captureTerminalProfile = () => { const values = (settingsRef.current && settingsRef.current.values) || {}; return { 'terminal.encoding': values['terminal.encoding'] || 'utf-8', 'terminal.term': values['terminal.term'] || 'xterm-256color', 'terminal.backspaceSend': values['terminal.backspaceSend'] === 'ascii' ? 'ascii' : 'del' }; };
+        // Connect results are authoritative: they include per-host overrides and the
+        // global defaults resolved on the host at the time the connection opened.
+        const terminalProfileFor = (resolved = {}) => ({
+          'terminal.encoding': resolved.encoding || 'utf-8',
+          'terminal.term': resolved.term || 'xterm-256color',
+          'terminal.backspaceSend': resolved.backspace || 'del',
+          'terminal.deleteSend': resolved.deleteSend || 'sequence',
+        });
         const toggleSplit = tab => { if (!tab || tab.key === activeTabRef.current || tab.status !== "connected") return; setSplitTab(current => current === tab.key ? null : tab.key); if (tab.unread || tab.background) updateTab(tab.key, { unread:false, background:false }); };
         useEffect(() => {
           if (boot.phase !== 'ready') return; let cancelled = false;
@@ -14557,8 +15655,7 @@
           // history and seeds it into its replacement shell once the new session opens.
           // The terminal profile is frozen for the session's panes: splits inherit the first pane, a reconnect picks up the current settings.
           if (key === activeTabRef.current) requestShellFocus(key);
-          const terminalProfile = captureTerminalProfile();
-          updateTab(key, { hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', attemptId, sessionId:null, error:null, rawError:null, errorCode:null, reason:null, done:false, terminalProfile });
+          updateTab(key, { hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', attemptId, sessionId:null, error:null, rawError:null, errorCode:null, reason:null, done:false, terminalProfile:null });
           try {
             const body = { id:host.id, attemptId, transferKey:key, ...(host.authType === 'password' ? (secret ? { password:secret } : {}) : (secret ? { passphrase:secret } : {})) };
             const result = await api('/hosts/connect', { method:'POST', body });
@@ -14566,7 +15663,7 @@
               await api('/hosts/disconnect', { method:'POST', body:{ sessionId:result.session.sessionId } }); return { cancelled:true };
             }
             const foreground = activeTabRef.current === key;
-            updateTab(key, { status:'connected', sessionId:result.session.sessionId, execEnabled:result.session.execEnabled === true, title:result.session.title, attemptId:null, error:'', rawError:null, errorCode:null, reason:null, done:false, ...(foreground ? { unread:false, background:false } : { unread:true, background:true, done:true }) });
+            updateTab(key, { status:'connected', sessionId:result.session.sessionId, terminalProfile:terminalProfileFor(result.session.terminal), execEnabled:result.session.execEnabled === true, title:result.session.title, attemptId:null, error:'', rawError:null, errorCode:null, reason:null, done:false, ...(foreground ? { unread:false, background:false } : { unread:true, background:true, done:true }) });
             setLogin(null); pendingAttempt.current = null; notify(() => (foreground ? t('已连接 ') : t('后台已连接（未读） ')) + host.name + ' · ' + host.username + '@' + host.address + ':' + host.port, ''); await reloadCatalog(); if (remember) await saveRemembered(host, secret, true); if (managerClose.current) { managerClose.current = false; setManagerOpen(false); } return { connected:true };
           } catch (error) {
             const code = error.code || '';
@@ -14682,7 +15779,6 @@
           }));
           return { results };
         }, [api, marks]);
-        useEffect(() => { if (boot.phase !== 'ready') return; const onKey = event => { if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey || event.target.closest?.('dialog, .xd-history')) return; const dir = event.key === 'ArrowLeft' ? 'left' : event.key === 'ArrowRight' ? 'right' : event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down' : null; if (!dir) return; const tab = tabsRef.current.find(item => item.key === activeTabRef.current); if (!tab || tab.status !== 'connected') return; const ids = paneNodeIds(normalizePaneLayout(tab.paneLayout, 'primary')); if (ids.length < 2) return; const rects = []; for (const id of ids) { const el = document.querySelector('[data-pane-id="' + id + '"]'); if (!el) continue; const rect = el.getBoundingClientRect(); if (rect.width > 0 && rect.height > 0) rects.push({ id, left:rect.left, top:rect.top, width:rect.width, height:rect.height }); } const next = nearestPaneInDirection(rects, activePaneOf(tab), dir); if (!next) return; event.preventDefault(); event.stopPropagation(); focusPane(tab.key, next); requestAnimationFrame(() => { const root = document.querySelector('[data-pane-id="' + next + '"]'); const capture = root && root.querySelector('.xd-term-capture'); try { capture && capture.focus({ preventScroll:true }); } catch {} }); }; window.addEventListener('keydown', onKey, true); return () => window.removeEventListener('keydown', onKey, true); }, [boot.phase, focusPane]);
         const paneActions = { splitPane, focusPane, closePane, setRatio:setPaneRatio, equalize:equalizePanes, movePane, toggleMax:togglePaneMax, shellExit:handlePaneShellExit, paneCwd:handlePaneCwd, paneReady:handlePaneReady, reconnect:reconnectTab };
         const closeTab = tab => {
           const live = tab ? tabsRef.current.find(item => item.key === tab.key) || tab : null;
@@ -14760,6 +15856,7 @@
         if (boot.phase === "error") return h("div", { className: "sd-root", ...displayProps, ref: rootRef }, h("style", null, STYLE + STAGE2_STYLE + (window.__ShellDockExt?.STYLE || "")), h("div", { style: { padding: "24px", maxWidth: "560px" } }, h("h2", { style: { marginTop: 0, fontSize: "16px" } }, t("远港无法打开本地存档")), h("div", { className: "sd-banner error", role: "alert" }, errorText(boot.error)), h("button", { className: "sd-btn", style: { marginTop: "12px" }, onClick: () => window.location.reload() }, t("重试连接"))));
         const notices = recoveryNotices(settingsSnap.warnings.concat(layoutState.warnings || []), dismissedSettings);
         const settings = settingsSnap.values;
+        const shortcutHint = id => { const key = shortcutFor(id, settings['terminal.shortcuts']); return key ? ' · ' + key : ''; };
         const activeTool = TOOLS.find(item => item.id === layout.activeTool);
         const iconButton = (icon, title, onClick, props = {}) => h('button', { type:'button', className:'sd-iconbtn', title, 'aria-label':title, onClick, ...props }, icon === 'settings' ? h(IconGear) : actionIcon(icon));
         const markHost = (id, mark) => {
@@ -14776,10 +15873,10 @@
         const splitReady = target && !splitSession && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) === 1;
         const terminalActions = h(React.Fragment, null,
           envName(mark) && h('span', { className:'qh-env', 'data-env':mark.env }, envName(mark)),
-          activeSession && activeSession.status !== 'empty' && iconButton('search', t('查找终端输出') + ' · Ctrl+Shift+F / ⌘F', () => focusedScreen()?.controls?.openFind(), { 'data-action':'find-terminal', onMouseDown:event => event.preventDefault() }),
+          activeSession && activeSession.status !== 'empty' && iconButton('search', t('查找终端输出') + shortcutHint('find'), () => focusedScreen()?.controls?.openFind(), { 'data-action':'find-terminal', onMouseDown:event => event.preventDefault() }),
           splitReady && iconButton('splitRight', t('向右拆分分屏'), () => splitPane(activeKey, activePane, 'row'), { 'data-pane-action':'split-right' }),
           splitReady && iconButton('splitDown', t('向下拆分分屏'), () => splitPane(activeKey, activePane, 'col'), { 'data-pane-action':'split-down' }),
-          iconButton(terminalFullscreen ? 'restore' : 'maximize', terminalFullscreen ? t('退出终端全屏') : t('终端全屏'), toggleTerminalFullscreen));
+          iconButton(terminalFullscreen ? 'restore' : 'maximize', terminalFullscreen ? t('退出终端全屏') : t('终端全屏') + shortcutHint('fullscreen'), toggleTerminalFullscreen));
         const terminalZone = h(Zone, { block:'terminal', title:activeSession ? tabLabel(activeSession) : t('主会话'), subtitle:endpoint(activeSession), ariaLabel:t('中央：终端与命令输入'), icon:actionIcon('commands'), className:'sd-terminal', actions:terminalActions },
           window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, onInputReady, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, activeSession: splitSession, environment:envName(marks[splitSession.hostId]), settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, commandInsert, onInputReady, fullscreen:terminalFullscreen, maximize: !terminalFullscreen && paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
         const toolButtons = TOOLS.map(tool => {
@@ -14839,11 +15936,11 @@
               !welcome && h('div', { className:'qh-tabs' }, sessionTabs, iconButton('add', t('＋ 空白标签'), newBlank)),
               h('div', { className:'sd-actions' },
                 !welcome && !liveTabs.length && h('button', { className:'sd-btn ghost qh-home', onClick:() => showLanding(true) }, t('欢迎页')),
-                iconButton('search', t('命令面板') + ' · Ctrl+Shift+K', showPalette, { 'aria-haspopup':'dialog' }),
+                iconButton('search', t('命令面板') + shortcutHint('palette'), showPalette, { 'aria-haspopup':'dialog' }),
                 iconButton('settings', t('选项中心'), event => openSettings('general', event.currentTarget), { ref:settingsButtonRef }),
                 iconButton('more', t('更多操作'), () => setPopover(popover ? null : 'sd-layout-panel'), { 'aria-expanded':!!popover, 'aria-controls':keyboardHelp ? 'sd-keyboard-help' : 'sd-layout-panel' })),
             popover ? h("div", { className: "sd-floating" },
-              keyboardHelp ? h("section", { id: "sd-keyboard-help", className: "sd-key-help", role: "region", "aria-label": t("键盘操作帮助") }, h("h2", null, t("键盘操作")), h("ul", null, h("li", null, t("Tab / Shift+Tab：在当前界面内按顺序移动到下一个或上一个控件，Enter 或空格触发按钮。")), h("li", null, t("在连接搜索框选中主机后按 Enter 发起连接；首次连接核对中按 Tab 到“核对无误，信任并连接”，再按 Enter。")), h("li", null, t("Ctrl+Shift+K 打开命令面板；Alt+Shift+R 切换服务器，Alt+Shift+T 切换工具。")), h("li", null, t("Ctrl+Shift+F（Mac：⌘F）查找终端输出；Enter / F3 向前查找更早输出，加 Shift 反向，Esc 关闭。")), h("li", null, t("F6 切换命令栏和 Shell；↑ 打开历史，Shift+Enter 换行，多行用 Ctrl / ⌘ + Enter 发送。")), h("li", null, t("Ctrl+Shift+Enter 切换终端全屏。方向键调整分隔条，双击或按 Enter 恢复默认。")), h("li", null, t("在选项中心或存储管理中按 Esc 关闭；关闭后焦点回到打开它的按钮。终端捕获键盘时，普通 Tab / Shift+Tab 会发送给远端 Shell（补全 / 反向补全）；按 F6 释放键盘捕获，不向远端发送输入，下一次 Tab 可到命令输入和后续控件。")))) : null,
+              keyboardHelp ? h("section", { id: "sd-keyboard-help", className: "sd-key-help", role: "region", "aria-label": t("键盘操作帮助") }, h("h2", null, t("键盘操作")), h("ul", null, h("li", null, t("Tab / Shift+Tab：在当前界面内按顺序移动到下一个或上一个控件，Enter 或空格触发按钮。")), h("li", null, t("在连接搜索框选中主机后按 Enter 发起连接；首次连接核对中按 Tab 到“核对无误，信任并连接”，再按 Enter。")), h("li", null, t('命令面板') + shortcutHint('palette') + ' / ' + t('服务器') + shortcutHint('servers') + ' / ' + t('工具') + shortcutHint('tools')), h("li", null, t('查找终端输出') + shortcutHint('find') + t('；Enter / F3 查找更早输出，加 Shift 反向，Esc 关闭。')), h("li", null, t("F6 切换命令栏和 Shell；↑ 打开历史，Shift+Enter 换行，多行用 Ctrl / ⌘ + Enter 发送。")), h("li", null, t('终端全屏') + shortcutHint('fullscreen') + t('。方向键调整分隔条，双击或按 Enter 恢复默认。')), h("li", null, t("在选项中心或存储管理中按 Esc 关闭；关闭后焦点回到打开它的按钮。终端捕获键盘时，普通 Tab / Shift+Tab 会发送给远端 Shell（补全 / 反向补全）；按 F6 释放键盘捕获，不向远端发送输入，下一次 Tab 可到命令输入和后续控件。")))) : null,
               layoutPanel ? layoutControls : null
             ) : null),
             notices.important.length ? h("div", { className: "sd-banner sd-recovery-banner", role: "status" }, notices.important.map(w => hostMessage(w.message)).join("；")) : null,

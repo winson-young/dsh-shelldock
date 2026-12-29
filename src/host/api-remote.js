@@ -453,7 +453,7 @@ async function listFiles(connections, url) {
   }
 }
 
-function execRemote(client, command, { sessionId, pendingExec, timeoutMs = 30000, maxBytes = 2 * 1024 * 1024 }) {
+export function execRemote(client, command, { sessionId, pendingExec, timeoutMs = 30000, maxBytes = 2 * 1024 * 1024 }) {
   return new Promise((resolve, reject) => {
     let done = false
     let stream
@@ -756,7 +756,7 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       const id = body.terminalId || body.id
       if (typeof id !== 'string' || !id) throw fail(400, 'INVALID_TERMINAL_ID', '缺少终端 id')
       if (typeof body.data !== 'string') throw fail(400, 'INVALID_TERMINAL_INPUT', '终端输入必须是字符串')
-      terminal.input(id, body.data)
+      terminal.input(id, body.data, body.rawMouse === true)
       return send(res, 200, { ok: true }), true
     }
     if (route === '/terminal/resize') {

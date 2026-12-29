@@ -43,7 +43,7 @@ const DEFAULTS = {
   'terminal.cursorStyle': 'block',
   'terminal.encoding': 'utf-8',
   'terminal.copyOnSelect': false,
-  'terminal.rightClickPaste': true, 'terminal.commandBar': true, 'terminal.showHistory': true,
+  'terminal.rightClickAction': 'menu', 'terminal.openLinks': true, 'terminal.wheelLines': 3, 'terminal.backspaceSend': 'del', 'terminal.deleteSend': 'sequence', 'terminal.shortcuts': '', 'terminal.optionAsAlt': false, 'terminal.commandBar': true, 'terminal.showHistory': true,
   'terminal.keepaliveSeconds': 30,
   'transfer.confirmOverwrite': true,
   'transfer.concurrent': 2,
@@ -58,7 +58,7 @@ const APPLY = {
   'general.language': 'immediate', 'general.appearance': 'immediate', 'terminal.followAppearance': 'immediate',
   'general.reduceMotion': 'immediate', 'general.addressBarStyle': 'immediate', 'layout.autoSelectNewTab': 'immediate', 'layout.confirmCloseWindow': 'immediate',
   'layout.confirmCloseSession': 'immediate', 'layout.showGrid': 'immediate', 'terminal.cursorStyle': 'next-terminal',
-  'terminal.encoding': 'next-connection', 'terminal.copyOnSelect': 'immediate', 'terminal.rightClickPaste': 'immediate', 'terminal.commandBar': 'immediate', 'terminal.showHistory': 'immediate',
+  'terminal.encoding': 'next-connection', 'terminal.copyOnSelect': 'immediate', 'terminal.rightClickAction': 'next-terminal', 'terminal.openLinks': 'next-terminal', 'terminal.wheelLines': 'immediate', 'terminal.backspaceSend': 'next-connection', 'terminal.deleteSend': 'next-connection', 'terminal.commandBar': 'immediate', 'terminal.showHistory': 'immediate',
   'terminal.keepaliveSeconds': 'next-connection', 'transfer.confirmOverwrite': 'immediate', 'transfer.concurrent': 'immediate',
   'transfer.downloadDirectory': 'immediate', 'transfer.askDownloadLocation': 'immediate', 'editor.program': 'next-open', 'editor.arguments': 'next-open', 'editor.debounceMs': 'next-open',
   'monitor.refreshMs': 'immediate',
@@ -67,7 +67,7 @@ const LABELS = {
   'general.language': '界面语言', 'general.appearance': '外观', 'terminal.followAppearance': '配色跟随界面外观',
   'general.reduceMotion': '减少动效', 'general.addressBarStyle': '地址栏样式', 'layout.autoSelectNewTab': '新会话自动选中标签', 'layout.confirmCloseWindow': '关闭主窗口前确认活动会话',
   'layout.confirmCloseSession': '关闭 SSH 会话标签前确认', 'layout.showGrid': '显示区域边界', 'terminal.cursorStyle': '光标形状',
-  'terminal.encoding': '编码', 'terminal.copyOnSelect': '选中即复制', 'terminal.rightClickPaste': '右键粘贴', 'terminal.commandBar': '显示命令输入框', 'terminal.showHistory': '显示命令历史入口', 'terminal.keepaliveSeconds': '保活间隔（秒）',
+  'terminal.encoding': '编码', 'terminal.copyOnSelect': '选中即复制', 'terminal.rightClickAction': '右键操作', 'terminal.openLinks': 'Ctrl / ⌘ 单击打开链接', 'terminal.wheelLines': '滚轮行数', 'terminal.backspaceSend': '退格键', 'terminal.deleteSend': 'Delete 键', 'terminal.commandBar': '显示命令输入框', 'terminal.showHistory': '显示命令历史入口', 'terminal.keepaliveSeconds': '保活间隔（秒）',
   'transfer.confirmOverwrite': '覆盖前确认', 'transfer.concurrent': '并发传输数', 'monitor.refreshMs': '监控刷新周期',
   'transfer.downloadDirectory': '默认下载目录', 'transfer.askDownloadLocation': '每次下载时询问保存位置',
   'editor.program': '外部编辑器程序', 'editor.arguments': '外部编辑器参数模板', 'editor.debounceMs': '自动回传防抖（毫秒）',
@@ -75,7 +75,7 @@ const LABELS = {
 const GROUPS = {
   general: ['general.reduceMotion', 'general.addressBarStyle', 'general.language', 'general.appearance'],
   layout: ['layout.autoSelectNewTab', 'layout.confirmCloseWindow', 'layout.confirmCloseSession', 'layout.showGrid'],
-  terminal: ['terminal.cursorStyle', 'terminal.encoding', 'terminal.copyOnSelect', 'terminal.rightClickPaste', 'terminal.commandBar', 'terminal.showHistory', 'terminal.keepaliveSeconds', 'terminal.followAppearance'],
+  terminal: ['terminal.cursorStyle', 'terminal.encoding', 'terminal.copyOnSelect', 'terminal.rightClickAction', 'terminal.openLinks', 'terminal.wheelLines', 'terminal.backspaceSend', 'terminal.deleteSend', 'terminal.commandBar', 'terminal.showHistory', 'terminal.keepaliveSeconds', 'terminal.followAppearance'],
   transfer: ['transfer.confirmOverwrite', 'transfer.concurrent', 'transfer.downloadDirectory', 'transfer.askDownloadLocation', 'editor.program', 'editor.arguments', 'editor.debounceMs'],
   monitor: ['monitor.refreshMs'],
 }
@@ -509,7 +509,7 @@ async function saveOne(group, key, value) {
   const control = dialog.locator('[id="sd-control-' + key + '"]')
   assert.equal(await control.getAttribute('id'), 'sd-control-' + key)
   if (typeof value === 'boolean') await control.setChecked(value)
-  else if (key === 'terminal.keepaliveSeconds' || key === 'editor.debounceMs') await control.fill(String(value))
+  else if (key === 'terminal.keepaliveSeconds' || key === 'editor.debounceMs' || key === 'terminal.wheelLines') await control.fill(String(value))
   else await control.selectOption(String(value))
   await saveDialog(dialog)
   await closeSettings()
@@ -542,7 +542,7 @@ try {
   current.fixture = await startSshFixture()
   current.runtime = await startRuntime(current.store, current.fixture, dataDir)
 
-  // The catalog is the 32 live settings including Stage 04.6 download and Stage 04.7 external-editor preferences.
+  // The catalog is the 38 live settings including Stage 04.6 download and Stage 04.7 external-editor preferences.
   const initial = await bootstrap()
   assert.deepEqual(Object.keys(initial.values).sort(), Object.keys(DEFAULTS).sort(), 'only the implemented settings are returned')
   assert.deepEqual(initial.warnings, [], 'fresh store has no settings warnings')
@@ -589,7 +589,9 @@ try {
         assert.equal(await selectedTheme(), DISPLAY['terminal.' + key])
       }
       await field('followAppearance').click()
-      seenCatalog.push(...Object.keys(DISPLAY))
+      assert.equal(await dialog.locator('.sd-shortcuts [data-shortcut]').count(), 23)
+      assert.equal(await dialog.locator('[id="sd-control-terminal.optionAsAlt"]').count(), await page.evaluate(() => Number(/^mac/i.test(navigator.platform))))
+      seenCatalog.push(...Object.keys(DISPLAY), 'terminal.shortcuts', 'terminal.optionAsAlt')
     }
     for (const key of keys) {
       const control = dialog.locator('[id="sd-control-' + key + '"]')
@@ -605,9 +607,9 @@ try {
       const expectedTag = APPLY[key] === 'immediate' ? '立即生效' : APPLY[key] === 'next-terminal' ? '下一个新终端生效' : APPLY[key] === 'next-open' ? '下次打开文件生效' : '重连或新连接生效'
       assert.equal(tag, expectedTag, 'apply-boundary tag for ' + key)
       const kind = await control.evaluate(el => el.tagName === 'SELECT' ? 'select' : el.type)
-      if (key === 'terminal.keepaliveSeconds' || key === 'editor.debounceMs') {
+      if (key === 'terminal.keepaliveSeconds' || key === 'editor.debounceMs' || key === 'terminal.wheelLines') {
         assert.equal(kind, 'number')
-        assert.deepEqual(await control.evaluate(el => [el.min, el.max, el.step]), key === 'terminal.keepaliveSeconds' ? ['0', '3600', '1'] : ['100', '5000', '1'])
+        assert.deepEqual(await control.evaluate(el => [el.min, el.max, el.step]), key === 'terminal.keepaliveSeconds' ? ['0', '3600', '1'] : key === 'terminal.wheelLines' ? ['1', '20', '1'] : ['100', '5000', '1'])
         assert.equal(await control.inputValue(), String(DEFAULTS[key]))
       } else if (kind === 'select') {
         const choices = await control.locator('option').evaluateAll(options => options.map(o => o.value))
@@ -615,7 +617,10 @@ try {
           : key === 'general.language' ? ['system', 'en', 'zh-CN']
           : key === 'general.appearance' ? ['system', 'light', 'dark']
           : key === 'terminal.cursorStyle' ? ['block', 'bar', 'underline']
-          : key === 'terminal.encoding' ? ['utf-8', 'gb18030']
+          : key === 'terminal.encoding' ? ['utf-8', 'gbk', 'gb18030', 'big5', 'shift_jis', 'euc-jp', 'euc-kr', 'iso-8859-1', 'windows-1252']
+          : key === 'terminal.backspaceSend' ? ['del', 'ascii']
+          : key === 'terminal.deleteSend' ? ['sequence', 'del', 'ascii']
+          : key === 'terminal.rightClickAction' ? ['menu', 'paste', 'copy', 'smart', 'ignore']
           : key === 'transfer.concurrent' ? ['1', '2', '3', '4']
           : key === 'monitor.refreshMs' ? ['1000', '2000', '5000'] : null
         assert.ok(expectedChoices, 'select control has declared choices in catalog: ' + key)
@@ -630,8 +635,8 @@ try {
       seenCatalog.push(LABELS[key])
     }
   }
-  assert.equal(seenCatalog.length, 32)
-  console.log('PASS catalog: real options center renders the 32 settings in 5 groups, labels/choices/defaults/apply tags match; saved-value controls are SQLite-backed')
+  assert.equal(seenCatalog.length, 38)
+  console.log('PASS catalog: real options center renders the 38 settings in 5 groups, labels/choices/defaults/apply tags match; saved-value controls are SQLite-backed')
 
   const cssState = () => current.page.evaluate(() => {
     const root = document.querySelector('.sd-root')
@@ -692,30 +697,19 @@ try {
   const t1History = await getJson('/terminal/snapshot?id=' + encodeURIComponent(t1.terminalId))
   assert.ok(t1History.buffer.includes('whoami') && t1History.buffer.includes('tester'))
 
-  // terminal.rightClickPaste: default true sends clipboard through real terminal input; false neither reads nor sends; true again immediate.
+  // Right-click actions belong to the PTY. A changed default must not repurpose the active screen.
   const screen = page.locator('.xd-term-screen')
-  await page.evaluate(() => { window.__clip.readValue = 'PASTE_IMMEDIATE_TRUE_TOKEN' })
-  let reads = await page.evaluate(() => window.__clip.reads)
-  await screen.click({ button: 'right' })
-  await until(async () => (await page.evaluate(() => window.__clip.reads)) === reads + 1, 'right click reads stub clipboard')
-  await until(() => current.fixture.state.shellInput.includes('PASTE_IMMEDIATE_TRUE_TOKEN'), 'right click true reaches actual SSH shell')
-  await saveOne('terminal', 'terminal.rightClickPaste', false)
-  reads = await page.evaluate(() => window.__clip.reads)
-  const inputBeforeOff = current.fixture.state.shellInput
-  await page.evaluate(() => { window.__clip.readValue = 'PASTE_MUST_NOT_REACH_SHELL' })
-  await screen.click({ button: 'right' })
-  await sleep(320)
-  assert.equal(await page.evaluate(() => window.__clip.reads), reads, 'disabled right-click paste must not read clipboard')
-  assert.equal(current.fixture.state.shellInput, inputBeforeOff, 'disabled right-click paste must not send input')
-  await saveOne('terminal', 'terminal.rightClickPaste', true)
-  await page.evaluate(() => { window.__clip.readValue = 'PASTE_REENABLED_IMMEDIATELY' })
-  reads = await page.evaluate(() => window.__clip.reads)
-  await screen.click({ button: 'right' })
-  await until(async () => (await page.evaluate(() => window.__clip.reads)) === reads + 1, 're-enabled right click reads clipboard immediately')
-  await until(() => current.fixture.state.shellInput.includes('PASTE_REENABLED_IMMEDIATELY'), 're-enabled right click reaches actual SSH shell')
-  assert.equal((await openTerminals())[0].terminalId, t1.terminalId)
-  assert.equal((await bootstrap()).values['terminal.rightClickPaste'], true)
-  console.log('PASS terminal.rightClickPaste: default true read clipboard and wrote fixture SSH input; UI false blocked both immediately; re-enabled immediately; same terminal id')
+  const reads = await page.evaluate(() => window.__clip.reads)
+  const beforeMenu = current.fixture.state.shellInput
+  for (const action of ['paste', 'menu']) {
+    await saveOne('terminal', 'terminal.rightClickAction', action)
+    await screen.click({ button: 'right' })
+    await page.locator('.xd-mouse-menu').waitFor()
+    assert.equal(await page.evaluate(() => window.__clip.reads), reads)
+    assert.equal(current.fixture.state.shellInput, beforeMenu)
+    await page.keyboard.press('Escape')
+    assert.equal((await openTerminals())[0].terminalId, t1.terminalId)
+  }
 
   const selectTerminalText = async needle => page.evaluate(text => {
     const screen = document.querySelector('.xd-term-screen')
@@ -1097,7 +1091,7 @@ try {
   assert.deepEqual(beforeFailure.values, {
     ...DISPLAY, 'general.language': 'system', 'general.appearance': 'system', 'terminal.followAppearance': false,
     'general.addressBarStyle': 'breadcrumb', 'general.reduceMotion': true, 'layout.autoSelectNewTab': true, 'layout.confirmCloseWindow': true, 'layout.confirmCloseSession': true, 'layout.showGrid': false,
-    'terminal.cursorStyle': 'underline', 'terminal.encoding': 'utf-8', 'terminal.copyOnSelect': false, 'terminal.rightClickPaste': true, 'terminal.commandBar': true, 'terminal.showHistory': true, 'terminal.keepaliveSeconds': 0,
+    'terminal.cursorStyle': 'underline', 'terminal.encoding': 'utf-8', 'terminal.copyOnSelect': false, 'terminal.rightClickAction': 'menu', 'terminal.openLinks': true, 'terminal.wheelLines': 3, 'terminal.backspaceSend': 'del', 'terminal.deleteSend': 'sequence', 'terminal.shortcuts': '', 'terminal.optionAsAlt': false, 'terminal.commandBar': true, 'terminal.showHistory': true, 'terminal.keepaliveSeconds': 0,
     'transfer.confirmOverwrite': false, 'transfer.concurrent': 4, 'transfer.downloadDirectory': '', 'transfer.askDownloadLocation': false,
     'editor.program': '', 'editor.arguments': '{file}', 'editor.debounceMs': 500, 'monitor.refreshMs': 1000,
   })
@@ -1113,7 +1107,7 @@ try {
   assert.deepEqual(afterInvalidEnum.warnings, [])
   const cursorAfterInvalidEnum = await page.locator('.xd-term-screen').getAttribute('data-cursor-shape')
   assert.equal(cursorAfterInvalidEnum, 'underline', 'rejected enum does not alter the active terminal or its UI')
-  console.log('PASS SET-01/2 invalid enum POST: terminal.cursorStyle=sideways with valid sibling monitor.refreshMs=5000 -> HTTP 400 {code:INVALID_VALUE,message:设置值无效：terminal.cursorStyle}; revision ' + afterInvalidEnum.revision + ' and all 32 values unchanged; live cursor/UI untouched')
+  console.log('PASS SET-01/2 invalid enum POST: terminal.cursorStyle=sideways with valid sibling monitor.refreshMs=5000 -> HTTP 400 {code:INVALID_VALUE,message:设置值无效：terminal.cursorStyle}; revision ' + afterInvalidEnum.revision + ' and all 38 values unchanged; live cursor/UI untouched')
 
   // SET-01/2(B): a real SQLite write-lock failure, not an injected store fault or a CAS conflict.
   // Hold RESERVED with a second native SQLite connection; production store has busyTimeout=120ms, maxRetries=0.
@@ -1162,7 +1156,7 @@ try {
   assert.deepEqual((await openTerminals()).map(t => t.terminalId), liveTerminalIdsBeforeFailure, 'failed settings save does not reconnect/rebuild terminals')
   assert.equal(await page.locator('.xd-term-screen').getAttribute('data-cursor-shape'), 'underline')
   assert.equal(current.errors.length, requestErrorsBefore, 'failed save produces no uncaught page error')
-  console.log('PASS SET-01/2 SQLite write failure: real BEGIN IMMEDIATE lock -> POST /settings 503 STORE_BUSY; UI shows visible role=alert 未保存/修改未提交, draft (confirmOverwrite + showGrid) retained and retry enabled; persisted revision=' + rollbackBootstrap.revision + ' and all 32 values unchanged, old CSS and all 3 live terminals untouched')
+  console.log('PASS SET-01/2 SQLite write failure: real BEGIN IMMEDIATE lock -> POST /settings 503 STORE_BUSY; UI shows visible role=alert 未保存/修改未提交, draft (confirmOverwrite + showGrid) retained and retry enabled; persisted revision=' + rollbackBootstrap.revision + ' and all 38 values unchanged, old CSS and all 3 live terminals untouched')
 
   // Release the real lock, then retry the SAME dirty dialog without reopening or redoing edits.
   blocker.exec('ROLLBACK'); blocker.close(); blocker = null
@@ -1200,7 +1194,7 @@ try {
     assert.equal(Number(setRaw.run('"sideways"', 'terminal.cursorStyle').changes), 1)
     assert.equal(Number(setRaw.run('"forever"', 'terminal.keepaliveSeconds').changes), 1)
     assert.equal(Number(setRaw.run('9999', 'monitor.refreshMs').changes), 1)
-    assert.equal(Number(mutator.prepare("SELECT COUNT(*) AS n FROM settings WHERE value_json NOT IN ('null')").get().n), 32)
+    assert.equal(Number(mutator.prepare("SELECT COUNT(*) AS n FROM settings WHERE value_json NOT IN ('null')").get().n), 38)
   } finally { mutator.close() }
 
   // Real cold reopen: store tolerates per-row damage, UI surfaces every warning, defaults are live, good rows survive.
@@ -1214,7 +1208,7 @@ try {
   assert.deepEqual(recovered.values, {
     ...DISPLAY, 'general.language': 'system', 'general.appearance': 'system', 'terminal.followAppearance': false,
     'general.addressBarStyle': 'breadcrumb', 'general.reduceMotion': true, 'layout.autoSelectNewTab': true, 'layout.confirmCloseWindow': true, 'layout.confirmCloseSession': true, 'layout.showGrid': true,
-    'terminal.cursorStyle': 'block', 'terminal.encoding': 'utf-8', 'terminal.copyOnSelect': false, 'terminal.rightClickPaste': true, 'terminal.commandBar': true, 'terminal.showHistory': true, 'terminal.keepaliveSeconds': 30,
+    'terminal.cursorStyle': 'block', 'terminal.encoding': 'utf-8', 'terminal.copyOnSelect': false, 'terminal.rightClickAction': 'menu', 'terminal.openLinks': true, 'terminal.wheelLines': 3, 'terminal.backspaceSend': 'del', 'terminal.deleteSend': 'sequence', 'terminal.shortcuts': '', 'terminal.optionAsAlt': false, 'terminal.commandBar': true, 'terminal.showHistory': true, 'terminal.keepaliveSeconds': 30,
     'transfer.confirmOverwrite': true, 'transfer.concurrent': 4, 'transfer.downloadDirectory': '', 'transfer.askDownloadLocation': false,
     'editor.program': '', 'editor.arguments': '{file}', 'editor.debounceMs': 500, 'monitor.refreshMs': 2000,
   }, '4 corrupt rows independently fall back to their own defaults; 28 valid persisted values survive')
@@ -1244,7 +1238,7 @@ try {
     }
   }
   const normalizedUi = Object.fromEntries(Object.entries(uiValues).map(([k, v]) => [k, typeof DEFAULTS[k] === 'number' ? Number(v) : v]))
-  assert.deepEqual(normalizedUi, Object.fromEntries(Object.entries(recovered.values).filter(([key]) => !(key in DISPLAY))),
+  assert.deepEqual(normalizedUi, Object.fromEntries(Object.entries(recovered.values).filter(([key]) => !(key in DISPLAY) && !['terminal.shortcuts', 'terminal.optionAsAlt'].includes(key))),
     'existing dialog controls display sanitized values, not stale draft or false saved values')
   await closeSettings()
   const cssRecovered = await cssState()
@@ -1264,9 +1258,9 @@ try {
   await until(() => monitorRequestsAfterReopen.length >= 3, 'monitor requests using recovered default period', 180, 100)
   const recoveredGaps = monitorRequestsAfterReopen.slice(1, 3).map((at, i) => at - monitorRequestsAfterReopen[i])
   assert.ok(recoveredGaps.every(gap => gap >= 1600 && gap <= 2800), 'recovered monitor default 2000ms actual request gaps=' + JSON.stringify(recoveredGaps))
-  console.log('PASS SET-01/2 damaged native SQLite rows cold reopen: 4 invalid rows -> block/utf-8/keepalive30/refresh2000 independently with 4 INVALID_SETTING + 1 SETTINGS_JSON_CORRUPT warnings; revision still ' + recovered.revision + '; all 15 valid rows retained (incl. reduceMotion=true, concurrent=4, confirmOverwrite=true, confirmSession=true); persistent warning banner shows all 5 warnings; all 32 real controls show sanitized values; recovered terminal=block/utf-8/keepalive30000 and actual monitor gaps=' + JSON.stringify(recoveredGaps))
+  console.log('PASS SET-01/2 damaged native SQLite rows cold reopen: 4 invalid rows -> block/utf-8/keepalive30/refresh2000 independently with 4 INVALID_SETTING + 1 SETTINGS_JSON_CORRUPT warnings; revision still ' + recovered.revision + '; all other valid rows retained (incl. reduceMotion=true, concurrent=4, confirmOverwrite=true, confirmSession=true); persistent warning banner shows all 5 warnings; standard controls show sanitized values; recovered terminal=block/utf-8/keepalive30000 and actual monitor gaps=' + JSON.stringify(recoveredGaps))
 
-  // Repair one setting via the real UI. Saving rewrites all 32 rows (clears corrupt JSON), preserves every valid value, and updates live monitor cadence immediately.
+  // Repair one setting via the real UI. Saving rewrites all 38 rows (clears corrupt JSON), preserves every valid value, and updates live monitor cadence immediately.
   const beforeRepair = await bootstrap()
   const repairCountBefore = monitorRequestsAfterReopen.length
   const repairStartedAt = Date.now()
@@ -1286,7 +1280,7 @@ try {
   const checkDb = new DatabaseSync(dbPath, { readOnly: true })
   let repairedRows
   try { repairedRows = checkDb.prepare('SELECT key,value_json FROM settings ORDER BY key').all() } finally { checkDb.close() }
-  assert.equal(repairedRows.length, 32)
+  assert.equal(repairedRows.length, 38)
   for (const [key, expected] of Object.entries(afterSave.values)) {
     const row = repairedRows.find(item => item.key === key)
     assert.ok(row); assert.deepEqual(JSON.parse(row.value_json), expected, 'SQLite row '+key+' is valid JSON and equals API value after repair')
@@ -1294,7 +1288,7 @@ try {
   assert.equal(JSON.parse(repairedRows.find(item => item.key === 'terminal.encoding').value_json), 'utf-8')
   assert.equal(JSON.parse(repairedRows.find(item => item.key === 'monitor.refreshMs').value_json), 5000)
   assert.deepEqual(current.errors, [], 'no uncaught browser errors during recovery')
-  console.log('PASS SET-01/2 UI repair: save monitor.refreshMs=5000 -> revision ' + beforeRepair.revision + '->' + afterSave.revision + ', warnings cleared, SQLite all 32 rows valid JSON, only monitor interval changed (other 31 incl. repaired fallbacks and valid reduceMotion/concurrent/confirmOverwrite retained); live monitor resampled after ' + immediateDelay + 'ms then periods ' + JSON.stringify(repairedGaps) + '; same terminal kept')
+  console.log('PASS SET-01/2 UI repair: save monitor.refreshMs=5000 -> revision ' + beforeRepair.revision + '->' + afterSave.revision + ', warnings cleared, SQLite all 38 rows valid JSON, only monitor interval changed (other 37 incl. repaired fallbacks and valid reduceMotion/concurrent/confirmOverwrite retained); live monitor resampled after ' + immediateDelay + 'ms then periods ' + JSON.stringify(repairedGaps) + '; same terminal kept')
 
   // Unknown keys can be dismissed without hiding warnings for damaged values.
   const unknownKeys = ['general.unknown', 'custom.flag', 'custom.option', 'terminal.unknown']
@@ -1319,7 +1313,7 @@ try {
   assert.ok((await reopened.locator('.sd-recovery-banner').innerText()).includes('monitor.refreshMs'))
   assert.equal((await bootstrap()).warnings.filter(w => w.code === 'UNKNOWN_SETTING').length, unknownKeys.length)
   assert.deepEqual(current.errors, [])
-  console.log('BROWSER_STAGE01_SETTINGS_OK: SET-01/1 + SET-01/2 — 32 settings UI-backed SQLite/production services/real Chrome')
+  console.log('BROWSER_STAGE01_SETTINGS_OK: SET-01/1 + SET-01/2 — 38 settings UI-backed SQLite/production services/real Chrome')
 } catch (error) {
   console.error('BROWSER_STAGE01_SETTINGS_FAILED:', error && error.stack ? error.stack : error)
   if (current.page && !current.page.isClosed()) { console.error('PAGE URL', current.page.url()); try { console.error('PAGE ROOT', await current.page.locator('.sd-root').innerText().catch(() => '')) } catch {} }

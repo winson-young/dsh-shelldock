@@ -1,4 +1,7 @@
 /** Canonical ShellDock preferences. Shared by the SQLite store and browser bundle. */
+import { ENCODINGS } from './terminal-keys.js'
+import { validShortcuts } from './shortcuts.js'
+
 export const SETTINGS_GROUPS = Object.freeze([
   { id: 'general', title: '通用' },
   { id: 'layout', title: '布局与关闭' },
@@ -21,6 +24,17 @@ const displayRows = [
 export const DISPLAY_KEYS = Object.freeze(displayRows.map(row => row[0]))
 export const PREVIEW_KEYS = Object.freeze([...DISPLAY_KEYS, 'terminal.followAppearance'])
 
+const inputRows = [
+  ['terminal.backspaceSend', 'terminal', '退格键', 'del', ['del', 'ascii'], 'next-connection'],
+  ['terminal.deleteSend', 'terminal', 'Delete 键', 'sequence', ['sequence', 'del', 'ascii'], 'next-connection'],
+  ['terminal.rightClickAction', 'terminal', '右键操作', 'menu', ['menu', 'paste', 'copy', 'smart', 'ignore'], 'next-terminal'],
+  ['terminal.openLinks', 'terminal', 'Ctrl / ⌘ 单击打开链接', true, 'boolean', 'next-terminal'],
+  ['terminal.wheelLines', 'terminal', '滚轮行数', 3, ['integer', 1, 20], 'immediate'],
+  ['terminal.shortcuts', 'terminal', '快捷键', '', 'string', 'immediate'],
+  ['terminal.optionAsAlt', 'terminal', 'Option 作为 Alt', false, 'boolean', 'next-terminal'],
+]
+export const INPUT_KEYS = Object.freeze(inputRows.map(row => row[0]))
+
 const rows = [
   ['general.reduceMotion', 'general', '减少动效', false, 'boolean', 'immediate'],
   ['general.addressBarStyle', 'general', '地址栏样式', 'breadcrumb', ['path', 'breadcrumb'], 'immediate'],
@@ -31,9 +45,9 @@ const rows = [
   ['layout.confirmCloseSession', 'layout', '关闭 SSH 会话标签前确认', false, 'boolean', 'immediate'],
   ['layout.showGrid', 'layout', '显示区域边界', true, 'boolean', 'immediate'],
   ['terminal.cursorStyle', 'terminal', '光标形状', 'block', ['block', 'bar', 'underline'], 'next-terminal'],
-  ['terminal.encoding', 'terminal', '编码', 'utf-8', ['utf-8', 'gb18030'], 'next-connection'],
+  ['terminal.encoding', 'terminal', '编码', 'utf-8', ENCODINGS, 'next-connection'],
   ['terminal.copyOnSelect', 'terminal', '选中即复制', false, 'boolean', 'immediate'],
-  ['terminal.rightClickPaste', 'terminal', '右键粘贴', true, 'boolean', 'immediate'],
+  ...inputRows,
   ['terminal.commandBar', 'terminal', '显示命令输入框', true, 'boolean', 'immediate'],
   ['terminal.showHistory', 'terminal', '显示命令历史入口', true, 'boolean', 'immediate'],
   ['terminal.keepaliveSeconds', 'terminal', '保活间隔（秒）', 30, ['integer', 0, 3600], 'next-connection'],
@@ -87,7 +101,8 @@ export function validateSettingsPatch(input, current = DEFAULT_SETTINGS) {
   for (const [key, value] of entries) {
     const item = SETTINGS_BY_KEY.get(key)
     if (!item) throw new SettingsValidationError('UNKNOWN_SETTING', `未知设置：${key}`, key)
-    const valid = PREVIEW_KEYS.includes(key) ? validDisplayValue(key, value)
+    const valid = key === 'terminal.shortcuts' ? validShortcuts(value)
+      : PREVIEW_KEYS.includes(key) ? validDisplayValue(key, value)
       : item.type === 'boolean' ? typeof value === 'boolean'
       : item.type === 'enum' ? item.choices.includes(value)
       : item.type === 'enum-number' ? typeof value === 'number' && item.choices.includes(value)
@@ -107,6 +122,10 @@ export function sanitizePersistedSettings(raw) {
     return { value, warnings }
   }
   for (const [key, candidate] of Object.entries(raw)) {
+    if (key === 'terminal.rightClickPaste' && typeof candidate === 'boolean') {
+      if (!Object.hasOwn(raw, 'terminal.rightClickAction')) value['terminal.rightClickAction'] = candidate ? 'paste' : 'ignore'
+      continue
+    }
     if (!SETTINGS_BY_KEY.has(key)) { warnings.push({ code: 'UNKNOWN_SETTING', key, message: `已忽略未知设置：${key}` }); continue }
     try { Object.assign(value, validateSettingsPatch({ [key]: candidate }, value)) }
     catch { warnings.push({ code: 'INVALID_SETTING', key, message: `设置已损坏，${key} 已回退默认值` }) }

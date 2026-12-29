@@ -5,7 +5,8 @@ import { listTerminalThemes } from './terminal-themes.js'
 import { createHistoryService } from './history.js'
 import { listLocalFiles, listLocalPrograms, programLocations } from './local-files.js'
 import { MAX_IMPORT_BYTES } from './connection-import.js'
-import { handleRemoteApi } from './api-remote.js'
+import { createCompletionService } from './completion.js'
+import { execRemote, handleRemoteApi } from './api-remote.js'
 import { handleStorageApi } from './api-storage.js'
 import { createExternalEditorService } from './external-editor.js'
 import { createManagedWorkspace } from './managed-workspace.js'
@@ -59,6 +60,8 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
   const editorService = editor || createExternalEditorService({ connections: catalog, getSettings: () => store.settingsSnapshot().values, logger, workspace: managedWorkspace })
   const listeners = new Set(); let eventSequence = 0
   const pendingExec = new Set()
+  const complete = createCompletionService(catalog, (client, command, sessionId) =>
+    execRemote(client, command, { sessionId, pendingExec, timeoutMs: 5000, maxBytes: 2 * 1024 * 1024 }))
   const publish = (type, payload) => {
     const frame = `event: ${type}\ndata: ${JSON.stringify({ seq: ++eventSequence, ...payload })}\n\n`
     for (const client of listeners) {
@@ -138,6 +141,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
         return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅传输暂存文件接口支持 PUT' } })
       }
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅支持 GET 与 POST' } })
+      if (route === '/completion') return send(res, 200, { ok: true, ...await complete(await readJson(req, 64 * 1024)) })
       if (route.startsWith('/history/')) return send(res, 200, { ok: true, ...await history(route.slice('/history/'.length), await readJson(req, MAX_JSON)) })
       if (route === '/settings') { const body = await readJson(req, MAX_JSON); if (!isRevision(body.baseRevision)) return send(res, 400, { ok: false, error: { code: 'INVALID_REVISION', message: 'baseRevision 必须是非负整数' } }); const saved = store.saveSettings(body.values, body.baseRevision); if (transfers && typeof transfers.setConcurrency === 'function') { try { transfers.setConcurrency(saved.values['transfer.concurrent']) } catch {} } if (transfers && typeof transfers.setDownloadPreferences === 'function') { try { transfers.setDownloadPreferences({ directory: saved.values['transfer.downloadDirectory'], askDownloadLocation: saved.values['transfer.askDownloadLocation'] }) } catch {} } return send(res, 200, { ok: true, settings: saved }) }
       if (route === '/layout') { const body = await readJson(req, MAX_JSON); if (!isRevision(body.baseRevision)) return send(res, 400, { ok: false, error: { code: 'INVALID_REVISION', message: 'baseRevision 必须是非负整数' } }); return send(res, 200, { ok: true, layout: store.saveLayout(body.layout, body.baseRevision) }) }

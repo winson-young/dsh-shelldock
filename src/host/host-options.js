@@ -1,14 +1,17 @@
+import { ENCODINGS } from '../shared/terminal-keys.js'
+
 /** Host-level overrides. No secret belongs here; keepalive, jump routing and unauthenticated proxy routing are applied to new connections. */
 export const TERMINAL_OVERRIDE_CHOICES = Object.freeze({
-  encoding: Object.freeze(['inherit', 'utf-8', 'gb18030']),
+  encoding: Object.freeze(['inherit', ...ENCODINGS]),
   term: Object.freeze(['inherit', 'xterm-256color', 'xterm', 'screen-256color', 'vt100']),
   backspace: Object.freeze(['inherit', 'ascii', 'del']),
+  deleteSend: Object.freeze(['inherit', 'sequence', 'del', 'ascii']),
 })
 export const KEEPALIVE_SECONDS_MIN = 0
 export const KEEPALIVE_SECONDS_MAX = 3600
 export function isValidKeepaliveSeconds(value) { return value === 'inherit' || (Number.isInteger(value) && value >= KEEPALIVE_SECONDS_MIN && value <= KEEPALIVE_SECONDS_MAX) }
 const HOST_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
-export const DEFAULT_HOST_OPTIONS = Object.freeze({ terminal: Object.freeze({ encoding:'inherit', term:'inherit', backspace:'inherit', keepaliveSeconds:'inherit' }), jump: Object.freeze({ hostId: null }), proxy: Object.freeze({ mode:'direct' }), exec: Object.freeze({ enabled:true }) })
+export const DEFAULT_HOST_OPTIONS = Object.freeze({ terminal: Object.freeze({ encoding:'inherit', term:'inherit', backspace:'inherit', deleteSend:'inherit', keepaliveSeconds:'inherit' }), jump: Object.freeze({ hostId: null }), proxy: Object.freeze({ mode:'direct' }), exec: Object.freeze({ enabled:true }) })
 export class HostOptionsError extends Error { constructor(field, message, code = 'INVALID_TERMINAL_OVERRIDE') { super(message); this.name = 'HostOptionsError'; this.code = code; this.field = field } }
 /** Parse persisted JSON without making a corrupted optional field block the connection catalogue. */
 export function readHostOptions(raw = {}) {
@@ -74,8 +77,18 @@ function checkHostOptions(raw, { stored = false } = {}) {
 /** Resolve the next connection only. Existing sessions keep their own frozen snapshot. */
 export function resolveTerminalOptions(hostOptions, globalSettings = {}) {
   const terminal = readHostOptions(hostOptions).terminal
-  const encoding = terminal.encoding === 'inherit' ? (['utf-8','gb18030'].includes(globalSettings['terminal.encoding']) ? globalSettings['terminal.encoding'] : 'utf-8') : terminal.encoding
+  const resolve = (key, setting, fallback) => {
+    if (terminal[key] !== 'inherit') return terminal[key]
+    const value = globalSettings[setting]
+    return value !== 'inherit' && TERMINAL_OVERRIDE_CHOICES[key].includes(value) ? value : fallback
+  }
   const globalKeepalive = isValidKeepaliveSeconds(globalSettings['terminal.keepaliveSeconds']) && globalSettings['terminal.keepaliveSeconds'] !== 'inherit' ? globalSettings['terminal.keepaliveSeconds'] : 30
   const keepaliveSeconds = terminal.keepaliveSeconds === 'inherit' ? globalKeepalive : terminal.keepaliveSeconds
-  return { encoding, term:terminal.term === 'inherit' ? 'xterm-256color' : terminal.term, backspace:terminal.backspace === 'inherit' ? 'del' : terminal.backspace, keepaliveSeconds }
+  return {
+    encoding: resolve('encoding', 'terminal.encoding', 'utf-8'),
+    term: terminal.term === 'inherit' ? 'xterm-256color' : terminal.term,
+    backspace: resolve('backspace', 'terminal.backspaceSend', 'del'),
+    deleteSend: resolve('deleteSend', 'terminal.deleteSend', 'sequence'),
+    keepaliveSeconds,
+  }
 }

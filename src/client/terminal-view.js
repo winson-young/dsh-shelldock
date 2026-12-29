@@ -3,6 +3,9 @@ import { createEmulator, encodeKey } from './terminal-core.js';
 import { terminalDisplayStyle } from './terminal-display.js';
 import { createTerminalSearch, highlightSpans } from './terminal-search.js';
 import { hostMessage, t } from './i18n.js';
+import { mapTerminalKey } from '../shared/terminal-keys.js';
+import { matchesShortcut, shortcutPlatform } from '../shared/shortcuts.js';
+import { useTerminalMouse } from './terminal-mouse.js';
 import { CommandBar } from './command-bar.js';
 import { useInputReview } from './input-review.js';
 
@@ -112,11 +115,11 @@ export function terminalChannel(cache, sessionId, create) {
 // *after* earlier requests or clipboard reads finish, not just at keydown.
 export function terminalWriter(api, terminalId, isCurrent, onError) {
   let pending = Promise.resolve();
-  return (data, guard = () => true) => {
+  return (data, guard = () => true, rawMouse = false) => {
     if (!data || !isCurrent() || !guard()) return Promise.resolve(false);
     pending = pending.then(async () => {
       if (!isCurrent() || !guard()) return false;
-      try { await api('/terminal/input', { method: 'POST', body: { terminalId, data } }); return true; }
+      try { await api('/terminal/input', { method: 'POST', body: { terminalId, data, ...(rawMouse ? { rawMouse: true } : {}) } }); return true; }
       catch (err) { if (isCurrent()) onError(err); return false; }
     });
     return pending;
@@ -215,6 +218,11 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
       return api('/terminal/create', { method: 'POST', body: { sessionId, ...size, encoding: values['terminal.encoding'] || 'utf-8', term: values['terminal.term'] || 'xterm-256color', backspace: values['terminal.backspaceSend'] === 'ascii' ? 'ascii' : 'del' } });
     });
     channel.cursorShape ??= normalizeCursorShape(values['terminal.cursorStyle']);
+    // Reuse this profile when a pane remounts; only a new PTY adopts updated bindings.
+    channel.inputSettings ??= Object.fromEntries([
+      'terminal.rightClickAction', 'terminal.openLinks', 'terminal.shortcuts', 'terminal.optionAsAlt',
+      'terminal.backspaceSend', 'terminal.deleteSend',
+    ].map(key => [key, values[key]]));
     const current = () => !disposed && cache.channel === channel;
     const stop = () => {
       disposed = true; writer.current = null;
@@ -250,6 +258,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         if (term.state !== 'open') return closeWithReason(term.reason || 'closed', { message: term.message });
         const id = term.terminalId;
         channel.terminalId = id;
+        channel.encoding = term.encoding || values['terminal.encoding'] || 'utf-8';
         try { onTerminalReadyRef.current?.({ terminalId: id, paneId, sessionId }); } catch {}
         const em = channel.emulator ??= createEmulator({ cols: term.cols, rows: term.rows, scrollback: 4000, onCwd: path => { cache.cwd = path; try { onCwdRef.current?.(path); } catch {} } });
         em.resize(term.cols, term.rows, { reflow: true });
@@ -351,29 +360,33 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   };
 
   const onKeyDown = event => {
-    if (zoom.change(event)) return;
+    if (event.keyCode === 229 || event.isComposing || event.nativeEvent?.isComposing) return;
+    const input = cache.channel?.inputSettings || {};
+    const bindings = input['terminal.shortcuts'];
     const key = event.key;
-    const lower = typeof key === 'string' ? key.toLowerCase() : '';
-    if (event.ctrlKey && event.shiftKey && !event.altKey && lower === 'c') { event.preventDefault(); copySelection(); return; }
+    if (matchesShortcut('copy', event, bindings)) { event.preventDefault(); copySelection(); return; }
+    if (matchesShortcut('paste', event, bindings)) { event.preventDefault(); if (writer.current) pasteClipboard(); return; }
+    if (zoom.change(event)) return;
     if (!writer.current) return;
     // With no command bar F6 moves to the log, where Tab must be able to leave capture.
     if (event.target === screenRef.current && key === 'Tab') return;
     if (key === 'F6' && !event.ctrlKey && !event.altKey && !event.shiftKey) { event.preventDefault(); (commandRef.current || screenRef.current)?.focus(); return; }
-    if (event.ctrlKey && event.shiftKey && !event.altKey && lower === 'v') { event.preventDefault(); pasteClipboard(); return; }
-    if (event.keyCode === 229 || event.isComposing || event.nativeEvent?.isComposing || event.metaKey) return;
-    if (event.ctrlKey && !event.altKey && !event.shiftKey && lower === 'v') return; // native paste -> onPaste
-    const sequence = key === 'Backspace' && !event.ctrlKey && !event.altKey && settingsRef.current?.['terminal.backspaceSend'] === 'ascii'
-      ? '\b' : encodeKey(event, { applicationCursor: cache.channel.emulator.applicationCursor });
+    if (event.metaKey) return;
+    if (event.ctrlKey && !event.altKey && !event.shiftKey && key?.toLowerCase() === 'v') return; // native paste -> onPaste
+    const mapped = mapTerminalKey(event, input);
+    let stroke = event;
+    if (mapped === null && event.altKey && !event.ctrlKey && shortcutPlatform() === 'mac') {
+      if (input['terminal.optionAsAlt'] && /^Key[A-Z]$/.test(event.code)) {
+        const letter = event.code.slice(-1);
+        stroke = { key: event.shiftKey ? letter : letter.toLowerCase(), altKey: true };
+      } else if (!input['terminal.optionAsAlt'] && Array.from(key || '').length === 1) stroke = { key };
+    }
+    const sequence = mapped ?? encodeKey(stroke, { applicationCursor: cache.channel.emulator.applicationCursor });
     if (sequence) { event.preventDefault(); sendInput(sequence); }
   };
   const onPaste = event => {
     event.preventDefault();
     pasteToShell(event.clipboardData?.getData('text'));
-  };
-  const onMouseUp = () => { if (settingsRef.current?.['terminal.copyOnSelect']) copySelection(); };
-  const onContextMenu = event => {
-    if (!writer.current || settingsRef.current?.['terminal.rightClickPaste'] === false) return;
-    event.preventDefault(); pasteClipboard();
   };
   const hasScreen = Boolean(connected || frame);
   const active = connected && status === 'open';
@@ -446,25 +459,10 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     const grid = gridRef.current;
     if (!active && grid) grid.scrollTop = grid.scrollHeight;
   }, [active, hasScreen]);
-  R.useEffect(() => {
-    const root = screenRef.current;
-    if (!root) return;
-    // React delegates wheel events passively. Keep terminal scroll local to this pane.
-    const wheel = event => {
-      const em = cache.screen;
-      if (!em || !event.deltaY || event.ctrlKey) return;
-      const grid = gridRef.current;
-      if (!writer.current && grid && (event.deltaY < 0 ? grid.scrollTop > 0 : grid.scrollTop + grid.clientHeight < grid.scrollHeight - 1)) return;
-      event.preventDefault();
-      const before = em.scrollOffset;
-      if (em.scroll(event.deltaY > 0 ? -3 : 3) !== before) paint();
-    };
-    root.addEventListener('wheel', wheel, { passive: false });
-    return () => root.removeEventListener('wheel', wheel);
-  }, [cache, hasScreen, paint]);
-
-
   const focusInput = () => { if (!selectedText()) inputRef.current?.focus({ preventScroll: true }); };
+  const mouse = useTerminalMouse({ h, R, cache, settings: { ...settings, ...cache.channel?.inputSettings },
+    screenRef, gridRef, probeRef, writer, paint, sendInput, copySelection, pasteClipboard, selectedText,
+    focusInput, active, hasScreen, notify, openFind });
   const sessionStatus = activeSession?.status;
   const commandId = 'sd-command-input' + (secondary ? '-secondary' : '') + (commandIdSuffix ? '-' + commandIdSuffix : '');
   const name = activeSession?.customName || activeSession?.title || activeSession?.address || t('远端主机');
@@ -486,19 +484,19 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   }, focusTerminal);
   const commandBar = show => show && commandEnabled && settings?.['terminal.commandBar'] !== false && h(CommandBar, {
     h, R, api, cache, commandId, commandRef, active, destination, review, focusTerminal, sendInput,
-    sessionId, hostId: activeSession?.hostId, notify, split: onSplit, commandInsert: secondary ? null : commandInsert,
+    sessionId, paneId, hostId: activeSession?.hostId, notify, split: onSplit, commandInsert: secondary ? null : commandInsert,
     historyEnabled: settings?.['terminal.showHistory'] !== false,
   });
   if (!activeSession || sessionStatus === 'empty') {
     return h('div', { className: 'xd-term xd-term-idle' },
       h('div', { className: 'sd-screen', role: 'log', 'aria-label': t("终端状态"), tabIndex: 0 },
-        h('div', { className: 'sd-screen-hint' }, h('span', { className: 'sd-screen-prompt' }, 'shelldock:~$ '), t("从服务器列表选择主机，或按 Ctrl+Shift+K 搜索。"))),
+        h('div', { className: 'sd-screen-hint' }, h('span', { className: 'sd-screen-prompt' }, 'shelldock:~$ '), t("从服务器列表选择主机，或打开命令面板搜索。"))),
       commandBar(Boolean(commandInsert?.text) && commandEnabled));
   }
   const retry = connected ? (openFailed ? false : status === 'closed' || status === 'reconnecting') : ['failed', 'disconnected'].includes(sessionStatus);
   const message = connected ? terminalMessage(error) : sessionStatus === 'failed' ? t("连接失败：{0}", hostMessage(activeSession.rawError) || activeSession.error || t("请检查主机设置。"))
     : sessionStatus === 'disconnected' ? t("SSH 连接已断开。") : t("正在验证主机并建立 SSH 会话…");
-  const cursorShape = cache.channel?.cursorShape || 'block';
+  const cursorShape = mouse.cursorShape || cache.channel?.cursorShape || 'block';
   // Never show a previous shell's prompt as the input target of a new one.
   const visible = active && cache.screen !== cache.channel?.emulator ? null : frame;
   const cursor = visible?.cursor;
@@ -509,7 +507,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
       h('span', null, secondary ? t('对比终端') : t('主终端')),
       h('strong', null, name),
       endpoint && endpoint !== name ? h('span', null, endpoint) : null),
-    hasScreen ? h('div', { className: 'xd-term-screen sd-screen', ref: screenRef, role: 'log', 'aria-label': t("交互式终端输出"), 'data-cursor-shape': cursorShape, 'data-follow-appearance': settings?.['terminal.followAppearance'] === true, tabIndex: active ? -1 : 0, onKeyDown, onMouseUp, onContextMenu, onClick: focusInput, style: { ...display, cursor: 'text', userSelect: 'text' } },
+    hasScreen ? h('div', { className: 'xd-term-screen sd-screen', ref: screenRef, role: 'log', 'aria-label': t("交互式终端输出"), 'data-cursor-shape': cursorShape, 'data-follow-appearance': settings?.['terminal.followAppearance'] === true, tabIndex: active ? -1 : 0, onKeyDown, ...mouse.screenProps, style: { ...display, cursor: 'text', userSelect: 'text' } },
       h('div', { className: 'xd-term-lines', ref: gridRef, style: active ? undefined : { overflow: 'auto', overscrollBehavior: 'contain' } },
         h('span', { className: 'xd-term-probe', ref: probeRef, 'aria-hidden': true }),
         visible ? visible.lines.map((line, i) => h('div', { key: i, className: 'xd-term-line' }, renderSpans(h, highlightSpans(line.spans, results?.visible?.[i]))))
@@ -520,6 +518,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
       : h('div', { className: 'sd-screen', style: sessionStatus === 'connecting' ? display : undefined },
         h('div', { className: 'xd-term-placeholder', style: sessionStatus === 'connecting' ? { font: 'inherit', color: 'inherit' } : undefined },
           h('div', { className: 'xd-term-title' }, activeSession.title), !retry && message)),
+    mouse.menu,
     message && (hasScreen || retry || openFailed) ? h('div', { className: 'xd-term-status', role: 'status' },
       h('span', null, message),
       retry && onReconnect && activeSession.hostId ? h('button', { type: 'button', className: 'sd-btn', onClick: () => onReconnect(activeSession) }, t("重新连接")) : null,

@@ -5,6 +5,12 @@ import APPEARANCE from './appearance.css'
 import TERMINAL_THEME from './terminal-theme.css'
 import TERMINAL_GRID from './terminal-grid.css'
 import TERMINAL_PREFERENCES from './terminal-preferences.css'
+import { ENCODINGS } from '../shared/terminal-keys.js'
+import { shortcutFor, matchesShortcut } from '../shared/shortcuts.js'
+import { ShortcutPreferences } from './shortcut-preferences.js'
+import SHORTCUTS from './shortcut-preferences.css'
+import COMPLETION from './completion.css'
+import MOUSE from './terminal-mouse.css'
 import { TerminalPreferences } from './terminal-preferences.js'
 import { createEmulator, encodeKey } from './terminal-core.js'
 import * as Tools from './tools.js'
@@ -30,10 +36,10 @@ import { invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBr
 
 const ToolsPane = Tools.ToolsPane
 window.__ShellDockExt = Object.freeze({
-  brandIcon, SETTINGS, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, TerminalPreferences, i18n, Welcome, CommandPalette,
+  brandIcon, SETTINGS, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, ENCODINGS, shortcutFor, matchesShortcut, ShortcutPreferences, TerminalPreferences, i18n, Welcome, CommandPalette,
   EditorProgramPicker,
   MonitorPanel, TerminalPanel, ToolsPane, StoragePanel,
-  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE, COMPOSER, HISTORY, TERMINAL_GRID, TERMINAL_PREFERENCES].join('\n'),
+  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE, COMPOSER, HISTORY, TERMINAL_GRID, TERMINAL_PREFERENCES, SHORTCUTS, COMPLETION, MOUSE].join('\n'),
   invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
   formatBytes: Tools.formatBytes, formatRate: Tools.formatRate, normalizeTransfer: Tools.normalizeTransfer,
   joinRemote: Tools.joinRemote, parentRemote: Tools.parentRemote, arrayBufferToBase64: Tools.arrayBufferToBase64,

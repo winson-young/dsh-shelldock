@@ -337,8 +337,7 @@ test('fake：create 参数校验、无连接错误与公开对象形状', () => 
     assert.deepEqual({ ...defaults, terminalId: undefined, createdAt: undefined }, { terminalId: undefined, createdAt: undefined, sessionId: 's1', cols: 80, rows: 24, state: 'open', encoding: 'utf-8', seq: 0 })
     assert.match(defaults.terminalId, UUID_V4)
     assert.ok(!Number.isNaN(Date.parse(defaults.createdAt)))
-    assert.deepEqual(client.ptyRequests[0], { term: 'xterm-256color', cols: 80, rows: 24, width: 640, height: 408 })
-    assert.equal('modes' in client.ptyRequests[0], false)
+    assert.deepEqual(client.ptyRequests[0], { term: 'xterm-256color', cols: 80, rows: 24, width: 640, height: 408, modes: { VERASE: 0x7f } })
     const gb = h.service.create('s1', { encoding: 'gb18030', cols: 132, rows: 43, term: 'screen', backspace: 'ascii' })
     assert.equal(gb.encoding, 'gb18030')
     assert.equal(gb.cols, 132)
@@ -446,9 +445,9 @@ test('fake：utf-8 与 gb18030 跨块解码、解码失败回退、关闭时 flu
     assert.equal(h.service.snapshot(gb.terminalId).seq, 3)
     assert.deepEqual(gbFrames.filter(frame => frame.type === 'output' && frame.replay === false && frame.data).map(frame => frame.data), ['中', '文', 'ok\r\n'])
 
-    // gb18030 输入：ASCII/控制序列按字节原样发送，非 ASCII 码点以 '?' 代替（无 iconv 依赖）
+    // GB18030 输入：ASCII/控制序列按字节原样发送，中文按所选编码发送。
     assert.equal(h.service.input(gb.terminalId, 'ls -la\r\x1b[A中文!'), true)
-    assert.deepEqual(gbStream.writes.at(-1), Buffer.from('ls -la\r\x1b[A??!', 'latin1'))
+    assert.deepEqual(gbStream.writes.at(-1), Buffer.from('ls -la\r\x1b[A\xd6\xd0\xce\xc4!', 'latin1'))
 
     // 非 Buffer 且无法转换的输出块：忽略而不崩溃，解码器继续可用
     gbStream.emit('data', {})
@@ -707,7 +706,7 @@ test('fake：通道异步打开前 input 排队、resize 同步窗口、打开�
     const term = h.service.create('s', { cols: 80, rows: 24 })
     assert.equal(client.streams.length, 1)
     assert.equal(client.pending.length, 1)
-    assert.deepEqual(client.ptyRequests[0], { term: 'xterm-256color', cols: 80, rows: 24, width: 640, height: 408 })
+    assert.deepEqual(client.ptyRequests[0], { term: 'xterm-256color', cols: 80, rows: 24, width: 640, height: 408, modes: { VERASE: 0x7f } })
     assert.equal(h.service.input(term.terminalId, 'early\r'), true)
     assert.equal(h.service.input(term.terminalId, '排队'), true)
     assert.equal(client.streams[0].writes.length, 0)

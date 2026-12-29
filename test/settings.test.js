@@ -6,7 +6,7 @@ import { SETTINGS, SETTINGS_GROUPS, DEFAULT_SETTINGS, validateSettingsPatch, san
 
 test('settings inventory: Stage 01–07 groups and canonical items are exposed', () => {
   assert.deepEqual(SETTINGS_GROUPS.map(g => g.id), ['general', 'layout', 'terminal', 'transfer', 'monitor'])
-  assert.equal(SETTINGS.length, 32)
+  assert.equal(SETTINGS.length, 38)
   assert.equal(SETTINGS_GROUPS.length, 5)
   assert.equal(DEFAULT_SETTINGS['editor.program'], '')
   assert.equal(DEFAULT_SETTINGS['editor.arguments'], '{file}')
@@ -32,11 +32,11 @@ test('settings inventory: Stage 01–07 groups and canonical items are exposed',
   assert.throws(() => validateSettingsPatch({ 'transfer.downloadDirectory': 'x'.repeat(1025) }), e => e.code === 'INVALID_VALUE')
   assert.throws(() => validateSettingsPatch({ 'transfer.downloadDirectory': 'a\0b' }), e => e.code === 'INVALID_VALUE')
   assert.equal(validateSettingsPatch({ 'transfer.downloadDirectory': 'D:/镜像/下载' })['transfer.downloadDirectory'], 'D:/镜像/下载')
-  assert.equal(SETTINGS.find(item => item.key === 'terminal.rightClickPaste').apply, 'immediate')
+  assert.equal(SETTINGS.find(item => item.key === 'terminal.rightClickAction').apply, 'next-terminal')
   assert.deepEqual({ ...SETTINGS.find(item => item.key === 'general.addressBarStyle'), choices: [...SETTINGS.find(item => item.key === 'general.addressBarStyle').choices] }, { key: 'general.addressBarStyle', group: 'general', label: '地址栏样式', defaultValue: 'breadcrumb', type: 'enum', choices: ['path', 'breadcrumb'], apply: 'immediate' })
   assert.equal(sanitizePersistedSettings({}).value['general.addressBarStyle'], 'breadcrumb')
   assert.equal(sanitizePersistedSettings({ 'general.addressBarStyle': 'path' }).value['general.addressBarStyle'], 'path')
-  assert.equal(Object.keys(DEFAULT_SETTINGS).length, 32)
+  assert.equal(Object.keys(DEFAULT_SETTINGS).length, 38)
   assert.ok(Object.isFrozen(DEFAULT_SETTINGS))
   for (const item of SETTINGS) assert.ok(SETTINGS_GROUPS.some(g => g.id === item.group))
 })

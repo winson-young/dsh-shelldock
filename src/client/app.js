@@ -46,7 +46,7 @@
         return { unknown: [...unknown], important };
       }
       /* Kept in sync with src/shared/settings.js; tests assert equality. */
-      const { SETTINGS: SETTINGS_META, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, i18n } = window.__ShellDockExt;
+      const { SETTINGS: SETTINGS_META, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, ENCODINGS, shortcutFor, matchesShortcut, i18n } = window.__ShellDockExt;
       const { t, hostMessage } = i18n;
       // Slot metadata can be read before the workbench mounts. SQLite wins once loaded.
       i18n.setLanguage(i18n.resolveLanguage(i18n.readDisplayModes(window)["general.language"], window.navigator?.language));
@@ -251,7 +251,9 @@
 
       function settingChoice(value) {
         const labels = { system: t("跟随系统"), light: t("浅色"), dark: t("深色"), en: "English", "zh-CN": t("简体中文"),
-          path: t("完整路径"), breadcrumb: t("面包屑"), block: t("方块"), bar: t("竖线"), underline: t("下划线") };
+          path: t("完整路径"), breadcrumb: t("面包屑"), block: t("方块"), bar: t("竖线"), underline: t("下划线"),
+          menu: t('操作菜单'), paste: t('粘贴'), copy: t('复制'), smart: t('有选区时复制，否则粘贴'), ignore: t('忽略'),
+          del: 'DEL (^?)', ascii: 'BS (^H)', sequence: 'ESC [ 3 ~' };
         return labels[value] || String(value);
       }
 
@@ -269,6 +271,7 @@
         useEffect(() => { if (!open) return; setProgramPicker({ open: false, initialPath: "" }); const returnTarget = returnFocusRef.current || (document.activeElement && document.activeElement.tagName !== "BODY" ? document.activeElement : null); setEdits({}); setSaving(false); setMessage({ kind: "", text: "" }); setGroup(initialGroup || "general"); const first = dialogRef.current?.querySelector("button,select,input"); first?.focus?.(); return () => { try { if (returnTarget && returnTarget.isConnected && !returnTarget.closest("[role=dialog]")) returnTarget.focus?.(); } catch {} }; }, [open]);
         useEffect(() => { if (!open || !saving) return; const active = document.activeElement; if (!active || active === document.body || active.disabled || !dialogRef.current?.contains(active)) dialogRef.current?.focus?.(); }, [open, saving]);
         useEffect(() => { if (!open) return; const node = dialogRef.current; const onKey = event => {
+            if (event.target?.closest?.('[data-shortcut-recording]')) return;
             if (programPicker.open) {
               if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setProgramPicker({ open: false, initialPath: "" }); setTimeout(() => { try { document.getElementById("sd-editor-program-browse")?.focus?.(); } catch {} }, 0); }
               return;
@@ -309,7 +312,11 @@
                   h, R: React, settings: { ...draft, displayTheme, userThemes }, saving,
                   onChange: changes => { editValues(changes); setMessage({ kind: "", text: "" }); },
                 }),
-                groupItems.filter(item => !PREVIEW_KEYS.includes(item.key)).map(item => { const id = "sd-control-" + item.key; const val = draft[item.key]; let control; if (item.type === "boolean") control = h("input", { id, className: "sd-switch", type: "checkbox", role: "switch", checked: Boolean(val), "aria-label": t(item.label), onChange: event => update(item, event.target.checked) }); else if (item.type === "integer") { const invalid = !Number.isInteger(val) || val < item.min || val > item.max; control = h("div", { className: "sd-integer-control" }, h("input", { id, type: "number", inputMode: "numeric", min: item.min, max: item.max, step: 1, value: val === "" ? "" : String(val), "aria-label": t(item.label), "aria-invalid": invalid ? "true" : undefined, "aria-describedby": id + "-hint", onChange: event => update(item, event.target.value) }), h("span", { id: id + "-hint", className: "sd-range-hint", "aria-live": "polite" }, invalid ? item.min + "–" + item.max + t(" 的整数") : item.key === "terminal.keepaliveSeconds" ? t("0 关闭 · 默认 30 · 最大 3600") : t("默认 ") + item.defaultValue + " · " + item.min + "–" + item.max)); } else if (item.type === "string") {
+                group === 'terminal' && h(window.__ShellDockExt.ShortcutPreferences, {
+                  h, R: React, settings: draft, saving,
+                  onChange: changes => { editValues(changes); setMessage({ kind: '', text: '' }); },
+                }),
+                groupItems.filter(item => !PREVIEW_KEYS.includes(item.key) && !['terminal.shortcuts', 'terminal.optionAsAlt'].includes(item.key)).map(item => { const id = "sd-control-" + item.key; const val = draft[item.key]; let control; if (item.type === "boolean") control = h("input", { id, className: "sd-switch", type: "checkbox", role: "switch", checked: Boolean(val), "aria-label": t(item.label), onChange: event => update(item, event.target.checked) }); else if (item.type === "integer") { const invalid = !Number.isInteger(val) || val < item.min || val > item.max; control = h("div", { className: "sd-integer-control" }, h("input", { id, type: "number", inputMode: "numeric", min: item.min, max: item.max, step: 1, value: val === "" ? "" : String(val), "aria-label": t(item.label), "aria-invalid": invalid ? "true" : undefined, "aria-describedby": id + "-hint", onChange: event => update(item, event.target.value) }), h("span", { id: id + "-hint", className: "sd-range-hint", "aria-live": "polite" }, invalid ? item.min + "–" + item.max + t(" 的整数") : item.key === "terminal.keepaliveSeconds" ? t("0 关闭 · 默认 30 · 最大 3600") : t("默认 ") + item.defaultValue + " · " + item.min + "–" + item.max)); } else if (item.type === "string") {
                   const textInput = h("input", { id, className: "sd-input sd-string-setting", type: "text", maxLength: 1024, value: val, "aria-label": t(item.label), "aria-describedby": id + "-hint", autoComplete: "off", spellCheck: false, onChange: event => update(item, event.target.value) });
                   if (item.key === "editor.program") {
                     const programValue = typeof val === "string" ? val.trim() : "";
@@ -504,7 +511,7 @@
       function HostEditor({ editor, folders, hosts = [], credentialsAvailable, terminalSettings = {}, onClose, onSaved, notify, dialogRef }) {
         const initial = editor.initial || {};
         const [tab, setTab] = useState('basic');
-        const [draft, setDraft] = useState({ name: initial.name || '', address: initial.address || '', port: initial.port == null ? '22' : String(initial.port), username: initial.username || '', note: initial.note || '', folderId: initial.folderId || '', authType: initial.authType || 'password', privateKeyPath: initial.privateKeyPath || '', password: '', passphrase: '', remember: true, clearCredential: false, terminalEncoding: initial.options?.terminal?.encoding || 'inherit', terminalTerm: initial.options?.terminal?.term || 'inherit', terminalBackspace: initial.options?.terminal?.backspace || 'inherit', terminalKeepalive: String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit'), terminalKeepaliveCustom: !['inherit','0','30','60'].includes(String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit')), jumpHostId: initial.options?.jump?.hostId || '', proxyMode: initial.options?.proxy?.mode || 'direct', proxyHost: initial.options?.proxy?.host || '', proxyPort: initial.options?.proxy?.port == null ? '1080' : String(initial.options.proxy.port), execEnabled: initial.options?.exec?.enabled ?? true });
+        const [draft, setDraft] = useState({ name: initial.name || '', address: initial.address || '', port: initial.port == null ? '22' : String(initial.port), username: initial.username || '', note: initial.note || '', folderId: initial.folderId || '', authType: initial.authType || 'password', privateKeyPath: initial.privateKeyPath || '', password: '', passphrase: '', remember: true, clearCredential: false, terminalEncoding: initial.options?.terminal?.encoding || 'inherit', terminalTerm: initial.options?.terminal?.term || 'inherit', terminalBackspace: initial.options?.terminal?.backspace || 'inherit', terminalDelete: initial.options?.terminal?.deleteSend || 'inherit', terminalKeepalive: String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit'), terminalKeepaliveCustom: !['inherit','0','30','60'].includes(String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit')), jumpHostId: initial.options?.jump?.hostId || '', proxyMode: initial.options?.proxy?.mode || 'direct', proxyHost: initial.options?.proxy?.host || '', proxyPort: initial.options?.proxy?.port == null ? '1080' : String(initial.options.proxy.port), execEnabled: initial.options?.exec?.enabled ?? true });
         const [errors, setErrors] = useState({}); const [message, setMessage] = useState({ kind:'', text:'' }); const [busy, setBusy] = useState(false); const [dirty, setDirty] = useState(false); const [deletedConflict, setDeletedConflict] = useState(false); const [revisionConflict, setRevisionConflict] = useState(false); const [pickerOpen, setPickerOpen] = useState(false);
         const editing = Boolean(editor.host && !editor.copy); const original = editor.copy ? null : (editor.host || null); const source = editor.host || null; const configured = Boolean(original?.credential?.configured); const sameAuth = !source || source.authType === draft.authType;
         useEffect(() => { dialogRef.current?.focus?.(); }, []);
@@ -516,7 +523,7 @@
           let credential = { mode:'keep' };
           if (enteredSecret) credential = draft.remember && credentialsAvailable ? { mode:'set', value:enteredSecret } : { mode:'clear' };
           else if (draft.clearCredential || (credentialsAvailable && configured && sameAuth && !draft.remember)) credential = { mode:'clear' };
-          const payload = { id: source?.id || null, ...(saveAsNew ? { saveAsNew:true } : {}), ...(original && !saveAsNew ? { baseRevision: original.revision } : {}), name:draft.name, address:draft.address, port:check.port, username:draft.username, note:draft.note, folderId:draft.folderId || null, authType:draft.authType, privateKeyPath:draft.authType === 'privateKey' ? draft.privateKeyPath : null, credential, options:{ terminal:{ encoding:draft.terminalEncoding, term:draft.terminalTerm, backspace:draft.terminalBackspace, keepaliveSeconds:draft.terminalKeepalive === 'inherit' ? 'inherit' : Number(draft.terminalKeepalive) }, jump:{ hostId:draft.jumpHostId || null }, proxy:draft.proxyMode === 'direct' ? { mode:'direct' } : { mode:draft.proxyMode, host:String(draft.proxyHost || '').trim(), port:Number(draft.proxyPort) }, exec:{ enabled:Boolean(draft.execEnabled) } } };
+          const payload = { id: source?.id || null, ...(saveAsNew ? { saveAsNew:true } : {}), ...(original && !saveAsNew ? { baseRevision: original.revision } : {}), name:draft.name, address:draft.address, port:check.port, username:draft.username, note:draft.note, folderId:draft.folderId || null, authType:draft.authType, privateKeyPath:draft.authType === 'privateKey' ? draft.privateKeyPath : null, credential, options:{ terminal:{ encoding:draft.terminalEncoding, term:draft.terminalTerm, backspace:draft.terminalBackspace, deleteSend:draft.terminalDelete, keepaliveSeconds:draft.terminalKeepalive === 'inherit' ? 'inherit' : Number(draft.terminalKeepalive) }, jump:{ hostId:draft.jumpHostId || null }, proxy:draft.proxyMode === 'direct' ? { mode:'direct' } : { mode:draft.proxyMode, host:String(draft.proxyHost || '').trim(), port:Number(draft.proxyPort) }, exec:{ enabled:Boolean(draft.execEnabled) } } };
           const oneTimeSecret = enteredSecret && !(draft.remember && credentialsAvailable) ? enteredSecret : null;
           setBusy(true); setMessage({ kind:'', get text() { return t('正在保存…'); } });
           try { const result = await api('/hosts/save', { method:'POST', body:payload }); setBusy(false); setDirty(false); onSaved(result.host, Boolean(saveAsNew), false, oneTimeSecret); }
@@ -527,15 +534,18 @@
         if (tab === 'basic') body = h('div', { className:'sd-form-grid' }, field('name',t('名称 *'),{ placeholder:t('例如：生产应用服务器') }), field('folderId',t('所在文件夹'),{ options:[h('option',{key:'root',value:''},t('根目录')), ...folders.filter(f => !f.deletedAt).map(f => h('option',{key:f.id,value:f.id},folderPathNames(folders,f.id).join(' / ')))] }), field('address',t('主机地址 *'),{ wide:true, placeholder:t('主机名或 IP（IPv4 / IPv6）') }), field('port',t('端口（留空默认 22）'),{ placeholder:'22' }), field('username',t('用户名 *'),{}), field('note',t('备注'),{ wide:true, multiline:true, placeholder:t('可选。支持多行；Enter 换行，Esc 不提交。') }));
         else if (tab === 'auth') { const pwd = draft.authType === 'password'; body = h('div', { className:'sd-form-grid' }, field('authType',t('认证方式 *'),{ wide:true, options:[h('option',{key:'password',value:'password'},t('密码认证')), h('option',{key:'privateKey',value:'privateKey'},t('私钥文件'))] }), pwd ? field('password', configured && sameAuth ? t('替换密码（已保存，不回显）') : t('密码'),{ wide:true, type:'password', autoComplete:'new-password', placeholder: configured && sameAuth ? t('已保存；留空表示保持不变') : t('输入密码') }) : field('privateKeyPath',t('本机私钥文件路径 *'),{ wide:true, placeholder:t('例如 C:\\Users\\you\\.ssh\\id_ed25519 或 ~/.ssh/id_ed25519') }), pwd ? null : h('div', { className:'sd-field wide' }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, 'aria-haspopup':'dialog', onClick:() => setPickerOpen(true) }, draft.privateKeyPath ? t('更换私钥文件…') : t('选择私钥文件…')), h('small', { 'aria-live':'polite' }, draft.privateKeyPath ? t('已选文件：') + draft.privateKeyPath : t('尚未选择私钥文件'))), pwd ? null : field('passphrase', configured && sameAuth ? t('替换私钥口令（已保存，不回显）') : t('私钥口令（无口令可留空）'),{ wide:true, type:'password', autoComplete:'new-password', placeholder: configured && sameAuth ? t('已保存；留空保留仅限仍勾选记住时，取消记住会清除') : t('仅加密私钥需要') }), h('div', { className:'sd-field wide' }, h('label', { style:{display:'flex',gap:'6px',alignItems:'center'} }, h('input', { type:'checkbox', checked:draft.remember && credentialsAvailable, disabled:!credentialsAvailable, onChange:e => update('remember', e.target.checked) }), t('在 DSH 凭据服务中记住本次输入的') + (pwd ? t('密码') : t('口令')) + t('（默认勾选）')), h('small', null, credentialsAvailable ? t('勾选时仅保存于 DSH 宿主凭据服务，SQLite 与主机存档只保留主机资料，界面不回显已保存值；取消勾选时：输入的密码或口令只用于保存后立即建立的本次会话，不写入凭据服务；若未输入新值，保存时会清除已保存的旧密码或私钥口令，下次需重新输入。') : t('DSH 凭据服务当前不可用，不能保存密码或口令；仍可用于本次连接，不会降级为明文或写入 SQLite。')), configured ? h('div', { style:{display:'flex',gap:'8px',alignItems:'center',marginTop:'4px'} }, h('span', { className:'sd-saved-pill' }, t('已保存凭据')), h('button', { type:'button', className:'sd-btn ghost', onClick:() => update('clearCredential', !draft.clearCredential) }, draft.clearCredential ? t('撤销清除（保留已保存凭据）') : t('清除已保存凭据'))) : null, draft.clearCredential ? h('small', { className:'sd-error-text' }, t('保存后将删除该连接在 DSH 凭据服务中的记录；下次连接需重新输入。')) : null), pwd ? null : h('div', { className:'sd-field wide' }, h('small', null, t('支持 OpenSSH 私钥；连接时校验文件存在、格式、Unix 权限与口令。文件缺失或口令错误会停止并提示，不会改用其他身份。')))); }
         else if (tab === 'terminal') {
+          const inheritedBackspace = terminalSettings['terminal.backspaceSend'] || 'del';
+          const inheritedDelete = terminalSettings['terminal.deleteSend'] || 'sequence';
           const inheritedEncoding = terminalSettings['terminal.encoding'] || 'utf-8'; const inheritedKeepalive = terminalSettings['terminal.keepaliveSeconds'] ?? 30;
           const pick = (kind, label, choices, hint) => h('label', { className:'sd-field', key:'terminal-' + kind }, label, h('select', { id:'sd-host-terminal-' + kind, className:'sd-select', value:String(draft['terminal' + kind]), onChange:e => update('terminal' + kind, e.target.value) }, choices.map(([value,text]) => h('option', { key:String(value), value:String(value) }, text))), h('small', null, hint));
-          const effectiveEncoding = draft.terminalEncoding === 'inherit' ? inheritedEncoding : draft.terminalEncoding; const effectiveTerm = draft.terminalTerm === 'inherit' ? 'xterm-256color' : draft.terminalTerm; const effectiveBackspace = draft.terminalBackspace === 'inherit' ? 'del' : draft.terminalBackspace; const effectiveKeepalive = draft.terminalKeepalive === 'inherit' ? inheritedKeepalive : /^[0-9]+$/.test(String(draft.terminalKeepalive)) ? Number(draft.terminalKeepalive) : NaN;
+          const effectiveEncoding = draft.terminalEncoding === 'inherit' ? inheritedEncoding : draft.terminalEncoding; const effectiveTerm = draft.terminalTerm === 'inherit' ? 'xterm-256color' : draft.terminalTerm; const effectiveBackspace = draft.terminalBackspace === 'inherit' ? inheritedBackspace : draft.terminalBackspace; const effectiveDelete = draft.terminalDelete === 'inherit' ? inheritedDelete : draft.terminalDelete; const effectiveKeepalive = draft.terminalKeepalive === 'inherit' ? inheritedKeepalive : /^[0-9]+$/.test(String(draft.terminalKeepalive)) ? Number(draft.terminalKeepalive) : NaN;
           body = h('div', { className:'sd-form-grid' },
-            pick('Encoding', t('字符编码'), [['inherit',t('继承全局（当前：') + inheritedEncoding + t('）')],['utf-8','UTF-8'],['gb18030','GB18030']], t('选择“继承”时使用全局终端设置；全局设置改变只影响之后建立的新连接。')),
+            pick('Encoding', t('字符编码'), [['inherit',t('继承全局（当前：') + inheritedEncoding + t('）')],...ENCODINGS.map(value => [value,value.toUpperCase()])], t('选择“继承”时使用全局终端设置；全局设置改变只影响之后建立的新连接。')),
             pick('Term', t('TERM 类型'), [['inherit',t('继承默认（xterm-256color）')],['xterm-256color','xterm-256color'],['xterm','xterm'],['screen-256color','screen-256color'],['vt100','vt100']], t('只对该主机覆盖；复制连接会保留已选值。')),
-            pick('Backspace', t('退格键'), [['inherit',t('继承默认（del）')],['ascii',t('ASCII 退格')],['del',t('DEL（0x7f）')]], t('按主机旧终端习惯选择退格字节，不影响密码或其他输入。')),
+            pick('Backspace', t('退格键'), [['inherit',t('继承全局（当前：') + settingChoice(inheritedBackspace) + t('）')],['ascii',t('ASCII 退格')],['del',t('DEL（0x7f）')]], t('按主机旧终端习惯选择退格字节，不影响密码或其他输入。')),
+            pick('Delete', t('Delete 键'), [['inherit',t('继承全局（当前：') + settingChoice(inheritedDelete) + t('）')], ...['sequence','del','ascii'].map(value => [value,settingChoice(value)])], t('只改变无修饰键的 Delete。')),
             h('label', { className:'sd-field', key:'terminal-Keepalive' }, t('SSH 保活间隔'), h('select', { id:'sd-host-terminal-Keepalive', className:'sd-select', value:draft.terminalKeepaliveCustom ? 'custom' : String(draft.terminalKeepalive), onChange:e => { const v = e.target.value; if (v === 'custom') { update('terminalKeepaliveCustom', true); if (['inherit','0','30','60'].includes(String(draft.terminalKeepalive))) update('terminalKeepalive', String(inheritedKeepalive)); } else { update('terminalKeepaliveCustom', false); update('terminalKeepalive', v); } } }, h('option', { value:'inherit' }, t('继承全局（当前：') + (inheritedKeepalive ? inheritedKeepalive + t(' 秒') : t('禁用')) + t('）')), h('option', { value:'0' }, t('关闭（0）')), h('option', { value:'30' }, t('30 秒')), h('option', { value:'60' }, t('60 秒')), h('option', { value:'custom' }, t('自定义（0–3600 秒）'))), draft.terminalKeepaliveCustom ? h('span', { style:{display:'flex',alignItems:'center',gap:'6px'} }, h('input', { id:'sd-host-terminalKeepalive', className:'sd-input', type:'number', inputMode:'numeric', min:0, max:3600, step:1, value:draft.terminalKeepalive, placeholder:'0–3600', 'aria-label':t('自定义 SSH 保活间隔（秒）'), 'aria-invalid':Boolean(errors.terminalKeepalive), onChange:e => update('terminalKeepalive', e.target.value) }), t('秒')) : null, errors.terminalKeepalive ? h('span', { className:'sd-error-text', role:'alert', id:'sd-err-terminalKeepalive' }, errorText(errors.terminalKeepalive)) : null, h('small', null, t('仅对此主机覆盖；新会话使用保存时的整数秒（0 关闭，最大 3600），已有会话不变。'))),
-            h('div', { className:'sd-warn wide', role:'note' }, h('strong', null, t('新会话生效范围：') + effectiveEncoding + ' · ' + effectiveTerm + t(' · 退格 ') + effectiveBackspace + ' · ' + (Number.isFinite(effectiveKeepalive) ? (effectiveKeepalive ? t('保活 ') + effectiveKeepalive + t(' 秒') : t('关闭保活')) : t('保活待填写'))), h('p', null, t('保存后仅影响新建立的会话或重连；已打开会话保留原参数。每段 SSH 链路独立发送 OpenSSH keepalive@openssh.com，连续三次、每次最多等待 15 秒无响应就断开并保留标签供重连。编码、TERM 与退格随会话冻结。'))),
+            h('div', { className:'sd-warn wide', role:'note' }, h('strong', null, t('新会话生效范围：') + effectiveEncoding + ' · ' + effectiveTerm + t(' · 退格 ') + settingChoice(effectiveBackspace) + ' · Delete ' + settingChoice(effectiveDelete) + ' · ' + (Number.isFinite(effectiveKeepalive) ? (effectiveKeepalive ? t('保活 ') + effectiveKeepalive + t(' 秒') : t('关闭保活')) : t('保活待填写'))), h('p', null, t('保存后仅影响新建立的会话或重连；已打开会话保留原参数。每段 SSH 链路独立发送 OpenSSH keepalive@openssh.com，连续三次、每次最多等待 15 秒无响应就断开并保留标签供重连。编码、TERM 与退格随会话冻结。'))),
             h('div', { className:'sd-warn wide', role:'note' }, h('strong', null, t('凭据说明')), h('p', null, t('这些终端选项保存在本机 SQLite 的主机记录中，不包含密码、口令或私钥；不会写入全局设置，也不随内容归档导出。'))));
         } else if (tab === 'jump') {
           const choices = hosts.filter(host => !host.deletedAt && host.id !== original?.id).map(host => h('option', { key:host.id, value:host.id }, host.name + ' — ' + host.username + '@' + host.address + ':' + host.port));
@@ -1225,7 +1235,9 @@
           if (boot.phase !== "ready") return;
           const onKey = event => {
             if (event.isComposing || !rootRef.current?.getClientRects().length || document.querySelector('dialog[open],[aria-modal=true]:not([hidden])')) return;
-            if (!terminalFullscreen && (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.code === 'KeyK') {
+            const raw = settingsRef.current.values['terminal.shortcuts'];
+            const matches = id => matchesShortcut(id, event, raw);
+            if (!terminalFullscreen && matches('palette')) {
               event.preventDefault(); event.stopPropagation(); showPalette(); return;
             }
             if (event.key === 'Escape' && drawer && !event.target.matches?.('input[type=search]:not(:placeholder-shown)')) { event.preventDefault(); setDrawer(false); return; }
@@ -1235,8 +1247,7 @@
                 (event.key === 'Escape' || (event.key === 'Enter' && !event.shiftKey)))) return;
             const pane = focusedScreen();
             const controls = pane?.controls;
-            const openFind = !event.altKey && (event.code === 'KeyF' || event.key?.toLowerCase() === 'f') &&
-              ((event.ctrlKey && event.shiftKey && !event.metaKey) || (event.metaKey && !event.shiftKey && !event.ctrlKey));
+            const openFind = matches('find');
             if (controls && openFind) {
               event.preventDefault(); event.stopPropagation(); controls.openFind(); return;
             }
@@ -1245,7 +1256,7 @@
               if (event.key === 'Escape') controls.closeFind(); else controls.step(event.shiftKey ? 1 : -1);
               return;
             }
-            const fullKey = (event.ctrlKey || event.metaKey) && !event.altKey && (event.code === "Enter" || event.key === "Enter") && (event.shiftKey || (event.metaKey && !event.ctrlKey));
+            const fullKey = matches('fullscreen');
             if (fullKey) { event.preventDefault(); event.stopPropagation(); toggleTerminalFullscreen(); return; }
             if (terminalFullscreen && event.key === 'Escape') {
               if (!controls?.active) {
@@ -1255,10 +1266,32 @@
               }
               return;
             }
-            if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && !editable) {
-              if (event.code === 'KeyT') { event.preventDefault(); event.stopPropagation(); plan.showTool ? hideTool() : openTool(layout.activeTool); }
-              else if (event.code === 'KeyR') { event.preventDefault(); event.stopPropagation(); toggleLeft(); }
+            const run = action => { event.preventDefault(); event.stopPropagation(); if (!event.repeat) action(); };
+            const tab = tabsRef.current.find(item => item.key === activeTabRef.current);
+            if (tab && ['disconnected', 'failed'].includes(tab.status) && !editable &&
+                !event.target.closest?.('button,a,[role=button]') && matches('reconnect')) {
+              run(() => reconnectTab(tab)); return;
             }
+            if (editable && !event.target.closest?.('.xd-term-screen')) return;
+            if (matches('tools')) return run(() => plan.showTool ? hideTool() : openTool(layout.activeTool));
+            if (matches('servers')) return run(toggleLeft);
+            const numbered = tabsRef.current.slice(0, 9).find((_, i) => matches('tab' + (i + 1)));
+            if (numbered) return run(() => selectTab(numbered));
+            if (tab?.status !== 'connected') return;
+            const split = matches('splitRight') ? 'row' : matches('splitDown') ? 'col' : null;
+            if (split) return run(() => splitPane(tab.key, activePaneOf(tab), split));
+            const dir = ['Left', 'Right', 'Up', 'Down'].find(side => matches('pane' + side));
+            if (!dir) return;
+            const ids = paneNodeIds(normalizePaneLayout(tab.paneLayout, 'primary'));
+            const rects = ids.flatMap(id => {
+              const rect = rootRef.current.querySelector('[data-pane-id="' + id + '"]')?.getBoundingClientRect();
+              return rect?.width && rect.height ? [{ id, left: rect.left, top: rect.top, width: rect.width, height: rect.height }] : [];
+            });
+            const next = nearestPaneInDirection(rects, activePaneOf(tab), dir.toLowerCase());
+            if (next) run(() => {
+              focusPane(tab.key, next);
+              requestAnimationFrame(() => rootRef.current?.querySelector('[data-pane-id="' + next + '"] .xd-term-capture')?.focus({ preventScroll: true }));
+            });
           };
           window.addEventListener("keydown", onKey, true);
           return () => window.removeEventListener("keydown", onKey, true);
@@ -1272,7 +1305,14 @@
         const updateTab = useCallback((key, patch) => { const next = tabsRef.current.map(tab => tab.key === key ? { ...tab, ...patch } : tab); tabsRef.current = next; setTabs(next); }, []);
         const tabTerminalSettings = tab => ({ ...settingsSnap.values, ...tab?.terminalProfile,
           ...terminalPreview, displayTheme: display.theme, userThemes, savedFont, fontRevision });
-        const captureTerminalProfile = () => { const values = (settingsRef.current && settingsRef.current.values) || {}; return { 'terminal.encoding': values['terminal.encoding'] || 'utf-8', 'terminal.term': values['terminal.term'] || 'xterm-256color', 'terminal.backspaceSend': values['terminal.backspaceSend'] === 'ascii' ? 'ascii' : 'del' }; };
+        // Connect results are authoritative: they include per-host overrides and the
+        // global defaults resolved on the host at the time the connection opened.
+        const terminalProfileFor = (resolved = {}) => ({
+          'terminal.encoding': resolved.encoding || 'utf-8',
+          'terminal.term': resolved.term || 'xterm-256color',
+          'terminal.backspaceSend': resolved.backspace || 'del',
+          'terminal.deleteSend': resolved.deleteSend || 'sequence',
+        });
         const toggleSplit = tab => { if (!tab || tab.key === activeTabRef.current || tab.status !== "connected") return; setSplitTab(current => current === tab.key ? null : tab.key); if (tab.unread || tab.background) updateTab(tab.key, { unread:false, background:false }); };
         useEffect(() => {
           if (boot.phase !== 'ready') return; let cancelled = false;
@@ -1327,8 +1367,7 @@
           // history and seeds it into its replacement shell once the new session opens.
           // The terminal profile is frozen for the session's panes: splits inherit the first pane, a reconnect picks up the current settings.
           if (key === activeTabRef.current) requestShellFocus(key);
-          const terminalProfile = captureTerminalProfile();
-          updateTab(key, { hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', attemptId, sessionId:null, error:null, rawError:null, errorCode:null, reason:null, done:false, terminalProfile });
+          updateTab(key, { hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', attemptId, sessionId:null, error:null, rawError:null, errorCode:null, reason:null, done:false, terminalProfile:null });
           try {
             const body = { id:host.id, attemptId, transferKey:key, ...(host.authType === 'password' ? (secret ? { password:secret } : {}) : (secret ? { passphrase:secret } : {})) };
             const result = await api('/hosts/connect', { method:'POST', body });
@@ -1336,7 +1375,7 @@
               await api('/hosts/disconnect', { method:'POST', body:{ sessionId:result.session.sessionId } }); return { cancelled:true };
             }
             const foreground = activeTabRef.current === key;
-            updateTab(key, { status:'connected', sessionId:result.session.sessionId, execEnabled:result.session.execEnabled === true, title:result.session.title, attemptId:null, error:'', rawError:null, errorCode:null, reason:null, done:false, ...(foreground ? { unread:false, background:false } : { unread:true, background:true, done:true }) });
+            updateTab(key, { status:'connected', sessionId:result.session.sessionId, terminalProfile:terminalProfileFor(result.session.terminal), execEnabled:result.session.execEnabled === true, title:result.session.title, attemptId:null, error:'', rawError:null, errorCode:null, reason:null, done:false, ...(foreground ? { unread:false, background:false } : { unread:true, background:true, done:true }) });
             setLogin(null); pendingAttempt.current = null; notify(() => (foreground ? t('已连接 ') : t('后台已连接（未读） ')) + host.name + ' · ' + host.username + '@' + host.address + ':' + host.port, ''); await reloadCatalog(); if (remember) await saveRemembered(host, secret, true); if (managerClose.current) { managerClose.current = false; setManagerOpen(false); } return { connected:true };
           } catch (error) {
             const code = error.code || '';
@@ -1452,7 +1491,6 @@
           }));
           return { results };
         }, [api, marks]);
-        useEffect(() => { if (boot.phase !== 'ready') return; const onKey = event => { if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey || event.target.closest?.('dialog, .xd-history')) return; const dir = event.key === 'ArrowLeft' ? 'left' : event.key === 'ArrowRight' ? 'right' : event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down' : null; if (!dir) return; const tab = tabsRef.current.find(item => item.key === activeTabRef.current); if (!tab || tab.status !== 'connected') return; const ids = paneNodeIds(normalizePaneLayout(tab.paneLayout, 'primary')); if (ids.length < 2) return; const rects = []; for (const id of ids) { const el = document.querySelector('[data-pane-id="' + id + '"]'); if (!el) continue; const rect = el.getBoundingClientRect(); if (rect.width > 0 && rect.height > 0) rects.push({ id, left:rect.left, top:rect.top, width:rect.width, height:rect.height }); } const next = nearestPaneInDirection(rects, activePaneOf(tab), dir); if (!next) return; event.preventDefault(); event.stopPropagation(); focusPane(tab.key, next); requestAnimationFrame(() => { const root = document.querySelector('[data-pane-id="' + next + '"]'); const capture = root && root.querySelector('.xd-term-capture'); try { capture && capture.focus({ preventScroll:true }); } catch {} }); }; window.addEventListener('keydown', onKey, true); return () => window.removeEventListener('keydown', onKey, true); }, [boot.phase, focusPane]);
         const paneActions = { splitPane, focusPane, closePane, setRatio:setPaneRatio, equalize:equalizePanes, movePane, toggleMax:togglePaneMax, shellExit:handlePaneShellExit, paneCwd:handlePaneCwd, paneReady:handlePaneReady, reconnect:reconnectTab };
         const closeTab = tab => {
           const live = tab ? tabsRef.current.find(item => item.key === tab.key) || tab : null;
@@ -1530,6 +1568,7 @@
         if (boot.phase === "error") return h("div", { className: "sd-root", ...displayProps, ref: rootRef }, h("style", null, STYLE + STAGE2_STYLE + (window.__ShellDockExt?.STYLE || "")), h("div", { style: { padding: "24px", maxWidth: "560px" } }, h("h2", { style: { marginTop: 0, fontSize: "16px" } }, t("远港无法打开本地存档")), h("div", { className: "sd-banner error", role: "alert" }, errorText(boot.error)), h("button", { className: "sd-btn", style: { marginTop: "12px" }, onClick: () => window.location.reload() }, t("重试连接"))));
         const notices = recoveryNotices(settingsSnap.warnings.concat(layoutState.warnings || []), dismissedSettings);
         const settings = settingsSnap.values;
+        const shortcutHint = id => { const key = shortcutFor(id, settings['terminal.shortcuts']); return key ? ' · ' + key : ''; };
         const activeTool = TOOLS.find(item => item.id === layout.activeTool);
         const iconButton = (icon, title, onClick, props = {}) => h('button', { type:'button', className:'sd-iconbtn', title, 'aria-label':title, onClick, ...props }, icon === 'settings' ? h(IconGear) : actionIcon(icon));
         const markHost = (id, mark) => {
@@ -1546,10 +1585,10 @@
         const splitReady = target && !splitSession && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) === 1;
         const terminalActions = h(React.Fragment, null,
           envName(mark) && h('span', { className:'qh-env', 'data-env':mark.env }, envName(mark)),
-          activeSession && activeSession.status !== 'empty' && iconButton('search', t('查找终端输出') + ' · Ctrl+Shift+F / ⌘F', () => focusedScreen()?.controls?.openFind(), { 'data-action':'find-terminal', onMouseDown:event => event.preventDefault() }),
+          activeSession && activeSession.status !== 'empty' && iconButton('search', t('查找终端输出') + shortcutHint('find'), () => focusedScreen()?.controls?.openFind(), { 'data-action':'find-terminal', onMouseDown:event => event.preventDefault() }),
           splitReady && iconButton('splitRight', t('向右拆分分屏'), () => splitPane(activeKey, activePane, 'row'), { 'data-pane-action':'split-right' }),
           splitReady && iconButton('splitDown', t('向下拆分分屏'), () => splitPane(activeKey, activePane, 'col'), { 'data-pane-action':'split-down' }),
-          iconButton(terminalFullscreen ? 'restore' : 'maximize', terminalFullscreen ? t('退出终端全屏') : t('终端全屏'), toggleTerminalFullscreen));
+          iconButton(terminalFullscreen ? 'restore' : 'maximize', terminalFullscreen ? t('退出终端全屏') : t('终端全屏') + shortcutHint('fullscreen'), toggleTerminalFullscreen));
         const terminalZone = h(Zone, { block:'terminal', title:activeSession ? tabLabel(activeSession) : t('主会话'), subtitle:endpoint(activeSession), ariaLabel:t('中央：终端与命令输入'), icon:actionIcon('commands'), className:'sd-terminal', actions:terminalActions },
           window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, onInputReady, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, activeSession: splitSession, environment:envName(marks[splitSession.hostId]), settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, commandInsert, onInputReady, fullscreen:terminalFullscreen, maximize: !terminalFullscreen && paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
         const toolButtons = TOOLS.map(tool => {
@@ -1609,11 +1648,11 @@
               !welcome && h('div', { className:'qh-tabs' }, sessionTabs, iconButton('add', t('＋ 空白标签'), newBlank)),
               h('div', { className:'sd-actions' },
                 !welcome && !liveTabs.length && h('button', { className:'sd-btn ghost qh-home', onClick:() => showLanding(true) }, t('欢迎页')),
-                iconButton('search', t('命令面板') + ' · Ctrl+Shift+K', showPalette, { 'aria-haspopup':'dialog' }),
+                iconButton('search', t('命令面板') + shortcutHint('palette'), showPalette, { 'aria-haspopup':'dialog' }),
                 iconButton('settings', t('选项中心'), event => openSettings('general', event.currentTarget), { ref:settingsButtonRef }),
                 iconButton('more', t('更多操作'), () => setPopover(popover ? null : 'sd-layout-panel'), { 'aria-expanded':!!popover, 'aria-controls':keyboardHelp ? 'sd-keyboard-help' : 'sd-layout-panel' })),
             popover ? h("div", { className: "sd-floating" },
-              keyboardHelp ? h("section", { id: "sd-keyboard-help", className: "sd-key-help", role: "region", "aria-label": t("键盘操作帮助") }, h("h2", null, t("键盘操作")), h("ul", null, h("li", null, t("Tab / Shift+Tab：在当前界面内按顺序移动到下一个或上一个控件，Enter 或空格触发按钮。")), h("li", null, t("在连接搜索框选中主机后按 Enter 发起连接；首次连接核对中按 Tab 到“核对无误，信任并连接”，再按 Enter。")), h("li", null, t("Ctrl+Shift+K 打开命令面板；Alt+Shift+R 切换服务器，Alt+Shift+T 切换工具。")), h("li", null, t("Ctrl+Shift+F（Mac：⌘F）查找终端输出；Enter / F3 向前查找更早输出，加 Shift 反向，Esc 关闭。")), h("li", null, t("F6 切换命令栏和 Shell；↑ 打开历史，Shift+Enter 换行，多行用 Ctrl / ⌘ + Enter 发送。")), h("li", null, t("Ctrl+Shift+Enter 切换终端全屏。方向键调整分隔条，双击或按 Enter 恢复默认。")), h("li", null, t("在选项中心或存储管理中按 Esc 关闭；关闭后焦点回到打开它的按钮。终端捕获键盘时，普通 Tab / Shift+Tab 会发送给远端 Shell（补全 / 反向补全）；按 F6 释放键盘捕获，不向远端发送输入，下一次 Tab 可到命令输入和后续控件。")))) : null,
+              keyboardHelp ? h("section", { id: "sd-keyboard-help", className: "sd-key-help", role: "region", "aria-label": t("键盘操作帮助") }, h("h2", null, t("键盘操作")), h("ul", null, h("li", null, t("Tab / Shift+Tab：在当前界面内按顺序移动到下一个或上一个控件，Enter 或空格触发按钮。")), h("li", null, t("在连接搜索框选中主机后按 Enter 发起连接；首次连接核对中按 Tab 到“核对无误，信任并连接”，再按 Enter。")), h("li", null, t('命令面板') + shortcutHint('palette') + ' / ' + t('服务器') + shortcutHint('servers') + ' / ' + t('工具') + shortcutHint('tools')), h("li", null, t('查找终端输出') + shortcutHint('find') + t('；Enter / F3 查找更早输出，加 Shift 反向，Esc 关闭。')), h("li", null, t("F6 切换命令栏和 Shell；↑ 打开历史，Shift+Enter 换行，多行用 Ctrl / ⌘ + Enter 发送。")), h("li", null, t('终端全屏') + shortcutHint('fullscreen') + t('。方向键调整分隔条，双击或按 Enter 恢复默认。')), h("li", null, t("在选项中心或存储管理中按 Esc 关闭；关闭后焦点回到打开它的按钮。终端捕获键盘时，普通 Tab / Shift+Tab 会发送给远端 Shell（补全 / 反向补全）；按 F6 释放键盘捕获，不向远端发送输入，下一次 Tab 可到命令输入和后续控件。")))) : null,
               layoutPanel ? layoutControls : null
             ) : null),
             notices.important.length ? h("div", { className: "sd-banner sd-recovery-banner", role: "status" }, notices.important.map(w => hostMessage(w.message)).join("；")) : null,

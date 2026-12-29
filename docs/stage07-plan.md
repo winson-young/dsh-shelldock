@@ -1,6 +1,6 @@
 # Stage 07 · 终端体验与操作效率
 
-**2026-12-29 · V1.0 / P0 · 07.1–07.3 已实现，下一批 07.4。** [前置可靠性复核](release-gates.md)与[隔离回环验证](implementation.md)已有结果。下表是验收口径，不表示真实桌面已全部通过。
+**2026-12-29 · V1.0 / P0 · 07.1–07.4 已实现，下一批 07.5。** [前置可靠性复核](release-gates.md)与[隔离回环验证](implementation.md)已有结果。下表是验收口径，不表示真实桌面已全部通过。
 
 [产品路线](roadmap.md) · [开发旅程第七站](shelldock-journey.html#stage-07) · [第六站已交付能力](stage06-status.md) · [原始验收](requirements/acceptance.md)
 
@@ -36,10 +36,12 @@
 
 | 范围 | 交互和验收重点 |
 | --- | --- |
-| [TERM-05](requirements/acceptance.md#term-05) 命令栏补全 | 从旧 Stage 14 提前。只在命令输入框触发，优先路径补全，终端 `Tab` 仍交给 Shell。中文、空格可正确插入，控制字符不可插入；无 SFTP 时允许直接输入。 |
-| [TERM-10](requirements/acceptance.md#term-10) 编码与按键 | [终端服务](../src/host/terminal.js)已有 UTF-8、GB18030 流式解码，但 GB18030 输入仍将非 ASCII 字符替换为 `?`。补齐双向中文、分片输出、退格与 Delete 映射，设置改变不得破坏现有会话。 |
-| [TERM-11](requirements/acceptance.md#term-11) 光标与鼠标 | 已有三种光标、选中复制与右键粘贴。补 URL/路径识别、选区菜单、滚轮与鼠标接管，验证 Vim 等程序仍可用。选区可交给第九站的快捷命令收藏入口，不直接执行。 |
-| [TERM-12](requirements/acceptance.md#term-12) 快捷键 | 已有固定快捷键；补查看、修改、冲突检测、保留键和复位。明确立即生效或重连生效，验证焦点切换、系统保留键与 Shell 控制键不冲突。 |
+| [TERM-05](requirements/acceptance.md#term-05) 命令栏补全 | 已实现光标处 Tab、SFTP 路径与命令名候选、目录续查、特殊字符转义和危险名称禁用。每次最多 2,000 项并提示余数。相对目录用 OSC 7 → 本分屏文件面板 → SFTP 登录目录；无可靠 Shell PID 映射时不猜其他分屏的路径。 |
+| [TERM-10](requirements/acceptance.md#term-10) 编码与按键 | [终端服务](../src/host/terminal.js)支持九种编码双向收发、跨包解码和 PTY `VERASE` 请求。主机覆盖优先；编码、退格和 Delete 只在新连接或重连后更新。真实远端 `stty -a` 待核对。 |
+| [TERM-11](requirements/acceptance.md#term-11) 光标与鼠标 | 已实现三种光标和程序复位、五种右键策略、选区菜单、链接及路径识别、滚轮、鼠标接管和 Shift 旁路。选中复制和滚轮保存即生效，其余默认值在新终端生效。实际 Vim 交互待验。 |
+| [TERM-12](requirements/acceptance.md#term-12) 快捷键 | 已实现 23 项操作的录制、冲突确认、保留键提示与复位。窗口键保存即用；复制、粘贴和 macOS Option 开关按新终端应用。真实 Mac 键盘与系统保留键待验。 |
+
+**隔离验证**：三个分屏、真实 SSH/SFTP 回环；补全时未向 Shell 写入，GBK 中文实际往返字节、同会话键位保留、右键菜单与 SGR 鼠标切换见[实现记录](implementation.md)。未将原始 AC 标为桌面签收。
 
 ## 07.5 · 终端质量专项
 

@@ -166,6 +166,9 @@ class TerminalEmulator {
   get applicationCursor() { return this._applicationCursor; }
   get applicationCursorMode() { return this._applicationCursor; }
   get cursorVisible() { return this._cursorVisible; }
+  get cursorShape() { return this._cursorShape; }
+  get mouseMode() { return this._mouseMode; }
+  get mouseEncoding() { return this._mouseEncoding; }
   get scrollOffset() { return this._scrollOffset; }
   get scrollbackLength() { return this._scrollback.length; }
   get bracketedPasteMode() { return this._bracketedPaste; }
@@ -176,6 +179,9 @@ class TerminalEmulator {
     switch (name) {
       case 'applicationCursor': case 'applicationCursorMode': case 'decckm': return this._applicationCursor;
       case 'cursorVisible': return this._cursorVisible;
+      case 'cursorShape': return this._cursorShape;
+      case 'mouseMode': return this._mouseMode;
+      case 'mouseEncoding': return this._mouseEncoding;
       case 'origin': case 'originMode': return this._originMode;
       case 'autoWrap': return this._autoWrap;
       case 'insert': case 'insertMode': return this._insertMode;
@@ -201,6 +207,7 @@ class TerminalEmulator {
     this._cwd = '';
     this._scrollback = [];
     this._resizeWraps = new WeakMap();
+    this._softWraps = new WeakMap();
     this._historyHead = 0;
     this._unread = 0;
     this._reading = false;
@@ -213,6 +220,7 @@ class TerminalEmulator {
     this._autoWrap = true;
     this._insertMode = false;
     this._bracketedPaste = false;
+    this._resetPointerModes();
     this._savedMain = null;
     this._alt = null;
     this._state = 'ground';
@@ -551,7 +559,18 @@ class TerminalEmulator {
 
   // ---- CSI dispatch ----------------------------------------------------
 
+  _resetPointerModes() {
+    this._cursorShape = ''; // Empty means the pane default, not necessarily a block.
+    this._mouseMode = 0;
+    this._mouseEncoding = 0;
+  }
+
   _handleCsi(buf, final) {
+    if (final === 'q' && /^[0-6]? $/.test(buf)) { // DECSCUSR: Ps SP q
+      this._cursorShape = ['', 'block', 'block', 'underline', 'underline', 'bar', 'bar'][Number(buf)];
+      return;
+    }
+    if (final === 'p' && buf === '!') { this._resetPointerModes(); return; } // DECSTR
     let prefix = '';
     let rest = buf;
     if (rest.length > 0) {
@@ -882,6 +901,39 @@ class TerminalEmulator {
   get firstVisibleRow() { return this._alternate ? 0 : this._historyHead - this._scrollOffset; }
   get unreadLines() { return this._alternate ? 0 : this._unread; }
 
+  // Resolve a visible cell to a UTF-16 offset. Only follow actual adjacent
+  // soft breaks, never infer a continuation just because the row is full.
+  textAtCell(x, y) {
+    if (!Number.isInteger(x) || !Number.isInteger(y)) return null;
+    if (x < 0 || x >= this._cols || y < 0 || y >= this._rows) return null;
+    const history = this._alternate ? 0 : this._scrollback.length;
+    const at = i => i < history ? this._scrollback[i] : this._screen.lines[i - history];
+    const wrap = i => {
+      const row = at(i);
+      const link = this._softWraps.get(row) || this._resizeWraps.get(row);
+      return link && link.next === at(i + 1) ? link : null;
+    };
+    const target = history - this._scrollOffset + y;
+    let start = target;
+    while (start > 0 && wrap(start - 1)) {
+      start--;
+      if ((target - start) * this._cols > 8192) return null;
+    }
+    let text = '', offset = -1;
+    for (let i = start; ; i++) {
+      const row = at(i), link = wrap(i);
+      for (let col = 0; col < (link?.used ?? row.length); col++) {
+        const cell = row[col];
+        if (!cell.width) continue;
+        if (i === target && x >= col && x < col + cell.width) offset = text.length;
+        text += cell.text;
+        if (text.length > 8192) return null; // Never open a truncated URL.
+      }
+      if (!link) break;
+    }
+    return offset < 0 ? null : { text, offset };
+  }
+
   forEachSearchRow(visit) {
     const text = row => this._rowToText(row);
     if (!this._alternate) {
@@ -975,18 +1027,24 @@ class TerminalEmulator {
     this._printGlyph(ch, wide ? 2 : 1, this._screen.pen);
   }
 
+  _softWrap(used) {
+    const s = this._screen, row = s.lines[s.cursor.y];
+    s.cursor.x = 0; this._index();
+    this._softWraps.set(row, { used, next: s.lines[s.cursor.y] });
+  }
+
   _printGlyph(ch, width, style) {
     const cols = this._cols;
     if (width === 2 && cols < 2) width = 1;
     const s = this._screen;
     // Delayed wrap: a character written to the last column sets pendingWrap; only the NEXT printable character wraps.
     if (s.pendingWrap) {
-      if (this._autoWrap) { s.cursor.x = 0; this._index(); }
+      if (this._autoWrap) this._softWrap(cols);
       s.pendingWrap = false;
     }
     // A double-width character never straddles the right edge: move to the next line first.
     if (width === 2 && s.cursor.x + width > cols) {
-      if (this._autoWrap) { s.cursor.x = 0; this._index(); }
+      if (this._autoWrap) this._softWrap(s.cursor.x);
       else width = 1;
     }
     if (this._insertMode) this._shiftRightForInsert(width);
@@ -1050,6 +1108,12 @@ class TerminalEmulator {
           if (!set) this._screen.pendingWrap = false;
           break;
         case 25: this._cursorVisible = set; break; // DECTCEM
+        case 9: case 1000: case 1002: case 1003: // press only, normal, drag, any motion
+          if (set || this._mouseMode === raw) this._mouseMode = set ? raw : 0;
+          break;
+        case 1005: case 1006: case 1015: // UTF-8, SGR, urxvt
+          if (set || this._mouseEncoding === raw) this._mouseEncoding = set ? raw : 0;
+          break;
         case 47:
         case 1047:
         case 1049: // alternate screen buffer (1049 also saves/restores cursor and modes via _savedMain)
@@ -1074,6 +1138,9 @@ class TerminalEmulator {
       autoWrap: this._autoWrap,
       insertMode: this._insertMode,
       bracketedPaste: this._bracketedPaste,
+      cursorShape: this._cursorShape,
+      mouseMode: this._mouseMode,
+      mouseEncoding: this._mouseEncoding,
       scrollOffset: this._scrollOffset,
     };
     const alt = this._makeScreen();
@@ -1097,6 +1164,9 @@ class TerminalEmulator {
     this._autoWrap = saved.autoWrap;
     this._insertMode = saved.insertMode;
     this._bracketedPaste = saved.bracketedPaste;
+    this._cursorShape = saved.cursorShape;
+    this._mouseMode = saved.mouseMode;
+    this._mouseEncoding = saved.mouseEncoding;
     this._scrollOffset = Math.max(0, Math.min(this._scrollback.length, saved.scrollOffset));
     this._savedMain = null;
   }

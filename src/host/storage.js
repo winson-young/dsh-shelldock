@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
-import { SETTINGS, DISPLAY_KEYS, validateSettingsPatch, sanitizePersistedSettings } from '../shared/settings.js'
+import { SETTINGS, INPUT_KEYS, DISPLAY_KEYS, validateSettingsPatch, sanitizePersistedSettings } from '../shared/settings.js'
 import { scanSecrets, redactSecrets, assertNoSecrets, SecretLeakError, SECRET_REDACTION } from './storage-secrets.js'
 import { encryptSyncPayload, decryptSyncPayload, isSyncEnvelope, SyncCryptoError, validateConflictPolicy, resolveSyncConflict, SYNC_ENVELOPE_FORMAT, SYNC_ENVELOPE_VERSION, SYNC_KEY_BYTES, SYNC_ALGORITHM, SYNC_NONCE_BYTES, SYNC_TAG_BYTES, SYNC_CONFLICT_POLICIES } from './sync-crypto.js'
 
@@ -251,6 +251,7 @@ export class ShellDockStore {
     return this._tx(() => {
       const inside = this.settingsSnapshot(); if (baseRevision !== undefined && baseRevision !== inside.revision) throw new ShellDockStorageError('REVISION_CONFLICT', '设置已在其他窗口更新，请重新载入后再保存')
       const stmt = this.db.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at')
+      this.db.prepare("DELETE FROM settings WHERE key='terminal.rightClickPaste'").run()
       for (const item of SETTINGS) stmt.run(item.key, JSON.stringify(effective[item.key]), stamp)
       const next = inside.revision + 1; this._setMeta('settings_revision', next)
       this._audit('settings.save', { revision: next })
@@ -780,8 +781,10 @@ export function verifyBackupFile(file) {
     const settingKeys = new Set(db.prepare('SELECT key FROM settings').all().map(row => row.key))
     // Only accept exact older v4 inventories, never an incomplete feature group.
     const missing = SETTINGS.filter(item => !settingKeys.has(item.key)).map(item => item.key)
-    const olderKeys = [...DISPLAY_KEYS, 'terminal.commandBar', 'terminal.showHistory']
-    const legacy = [DISPLAY_KEYS, olderKeys].some(keys => keys.length === missing.length && keys.every(key => missing.includes(key)))
+    const beforeDisplay = [...INPUT_KEYS, ...DISPLAY_KEYS]
+    const beforeHistory = [...beforeDisplay, 'terminal.commandBar', 'terminal.showHistory']
+    const legacy = settingKeys.has('terminal.rightClickPaste') && [INPUT_KEYS, beforeDisplay, beforeHistory]
+      .some(keys => keys.length === missing.length && keys.every(key => missing.includes(key)))
     if (missing.length && !legacy) return { ok: false, reason: '设置记录不完整' }
     const blobStmt = db.prepare('SELECT data, size_bytes FROM blobs WHERE hash=?'); let checkedBlobs = 0
     for (const row of db.prepare('SELECT hash, size_bytes, data FROM blobs').all()) { const data = row.data; if (!(data instanceof Uint8Array)) return { ok: false, reason: `blob ${row.hash} 数据无效` }; const buf = Buffer.from(data.buffer, data.byteOffset, data.byteLength); if (Number(row.size_bytes) !== buf.length || sha256(buf) !== row.hash) return { ok: false, reason: `blob ${row.hash} 哈希或大小不符` }; checkedBlobs++ }

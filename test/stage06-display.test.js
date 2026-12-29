@@ -64,7 +64,7 @@ test('English has all settings and literal client message IDs; interpolation nev
     assert.equal(t('点击按{0}排序', '主机 {0} $&'), 'Sort by 主机 {0} $&')
     assert.equal(t('未定义 {0}', '中文路径'), '未定义 中文路径')
     const missing = new Set()
-    for (const name of ['app','monitor-view','terminal-view','tools','file-browser','storage-view','program-picker','transfer-dialog','upload-source']) {
+    for (const name of ['app','monitor-view','terminal-view','tools','file-browser','storage-view','program-picker','transfer-dialog','upload-source','completion','terminal-mouse','shortcut-preferences']) {
       const source = readFileSync(new URL('../src/client/' + name + '.js', import.meta.url), 'utf8')
       for (const [, id] of source.matchAll(/\bt\(['"]([^'"\\\n]+)['"]/g)) {
         if (/[一-龥]/.test(id) && id !== '简体中文' && t(id) === id) missing.add(name + ': ' + id)

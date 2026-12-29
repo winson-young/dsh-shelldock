@@ -1,13 +1,14 @@
 /** SSH interactive terminals: one independent shell channel per terminal with a bounded replay buffer. */
 import crypto from 'node:crypto'
-import { StringDecoder } from 'node:string_decoder'
+import { ENCODINGS, eraseByte } from '../shared/terminal-keys.js'
+import { createDecoder, encodeInput } from './terminal-codec.js'
 import { releaseIdleDirectory } from './directory-channel.js'
 
 export const MAX_TERMINAL_BUFFER_BYTES = 1024 * 1024
 const MIN_SIZE = 2
 const MAX_SIZE = 500
 const MAX_TERM_NAME = 64
-const ENCODINGS = new Set(['utf-8', 'gb18030'])
+const RAW_MOUSE_FRAME = /^\x1b\[M[\x20-\x7f][\x21-\xff]{2}$/
 const CLOSE_REASONS = new Set(['closed', 'session-closed', 'connection-lost', 'keepalive-timeout', 'disposed', 'channel-open-failed'])
 
 export class TerminalError extends Error {
@@ -34,10 +35,9 @@ function normalizeOptions(options) {
   const cols = options.cols === undefined ? 80 : checkDimension('cols', options.cols)
   const rows = options.rows === undefined ? 24 : checkDimension('rows', options.rows)
   const encoding = options.encoding === undefined ? 'utf-8' : options.encoding
-  if (!ENCODINGS.has(encoding)) throw invalidOptions('encoding 只支持 utf-8 或 gb18030')
+  if (!ENCODINGS.includes(encoding)) throw invalidOptions('不支持的终端编码')
   const term = options.term === undefined ? 'xterm-256color' : options.term
   if (typeof term !== 'string' || term.length < 1 || term.length > MAX_TERM_NAME || !/^[\x20-\x7e]+$/.test(term)) throw invalidOptions(`term 必须是 1..${MAX_TERM_NAME} 个可打印 ASCII 字符`)
-  // 'ascii' sends VERASE=0x08 (BS); 'del' keeps the PTY default (0x7f). Unknown values fall back to 'del'.
   const backspace = options.backspace === 'ascii' ? 'ascii' : 'del'
   return { cols, rows, encoding, term, backspace }
 }
@@ -48,28 +48,6 @@ function isClientOpen(client) {
   const sock = client._sock
   if (sock === undefined || sock === null) return !('_sock' in client)
   return sock.destroyed !== true && (sock.readyState === undefined || sock.readyState === 'open')
-}
-
-function createDecoder(encoding) {
-  if (encoding === 'gb18030') {
-    let textDecoder = null
-    try { textDecoder = new TextDecoder('gb18030', { fatal: false }) } catch { textDecoder = null }
-    if (!textDecoder) return { write: chunk => chunk.toString('utf8'), end: () => '' }
-    return {
-      write: chunk => textDecoder.decode(chunk, { stream: true }),
-      end: () => { try { return textDecoder.decode() } catch { return '' } },
-    }
-  }
-  const decoder = new StringDecoder('utf8')
-  return { write: chunk => decoder.write(chunk), end: () => decoder.end() }
-}
-
-function encodeInput(term, data) {
-  if (term.encoding === 'utf-8') return Buffer.from(data, 'utf8')
-  // gb18030 is ASCII-compatible, so control sequences and ASCII pass through byte-for-byte. Without an iconv
-  // dependency other code points cannot be encoded; replace each with '?' instead of sending UTF-8 bytes that would garble the PTY.
-  const ascii = data.replace(/[^\x00-\x7f]+/gu, match => '?'.repeat(Array.from(match).length))
-  return Buffer.from(ascii, 'latin1')
 }
 
 export function createTerminalService({ connections, logger = null } = {}) {
@@ -180,7 +158,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
     if (!decoder) return buffer.toString('utf8')
     try { return decoder.write(buffer) } catch (error) {
       debug(`终端输出解码失败：${error?.message || '未知错误'}`)
-      try { return buffer.toString('utf8') } catch { return '' }
+      return '\uFFFD'
     }
   }
 
@@ -214,7 +192,12 @@ export function createTerminalService({ connections, logger = null } = {}) {
       try { stream.end() } catch {}
       try { stream.destroy?.() } catch {}
     }
-    term.decoder = null
+    const rest = flushDecoder(term)
+    if (rest) {
+      appendOutput(term, rest)
+      term.seq += 1
+      emitFrame(term, { type: 'output', terminalId: term.terminalId, seq: term.seq, data: rest, replay: false })
+    }
     emitFrame(term, { type: 'closed', terminalId: term.terminalId, reason: term.closedReason, ...(term.closeCode ? { code: term.closeCode } : {}), ...(term.closeMessage ? { message: term.closeMessage } : {}) })
     term.listeners.clear()
     return true
@@ -243,12 +226,6 @@ export function createTerminalService({ connections, logger = null } = {}) {
       },
       close: () => {
         if (term.stream !== stream || term.state !== 'open') return
-        const rest = flushDecoder(term)
-        if (rest) {
-          appendOutput(term, rest)
-          term.seq += 1
-          emitFrame(term, { type: 'output', terminalId: term.terminalId, seq: term.seq, data: rest, replay: false })
-        }
         closeTerminal(term, 'closed')
       },
       error: error => {
@@ -274,7 +251,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
 
   function startChannel(term, client) {
     const pty = { term: term.term, cols: term.cols, rows: term.rows, width: term.cols * 8, height: term.rows * 17 }
-    if (term.backspace === 'ascii') pty.modes = { VERASE: 0x08 }
+    pty.modes = { VERASE: eraseByte(term.backspace) }
     let settled = false
     const onOpen = (error, stream) => {
       if (settled) return
@@ -354,12 +331,14 @@ export function createTerminalService({ connections, logger = null } = {}) {
     return unsubscribe
   }
 
-  function input(terminalId, data) {
+  function input(terminalId, data, rawMouse = false) {
     const term = requireTerminal(terminalId)
     if (term.state !== 'open') throw new TerminalError('TERMINAL_CLOSED', '终端已关闭，无法继续输入', 409)
     if (typeof data !== 'string') throw invalidInput('终端输入必须是字符串')
+    // X10 mouse coordinates are raw octets, not characters in the selected encoding.
+    if (rawMouse === true && (data.length !== 6 || !RAW_MOUSE_FRAME.test(data))) throw invalidInput('无效的终端鼠标数据')
     if (!data.length) return true
-    const buffer = encodeInput(term, data)
+    const buffer = rawMouse === true ? Buffer.from(data, 'latin1') : encodeInput(term.encoding, data)
     const stream = term.stream
     if (!stream) { term.queue.push(buffer); return true }
     try { stream.write(buffer) } catch (error) {

@@ -1,0 +1,27 @@
+.sd-root .sd-shortcuts {
+  min-width: 0; margin: 0; padding: 16px 0; border: 0; border-bottom: 1px solid var(--sd-border);
+  color: var(--sd-text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.sd-root .sd-sc-head, .sd-root .sd-shortcuts label, .sd-root .sd-sc-conflict {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.sd-root .sd-sc-head h4 { margin: 0 auto 0 0; font-size: 14px; }
+.sd-root .sd-shortcuts small { display: block; margin-top: 4px; font-size: 11.5px; color: var(--sd-muted); }
+.sd-root .sd-shortcuts small[role=alert] { color: var(--sd-danger); }
+.sd-root .sd-shortcuts .sd-sc-warn, .sd-root .sd-sc-conflict { color: var(--sd-warn); }
+.sd-root .sd-shortcuts label { cursor: pointer; }
+.sd-root .sd-shortcuts > label, .sd-root .sd-sc-conflict { margin-top: 8px; }
+.sd-root .sd-shortcuts table { table-layout: fixed; border-collapse: collapse; width: 100%; margin-top: 10px; }
+.sd-root .sd-shortcuts :is(th, td) { padding: 6px 3px; text-align: start; border-top: 1px solid var(--sd-border); font-weight: 400; }
+.sd-root .sd-shortcuts thead, .sd-root .sd-shortcuts td:nth-child(3) { color: var(--sd-muted); font-size: 12px; }
+.sd-root .sd-shortcuts thead th:nth-child(2) { width: 29%; }
+.sd-root .sd-shortcuts thead th:last-child { width: 21%; }
+.sd-root .sd-shortcuts tbody input { margin: 0; accent-color: var(--sd-accent); }
+.sd-root .sd-shortcuts tbody .sd-btn { padding: 4px; font-size: 12px; white-space: normal; height: auto; min-width: 0; max-width: 100%; }
+.sd-root .sd-sc-key {
+  max-width: 100%; padding: 5px 7px; font: 12px/1.4 monospace; white-space: normal; overflow-wrap: anywhere;
+  border: 1px solid var(--sd-control-border, var(--sd-border)); border-radius: 6px; cursor: pointer;
+  background: var(--sd-panel2); color: var(--sd-text);
+}
+.sd-root .sd-sc-key:is(:hover, [aria-pressed=true]) { border-color: var(--sd-accent); background: var(--sd-selected); }
+.sd-root .sd-shortcuts :focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }

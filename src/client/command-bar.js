@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { CommandHistory } from './command-history.js';
+import { useCompletion } from './completion.js';
 import { isSafeHistoryCommand } from '../shared/history.js';
 
 const empty = Object.freeze({ text: '', expanded: false, sensitive: false });
@@ -32,7 +33,7 @@ export async function deliverDraft({ store, draft, text, write, guard, api, sess
 }
 
 export function CommandBar({ h, R, api, cache, commandRef, commandId, commandInsert, active,
-  sessionId, hostId, destination, historyEnabled, review, sendInput, focusTerminal, split, notify }) {
+  sessionId, paneId, hostId, destination, historyEnabled, review, sendInput, focusTerminal, split, notify }) {
   const store = paneDraft(cache);
   const draft = R.useSyncExternalStore(store.subscribe, store.read, store.read);
   const [history, setHistory] = R.useState(null);
@@ -85,6 +86,7 @@ export function CommandBar({ h, R, api, cache, commandRef, commandId, commandIns
   };
   const onKeyDown = event => {
     if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
+    if (completion.onKeyDown(event)) return;
     const key = event.key;
     if (key === 'Escape' || key === 'F6') {
       event.preventDefault(); event.stopPropagation();
@@ -106,19 +108,21 @@ export function CommandBar({ h, R, api, cache, commandRef, commandId, commandIns
     }
   };
   const targetId = commandId + '-target';
+  const completion = useCompletion({ h, R, cache, paneId, sessionId, active, api, commandRef, commandId, store, draft, insert, notify });
   const button = (label, title, onClick, attrs = {}) => h('button', { type: 'button', className: 'xd-compose-action',
     title, 'aria-label': title, disabled: !active, onClick, ...attrs }, label);
   const toggle = () => { caret.current = commandRef.current.selectionStart; store.edit({ expanded: !expanded }); };
   return h(R.Fragment, null,
     h('form', { className: 'sd-command-bar xd-term-command xd-composer', onSubmit: submit, onKeyDown,
       onBlur: e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false); } },
+      completion.popup,
       h('div', { className: 'xd-compose-line' },
         h('label', { htmlFor: commandId, className: 'sd-command-prompt', 'aria-label': t('命令输入提示符') }, '❯'),
         h(expanded ? 'textarea' : 'input', { ref: commandRef, id: commandId, className: 'sd-command-input',
           type: expanded ? undefined : 'text', rows: expanded ? 4 : undefined,
           'aria-label': t('命令输入'), 'aria-describedby': targetId,
           placeholder: !active ? t('终端未就绪，命令栏只读，无法发送') : expanded ? t('Enter 换行，Ctrl / ⌘ + Enter 发送') : t('输入命令，Enter 发送'),
-          value: draft.text, onChange: e => store.edit({ text: e.target.value }), onPaste,
+          value: draft.text, ...completion.inputProps, onPaste,
           readOnly: !active, autoComplete: 'off', spellCheck: false }),
         button(expanded ? '↙' : '↗', expanded ? t('收起多行输入') : t('展开多行输入'), toggle, { disabled: !active || multiline, 'aria-pressed': expanded }),
         h('button', { type: 'submit', className: 'sd-btn', title: destination, disabled: !active || sending || !draft.text.trim() }, t('发送'))),

@@ -1,0 +1,13 @@
+.sd-root .xd-term-screen[data-link] { cursor: pointer !important; }
+.sd-root .xd-mouse-menu {
+  position: absolute; z-index: 30; top: 0; left: 0; box-sizing: border-box;
+  display: grid; width: 180px; max-width: 100%; max-height: 100%; overflow: auto;
+  padding: 4px; border: 1px solid var(--sd-border); border-radius: 8px;
+  background: var(--sd-panel); color: var(--sd-text); box-shadow: 0 6px 24px #0003;
+}
+.sd-root .xd-mouse-menu button {
+  text-align: left; background: transparent; color: inherit; font: inherit; min-width: 0;
+  padding: 6px 10px; border: 0; border-radius: 4px; overflow-wrap: anywhere;
+}
+.sd-root .xd-mouse-menu button:disabled { color: var(--sd-muted); opacity: .65; }
+.sd-root .xd-mouse-menu button:is(:hover, :focus-visible):enabled { background: var(--sd-hover); }

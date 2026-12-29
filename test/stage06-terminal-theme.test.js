@@ -86,5 +86,5 @@ test('SET-02: 终端空态、操作和无障碍标签切换语言，保留主机
   assert.match(failed, />Reconnect<\/button>/)
   setLanguage('zh-CN')
   assert.match(render(props), /aria-label="交互式终端输出"/)
-  assert.match(render({}), /从服务器列表选择主机，或按 Ctrl\+Shift\+K 搜索。/)
+  assert.match(render({}), /从服务器列表选择主机，或打开命令面板搜索。/)
 })
