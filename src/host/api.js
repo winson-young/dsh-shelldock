@@ -1,6 +1,7 @@
 /** Authenticated named HTTP resource for ShellDock. Secret values are only accepted by POST and never returned. */
 import { ShellDockStorageError, SCHEMA_VERSION } from './storage.js'
 import { createConnectionService } from './connections.js'
+import { listTerminalThemes } from './terminal-themes.js'
 import { createHistoryService } from './history.js'
 import { listLocalFiles, listLocalPrograms, programLocations } from './local-files.js'
 import { MAX_IMPORT_BYTES } from './connection-import.js'
@@ -104,6 +105,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
       if (closing) return send(res, 503, { ok: false, error: { code: 'SERVICE_CLOSING', message: 'ShellDock 正在关闭。' } })
       if (route === '/events') { if (req.method !== 'GET') return send(res, 405, { ok:false, error:{ code:'METHOD_NOT_ALLOWED', message:'事件流仅支持 GET' } }); openEvents(req, res); return }
       if (req.method === 'GET') {
+        if (route === '/terminal-themes') return send(res, 200, { ok: true, themes: await listTerminalThemes(store.dir) })
         if (route === '/bootstrap') return send(res, 200, { ok: true, schemaVersion: SCHEMA_VERSION, settings: store.settingsSnapshot(), layout: store.layoutSnapshot(), archives: store.listArchives(), backups: store.listBackups(), ...(await catalog.bootstrap(url.searchParams.get('includeDeleted') === '1')) })
         if (route === '/catalog') return send(res, 200, { ok: true, ...(await catalog.bootstrap(url.searchParams.get('includeDeleted') === '1')) })
         if (route === '/sessions') {

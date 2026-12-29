@@ -14,6 +14,18 @@
     { id: "transfer", title: "\u4F20\u8F93" },
     { id: "monitor", title: "\u7F51\u7EDC\u76D1\u63A7" }
   ]);
+  var displayRows = [
+    ["terminal.fontFamily", "terminal", "\u7EC8\u7AEF\u5B57\u4F53", "", "string", "immediate"],
+    ["terminal.fontSize", "terminal", "\u5B57\u53F7", 13.5, ["number", 6, 48], "immediate"],
+    ["terminal.lineHeight", "terminal", "\u884C\u9AD8", 1, ["number", 0.8, 2], "immediate"],
+    ["terminal.fontWeight", "terminal", "\u5B57\u91CD", 400, ["enum-number", [300, 400, 500, 600, 700]], "immediate"],
+    ["terminal.ligatures", "terminal", "\u7F16\u7A0B\u8FDE\u5B57", false, "boolean", "immediate"],
+    ["terminal.theme", "terminal", "\u56FA\u5B9A\u914D\u8272", "quiet-harbor-dark", "string", "immediate"],
+    ["terminal.lightTheme", "terminal", "\u6D45\u8272\u914D\u8272", "quiet-harbor-light", "string", "immediate"],
+    ["terminal.darkTheme", "terminal", "\u6DF1\u8272\u914D\u8272", "quiet-harbor-dark", "string", "immediate"]
+  ];
+  var DISPLAY_KEYS = Object.freeze(displayRows.map((row) => row[0]));
+  var PREVIEW_KEYS = Object.freeze([...DISPLAY_KEYS, "terminal.followAppearance"]);
   var rows = [
     ["general.reduceMotion", "general", "\u51CF\u5C11\u52A8\u6548", false, "boolean", "immediate"],
     ["general.addressBarStyle", "general", "\u5730\u5740\u680F\u6837\u5F0F", "breadcrumb", ["path", "breadcrumb"], "immediate"],
@@ -31,6 +43,7 @@
     ["terminal.showHistory", "terminal", "\u663E\u793A\u547D\u4EE4\u5386\u53F2\u5165\u53E3", true, "boolean", "immediate"],
     ["terminal.keepaliveSeconds", "terminal", "\u4FDD\u6D3B\u95F4\u9694\uFF08\u79D2\uFF09", 30, ["integer", 0, 3600], "next-connection"],
     ["terminal.followAppearance", "terminal", "\u914D\u8272\u8DDF\u968F\u754C\u9762\u5916\u89C2", false, "boolean", "immediate"],
+    ...displayRows,
     ["transfer.confirmOverwrite", "transfer", "\u8986\u76D6\u524D\u786E\u8BA4", true, "boolean", "immediate"],
     ["transfer.concurrent", "transfer", "\u5E76\u53D1\u4F20\u8F93\u6570", 2, ["enum-number", [1, 2, 3, 4]], "immediate"],
     ["transfer.downloadDirectory", "transfer", "\u9ED8\u8BA4\u4E0B\u8F7D\u76EE\u5F55", "", "string", "immediate"],
@@ -41,16 +54,28 @@
     ["monitor.refreshMs", "monitor", "\u76D1\u63A7\u5237\u65B0\u5468\u671F", 2e3, ["enum-number", [1e3, 2e3, 5e3]], "immediate"]
   ];
   function typeOf(spec) {
-    return Array.isArray(spec) ? spec[0] === "enum-number" ? "enum-number" : spec[0] === "integer" ? "integer" : "enum" : spec === "boolean" ? "boolean" : typeof spec;
+    return Array.isArray(spec) ? spec[0] === "enum-number" ? "enum-number" : ["integer", "number"].includes(spec[0]) ? spec[0] : "enum" : spec === "boolean" ? "boolean" : typeof spec;
   }
-  var SETTINGS = Object.freeze(rows.map(([key, group, label, defaultValue, spec, apply]) => {
+  var SETTINGS = Object.freeze(rows.map(([key, group, label2, defaultValue, spec, apply]) => {
     const type = typeOf(spec);
     const choices = type === "enum" ? [...spec] : type === "enum-number" ? [...spec[1]] : void 0;
-    const range = type === "integer" ? { min: spec[1], max: spec[2] } : {};
-    return Object.freeze({ key, group, label, defaultValue, type, ...choices ? { choices } : {}, ...range, apply });
+    const range = type === "integer" || type === "number" ? { min: spec[1], max: spec[2] } : {};
+    return Object.freeze({ key, group, label: label2, defaultValue, type, ...choices ? { choices } : {}, ...range, apply });
   }));
   var SETTINGS_BY_KEY = new Map(SETTINGS.map((item) => [item.key, item]));
   var DEFAULT_SETTINGS = Object.freeze(Object.fromEntries(SETTINGS.map((item) => [item.key, item.defaultValue])));
+  function validDisplayValue(key, value) {
+    const item = SETTINGS_BY_KEY.get(key);
+    if (!PREVIEW_KEYS.includes(key)) return false;
+    if (item.type === "number") return Number.isFinite(value) && value >= item.min && value <= item.max;
+    if (item.type === "enum-number") return item.choices.includes(value);
+    if (item.type === "boolean") return typeof value === "boolean";
+    if (typeof value !== "string") return false;
+    if (key === "terminal.fontFamily") {
+      return value.length <= 512 && /^[\p{L}\p{M}\p{N} .,'"_+-]*$/u.test(value);
+    }
+    return /^(?:[a-z][a-z0-9-]{0,63}|user:[^/\\:\x00-\x1f\x7f]{1,255})$/u.test(value);
+  }
 
   // src/client/i18n.js
   var i18n_exports = {};
@@ -68,6 +93,9 @@
 
   // src/client/en-workbench.js
   var en_workbench_default = {
+    "\u5B57\u4F53\u4E0E\u914D\u8272\u4F1A\u5728\u672C\u7A97\u53E3\u5B9E\u65F6\u9884\u89C8\u3002\u5E94\u7528\u5E76\u4FDD\u5B58\u540E\u540C\u6B65\u5230\u5176\u4ED6\u7A97\u53E3\uFF0C\u5173\u95ED\u5219\u64A4\u9500\u9884\u89C8\u3002": "Preview fonts and colors in this window. Apply and save to sync across windows, or close to undo the preview.",
+    "\u6709 {0} \u9879\u672A\u4FDD\u5B58\uFF0C\u6B63\u5728\u9884\u89C8\u7EC8\u7AEF\u5916\u89C2\u3002": "Unsaved changes: {0}. Previewing terminal appearance.",
+    "\u8BF7\u68C0\u67E5\u7EC8\u7AEF\u5B57\u53F7\u3001\u884C\u9AD8\u6216\u5B57\u4F53\u540D\u79F0\u3002": "Check the terminal font size, line height or font names.",
     "\u4EA4\u4E92\u7EC8\u7AEF": "Interactive shell",
     "\u72EC\u7ACB\u6267\u884C\u901A\u9053": "Separate exec channel",
     "\u8BF7\u6838\u5BF9\u547D\u4EE4\u548C\u6267\u884C\u901A\u9053\u3002\u6BCF\u4E2A\u52FE\u9009\u7684\u76EE\u6807\u53EA\u6267\u884C\u4E00\u6B21\u3002": "Check the command and channels. Run once per selected target.",
@@ -1834,6 +1862,47 @@
     "\u91CD\u8BD5\u6253\u5F00\u5206\u5C4F": "Retry opening pane"
   };
 
+  // src/client/en-display.js
+  var en_display_default = {
+    "\u3002\u9884\u89C8\u5C1A\u672A\u4FDD\u5B58\uFF0C\u53EF\u91CD\u8BD5\u6216\u5173\u95ED\u64A4\u9500\u3002": ". Preview not saved. Retry or close to undo it.",
+    "\u7EC8\u7AEF\u663E\u793A": "Terminal display",
+    "\u5B57\u4F53\u4E0E\u6392\u7248": "Font & typography",
+    "\u6062\u590D\u9ED8\u8BA4\u5B57\u4F53\u4E0E\u6392\u7248": "Restore font defaults",
+    "\u7EC8\u7AEF\u5B57\u4F53": "Terminal font",
+    "\u9ED8\u8BA4\u7B49\u5BBD\u5B57\u4F53": "Default monospace font",
+    "\u672C\u673A\u7B49\u5BBD\u5B57\u4F53": "Local monospace fonts",
+    "\u66FF\u6362\u9996\u9009\u5B57\u4F53\u2026": "Replace first font\u2026",
+    "\u4F7F\u7528\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u7A7A\u683C\u3001\u5F15\u53F7\u6216 . _ - +\uFF0C\u4EE5\u82F1\u6587\u9017\u53F7\u5206\u9694\uFF0C\u6700\u591A 512 \u4E2A\u5B57\u7B26\u3002": "Use letters, digits, spaces, quotes or . _ - +. Separate fonts with commas (512 characters max).",
+    "\u7528\u82F1\u6587\u9017\u53F7\u5206\u9694\u56DE\u9000\u5B57\u4F53\u3002\u7559\u7A7A\u4F9D\u6B21\u4F7F\u7528 JetBrains Mono\u3001Cascadia Mono\u3001Consolas\u3001Menlo\u3001DejaVu Sans Mono\u3001monospace\u3002": "Separate fallback fonts with commas. Leave blank for JetBrains Mono, Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, monospace (in order).",
+    "\u5B57\u53F7": "Font size",
+    "\u884C\u9AD8": "Line height",
+    "\xD7 \u81EA\u7136\u884C\u9AD8": "\xD7 natural",
+    "\u8C03\u6574{0}": "Adjust: {0}",
+    "\u8BF7\u8F93\u5165 {0}\u2013{1} \u4E4B\u95F4\u7684\u6570\u503C": "Enter a number from {0} to {1}",
+    "{0}\u2013{1} \xB7 \u9ED8\u8BA4 {2}": "{0}\u2013{1} \xB7 Default {2}",
+    "\u5B57\u91CD": "Font weight",
+    "\u7F16\u7A0B\u8FDE\u5B57": "Ligatures",
+    "\u8FDE\u5B57\u9700\u8981\u5B57\u4F53\u652F\u6301\u3002\u4FEE\u6539\u6392\u7248\u4F1A\u91CD\u7F6E\u7EC8\u7AEF\u7F29\u653E\u3002": "Ligatures require font support. Typography changes reset terminal zoom.",
+    "\u8FD4\u56DE\u8349\u7A3F\u9884\u89C8": "Show draft",
+    "\u5BF9\u6BD4\u9ED8\u8BA4\u6392\u7248": "Compare with defaults",
+    "\u9ED8\u8BA4\u6392\u7248\u9884\u89C8": "Default typography preview",
+    "\u5B57\u4F53\u9884\u89C8": "Font preview",
+    "\u7EC8\u7AEF\u914D\u8272": "Terminal colors",
+    "\u6062\u590D\u9ED8\u8BA4\u914D\u8272": "Restore color defaults",
+    "\u56FA\u5B9A\u914D\u8272": "Fixed theme",
+    "\u6D45\u8272\u914D\u8272": "Light theme",
+    "\u6DF1\u8272\u914D\u8272": "Dark theme",
+    "\u6B63\u5728\u7F16\u8F91\u5F53\u524D\u5916\u89C2\u3002\u5173\u95ED\u8DDF\u968F\u540E\u6062\u590D\u6B64\u524D\u7684\u56FA\u5B9A\u914D\u8272\u3002": "Editing the current appearance. Turn off matching to return to your fixed theme.",
+    "\u975E\u5F53\u524D\u5916\u89C2\uFF0C\u4EC5\u5728\u6B64\u5904\u9884\u89C8\uFF0C\u4E0D\u6539\u53D8\u7A97\u53E3\u548C\u7EC8\u7AEF\u3002": "Preview only. Your current window and terminals won\u2019t change.",
+    "\u641C\u7D22\u914D\u8272\u2026": "Search themes\u2026",
+    "\u641C\u7D22\u914D\u8272": "Search themes",
+    "\u6CA1\u6709\u5339\u914D\u7684\u914D\u8272\uFF0C\u8BF7\u5C1D\u8BD5\u5176\u4ED6\u5173\u952E\u8BCD\u3002": "No matching themes. Try another search.",
+    "\u627E\u4E0D\u5230\u5DF2\u9009\u914D\u8272\uFF0C\u5DF2\u56DE\u9000\u5230\u9ED8\u8BA4\u914D\u8272\u3002": "Selected theme unavailable. Using the default theme.",
+    "\u914D\u8272\u9884\u89C8": "Theme preview",
+    "\u81EA\u5B9A\u4E49": "Custom",
+    "\u5C06 Ghostty \u914D\u8272\u6587\u4EF6\u653E\u5165 ShellDock \u6570\u636E\u76EE\u5F55\u4E0B\u7684 themes/\uFF0C\u91CD\u65B0\u6253\u5F00\u9009\u9879\u5373\u53EF\u5237\u65B0\u3002": "Place Ghostty theme files in themes/ under the ShellDock data directory. Reopen settings to refresh."
+  };
+
   // src/client/en-host.js
   var en_host_default = {
     // Remote files and service availability
@@ -2679,7 +2748,7 @@
   }
 
   // src/client/i18n.js
-  var english = Object.freeze({ ...en_files_default, ...en_tools_default, ...en_terminal_default, ...en_connections_default, ...en_workbench_default, ...EN_HARBOR });
+  var english = Object.freeze({ ...en_files_default, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_connections_default, ...en_workbench_default, ...EN_HARBOR });
   function resolveLanguage(mode, systemLanguage) {
     if (mode === "en" || mode === "zh-CN") return mode;
     return /^zh(?:[-_]|$)/i.test(systemLanguage || "") ? "zh-CN" : "en";
@@ -2737,7 +2806,578 @@
   var appearance_default = '/* The original Tideglass sheet is the dark theme. Resolve native controls here too,\n   independently of the host page and the OS setting. */\n.sd-root[data-theme="dark"] { color-scheme: dark; }\n.sd-root[data-theme="light"] {\n  color-scheme: light;\n  --sd-bg: #eef5f8;\n  --sd-panel: #fff;\n  --sd-panel2: #f1f7fa;\n  --sd-border: #c2d4db;\n  --sd-control-border: #788f9b;\n  --sd-field: #fff;\n  --sd-text: #172f3c;\n  --sd-muted: #455e6b;\n  --sd-accent: #00685e;\n  --sd-accent2: #145c87;\n  --sd-file-violet: #67449e;\n  --sd-focus: #005dba;\n  --sd-hover: #e7f4f4;\n  --sd-selected: #d3f1eb;\n  --sd-danger: #a1223b;\n  --sd-danger-bg: #fff0f2;\n  --sd-danger-border: #d98a98;\n  --sd-warn: #805000;\n  --sd-warn-bg: #fff6e3;\n  --sd-warn-border: #d9ac5b;\n  --sd-shadow: 0 14px 36px -10px rgb(29 65 85 / 24%), 0 2px 6px rgb(29 65 85 / 8%);\n  background:\n    radial-gradient(ellipse 60% 55% at 8% -12%, #c7eee6, transparent 72%),\n    radial-gradient(ellipse 45% 50% at 97% 1%, #dce9fc, transparent 75%), var(--sd-bg);\n  background-attachment: local;\n  color: var(--sd-text);\n}\n.sd-root[data-theme="light"]::before {\n  background-image: linear-gradient(#2168760a 1px, transparent 1px), linear-gradient(90deg, #2168760a 1px, transparent 1px);\n}\n.sd-root[data-theme="light"]::after { background: radial-gradient(closest-side, #8de4d33d, transparent 75%); }\n.sd-root[data-theme="light"] :not(:where(.xd-term, .xd-term *, .sd-screen, .sd-screen *))::selection { color: #fff; background: var(--sd-accent2); }\n.sd-root[data-theme="light"], .sd-root[data-theme="light"] :not(:where(.xd-term, .xd-term *, .sd-screen, .sd-screen *)) {\n  scrollbar-color: #819aa6 transparent;\n}\n\n/* Never tween through low-contrast intermediate text/background pairs when switching in either direction. */\n.sd-root[data-theme] :is(.sd-btn, .sd-iconbtn, .sd-row, .sd-tab, .sd-dot, .sd-input, .sd-select, .sd-textarea,\n  .sd-zone, .sd-nav button, .sd-setting select, .sd-switch, .sd-editor-tabs button, .sd-menu button, .xd-filename),\n.sd-root[data-theme] .sd-switch::before { transition-property: transform; }\n\n/* Masthead, panels and separators. Keep the grid-off canvas transparent. */\n.sd-root[data-theme="light"] .sd-title { color: var(--sd-text); text-shadow: none; }\n.sd-root[data-theme="light"] .sd-sub { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-foot { color: var(--sd-muted); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] :is(.sd-badge, .sd-pill, .sd-zone-actions .sd-pill, .sd-apply-tag, .sd-pane-count) {\n  color: var(--sd-muted); background: var(--sd-panel2); border-color: var(--sd-border); box-shadow: none;\n}\n.sd-root[data-theme="light"] :is(.sd-foot .sd-pill, .sd-saved-pill, .sd-pane-count) { color: var(--sd-accent); background: var(--sd-hover); }\n.sd-root[data-theme="light"] .sd-dot:not(.ok, .warn) { background: var(--sd-muted); }\n.sd-root[data-theme="light"]:not([data-grid="false"]) .sd-zone {\n  background: linear-gradient(155deg, #fff, #fafdfe); border-color: var(--sd-border);\n  box-shadow: 0 8px 24px -14px rgb(33 80 99 / 24%), inset 0 1px #fff;\n}\n.sd-root[data-theme="light"]:not([data-grid="false"]) .sd-zone:hover { border-color: #8fb8bc; }\n.sd-root[data-theme="light"][data-grid="false"] .sd-zone.sd-terminal { background: transparent; border-color: transparent; box-shadow: none; }\n.sd-root[data-theme="light"] .sd-zone::before { background: linear-gradient(90deg, transparent, #61c6b8, #84bde2, transparent); }\n.sd-root[data-theme="light"] :is(.sd-zone-head, .sd-pane-head, .sd-dialog-head, .sd-modal-head) {\n  color: var(--sd-text); background: linear-gradient(105deg, #edf9f7, #f4f8fc); border-color: var(--sd-border);\n}\n.sd-root[data-theme="light"] .sd-zone-title { color: var(--sd-text); }\n.sd-root[data-theme="light"] .sd-zone-title > svg { color: var(--sd-accent); background: var(--sd-selected); filter: none; box-shadow: none; }\n.sd-root[data-theme="light"] :is(.sd-split, .sd-vsplit)::before,\n.sd-root[data-theme="light"] .sd-pane-divider { background: #9ab6bf; box-shadow: none; }\n.sd-root[data-theme="light"] :is(.sd-split, .sd-vsplit):is(:hover, :focus-visible, [data-dragging="true"])::before,\n.sd-root[data-theme="light"] .sd-pane-divider:is(:hover, :focus-visible, [data-dragging="true"]) { background: var(--sd-focus); }\n.sd-root[data-theme="light"] .sd-dock-strip { background: var(--sd-panel2); border-color: var(--sd-control-border); }\n.sd-root[data-theme="light"] .sd-dock-strip:focus-visible { background: var(--sd-hover); box-shadow: none; }\n.sd-root[data-theme="light"] .sd-dock-strip-text { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-zone.sd-drop-target::after { color: #fff; background: var(--sd-accent); border-color: var(--sd-accent); }\n\n/* Controls. The original toolbar and quick-connect buttons have their own state selectors. */\n.sd-root[data-theme="light"] :is(.sd-btn, .sd-btn.ghost, .sd-session-top .sd-btn, .xd-monitor-jumps button, .sd-editor-tabs button):not(:where(.xd-term *)),\n.sd-root[data-theme="light"] :is(.sd-top .sd-actions, .sd-session-connect .sd-quick-head) > .sd-btn {\n  color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-border);\n  box-shadow: 0 1px 2px #244b5e0d; text-shadow: none;\n}\n.sd-root[data-theme="light"] :is(.sd-btn, .sd-iconbtn, .sd-editor-tabs button, .sd-dock-strip):hover:not(:disabled, .primary, .danger, [aria-selected="true"], :where(.xd-term *)),\n.sd-root[data-theme="light"] :is(.sd-top .sd-actions, .sd-session-connect .sd-quick-head) > .sd-btn:is(:hover, [aria-expanded="true"]):not(:disabled, .primary, .danger) {\n  color: var(--sd-accent); background: var(--sd-hover); border-color: var(--sd-accent); box-shadow: none;\n}\n.sd-root[data-theme="light"] :is(.sd-btn.primary, .sd-session-connect .sd-quick-head .sd-btn.primary):not(:where(.xd-term *)) {\n  color: #fff; background: linear-gradient(120deg, #00776b, #006779); border-color: #00635e; box-shadow: 0 2px 5px #00685e22;\n}\n.sd-root[data-theme="light"] :is(.sd-btn.primary, .sd-session-connect .sd-quick-head .sd-btn.primary):not(:where(.xd-term *)):hover:not(:disabled) {\n  color: #fff; background: #00584f; border-color: #004b43; box-shadow: none;\n}\n.sd-root[data-theme="light"] .sd-btn.danger { color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); }\n.sd-root[data-theme="light"] .sd-btn.danger:hover:not(:disabled) { color: #fff; background: var(--sd-danger); border-color: var(--sd-danger); box-shadow: none; }\n.sd-root[data-theme="light"] .sd-iconbtn { color: var(--sd-muted); }\n.sd-root[data-theme="light"] :is(.sd-input, .sd-select, .sd-textarea, .sd-setting select, .sd-integer-control input, .sd-setting .sd-string-setting, .sd-slot-field select) {\n  background: var(--sd-field); border-color: var(--sd-control-border); color: var(--sd-text); box-shadow: none;\n}\n.sd-root[data-theme="light"] :is(.sd-select, .sd-setting select) { color-scheme: light; }\n.sd-root[data-theme="light"] select option { background: var(--sd-field); color: var(--sd-text); }\n.sd-root[data-theme="light"] :is(.sd-input, .sd-textarea, .sd-setting input)::placeholder { color: var(--sd-muted); opacity: 1; }\n.sd-root[data-theme="light"] :is(.sd-input, .sd-select, .sd-textarea, .sd-setting select):hover:not(:disabled) { border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] :is(.sd-input, .sd-select, .sd-textarea, .sd-setting select, .sd-integer-control input, .sd-string-setting):focus {\n  background: var(--sd-field); border-color: var(--sd-focus); box-shadow: 0 0 0 3px #005dba18;\n}\n.sd-root[data-theme="light"] :is(.sd-field, .sd-setting) :is(input, textarea, select)[aria-invalid="true"] {\n  border-color: var(--sd-danger); outline-color: var(--sd-danger); box-shadow: 0 0 0 2px #a1223b22;\n}\n.sd-root[data-theme="light"] :is(input[type="checkbox"], input[type="radio"], .sd-layout-field input[type="range"], progress) { accent-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-switch:not(:checked) { background: #e2ebef; border-color: var(--sd-control-border); box-shadow: none; }\n.sd-root[data-theme="light"] .sd-switch:not(:checked)::before { background: var(--sd-muted); box-shadow: none; }\n.sd-root[data-theme="light"] .sd-switch:checked { background: var(--sd-accent); border-color: var(--sd-accent); box-shadow: none; }\n\n/* Live instruments, quick-connect and session status. */\n.sd-root[data-theme="light"] .xd-monitor .sd-metric { background: var(--sd-panel2); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .xd-monitor :is(.sd-metric-label, .sd-metric-value small, .xd-monitor-id) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .xd-monitor .sd-metric-value { color: var(--sd-accent); text-shadow: none; }\n.sd-root[data-theme="light"] .xd-monitor .xd-mem-metric .sd-metric-value { color: var(--sd-file-violet); text-shadow: none; }\n.sd-root[data-theme="light"] .xd-monitor .sd-metric-value.xd-netvalue { color: var(--sd-warn); }\n.sd-root[data-theme="light"] .sd-session-top { color: var(--sd-muted); background: var(--sd-panel2); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-session-top > span[aria-live] { color: var(--sd-accent2); background: var(--sd-panel); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-session-connect .sd-empty > svg { color: var(--sd-accent); filter: none; }\n.sd-root[data-theme="light"] :is(.sd-empty strong, .sd-row[data-kind="folder"], .sd-quick-list .sd-row[data-kind="host"] > .sd-row-main) { color: var(--sd-text); }\n.sd-root[data-theme="light"] :is(.sd-session-connect .sd-empty > span, .sd-quick-label, .sd-quick-list .sd-row[data-kind="host"] > .sd-row-meta) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .sd-row > [aria-hidden] { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-row[data-kind="folder"] > [aria-hidden] { color: var(--sd-warn); text-shadow: none; }\n.sd-root[data-theme="light"] :is(.sd-row, .sd-tabs-list .sd-session-tab):hover { color: var(--sd-text); background: var(--sd-hover); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] :is(.sd-row[data-selected="true"], .sd-tabs-list .sd-session-tab.sd-tab-selected, .sd-nav button[aria-selected="true"]) {\n  color: var(--sd-text); background: var(--sd-selected); border-color: var(--sd-accent); box-shadow: inset 3px 0 var(--sd-accent);\n}\n.sd-root[data-theme="light"] .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-main { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-tabs-list .sd-state-dot { background: var(--sd-muted); box-shadow: none; }\n.sd-root[data-theme="light"] .sd-tabs-list .sd-state-empty { background: transparent; border-color: var(--sd-muted); }\n.sd-root[data-theme="light"] .sd-tabs-list .sd-state-connected { background: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-tabs-list .sd-state-connecting { background: var(--sd-warn); }\n.sd-root[data-theme="light"] .sd-tabs-list .sd-state-failed { background: var(--sd-danger); }\n.sd-root[data-theme="light"] .sd-tab-status-connected .sd-state-label { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-tab-status-connecting .sd-state-label { color: var(--sd-warn); }\n.sd-root[data-theme="light"] .sd-tab-status-failed .sd-state-label { color: var(--sd-danger); }\n.sd-root[data-theme="light"] .sd-tab-status-disconnected .sd-state-label { color: var(--sd-muted); }\n\n/* Pane chrome only. Do not tint a non-focused terminal by blending it with the light workspace. */\n.sd-root[data-theme="light"] .sd-pane-workspace:has(.xd-term-screen[data-follow-appearance="false"]) { background: #061118; }\n.sd-root[data-theme="light"] .sd-pane { background: var(--sd-panel); }\n.sd-root[data-theme="light"] .sd-pane[data-focused="true"] { box-shadow: inset 0 0 0 2px var(--sd-focus); }\n.sd-root[data-theme="light"] .sd-pane[data-focused="false"] { box-shadow: inset 0 0 0 1px var(--sd-border); }\n.sd-root[data-theme="light"] .sd-pane[data-focused="true"] .sd-pane-head { background: var(--sd-selected); box-shadow: inset 0 2px var(--sd-focus); }\n.sd-root[data-theme="light"] :is(.sd-pane-label, .sd-pane-drag-handle, .sd-pane-head button) { color: var(--sd-text); }\n.sd-root[data-theme="light"] .sd-pane-head :is(button, .sd-pane-drag-handle):hover:not(:disabled) { background: var(--sd-panel); color: var(--sd-accent); border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-pane-drop { color: var(--sd-accent2); background: #e8f4ffeb; border-color: var(--sd-focus); text-shadow: none; }\n.sd-root[data-theme="light"] :is(.sd-pane-drag-preview, .sd-fullscreen-hint) { color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-control-border); box-shadow: var(--sd-shadow); }\n\n/* Tools, tables and navigation. */\n.sd-root[data-theme="light"] :is(.sd-tabs-row, .sd-tabs-row .sd-tabs, .sd-tabs) { background: var(--sd-panel2); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] :is(.sd-tab, .sd-nav button, .xd-tool.xd-placeholder p, .xd-dim, .xd-hint, .xd-result-head) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] :is(.sd-tab, .sd-nav button):hover { color: var(--sd-text); background: var(--sd-hover); }\n.sd-root[data-theme="light"] :is(.sd-tab, .sd-editor-tabs button)[aria-selected="true"],\n.sd-root[data-theme="light"] .sd-btn.sd-preset[aria-pressed="true"]:not(:disabled) {\n  background: var(--sd-selected); color: var(--sd-accent); border-color: var(--sd-accent); box-shadow: none;\n}\n.sd-root[data-theme="light"] .sd-tab[aria-selected="true"]::after { background: var(--sd-accent); box-shadow: none; }\n.sd-root[data-theme="light"] :is(.xd-tool, .xd-tool.xd-placeholder strong, .xd-output, .sd-name-cell button) { color: var(--sd-text); }\n.sd-root[data-theme="light"] :is(.xd-tool.xd-placeholder, .xd-quickcmd, .xd-result, .sd-fp, .sd-import-file, .sd-import-summary) {\n  background: var(--sd-panel2); color: var(--sd-text); border-color: var(--sd-border); box-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-tool.xd-placeholder::before { color: var(--sd-accent); background: var(--sd-selected); text-shadow: none; box-shadow: none; }\n.sd-root[data-theme="light"] :is(.xd-tablewrap, .sd-storage-body > .xd-tool.xd-storage) { color: var(--sd-text); background: var(--sd-panel); }\n.sd-root[data-theme="light"] :is(.sd-table, .sd-import-table, .xd-table) th { color: var(--sd-muted); background: #e8f1f5; border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-table th .sd-th-btn { color: var(--sd-text); }\n.sd-root[data-theme="light"] :is(.sd-table, .sd-import-table, .xd-table) td { border-color: #d7e4ea; }\n.sd-root[data-theme="light"] :is(.sd-table, .xd-table) tbody tr:hover td { background: var(--sd-hover); }\n.sd-root[data-theme="light"] :is(.sd-table, .xd-table) tbody tr:is([data-selected="true"], [aria-selected="true"], .xd-selected) td { background: var(--sd-selected); }\n.sd-root[data-theme="light"] :is(.sd-table, .xd-table) tbody tr:is([data-selected="true"], [aria-selected="true"], .xd-selected) td:first-child { box-shadow: inset 3px 0 var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-table tbody tr[data-kind="folder"] td { color: var(--sd-warn); }\n.sd-root[data-theme="light"] .sd-col-resizer::after { background: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-col-resizer:hover::after { background: var(--sd-accent); }\n\n/* Modal surfaces, settings, connection editor, layout panel and menus. */\n.sd-root[data-theme="light"] :is(.sd-overlay, .sd-overlay2) { background: rgb(27 52 68 / 35%); }\n.sd-root[data-theme="light"] :is(.sd-modal, .sd-dialog, .sd-layout-pop, .sd-key-help, .sd-menu, .sd-tab-menu, .xd-context-menu, .sd-crumb-menu) {\n  background: var(--sd-panel); color: var(--sd-text); border-color: var(--sd-border); box-shadow: var(--sd-shadow);\n}\n.sd-root[data-theme="light"] .sd-floating { box-shadow: var(--sd-shadow); }\n.sd-root[data-theme="light"] .sd-dialog-head > div:first-child::before { background: var(--sd-accent); box-shadow: none; }\n.sd-root[data-theme="light"] :is(.sd-modal-foot, .sd-dialog-foot, .sd-nav, .sd-manager-toolbar, .sd-tree-pane) { background: var(--sd-panel2); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] :is(.sd-modal-title, .sd-confirm-body, .sd-pane-title, .sd-setting-label, .sd-layout-caption, .sd-field,\n  .sd-program-status[data-program-mode="custom"], .sd-menu button) { color: var(--sd-text); }\n.sd-root[data-theme="light"] :is(.sd-modal-message, .sd-pane-sub, .sd-setting-desc, .sd-manager-toolbar label, .sd-field small, .sd-program-status,\n  .sd-layout-field, .sd-menu-caption) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .sd-setting { border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-setting-desc code, .sd-root[data-theme="light"] .sd-nav button span { opacity: 1 !important; }\n.sd-root[data-theme="light"] .sd-layout-actions { color: var(--sd-muted) !important; }\n.sd-root[data-theme="light"] :is(.sd-confirm-count, .sd-layout-field output, .sd-ok-text, .sd-modal-message.ok, .sd-import-status.ready) { color: var(--sd-accent); text-shadow: none; }\n.sd-root[data-theme="light"] .sd-menu hr { border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-menu-sep { background: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-panel-menu button[aria-current="true"]::after { color: var(--sd-accent); border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] :is(.sd-menu, .sd-tab-menu) button:is(:hover, :focus-visible):not(:disabled) { color: var(--sd-accent); background: var(--sd-hover); outline-color: var(--sd-focus); }\n\n/* Files and editing. Selection should not erase broken-link or conflict status. */\n.sd-root[data-theme="light"] .xd-files :is(.sd-crumb, .sd-crumb-overflow, .xd-tree-name, .xd-sort-button, .xd-files-nomatch strong,\n  .xd-dir-head, .xd-dialog-desc, .xd-dialog-field, .xd-editor-name, .xd-editor-message, .xd-editor-version) { color: var(--sd-text); }\n.sd-root[data-theme="light"] .xd-files :is(.sd-crumb, .sd-crumb-overflow, .sd-address-edit, .xd-tree-name, .xd-sort-button):hover,\n.sd-root[data-theme="light"] .xd-files :is(.sd-crumb-menu [role="menuitem"], .xd-context-item):is(:hover, :focus-visible):not([aria-disabled="true"]) {\n  background: var(--sd-hover); color: var(--sd-accent); border-color: var(--sd-accent); outline-color: var(--sd-focus);\n}\n.sd-root[data-theme="light"] .xd-files :is(.sd-crumb.current, .xd-tree-row.current) { background: var(--sd-selected); color: var(--sd-accent); border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-files :is(.xd-tree-row.current .xd-tree-name, .xd-files-current code, .xd-sort-button.active, .xd-files-nomatch code, .xd-editor-backup) { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-files :is(.xd-file-type, .xd-files-nomatch, .xd-dialog-hint, .xd-delete-progress span, .xd-editor-path, .xd-editor-details, .xd-editor-version code) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .xd-files :is(.xd-dir-head, .xd-tree-status, .xd-editor-diff) { border-color: var(--sd-border); }\n.sd-root[data-theme="light"] :is(.xd-dir-pane, .xd-files-state, .xd-dialog-targets, .xd-directory-list, .xd-conflict-list li, .xd-editor-session) {\n  background: var(--sd-panel2); color: var(--sd-text); border-color: var(--sd-border);\n}\n.sd-root[data-theme="light"] :is(.xd-directory-entry, .xd-conflict-path, .xd-conflict-dialog .xd-dialog-desc) { color: var(--sd-text); }\n.sd-root[data-theme="light"] :is(.xd-directory-file, .xd-directory-empty, .xd-conflict-kinds, .xd-conflict-impact, .xd-conflict-matrix) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] :is(.xd-directory-current, .xd-conflict-summary, .xd-editor-details summary, .xd-filename) { color: var(--sd-accent2); }\n.sd-root[data-theme="light"] .xd-directory-entry:is(:hover, :focus-visible):not(:disabled) { background: var(--sd-hover); border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-files .xd-files-table tr[aria-selected="true"] .xd-filename { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-files .xd-files-table tr[data-broken="true"] .xd-filename { color: var(--sd-danger); }\n.sd-root[data-theme="light"] .xd-files .xd-context-item.danger:is(:hover, :focus-visible):not([aria-disabled="true"]) { color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); }\n.sd-root[data-theme="light"] .xd-files .xd-context-item[aria-disabled="true"] { color: var(--sd-muted); background: var(--sd-panel2); border-color: transparent; opacity: 1; }\n.sd-root[data-theme="light"] .xd-files.xd-upload-dragging { outline-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-files :is(.xd-tree-row, .xd-files-pane).xd-drop-target { background: var(--sd-selected); box-shadow: inset 0 0 0 2px var(--sd-accent); color: var(--sd-text); }\n.sd-root[data-theme="light"] .xd-files .xd-upload-progress-bar { accent-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-files .xd-editor-diff [data-side="local"] { color: var(--sd-accent); background: var(--sd-selected); }\n.sd-root[data-theme="light"] .xd-files .xd-editor-diff [data-side="remote"] { color: var(--sd-danger); background: var(--sd-danger-bg); }\n.sd-root[data-theme="light"] .xd-conflict-list li[data-conflict-action="replace"] { border-left-color: var(--sd-warn); }\n.sd-root[data-theme="light"] .xd-conflict-list li[data-conflict-action="merge"] { border-left-color: var(--sd-accent); }\n\n/* Notice and badge semantics shared by imports, transfers, the external editor and confirmations. */\n.sd-root[data-theme="light"] :is(.sd-toast, .xd-conflict-badge, .xd-conflict-badge-merge, .xd-transfer-notice, .xd-delete-notice,\n  .xd-upload-progress, .xd-delete-progress, .xd-editor-mark, .xd-editor-state, .xd-editor-uploaded .xd-editor-state) {\n  background: var(--sd-hover); color: var(--sd-accent); border-color: #7cb4ac;\n}\n.sd-root[data-theme="light"] :is(.xd-transfer-notice, .xd-delete-notice) { border-left-color: var(--sd-accent); }\n.sd-root[data-theme="light"] :is(.sd-warn, .sd-banner, .sd-apply-tag.deferred, .sd-import-warnings, .sd-row[data-kind="folder"] .sd-row-meta,\n  .xd-conflict-badge-replace, .xd-transfer-notice[data-transfer-status="cancelled"], .xd-delete-notice[data-delete-status="cancelled"],\n  .xd-upload-progress:is([data-upload-phase="committing"], [data-upload-phase="cancelling"]),\n  .xd-editor-session[data-cleanup-pending] .xd-editor-state, .xd-editor-mark:is([data-editor-sync-state="uploaded"], [data-editor-sync-state="offline"], [data-editor-sync-state="queued"], [data-editor-sync-state="uploading"], [data-local-missing]),\n  :is(.xd-editor-offline, .xd-editor-queued, .xd-editor-uploading, .xd-editor-session[data-local-missing]) .xd-editor-state) {\n  color: var(--sd-warn); background: var(--sd-warn-bg); border-color: var(--sd-warn-border); box-shadow: none;\n}\n.sd-root[data-theme="light"] :is(.sd-banner.error, .sd-toast.error, .xd-conflict-badge-mismatch, .xd-conflict-list li[data-conflict-action="mismatch"],\n  .xd-transfer-notice:is([data-transfer-status="failed"], [data-transfer-status="uncertain"], [data-transfer-status="error"]),\n  .xd-delete-notice:is([data-delete-status="failed"], [data-delete-status="uncertain"]), .xd-editor-session:is(.xd-editor-conflict, .xd-editor-error),\n  .xd-editor-mark:is([data-editor-sync-state="conflict"], [data-editor-sync-state="error"]),\n  :is(.xd-editor-conflict, .xd-editor-error, .xd-editor-ended) .xd-editor-state) {\n  color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); box-shadow: none;\n}\n.sd-root[data-theme="light"] :is(.sd-banner, .xd-delete-notice-text, .xd-transfer-notice-text, .xd-delete-progress, .xd-upload-progress-head) strong { color: inherit; }\n.sd-root[data-theme="light"] :is(.sd-toast, .sd-toast.error) { box-shadow: var(--sd-shadow); }\n.sd-root[data-theme="light"] :is(.sd-import-status.existing, .sd-import-status.duplicate, .xd-dialog-symlink, .xd-editor-blocked, .xd-transfer-cancel-pending, .xd-transfer-skipped) { color: var(--sd-warn); }\n.sd-root[data-theme="light"] :is(.sd-error-text, .sd-modal-message.error, .sd-import-status.invalid, .sd-import-reason.invalid, .xd-error-inline, .xd-dialog-error,\n  .xd-dialog-danger, .xd-context-item.danger, .xd-transfer-failed-count, .xd-transfer-failures, .xd-upload-failures, .xd-upload-failure-code) { color: var(--sd-danger); }\n\n/* Original hover declarations remove outlines from these keyboard targets. */\n.sd-root[data-theme] :is(.xd-monitor-jumps button, .sd-dock-strip, .xd-directory-entry, .sd-tab-menu button, .xd-files .xd-context-item, .sd-crumb-menu [role="menuitem"]):focus-visible {\n  outline: 2px solid var(--sd-focus); outline-offset: -2px;\n}\n\n/* Two labels are generated by the original sheet rather than rendered by the client. */\n.sd-root[lang="en"] .sd-zone.sd-drop-target::after { content: "Swap / move here"; }\n.sd-root[lang="en"] .sd-panel-menu button[aria-current="true"]::after { content: "Current"; }\n.sd-root[lang="en"] :is(.sd-session-top, .sd-statusline, .sd-setting-control) { flex-wrap: wrap; }\n.sd-root[lang="en"] .sd-quick-head > .sd-btn { flex: 1 1 40%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }\n.sd-root[lang="en"] :is(.sd-zone-actions, .sd-tab-tools, .sd-setting select, .sd-slot-field select) { min-width: 0; max-width: 100%; }\n.sd-root[lang="en"] .sd-zone-actions { flex-shrink: 1; }\n.sd-root[lang="en"] .sd-tab-tools { max-width: 66%; overflow-x: auto; }\n.sd-root[lang="en"] .sd-tab-action { flex: none; }\n.sd-root[lang="en"] :is(.sd-panel-menu button, .sd-tab-menu button, .sd-menu button, .xd-context-item) { white-space: normal; overflow-wrap: anywhere; }\n.sd-root[lang="en"] :is(.sd-menu, .sd-tab-menu, .xd-context-menu) { max-height: calc(100dvh - 12px); overflow-y: auto; }\n.sd-root[lang="en"] :is(.sd-layout-field, .sd-apply-tag) { min-width: 0; overflow-wrap: anywhere; white-space: normal; }\n.sd-root[lang="en"] .sd-dock-strip-text { letter-spacing: .04em; }\n@media (max-width: 640px) {\n  .sd-root[lang="en"] :is(.sd-top .sd-actions, .sd-statusline, .sd-manager-toolbar, .sd-program-places) { min-width: 0; max-width: 100%; }\n  .sd-root[lang="en"] :is(.sd-actions, .sd-layout-actions, .xd-toolbar, .sd-manager-toolbar) .sd-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }\n  .sd-root[lang="en"] .sd-nav button { flex: none; }\n  .sd-root[lang="en"] .sd-badge { height: auto; min-height: 28px; white-space: normal; overflow-wrap: anywhere; }\n}\n';
 
   // src/client/terminal-theme.css
-  var terminal_theme_default = '/* A split pane can be narrower than a translated prompt or retry action. */\n.sd-root .xd-term :is(.xd-term-wait, .xd-term-placeholder, .sd-screen-hint, .xd-term-status .sd-btn) {\n  max-width: 100%; white-space: normal; overflow-wrap: anywhere;\n}\n\n/* Terminal chrome follows the workbench, independently of the VT palette. */\n.sd-root[data-theme="light"] .xd-term :is(.xd-term-status, .xd-term-command, .sd-screen:not(.xd-term-screen)) ::selection {\n  color: #fff; background-color: var(--sd-accent2);\n}\n.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen) {\n  color: var(--sd-muted);\n  background: radial-gradient(ellipse at top left, #ddf4ef, transparent 65%), var(--sd-panel2);\n}\n.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen)::before {\n  background-image: linear-gradient(#00685e10 1px, transparent 1px), linear-gradient(90deg, #00685e10 1px, transparent 1px);\n}\n.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen)::after {\n  border-color: #00685e26;\n  box-shadow: 0 0 0 28px #00685e08, 0 0 0 58px #145c8706, inset 0 0 44px #00685e0d;\n}\n.sd-root[data-theme="light"] .xd-term :is(.xd-term-placeholder, .sd-screen-hint) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .xd-term .xd-term-title { color: var(--sd-text); }\n.sd-root[data-theme="light"] .xd-term .sd-screen-prompt {\n  color: var(--sd-accent); background: var(--sd-selected); border-color: var(--sd-border); text-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-status {\n  color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); box-shadow: inset 2px 0 0 var(--sd-danger);\n}\n.sd-root[data-theme="light"] .xd-term-status .sd-btn {\n  color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-control-border); box-shadow: none; text-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-status .sd-btn:hover:not(:disabled) {\n  color: var(--sd-accent); background: var(--sd-hover); border-color: var(--sd-accent); box-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-command { background: var(--sd-panel2); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .xd-term-command .sd-command-prompt { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-term-command .sd-command-input {\n  color: var(--sd-text); background: var(--sd-field); border-color: var(--sd-control-border); box-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-command .sd-command-input::placeholder { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .xd-term-command .sd-command-input:is(:hover, :focus) { border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-term-command .sd-btn {\n  color: #fff; background: var(--sd-accent); border-color: var(--sd-accent); box-shadow: none; text-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-command .sd-btn:hover:not(:disabled) { color: #fff; background: #00554e; border-color: #00554e; }\n.sd-root[data-theme="light"] .xd-term-command .sd-btn:disabled {\n  opacity: 1; background: var(--sd-bg); border-color: var(--sd-border); color: var(--sd-muted); box-shadow: none;\n}\n\n/* Keep focus, selection and cursor local to the output, even in a light workbench.\n   The default dark screen and the original ANSI fallback values stay unchanged. */\n.sd-root .xd-term-screen[data-follow-appearance] { color-scheme: dark; --sd-focus: #86f9e5; }\n.sd-root .xd-term-screen[data-follow-appearance]::selection,\n.sd-root .xd-term-screen[data-follow-appearance] ::selection {\n  color: var(--xd-selection-fg, #f5fffc); background-color: var(--xd-selection-bg, rgba(100, 240, 207, .27));\n}\n.sd-root .xd-term-screen .xd-term-cursor { background: var(--xd-cursor, #7ef4dc); }\n.sd-root .xd-term-screen[data-cursor-shape="block"] .xd-term-cursor { background: var(--xd-cursor-block, rgba(126, 244, 220, .68)); }\n\n/* Switch the live screen (including history and inverse video) without touching\n   emulator cells. Named backgrounds use light tints under the dark foreground. */\n.sd-root[data-theme="light"] .xd-term-screen[data-follow-appearance="true"] {\n  --sd-focus: #005dba;\n  --xd-fg: #172f3c;\n  --xd-bg: #f7fbfc;\n  --xd-selection-fg: #fff;\n  --xd-selection-bg: #135f83;\n  --xd-cursor: #00685e;\n  --xd-cursor-block: rgba(0, 104, 94, .68);\n  --xd-fg-black: #111821;   --xd-bg-black: #d2e1ea;\n  --xd-fg-red: #a1223b;     --xd-bg-red: #ffdde1;\n  --xd-fg-green: #086536;   --xd-bg-green: #cef3d9;\n  --xd-fg-yellow: #805000;  --xd-bg-yellow: #fff1bf;\n  --xd-fg-blue: #0b529c;    --xd-bg-blue: #d9ebff;\n  --xd-fg-magenta: #812892; --xd-bg-magenta: #f4ddff;\n  --xd-fg-cyan: #006467;    --xd-bg-cyan: #c9f2f4;\n  --xd-fg-white: #4b5d6b;   --xd-bg-white: #fff;\n  color-scheme: light;\n  color: var(--xd-fg); background: var(--xd-bg); scrollbar-color: #78979f transparent;\n}\n.sd-root[data-theme="light"] .xd-term-screen[data-follow-appearance="true"] .xd-term-wait { color: var(--sd-muted); }\n\n/* Pane-local overlay: opening Find must not resize the PTY or reflow history. */\n.sd-root .xd-term { position:relative; min-width:0; }\n.sd-root .xd-find, .sd-root .xd-follow {\n  position:absolute; z-index:4; color:var(--sd-text); background:var(--sd-panel2);\n  border:1px solid var(--sd-border); border-radius:9px; box-shadow:0 5px 20px #0003;\n  font:500 12px/1.3 system-ui,sans-serif; max-width:calc(100% - 12px);\n}\n.sd-root .xd-find { top:6px; right:6px; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:3px; padding:4px; }\n.sd-root .xd-find[data-low] { top:auto; bottom:45px; }\n.sd-root .xd-find input { width:142px; min-width:64px; flex:1 1 95px; border:1px solid var(--sd-border); background:var(--sd-bg); color:inherit; border-radius:5px; padding:4px 6px; font:inherit; }\n.sd-root .xd-find-count { color:var(--sd-muted); font-variant-numeric:tabular-nums; padding:0 4px; white-space:nowrap; }\n.sd-root .xd-find button { font:inherit; min-width:24px; height:25px; padding:0 5px; border:1px solid transparent; color:inherit; background:transparent; border-radius:5px; cursor:pointer; }\n.sd-root .xd-find button:disabled { opacity:.45; cursor:default; }\n.sd-root .xd-find button:hover:not(:disabled), .sd-root .xd-find button[aria-pressed=true], .sd-root .xd-follow:hover { color:var(--sd-accent); border-color:var(--sd-accent); background:var(--sd-panel); }\n.sd-root .xd-find :focus-visible, .sd-root .xd-follow:focus-visible { outline:2px solid var(--sd-focus); outline-offset:1px; }\n.sd-root .xd-follow { right:10px; bottom:46px; cursor:pointer; padding:5px 10px; border-radius:16px; }\n.sd-root .xd-find[data-low] + .xd-follow { bottom:auto; top:6px; }\n.sd-root .xd-term-line [data-hit] { color:#1d2018 !important; background:#ffdc82 !important; opacity:1 !important; }\n.sd-root .xd-term-line [data-hit=current] { color:#062c29 !important; background:#62f1d6 !important; box-shadow:inset 0 -2px #00877d; }\n';
+  var terminal_theme_default = '/* A split pane can be narrower than a translated prompt or retry action. */\n.sd-root .xd-term :is(.xd-term-wait, .xd-term-placeholder, .sd-screen-hint, .xd-term-status .sd-btn) {\n  max-width: 100%; white-space: normal; overflow-wrap: anywhere;\n}\n\n/* Terminal chrome follows the workbench, independently of the VT palette. */\n.sd-root[data-theme="light"] .xd-term :is(.xd-term-status, .xd-term-command, .sd-screen:not(.xd-term-screen)) ::selection {\n  color: #fff; background-color: var(--sd-accent2);\n}\n.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen) {\n  color: var(--sd-muted);\n  background: radial-gradient(ellipse at top left, #ddf4ef, transparent 65%), var(--sd-panel2);\n}\n.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen)::before {\n  background-image: linear-gradient(#00685e10 1px, transparent 1px), linear-gradient(90deg, #00685e10 1px, transparent 1px);\n}\n.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen)::after {\n  border-color: #00685e26;\n  box-shadow: 0 0 0 28px #00685e08, 0 0 0 58px #145c8706, inset 0 0 44px #00685e0d;\n}\n.sd-root[data-theme="light"] .xd-term :is(.xd-term-placeholder, .sd-screen-hint) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .xd-term .xd-term-title { color: var(--sd-text); }\n.sd-root[data-theme="light"] .xd-term .sd-screen-prompt {\n  color: var(--sd-accent); background: var(--sd-selected); border-color: var(--sd-border); text-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-status {\n  color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); box-shadow: inset 2px 0 0 var(--sd-danger);\n}\n.sd-root[data-theme="light"] .xd-term-status .sd-btn {\n  color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-control-border); box-shadow: none; text-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-status .sd-btn:hover:not(:disabled) {\n  color: var(--sd-accent); background: var(--sd-hover); border-color: var(--sd-accent); box-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-command { background: var(--sd-panel2); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .xd-term-command .sd-command-prompt { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-term-command .sd-command-input {\n  color: var(--sd-text); background: var(--sd-field); border-color: var(--sd-control-border); box-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-command .sd-command-input::placeholder { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .xd-term-command .sd-command-input:is(:hover, :focus) { border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-term-command .sd-btn {\n  color: #fff; background: var(--sd-accent); border-color: var(--sd-accent); box-shadow: none; text-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-command .sd-btn:hover:not(:disabled) { color: #fff; background: #00554e; border-color: #00554e; }\n.sd-root[data-theme="light"] .xd-term-command .sd-btn:disabled {\n  opacity: 1; background: var(--sd-bg); border-color: var(--sd-border); color: var(--sd-muted); box-shadow: none;\n}\n\n/* The screen owns the font. Override earlier workbench rules that hardcode\n   the grid size and row height; scale only once, on the immediate child. */\n.sd-root[data-theme] .xd-term-screen > .xd-term-lines {\n  font: inherit; font-variant-ligatures: inherit; font-kerning: inherit;\n  letter-spacing: inherit; word-spacing: inherit;\n  --xd-line-height: inherit; line-height: var(--xd-line-step, normal);\n}\n.sd-root[data-theme] .xd-term .xd-term-screen .xd-term-wait { color: var(--xd-fg, var(--sd-muted)); }\n\n/* Inline terminalDisplayStyle values take precedence. Retain the original\n   dark and light defaults for screens mounted without a display profile. */\n.sd-root .xd-term-screen[data-follow-appearance] { color-scheme: dark; --sd-focus: #86f9e5; }\n.sd-root .xd-term-screen[data-follow-appearance]::selection,\n.sd-root .xd-term-screen[data-follow-appearance] ::selection {\n  color: var(--xd-selection-fg, #f5fffc); background-color: var(--xd-selection-bg, rgba(100, 240, 207, .27));\n}\n.sd-root .xd-term-screen .xd-term-cursor { background: var(--xd-cursor, #7ef4dc); }\n.sd-root .xd-term-screen[data-cursor-shape="block"] .xd-term-cursor { background: var(--xd-cursor-block, rgba(126, 244, 220, .68)); }\n\n/* Switch the live screen (including history and inverse video) without touching\n   emulator cells. Named backgrounds use light tints under the dark foreground. */\n.sd-root[data-theme="light"] .xd-term-screen[data-follow-appearance="true"] {\n  --sd-focus: #005dba;\n  --xd-fg: #172f3c;\n  --xd-bg: #f7fbfc;\n  --xd-selection-fg: #fff;\n  --xd-selection-bg: #135f83;\n  --xd-cursor: #00685e;\n  --xd-cursor-block: rgba(0, 104, 94, .68);\n  --xd-fg-black: #111821;   --xd-bg-black: #d2e1ea;\n  --xd-fg-red: #a1223b;     --xd-bg-red: #ffdde1;\n  --xd-fg-green: #086536;   --xd-bg-green: #cef3d9;\n  --xd-fg-yellow: #805000;  --xd-bg-yellow: #fff1bf;\n  --xd-fg-blue: #0b529c;    --xd-bg-blue: #d9ebff;\n  --xd-fg-magenta: #812892; --xd-bg-magenta: #f4ddff;\n  --xd-fg-cyan: #006467;    --xd-bg-cyan: #c9f2f4;\n  --xd-fg-white: #4b5d6b;   --xd-bg-white: #fff;\n  color-scheme: light;\n  color: var(--xd-fg); background: var(--xd-bg); scrollbar-color: #78979f transparent;\n}\n.sd-root[data-theme="light"] .xd-term-screen[data-follow-appearance="true"] .xd-term-wait { color: var(--sd-muted); }\n\n/* Pane-local overlay: opening Find must not resize the PTY or reflow history. */\n.sd-root .xd-term { position:relative; min-width:0; }\n.sd-root .xd-find, .sd-root .xd-follow {\n  position:absolute; z-index:4; color:var(--sd-text); background:var(--sd-panel2);\n  border:1px solid var(--sd-border); border-radius:9px; box-shadow:0 5px 20px #0003;\n  font:500 12px/1.3 system-ui,sans-serif; max-width:calc(100% - 12px);\n}\n.sd-root .xd-find { top:6px; right:6px; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:3px; padding:4px; }\n.sd-root .xd-find[data-low] { top:auto; bottom:45px; }\n.sd-root .xd-find input { width:142px; min-width:64px; flex:1 1 95px; border:1px solid var(--sd-border); background:var(--sd-bg); color:inherit; border-radius:5px; padding:4px 6px; font:inherit; }\n.sd-root .xd-find-count { color:var(--sd-muted); font-variant-numeric:tabular-nums; padding:0 4px; white-space:nowrap; }\n.sd-root .xd-find button { font:inherit; min-width:24px; height:25px; padding:0 5px; border:1px solid transparent; color:inherit; background:transparent; border-radius:5px; cursor:pointer; }\n.sd-root .xd-find button:disabled { opacity:.45; cursor:default; }\n.sd-root .xd-find button:hover:not(:disabled), .sd-root .xd-find button[aria-pressed=true], .sd-root .xd-follow:hover { color:var(--sd-accent); border-color:var(--sd-accent); background:var(--sd-panel); }\n.sd-root .xd-find :focus-visible, .sd-root .xd-follow:focus-visible { outline:2px solid var(--sd-focus); outline-offset:1px; }\n.sd-root .xd-follow { right:10px; bottom:46px; cursor:pointer; padding:5px 10px; border-radius:16px; }\n.sd-root .xd-find[data-low] + .xd-follow { bottom:auto; top:6px; }\n.sd-root .xd-term-line [data-hit] {\n  color:var(--xd-hit-fg, #1d2018) !important; background:var(--xd-hit-bg, #ffdc82) !important; opacity:1 !important;\n}\n.sd-root .xd-term-line [data-hit=current] {\n  color:var(--xd-current-fg, #062c29) !important; background:var(--xd-current-bg, #62f1d6) !important;\n  box-shadow:inset 0 -2px currentColor;\n}\n';
+
+  // src/client/terminal-grid.css
+  var terminal_grid_default = "/* Inline runs keep native selection/copy and ligatures. Reserve exactly the VT\n   advance for each styled run, including fallback glyphs and wide emoji. */\n.sd-root .xd-term-line > span {\n  display: inline-block; vertical-align: top; height: 100%;\n}\n.sd-root .xd-term-lines .xd-term-capture {\n  font: inherit; width: 100%; height: 100%; min-width: 0; min-height: 0;\n}\n";
+
+  // src/client/terminal-preferences.css
+  var terminal_preferences_default = "/* Fit the settings pane, not the full desktop. Terminal colors live only in the samples. */\n.sd-root .sd-terminal-preferences {\n  display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; margin: 0; padding: 0; border: 0;\n  color: var(--sd-text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;\n}\n.sd-root .sd-tp-section {\n  display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 0 18px;\n  border-bottom: 1px solid var(--sd-border);\n}\n.sd-root .sd-tp-row, .sd-root .sd-tp-switch { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }\n.sd-root .sd-tp-row { justify-content: space-between; }\n.sd-root .sd-tp-row h4 { margin: 0; font-size: 14px; font-weight: 650; }\n.sd-root .sd-tp-switch { cursor: pointer; width: fit-content; max-width: 100%; }\n.sd-root .sd-tp-switch input { margin: 0; }\n.sd-root .sd-tp-section small { color: var(--sd-muted); font-size: 11.5px; line-height: 1.5; }\n.sd-root .sd-tp-section small[role=alert] { color: var(--sd-danger); }\n.sd-root .sd-tp-section :is(.sd-input, .sd-select) {\n  width: 100%; min-width: 0; height: 34px; padding: 5px 9px; color: var(--sd-text); background: var(--sd-field, var(--sd-bg));\n  border: 1px solid var(--sd-control-border, var(--sd-border)); border-radius: 7px; font-size: 13px;\n}\n.sd-root .sd-tp-section input.sd-input[aria-invalid=true] { border-color: var(--sd-danger); }\n.sd-root .sd-tp-section :is(button, input, select, [tabindex]):focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }\n.sd-root .sd-tp-family { display: flex; gap: 10px; flex-wrap: wrap; }\n.sd-root .sd-tp-family > :first-child { flex: 2 1 210px; }\n.sd-root .sd-tp-family > label { flex: 1 1 160px; }\n.sd-root .sd-tp-field { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 5px; }\n.sd-root .sd-tp-params {\n  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr)); gap: 12px; align-items: start;\n}\n.sd-root .sd-tp-params .sd-tp-switch { align-self: center; }\n.sd-root .sd-tp-section input[type=range] { width: 100%; min-width: 0; height: 16px; margin: 0; cursor: pointer; }\n.sd-root .sd-tp-section :is(input[type=range], input[type=radio]) { accent-color: var(--sd-accent); }\n\n.sd-root .sd-tp-modes, .sd-root .sd-tp-cards { display: grid; gap: 8px; }\n.sd-root .sd-tp-modes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }\n.sd-root .sd-tp-cards {\n  grid-template-columns: repeat(auto-fill, minmax(min(100%, 246px), 1fr));\n  max-height: 188px; overflow: auto; padding: 3px;\n}\n.sd-root .sd-tp-cards:empty { display: none; }\n.sd-root .sd-tp-card, .sd-root .sd-tp-modes button {\n  min-width: 0; cursor: pointer; border: 1px solid var(--sd-border); background: var(--sd-panel2);\n  color: var(--sd-text); text-align: start; border-radius: 8px; padding: 8px 10px;\n}\n.sd-root .sd-tp-modes button small { display: block; margin-top: 2px; }\n.sd-root .sd-tp-card { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }\n.sd-root .sd-tp-card input { cursor: pointer; margin: 0; width: 14px; height: 14px; }\n.sd-root .sd-tp-name { flex: 1 1 110px; }\n.sd-root .sd-tp-card:hover, .sd-root .sd-tp-modes button:hover { background: var(--sd-hover); border-color: var(--sd-accent); }\n.sd-root .sd-tp-card[data-selected=true], .sd-root .sd-tp-modes button[aria-pressed=true] {\n  border-color: var(--sd-accent); background: var(--sd-selected);\n}\n.sd-root .sd-tp-modes button[aria-pressed=true] { box-shadow: inset 3px 0 var(--sd-accent); }\n.sd-root .sd-tp-chips {\n  display: flex; align-items: center; gap: 4px; padding: 5px 7px; border-radius: 5px; font: 600 12px/1.25 monospace;\n  box-shadow: inset 0 0 0 1px #80808045;\n}\n.sd-root .sd-tp-chips i { width: 9px; height: 9px; border-radius: 50%; }\n\n.sd-root .sd-tp-preview, .sd-root .sd-tp-section > .sd-tp-sample { border: 1px solid var(--sd-border); border-radius: 9px; }\n.sd-root .sd-tp-preview { overflow: hidden; }\n.sd-root .sd-tp-preview .sd-tp-sample:focus-visible { outline-offset: -3px; }\n.sd-root .sd-tp-sample { padding: 13px 14px; white-space: pre; overflow: auto; letter-spacing: normal; }\n.sd-root .sd-tp-lines { line-height: var(--xd-line-step); }\n.sd-root .sd-tp-cursor { display: inline-block; width: .58em; height: 1em; vertical-align: -.15em; background: var(--xd-cursor); }\n.sd-root .sd-tp-ansi { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; padding: 0 14px 14px; }\n.sd-root .sd-tp-ansi span { height: 15px; border-radius: 3px; box-shadow: inset 0 0 0 1px #80808045; }\n";
+
+  // src/client/terminal-display.js
+  var tones = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
+  var ansiNames = [...tones, ...tones.map((name) => `bright-${name}`)];
+  var BUILTIN_THEMES = [
+    {
+      id: "quiet-harbor-dark",
+      name: "Quiet Harbor Dark",
+      background: "#090f16",
+      foreground: "#dce6f1",
+      cursor: "#7ef4dc",
+      palette: [
+        "#8391a4",
+        "#ff6b6b",
+        "#7ee787",
+        "#f2cc60",
+        "#79c0ff",
+        "#d2a8ff",
+        "#56d4dd",
+        "#d7e3ea",
+        "#a0b0c3",
+        "#ff9b93",
+        "#a6f8ac",
+        "#ffe49a",
+        "#a5daff",
+        "#e4cbff",
+        "#8ef5ea",
+        "#ffffff"
+      ]
+    },
+    {
+      id: "quiet-harbor-light",
+      name: "Quiet Harbor Light",
+      background: "#f7fbfc",
+      foreground: "#172f3c",
+      cursor: "#00685e",
+      palette: [
+        "#111821",
+        "#a1223b",
+        "#086536",
+        "#805000",
+        "#0b529c",
+        "#812892",
+        "#006467",
+        "#4b5d6b",
+        "#35485a",
+        "#b11f47",
+        "#057142",
+        "#905404",
+        "#1261ad",
+        "#9122a1",
+        "#006f75",
+        "#526678"
+      ]
+    },
+    {
+      id: "midnight",
+      name: "Midnight",
+      background: "#16162a",
+      foreground: "#e0e0fa",
+      cursor: "#c5a6ff",
+      palette: [
+        "#9696b9",
+        "#fa869c",
+        "#82dcb4",
+        "#f2cd8a",
+        "#8fafff",
+        "#ce9cff",
+        "#76d4ea",
+        "#d6d6ee",
+        "#afadd0",
+        "#ffa8b4",
+        "#aff6cf",
+        "#ffe2a8",
+        "#b6caff",
+        "#e5c5ff",
+        "#aaf4ff",
+        "#faf7ff"
+      ]
+    },
+    {
+      id: "deep-ocean",
+      name: "Deep Ocean",
+      background: "#032530",
+      foreground: "#d5f4f1",
+      cursor: "#52e9cb",
+      palette: [
+        "#7eabb5",
+        "#ff8576",
+        "#6ad89c",
+        "#ffca72",
+        "#69bbff",
+        "#d6a2ff",
+        "#49d8e5",
+        "#c4e5ea",
+        "#9ec5d1",
+        "#ffaba3",
+        "#a3f5c4",
+        "#ffe69a",
+        "#92d7ff",
+        "#eac5ff",
+        "#93faff",
+        "#f2ffff"
+      ]
+    },
+    {
+      id: "graphite",
+      name: "Graphite",
+      background: "#1e2022",
+      foreground: "#ece8e0",
+      cursor: "#ffc87c",
+      palette: [
+        "#a1a09f",
+        "#f48e86",
+        "#accd88",
+        "#dfbd74",
+        "#86b7e0",
+        "#d19bc1",
+        "#79c6bd",
+        "#dcd9d2",
+        "#b4b3b1",
+        "#ffac9c",
+        "#c9e8a6",
+        "#ffdb94",
+        "#b0d7fa",
+        "#efbdda",
+        "#9be2dc",
+        "#fffaf2"
+      ]
+    },
+    {
+      id: "paper",
+      name: "Paper",
+      background: "#fff9ed",
+      foreground: "#372f28",
+      cursor: "#914320",
+      palette: [
+        "#2e2924",
+        "#982b23",
+        "#386324",
+        "#7c5312",
+        "#255587",
+        "#7b3e78",
+        "#13625d",
+        "#63584d",
+        "#52483d",
+        "#ad3529",
+        "#407127",
+        "#8d5908",
+        "#285fa0",
+        "#8f448d",
+        "#00716b",
+        "#726354"
+      ]
+    }
+  ];
+  var defaults = ["JetBrains Mono", "Cascadia Mono", "Consolas", "Menlo", "DejaVu Sans Mono"];
+  function fontStack(raw) {
+    const names = typeof raw === "string" ? raw.split(",") : [];
+    const stack = /* @__PURE__ */ new Map();
+    for (const part of [...names, ...defaults]) {
+      const name = part.trim().replace(/^(["'])(.+)\1$/, "$2").trim();
+      if (!/^[\p{L}\p{N}.][\p{L}\p{M}\p{N} ._+-]{0,99}$/u.test(name)) continue;
+      const key = name.toLowerCase();
+      if (key !== "monospace" && !stack.has(key)) stack.set(key, '"' + name + '"');
+    }
+    return [...stack.values(), "monospace"].join(", ");
+  }
+  function validUserTheme(theme) {
+    return Array.isArray(theme.palette) && theme.palette.length === 16 && [theme.background, theme.foreground, theme.cursor, ...theme.palette].every((color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color));
+  }
+  function resolveTerminalTheme(settings = {}) {
+    const follow = settings["terminal.followAppearance"] === true;
+    const light = follow && settings.displayTheme === "light";
+    const key = !follow ? "terminal.theme" : light ? "terminal.lightTheme" : "terminal.darkTheme";
+    const id = settings[key];
+    if (typeof id === "string" && id.startsWith("user:") && Array.isArray(settings.userThemes)) {
+      const theme = settings.userThemes.find((item) => item?.id === id);
+      if (theme && validUserTheme(theme)) return theme;
+    }
+    return BUILTIN_THEMES.find((theme) => theme.id === id) ?? BUILTIN_THEMES[light ? 1 : 0];
+  }
+  function channels(hex) {
+    return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  }
+  function lightColor(hex) {
+    const [r, g, b] = channels(hex).map((n) => {
+      const v = n / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179;
+  }
+  var tints = new Map(BUILTIN_THEMES.map((theme) => {
+    const base = channels(theme.background);
+    const backgrounds = theme.palette.map((color) => {
+      return "#" + channels(color).map((n, i) => Math.round((9 * base[i] + n) / 10).toString(16).padStart(2, "0")).join("");
+    });
+    return [theme, backgrounds];
+  }));
+  function inRange(value, min, max, fallback) {
+    return Number.isFinite(value) && value >= min && value <= max ? value : fallback;
+  }
+  function terminalDisplayStyle(settings = {}, zoom = 0) {
+    const theme = resolveTerminalTheme(settings);
+    const { background, foreground, cursor, palette } = theme;
+    const light = lightColor(background);
+    const size = inRange(settings["terminal.fontSize"], 6, 48, 13.5);
+    const scale = inRange(settings["terminal.lineHeight"], 0.8, 2, 1);
+    const weight = settings["terminal.fontWeight"];
+    const ligatures = settings["terminal.ligatures"] === true;
+    const style = {
+      fontFamily: fontStack(settings["terminal.fontFamily"]),
+      fontSize: Math.min(48, Math.max(6, size + (Number.isFinite(zoom) ? zoom : 0))) + "px",
+      fontWeight: [300, 400, 500, 600, 700].includes(weight) ? weight : 400,
+      fontVariantLigatures: ligatures ? "common-ligatures contextual" : "none",
+      fontKerning: "none",
+      letterSpacing: "normal",
+      wordSpacing: "normal",
+      // On a child’s line-height property, 1lh measures this font’s natural line
+      // box. Inside the scaled grid, 1lh then measures exactly one terminal row.
+      lineHeight: "normal",
+      "--xd-line-step": `round(nearest, calc(1lh * ${scale}), 1px)`,
+      "--xd-line-height": "1lh",
+      background,
+      color: foreground,
+      colorScheme: light ? "light" : "dark",
+      "--xd-bg": background,
+      "--xd-fg": foreground,
+      "--sd-focus": cursor,
+      "--xd-cursor": cursor,
+      "--xd-cursor-block": cursor + "ad",
+      "--xd-selection-bg": light ? "#135f83" : "#a5d7ff",
+      "--xd-selection-fg": light ? "#ffffff" : "#0d2134",
+      "--xd-hit-bg": light ? "#875300" : "#ffdc82",
+      "--xd-hit-fg": light ? "#ffffff" : "#1d2018",
+      "--xd-current-bg": cursor,
+      "--xd-current-fg": lightColor(cursor) ? "#000000" : "#ffffff"
+    };
+    const backgrounds = tints.get(theme) ?? palette;
+    ansiNames.forEach((name, i) => {
+      style[`--xd-fg-${name}`] = palette[i];
+      style[`--xd-bg-${name}`] = backgrounds[i];
+    });
+    return style;
+  }
+
+  // src/client/terminal-preferences.js
+  var control = (key) => "sd-control-" + key;
+  var label = (key) => t(SETTINGS_BY_KEY.get(key).label);
+  var defaults2 = (keys) => Object.fromEntries(keys.map((key) => [key, DEFAULT_SETTINGS[key]]));
+  var fontDefaults = defaults2(["terminal.fontFamily", "terminal.fontSize", "terminal.lineHeight", "terminal.fontWeight", "terminal.ligatures"]);
+  var themeDefaults = defaults2(["terminal.theme", "terminal.lightTheme", "terminal.darkTheme", "terminal.followAppearance"]);
+  function installedMonospaceFonts(doc) {
+    const candidates = [
+      "JetBrains Mono",
+      "Cascadia Mono",
+      "Cascadia Code",
+      "Consolas",
+      "Menlo",
+      "Monaco",
+      "DejaVu Sans Mono",
+      "Fira Code",
+      "SF Mono",
+      "Iosevka",
+      "IBM Plex Mono",
+      "Hack",
+      "Source Code Pro",
+      "Ubuntu Mono",
+      "Liberation Mono",
+      "Roboto Mono",
+      "Courier New"
+    ];
+    try {
+      const ctx = doc?.createElement("canvas").getContext("2d");
+      if (!ctx) return [];
+      const widths = (face) => {
+        ctx.font = "32px " + face;
+        return ["iiii", "WWWW", "0000"].map((text) => ctx.measureText(text).width);
+      };
+      const fallback = widths("sans-serif");
+      return candidates.filter((face) => {
+        const metrics = widths('"' + face + '", sans-serif');
+        return metrics[0] > 0 && metrics.every((w) => w === metrics[0]) && metrics.some((w, i) => w !== fallback[i]);
+      });
+    } catch {
+      return [];
+    }
+  }
+  function sample(h, settings, title) {
+    const ink = (color, text) => h("span", { style: { color: "var(--xd-fg-" + color + ")" } }, text);
+    return h(
+      "div",
+      { className: "sd-tp-sample", role: "region", "aria-label": title, tabIndex: 0, style: terminalDisplayStyle(settings) },
+      h(
+        "div",
+        { className: "sd-tp-lines" },
+        ink("green", "dev@harbor"),
+        ":",
+        ink("cyan", "~/src"),
+        " $ ls\n",
+        ink("blue", "docs/"),
+        "   ",
+        ink("green", "run.sh"),
+        "   ",
+        ink("yellow", "README.md"),
+        "   \u7EC8\u7AEF \u{1F30A}\n",
+        ink("magenta", "const"),
+        " ok = x => x != 0  ",
+        ink("cyan", "// -> <= ==="),
+        " ",
+        h("span", { className: "sd-tp-cursor" })
+      )
+    );
+  }
+  function numberField(h, key, unit, settings, update, step) {
+    const { min, max } = SETTINGS_BY_KEY.get(key);
+    const value = settings[key], id = control(key), invalid2 = !validDisplayValue(key, value);
+    return h(
+      "div",
+      { className: "sd-tp-field" },
+      h("label", { htmlFor: id }, label(key), " ", h("small", null, unit)),
+      h("input", {
+        id,
+        type: "number",
+        inputMode: "decimal",
+        min,
+        max,
+        step: "any",
+        value,
+        className: "sd-input",
+        "aria-invalid": invalid2 || void 0,
+        "aria-describedby": id + "-hint",
+        onChange: (e) => update(key, e.target.value === "" ? "" : Number(e.target.value))
+      }),
+      h("input", {
+        type: "range",
+        min,
+        max,
+        step,
+        value: invalid2 ? DEFAULT_SETTINGS[key] : value,
+        "aria-label": t("\u8C03\u6574{0}", label(key)),
+        onChange: (e) => update(key, Number(e.target.value))
+      }),
+      h(
+        "small",
+        { id: id + "-hint", role: invalid2 ? "alert" : void 0 },
+        invalid2 ? t("\u8BF7\u8F93\u5165 {0}\u2013{1} \u4E4B\u95F4\u7684\u6570\u503C", min, max) : t("{0}\u2013{1} \xB7 \u9ED8\u8BA4 {2}", min, max, DEFAULT_SETTINGS[key])
+      )
+    );
+  }
+  function switchField(h, key, settings, update) {
+    return h(
+      "label",
+      { className: "sd-tp-switch" },
+      h("input", {
+        type: "checkbox",
+        role: "switch",
+        id: control(key),
+        className: "sd-switch",
+        checked: settings[key],
+        onChange: (e) => update(key, e.target.checked)
+      }),
+      label(key)
+    );
+  }
+  function sectionTitle(h, title, resetLabel, reset) {
+    return h(
+      "div",
+      { className: "sd-tp-row" },
+      h("h4", null, title),
+      h("button", { type: "button", className: "sd-btn ghost", "aria-label": resetLabel, onClick: reset }, t("\u6062\u590D\u9ED8\u8BA4"))
+    );
+  }
+  function FontSection({ h, R, settings, onChange }) {
+    const [fonts] = R.useState(() => installedMonospaceFonts(globalThis.document));
+    const [compare, setCompare] = R.useState(false);
+    const family = settings["terminal.fontFamily"], id = control("terminal.fontFamily");
+    const invalid2 = !validDisplayValue("terminal.fontFamily", family);
+    const update = (key, value) => {
+      setCompare(false);
+      onChange({ [key]: value });
+    };
+    const choose = (e) => {
+      const tail = family.indexOf(",");
+      update("terminal.fontFamily", e.target.value + (tail < 0 ? "" : family.slice(tail)));
+    };
+    const preview = compare ? { ...settings, ...fontDefaults } : settings;
+    return h(
+      "section",
+      { className: "sd-tp-section" },
+      sectionTitle(h, t("\u5B57\u4F53\u4E0E\u6392\u7248"), t("\u6062\u590D\u9ED8\u8BA4\u5B57\u4F53\u4E0E\u6392\u7248"), () => {
+        setCompare(false);
+        onChange({ ...fontDefaults });
+      }),
+      h(
+        "div",
+        { className: "sd-tp-family" },
+        h(
+          "div",
+          { className: "sd-tp-field" },
+          h("label", { htmlFor: id }, label("terminal.fontFamily")),
+          h("input", {
+            id,
+            type: "text",
+            className: "sd-input",
+            value: family,
+            maxLength: 512,
+            spellCheck: false,
+            autoComplete: "off",
+            placeholder: t("\u9ED8\u8BA4\u7B49\u5BBD\u5B57\u4F53"),
+            "aria-invalid": invalid2 || void 0,
+            "aria-describedby": id + "-hint",
+            onChange: (e) => update("terminal.fontFamily", e.target.value)
+          })
+        ),
+        fonts.length > 0 && h(
+          "label",
+          { className: "sd-tp-field" },
+          t("\u672C\u673A\u7B49\u5BBD\u5B57\u4F53"),
+          h(
+            "select",
+            { className: "sd-select", value: "", onChange: choose },
+            h("option", { disabled: true, value: "" }, t("\u66FF\u6362\u9996\u9009\u5B57\u4F53\u2026")),
+            fonts.map((name) => h("option", { key: name, value: name }, name))
+          )
+        )
+      ),
+      h("small", { id: id + "-hint", role: invalid2 ? "alert" : void 0 }, invalid2 ? t("\u4F7F\u7528\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u7A7A\u683C\u3001\u5F15\u53F7\u6216 . _ - +\uFF0C\u4EE5\u82F1\u6587\u9017\u53F7\u5206\u9694\uFF0C\u6700\u591A 512 \u4E2A\u5B57\u7B26\u3002") : t("\u7528\u82F1\u6587\u9017\u53F7\u5206\u9694\u56DE\u9000\u5B57\u4F53\u3002\u7559\u7A7A\u4F9D\u6B21\u4F7F\u7528 JetBrains Mono\u3001Cascadia Mono\u3001Consolas\u3001Menlo\u3001DejaVu Sans Mono\u3001monospace\u3002")),
+      h(
+        "div",
+        { className: "sd-tp-params" },
+        numberField(h, "terminal.fontSize", "px", settings, update, 0.5),
+        numberField(h, "terminal.lineHeight", t("\xD7 \u81EA\u7136\u884C\u9AD8"), settings, update, 0.05),
+        h(
+          "label",
+          { className: "sd-tp-field" },
+          label("terminal.fontWeight"),
+          h(
+            "select",
+            {
+              id: control("terminal.fontWeight"),
+              className: "sd-select",
+              value: settings["terminal.fontWeight"],
+              onChange: (e) => update("terminal.fontWeight", Number(e.target.value))
+            },
+            SETTINGS_BY_KEY.get("terminal.fontWeight").choices.map((value) => h("option", { key: value, value }, value))
+          )
+        ),
+        switchField(h, "terminal.ligatures", settings, update)
+      ),
+      h(
+        "div",
+        { className: "sd-tp-row" },
+        h("small", null, t("\u8FDE\u5B57\u9700\u8981\u5B57\u4F53\u652F\u6301\u3002\u4FEE\u6539\u6392\u7248\u4F1A\u91CD\u7F6E\u7EC8\u7AEF\u7F29\u653E\u3002")),
+        h(
+          "button",
+          { type: "button", className: "sd-btn ghost", "aria-pressed": compare, onClick: () => setCompare(!compare) },
+          compare ? t("\u8FD4\u56DE\u8349\u7A3F\u9884\u89C8") : t("\u5BF9\u6BD4\u9ED8\u8BA4\u6392\u7248")
+        )
+      ),
+      sample(h, preview, compare ? t("\u9ED8\u8BA4\u6392\u7248\u9884\u89C8") : t("\u5B57\u4F53\u9884\u89C8"))
+    );
+  }
+  function themeCard(h, item, selectedId, choose) {
+    const selected = item.id === selectedId, custom = item.id.startsWith("user:");
+    return h(
+      "label",
+      { className: "sd-tp-card", key: item.id, "data-selected": selected },
+      h("input", { type: "radio", name: "sd-terminal-theme", "aria-label": item.name, value: item.id, checked: selected, onChange: () => choose(item.id) }),
+      h("span", { className: "sd-tp-name" }, item.name, custom && h("small", null, " \xB7 ", t("\u81EA\u5B9A\u4E49"))),
+      h(
+        "span",
+        { className: "sd-tp-chips", "aria-hidden": true, style: { backgroundColor: item.background, color: item.foreground } },
+        "Aa",
+        [1, 2, 3, 4].map((index) => h("i", { key: index, style: { backgroundColor: item.palette[index] } }))
+      )
+    );
+  }
+  function ThemeSection({ h, R, settings, onChange }) {
+    const [query, setQuery] = R.useState("");
+    const [targetMode, setTargetMode] = R.useState(null);
+    const follow = settings["terminal.followAppearance"];
+    const appearance = follow && targetMode || settings.displayTheme;
+    const key = follow ? "terminal." + appearance + "Theme" : "terminal.theme";
+    const preview = { ...settings, displayTheme: appearance };
+    const theme = resolveTerminalTheme(preview);
+    const term = query.trim().toLowerCase();
+    const matches = [...BUILTIN_THEMES, ...settings.userThemes || []].filter((item) => item.name.toLowerCase().includes(term) || item.id.toLowerCase().includes(term));
+    const selectMode = (mode) => {
+      setQuery("");
+      setTargetMode(mode === settings.displayTheme ? null : mode);
+    };
+    const reset = () => {
+      selectMode(null);
+      onChange({ ...themeDefaults });
+    };
+    return h(
+      "section",
+      { className: "sd-tp-section" },
+      sectionTitle(h, t("\u7EC8\u7AEF\u914D\u8272"), t("\u6062\u590D\u9ED8\u8BA4\u914D\u8272"), reset),
+      switchField(h, "terminal.followAppearance", settings, (key2, value) => {
+        selectMode(null);
+        onChange({ [key2]: value });
+      }),
+      follow && h("div", { className: "sd-tp-modes" }, ["light", "dark"].map((mode) => {
+        const target = "terminal." + mode + "Theme";
+        return h(
+          "button",
+          {
+            type: "button",
+            key: mode,
+            id: control(target),
+            "aria-pressed": mode === appearance,
+            onClick: () => selectMode(mode)
+          },
+          label(target),
+          h("small", null, resolveTerminalTheme({ ...settings, displayTheme: mode }).name)
+        );
+      })),
+      follow && h("small", { role: "status" }, appearance === settings.displayTheme ? t("\u6B63\u5728\u7F16\u8F91\u5F53\u524D\u5916\u89C2\u3002\u5173\u95ED\u8DDF\u968F\u540E\u6062\u590D\u6B64\u524D\u7684\u56FA\u5B9A\u914D\u8272\u3002") : t("\u975E\u5F53\u524D\u5916\u89C2\uFF0C\u4EC5\u5728\u6B64\u5904\u9884\u89C8\uFF0C\u4E0D\u6539\u53D8\u7A97\u53E3\u548C\u7EC8\u7AEF\u3002")),
+      h("input", {
+        type: "search",
+        className: "sd-input",
+        value: query,
+        placeholder: t("\u641C\u7D22\u914D\u8272\u2026"),
+        "aria-label": t("\u641C\u7D22\u914D\u8272"),
+        onChange: (e) => setQuery(e.target.value)
+      }),
+      h(
+        "div",
+        { className: "sd-tp-cards", role: "radiogroup", "aria-label": label(key), id: follow ? void 0 : control(key) },
+        matches.map((item) => themeCard(h, item, settings[key], (value) => onChange({ [key]: value })))
+      ),
+      !matches.length && h("small", { role: "status" }, t("\u6CA1\u6709\u5339\u914D\u7684\u914D\u8272\uFF0C\u8BF7\u5C1D\u8BD5\u5176\u4ED6\u5173\u952E\u8BCD\u3002")),
+      h("div", { className: "sd-tp-row" }, h("span", null, label(key), " \xB7 ", theme.name), h("small", null, "ANSI 16")),
+      settings[key] !== theme.id && h("small", { role: "status" }, t("\u627E\u4E0D\u5230\u5DF2\u9009\u914D\u8272\uFF0C\u5DF2\u56DE\u9000\u5230\u9ED8\u8BA4\u914D\u8272\u3002")),
+      h(
+        "div",
+        { className: "sd-tp-preview" },
+        sample(h, preview, t("\u914D\u8272\u9884\u89C8")),
+        h(
+          "div",
+          { className: "sd-tp-ansi", style: { backgroundColor: theme.background } },
+          theme.palette.map((color, i) => h("span", {
+            key: i,
+            role: "img",
+            title: "ANSI " + i + " \xB7 " + color,
+            "aria-label": "ANSI " + i + " \xB7 " + color,
+            style: { backgroundColor: color }
+          }))
+        )
+      ),
+      h("small", null, t("\u5C06 Ghostty \u914D\u8272\u6587\u4EF6\u653E\u5165 ShellDock \u6570\u636E\u76EE\u5F55\u4E0B\u7684 themes/\uFF0C\u91CD\u65B0\u6253\u5F00\u9009\u9879\u5373\u53EF\u5237\u65B0\u3002"))
+    );
+  }
+  function TerminalPreferences({ h, R, settings, saving, onChange }) {
+    const values = { displayTheme: "dark", ...fontDefaults, ...themeDefaults, ...settings };
+    const props = { h, R, settings: values, onChange };
+    return h(
+      "fieldset",
+      { className: "sd-terminal-preferences", disabled: saving, "aria-label": t("\u7EC8\u7AEF\u663E\u793A") },
+      h(FontSection, props),
+      h(ThemeSection, props)
+    );
+  }
 
   // src/client/terminal-core.js
   var ESC = String.fromCharCode(27);
@@ -2946,6 +3586,7 @@
       this._title = "";
       this._cwd = "";
       this._scrollback = [];
+      this._resizeWraps = /* @__PURE__ */ new WeakMap();
       this._historyHead = 0;
       this._unread = 0;
       this._reading = false;
@@ -2971,18 +3612,88 @@
       this._screen = this._main;
       if (hadTitle) this._emitTitle("");
     }
-    resize(cols, rows2) {
+    resize(cols, rows2, { reflow = false } = {}) {
       const newCols = parseDimension(cols, this._cols);
       const newRows = parseDimension(rows2, this._rows);
       if (newCols === this._cols && newRows === this._rows) return;
+      const wrap = reflow && newCols >= 2;
       this._cols = newCols;
       this._rows = newRows;
-      for (let i = 0; i < this._scrollback.length; i++) {
-        this._scrollback[i] = this._adjustRowWidth(this._scrollback[i], newCols);
+      if (wrap) this._reflowMain();
+      else {
+        for (let i = 0; i < this._scrollback.length; i++) {
+          this._scrollback[i] = this._adjustRowWidth(this._scrollback[i], newCols);
+        }
+        this._adjustScreen(this._main, newCols, newRows);
       }
-      this._adjustScreen(this._main, newCols, newRows);
       if (this._alt) this._adjustScreen(this._alt, newCols, newRows);
       if (this._scrollOffset > this._scrollback.length) this._scrollOffset = this._scrollback.length;
+    }
+    // Only join breaks we introduced ourselves. A hard VT line break (or a row
+    // replaced by an application redraw) must never merge into its predecessor.
+    _reflowMain() {
+      const main = this._main;
+      const history = this._scrollback.length;
+      const source = this._scrollback.concat(main.lines);
+      const offset = this._savedMain?.scrollOffset ?? this._scrollOffset;
+      const rows2 = [];
+      let top = 0, dest, x = 0, wrap, dropped = 0;
+      const points = [main, main.saved].filter(Boolean).map((state) => ({
+        state,
+        row: history + state.cursor.y,
+        col: state.cursor.x + Number(state.pendingWrap)
+      }));
+      for (let i = 0; i < source.length; i++) {
+        if (i < history && rows2.length > 2 * (this._scrollbackLimit + 1)) {
+          const trim = rows2.length - this._scrollbackLimit - 1;
+          rows2.splice(0, trim);
+          dropped += trim;
+          top -= trim;
+        }
+        const row = source[i];
+        if (wrap?.next !== row) {
+          dest = this._blankRow();
+          rows2.push(dest);
+          x = 0;
+        }
+        if (i === history - offset) top = rows2.length - 1;
+        wrap = this._resizeWraps.get(row);
+        const markers = points.filter((p) => p.row === i);
+        let end2 = row.length;
+        while (end2 && row[end2 - 1] === BLANK_CELL) end2--;
+        if (wrap && wrap.next === source[i + 1]) end2 = Math.max(end2, wrap.used);
+        for (const p of markers) end2 = Math.max(end2, p.col);
+        for (let col = 0; col <= end2; col++) {
+          if (col < end2 && x + row[col].width > this._cols) {
+            const next = this._blankRow();
+            this._resizeWraps.set(dest, { used: x, next });
+            dest = next;
+            rows2.push(dest);
+            x = 0;
+          }
+          for (const p of markers) if (p.col === col) {
+            p.state.cursor = { x: Math.min(x, this._cols - 1), y: rows2.length - 1 };
+            p.state.pendingWrap = x === this._cols;
+          }
+          if (col < end2) dest[x++] = row[col];
+        }
+      }
+      let end = rows2.length;
+      while (end > main.cursor.y + 1 && rows2[end - 1].every((cell) => cell === BLANK_CELL)) end--;
+      const start = Math.max(0, end - this._rows);
+      this._scrollback = rows2.slice(Math.max(0, start - this._scrollbackLimit), start);
+      this._historyHead += dropped + start - history;
+      const nextOffset = offset ? Math.min(this._scrollback.length, Math.max(0, start - top)) : 0;
+      if (this._savedMain) this._savedMain.scrollOffset = nextOffset;
+      else this._scrollOffset = nextOffset;
+      for (const { state } of points) {
+        if (state.cursor.y < start) state.pendingWrap = false;
+        state.cursor.y = Math.max(0, Math.min(this._rows - 1, state.cursor.y - start));
+      }
+      main.lines = rows2.slice(start, start + this._rows);
+      while (main.lines.length < this._rows) main.lines.push(this._blankRow());
+      main.scrollTop = 0;
+      main.scrollBottom = this._rows - 1;
     }
     _adjustRowWidth(row, newCols) {
       if (!row) return this._blankRow();
@@ -3735,7 +4446,9 @@
       this._normalizeRow(next);
       s.lines[s.cursor.y] = next;
     }
-    _attachCombining(ch) {
+    // A split write may continue a glyph already on screen (combining accent,
+    // flag, skin tone, emoji variation selector or a ZWJ sequence).
+    _extendGlyph(ch, cp) {
       const s = this._screen;
       let x = s.pendingWrap ? this._cols - 1 : s.cursor.x - 1;
       if (x < 0) return;
@@ -3744,18 +4457,31 @@
       if (x < 0) return;
       const cell = row[x];
       if (!cell) return;
-      row[x] = { ...cell, text: cell.text + ch };
+      const base = cell.text;
+      const join = cp === 8205 && /^\p{Extended_Pictographic}/u.test(base) || base.endsWith("\u200D") && /\p{Extended_Pictographic}/u.test(ch) || /^\p{Regional_Indicator}$/u.test(base) && /\p{Regional_Indicator}/u.test(ch);
+      if (!join && !isCombiningCodePoint(cp)) return false;
+      const text = base + ch;
+      if (cell.width === 1 && (cp === 65039 || cp === 8419) && /^\p{Emoji}/u.test(base)) {
+        row[x] = BLANK_CELL;
+        s.cursor.x = x;
+        s.pendingWrap = false;
+        this._printGlyph(text, 2, cell.style);
+      } else row[x] = { ...cell, text };
+      return true;
     }
     _putChar(ch) {
       const cp = ch.codePointAt(0);
       if (cp === void 0) return;
-      if (isZeroWidthCodePoint(cp)) return;
-      if (isCombiningCodePoint(cp)) {
-        this._attachCombining(ch);
-        return;
+      if (cp >= 768) {
+        const combining = isCombiningCodePoint(cp);
+        if ((combining || cp === 8205 || /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(ch)) && this._extendGlyph(ch, cp)) return;
+        if (combining || isZeroWidthCodePoint(cp)) return;
       }
+      const wide = isWideCodePoint(cp) || cp >= 8960 && /\p{Emoji_Presentation}/u.test(ch);
+      this._printGlyph(ch, wide ? 2 : 1, this._screen.pen);
+    }
+    _printGlyph(ch, width, style) {
       const cols = this._cols;
-      let width = isWideCodePoint(cp) ? 2 : 1;
       if (width === 2 && cols < 2) width = 1;
       const s = this._screen;
       if (s.pendingWrap) {
@@ -3775,8 +4501,8 @@
       const x = s.cursor.x;
       const row = s.lines[s.cursor.y];
       this._clearForOverwrite(row, x, width);
-      row[x] = { text: ch, width, style: s.pen };
-      if (width === 2) row[x + 1] = { text: "", width: 0, style: s.pen };
+      row[x] = { text: ch, width, style };
+      if (width === 2) row[x + 1] = { text: "", width: 0, style };
       const end = x + width;
       if (end >= cols) {
         s.cursor.x = cols - 1;
@@ -3965,11 +4691,11 @@
           continue;
         }
         if (p >= 90 && p <= 97) {
-          pen = { ...pen, fg: ANSI_HEX[8 + p - 90] };
+          pen = { ...pen, fg: "bright-" + ANSI_NAMES[p - 90] };
           continue;
         }
         if (p >= 100 && p <= 107) {
-          pen = { ...pen, bg: ANSI_HEX[8 + p - 100] };
+          pen = { ...pen, bg: "bright-" + ANSI_NAMES[p - 100] };
           continue;
         }
         if (p === 38 || p === 48) {
@@ -4857,10 +5583,10 @@
     }
     if (session.localMissing) return state === "conflict" ? t("\u51B2\u7A81 \xB7 \u672C\u5730\u7F3A\u5931") : state === "error" ? t("\u5931\u8D25 \xB7 \u672C\u5730\u7F3A\u5931") : t("\u672C\u5730\u7F3A\u5931");
     if (state === "offline") return session.autoRetry ? t("\u79BB\u7EBF \xB7 \u7B49\u5F85\u91CD\u8BD5") : t("\u79BB\u7EBF \xB7 \u9700\u624B\u52A8\u91CD\u8BD5");
-    const label = session.syncState && EDITOR_SYNC_LABELS[state] || EDITOR_STATE_LABELS[state] || String(state || t("\u672A\u77E5\u72B6\u6001"));
-    if (session.pendingSave && state === "uploading") return label + t(" \xB7 \u65B0\u7248\u5F85\u56DE\u4F20");
-    if (state === "uploaded") return label + (session.lastUpload?.nonAtomic ? t(" \xB7 \u975E\u539F\u5B50") : "") + (session.recoveryPending ? t("\uFF08\u5F85\u6E05\u7406\uFF09") : "");
-    return label;
+    const label2 = session.syncState && EDITOR_SYNC_LABELS[state] || EDITOR_STATE_LABELS[state] || String(state || t("\u672A\u77E5\u72B6\u6001"));
+    if (session.pendingSave && state === "uploading") return label2 + t(" \xB7 \u65B0\u7248\u5F85\u56DE\u4F20");
+    if (state === "uploaded") return label2 + (session.lastUpload?.nonAtomic ? t(" \xB7 \u975E\u539F\u5B50") : "") + (session.recoveryPending ? t("\uFF08\u5F85\u6E05\u7406\uFF09") : "");
+    return label2;
   }
   function externalEditorMessage(session) {
     if (!session) return "";
@@ -4956,7 +5682,7 @@
   }
   function externalEditorActionNotice(action, session, previousSession = null) {
     const state = editorSyncState(session);
-    const label = externalEditorStateLabel(session);
+    const label2 = externalEditorStateLabel(session);
     if (action === "saveAs") return savedConflictCopy(session, previousSession) ? t("\u5DF2\u53E6\u5B58\u672C\u5730\u51B2\u7A81\u526F\u672C\u300C{0}\u300D\u3002\u8FDC\u7AEF\u548C\u57FA\u7EBF\u672A\u66F4\u6539\uFF0C\u4F1A\u8BDD\u4ECD\u5904\u4E8E\u51B2\u7A81\u72B6\u6001\u3002", session.backup.name) : t("\u672A\u786E\u8BA4\u53E6\u5B58\u6210\u529F\uFF0C\u8BF7\u91CD\u65B0\u67E5\u770B\u5DEE\u5F02\u3002") + externalEditorMessage(session);
     if (action === "revealBackup") return t("\u5DF2\u8BF7\u6C42\u5728\u8FD0\u884C ShellDock \u7684\u5BBF\u4E3B\u7535\u8111\u4E0A\u5B9A\u4F4D\u5907\u4EFD\u3002");
     if (action === "restoreBackup") return savedPreviousVersion(session, previousSession) ? t("\u5DF2\u5C06\u8FDC\u7AEF\u524D\u7248\u53E6\u5B58\u4E3A\u5BBF\u4E3B\u79C1\u6709\u6587\u4EF6\u300C{0}\u300D\u3002\u672A\u6539\u52A8\u8FDC\u7AEF\u6216\u53D7\u7BA1\u526F\u672C\uFF0C\u53EF\u5B9A\u4F4D\u5907\u4EFD\u67E5\u770B\u3002", session.backup.name) : t("\u672A\u786E\u8BA4\u524D\u7248\u53E6\u5B58\u6210\u529F\uFF0C\u8BF7\u6838\u5BF9\u540C\u6B65\u8BE6\u60C5\u3002");
@@ -4969,13 +5695,13 @@
       if (state === "conflict" && session.conflict?.code === "EDITOR_VERIFY_MISMATCH") return t("\u8986\u76D6\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\u3002") + externalEditorMessage(session);
       if (state === "conflict") return t("\u672A\u8986\u76D6\u8FDC\u7AEF\uFF1A\u4F1A\u8BDD\u5904\u4E8E\u51B2\u7A81\u72B6\u6001\u3002") + externalEditorMessage(session);
       if (state === "error") return t("\u8986\u76D6\u5931\u8D25\uFF1A{0}", externalEditorMessage(session));
-      return t("\u8986\u76D6\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label) + externalEditorMessage(session);
+      return t("\u8986\u76D6\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label2) + externalEditorMessage(session);
     }
     if (action === "reload") {
       if (state === "editing") return t("\u5DF2\u7528\u8FDC\u7AEF\u5F53\u524D\u5185\u5BB9\u91CD\u5199\u672C\u5730\u526F\u672C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002\u8BF7\u5728\u5916\u90E8\u7F16\u8F91\u5668\u4E2D\u91CD\u65B0\u52A0\u8F7D\u6587\u4EF6\uFF0C\u907F\u514D\u628A\u65E7\u7F13\u51B2\u533A\u5199\u56DE\u3002");
       if (state === "conflict") return t("\u91CD\u65B0\u8F7D\u5165\u672A\u5B8C\u6210\uFF0C\u4F1A\u8BDD\u4ECD\u5904\u4E8E\u51B2\u7A81\u72B6\u6001\uFF1A{0}", externalEditorMessage(session));
       if (state === "error") return t("\u91CD\u65B0\u8F7D\u5165\u5931\u8D25\uFF1A{0}", externalEditorMessage(session));
-      return t("\u91CD\u65B0\u8F7D\u5165\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label) + externalEditorMessage(session);
+      return t("\u91CD\u65B0\u8F7D\u5165\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label2) + externalEditorMessage(session);
     }
     if (action === "retry") {
       if (state === "uploaded" || state === "ended") {
@@ -4989,17 +5715,17 @@
       if (state === "conflict") return t("\u91CD\u8BD5\u524D\u91CD\u65B0\u68C0\u67E5\u53D1\u73B0\u8FDC\u7AEF\u6216\u672C\u5730\u57FA\u7EBF\u5DF2\u53D8\u5316\uFF1A\u5DF2\u8F6C\u4E3A\u51B2\u7A81\u72B6\u6001\uFF0C\u672A\u8986\u76D6\u8FDC\u7AEF\u3002");
       if (state === "error") return t("\u91CD\u8BD5\u4ECD\u672A\u6210\u529F\uFF1A{0}", externalEditorMessage(session));
       if (state === "offline") return t("\u91CD\u8BD5\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\u3002") + externalEditorMessage(session);
-      return t("\u91CD\u8BD5\u5C1A\u672A\u56DE\u4F20\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label) + externalEditorMessage(session);
+      return t("\u91CD\u8BD5\u5C1A\u672A\u56DE\u4F20\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label2) + externalEditorMessage(session);
     }
     if (action === "cleanup") {
       if (state === "ended" && session.cleanup?.preserved) return externalEditorMessage(session);
       if (state === "ended" && session.cleanup && session.cleanup.removed === true) return t("\u5DF2\u6E05\u7406\u4E34\u65F6\u526F\u672C\u3002");
       if (state === "ended" && session.cleanup && session.cleanup.removed === false) return t("\u6E05\u7406\u4E34\u65F6\u526F\u672C\u5931\u8D25\uFF1A{0}\uFF08\u4E34\u65F6\u76EE\u5F55\u4ECD\u4FDD\u7559\uFF0C\u53EF\u518D\u6B21\u6E05\u7406\uFF09\u3002", hostMessage(session.cleanup.error?.message || "") || t("\u672A\u77E5\u539F\u56E0"));
-      return t("\u6E05\u7406\u7ED3\u679C\u672A\u786E\u8BA4\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label) + (state === "ended" ? externalEditorMessage(session) : t("\u672A\u6536\u5230\u4E34\u65F6\u526F\u672C\u5DF2\u5220\u9664\u7684\u786E\u8BA4\u3002"));
+      return t("\u6E05\u7406\u7ED3\u679C\u672A\u786E\u8BA4\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label2) + (state === "ended" ? externalEditorMessage(session) : t("\u672A\u6536\u5230\u4E34\u65F6\u526F\u672C\u5DF2\u5220\u9664\u7684\u786E\u8BA4\u3002"));
     }
     if (state === "ended") return externalEditorMessage(session);
-    if (action === "end") return t("\u7ED3\u675F\u7F16\u8F91\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label) + externalEditorMessage(session);
-    return t("\u64CD\u4F5C\u7ED3\u679C\u672A\u786E\u8BA4\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label) + externalEditorMessage(session);
+    if (action === "end") return t("\u7ED3\u675F\u7F16\u8F91\u5C1A\u672A\u786E\u8BA4\u6210\u529F\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label2) + externalEditorMessage(session);
+    return t("\u64CD\u4F5C\u7ED3\u679C\u672A\u786E\u8BA4\uFF08\u5F53\u524D\u72B6\u6001\uFF1A{0}\uFF09\u3002", label2) + externalEditorMessage(session);
   }
   function externalEditorActionKind(action, session, previousSession = null) {
     const state = editorSyncState(session);
@@ -6262,11 +6988,11 @@
   function EditorSyncDetails({ h, session }) {
     const { hostId, generation, baseline, local: local2, previousVersion, lastUpload } = session;
     if (!session.managed || session.cleanup?.removed || session.cleanup?.residual) return null;
-    function version(label, data, missing = false) {
+    function version(label2, data, missing = false) {
       return h(
         "div",
         { className: "xd-editor-version" },
-        h("strong", null, label),
+        h("strong", null, label2),
         missing ? t(" \xB7 \u7F3A\u5931") : Number.isFinite(data?.size) ? t(" \xB7 {0} \u5B57\u8282", data.size) : null,
         Number.isFinite(data?.mtime) ? " \xB7 " + new Date(data.mtime * 1e3).toLocaleString(getLanguage()) : null,
         !missing && data?.sha256 ? h("code", null, "SHA-256 " + data.sha256) : null
@@ -6328,18 +7054,18 @@
       "details",
       { className: "xd-editor-details xd-editor-hashes" },
       h("summary", null, t("\u7248\u672C\u8BE6\u60C5 \xB7 SHA-256")),
-      known.map(([label, hash]) => h("div", { key: label, className: "xd-editor-version" }, label, h("code", null, hash)))
+      known.map(([label2, hash]) => h("div", { key: label2, className: "xd-editor-version" }, label2, h("code", null, hash)))
     );
   }
   function EditorComparison({ h, session }) {
     const { conflict, baseline } = session;
     const { diff, localSha, localSize, remoteSha256, remoteSize: remoteSize2, remoteMissing } = conflict;
-    const version = (label, sha, size, missing) => {
+    const version = (label2, sha, size, missing) => {
       const change = missing ? t("\u7F3A\u5931") : !sha || !baseline?.sha256 ? "" : sha === baseline.sha256 ? t("\u5185\u5BB9\u4E0E\u57FA\u7EBF\u76F8\u540C") : t("\u5185\u5BB9\u5DF2\u53D8\u5316");
       return h(
         "div",
         { className: "xd-editor-version" },
-        h("strong", null, label, change && " \xB7 " + change),
+        h("strong", null, label2, change && " \xB7 " + change),
         !missing && Number.isFinite(size) ? t(" \xB7 {0} \u5B57\u8282", size) : null
       );
     };
@@ -6417,7 +7143,7 @@
     const choice = request.action && externalEditorConfirmation(session, request.action, action === "discard");
     const danger = overwrite || choice?.danger;
     const title = choice?.title || (review ? t("\u67E5\u770B\u5DEE\u5F02 / \u5904\u7406\u51B2\u7A81") : overwrite ? recreate ? t("\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\uFF1F") : t("\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF\u6587\u4EF6\uFF1F") : t("\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165\u8FDC\u7AEF\u5185\u5BB9\uFF1F"));
-    const label = choice?.label || (overwrite ? recreate ? t("\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA") : t("\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF") : t("\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165"));
+    const label2 = choice?.label || (overwrite ? recreate ? t("\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA") : t("\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF") : t("\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165"));
     const description = choice?.description || (overwrite ? (recreate ? t("\u8FDC\u7AEF\u6587\u4EF6\u5DF2\u5220\u9664\u3002\u5C06\u7528\u5DF2\u6838\u5BF9\u7684\u672C\u5730\u526F\u672C\u5728\u539F\u8DEF\u5F84\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\u3002") : t("\u5C06\u5148\u5907\u4EFD\u5F53\u524D\u8FDC\u7AEF\u6587\u4EF6\uFF0C\u518D\u7528\u5DF2\u6838\u5BF9\u7684\u672C\u5730\u526F\u672C\u8986\u76D6\u8FDC\u7AEF\u3002")) + t("\u5199\u5165\u524D\u4F1A\u518D\u6B21\u68C0\u67E5\uFF1B\u53D7\u670D\u52A1\u5668\u80FD\u529B\u9650\u5236\uFF0C\u6539\u540D\u65F6\u4ECD\u53EF\u80FD\u77ED\u6682\u4E2D\u65AD\u8BBF\u95EE\u6216\u4E0E\u5176\u4ED6\u5199\u5165\u51B2\u7A81\u3002") : t("\u5C06\u5148\u5907\u4EFD\u672C\u5730\u5DF2\u4FDD\u5B58\u7684\u4FEE\u6539\uFF0C\u518D\u7528\u8FDC\u7AEF\u5185\u5BB9\u91CD\u5199\u53D7\u7BA1\u526F\u672C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002\u65E0\u6CD5\u8BFB\u53D6\u7F16\u8F91\u5668\u4E2D\u5C1A\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\uFF0C\u8BF7\u5148\u81EA\u884C\u4FDD\u7559\uFF1B\u5B8C\u6210\u540E\u8BF7\u5728\u5916\u90E8\u7F16\u8F91\u5668\u4E2D\u91CD\u65B0\u52A0\u8F7D\u6587\u4EF6\u3002"));
     function accept(event) {
       if (action === "discard" && event.detail > 1) return;
@@ -6457,7 +7183,7 @@
             "data-editor-action": item.action,
             disabled: item.disabled,
             onClick: () => item.action === "saveAs" ? onConfirm(item.action) : setAction(item.action)
-          }, item.label)) : h("button", { type: "button", className: "sd-btn " + (danger ? "danger" : "primary") + " xd-editor-confirm-ok", onClick: accept }, label)
+          }, item.label)) : h("button", { type: "button", className: "sd-btn " + (danger ? "danger" : "primary") + " xd-editor-confirm-ok", onClick: accept }, label2)
         )
       )
     );
@@ -7494,7 +8220,7 @@
       event.stopPropagation();
       const unavailable = uploadUnavailable();
       const reason = unavailable ? uploadUnavailableReason() : "";
-      const item = (id, label) => ({ id, label, disabled: unavailable, ...unavailable ? { reason, title: t("{0}\uFF08\u4E0D\u53EF\u7528\uFF1A{1}\uFF09", label, reason) } : {} });
+      const item = (id, label2) => ({ id, label: label2, disabled: unavailable, ...unavailable ? { reason, title: t("{0}\uFF08\u4E0D\u53EF\u7528\uFF1A{1}\uFF09", label2, reason) } : {} });
       setMenu({ key: ++menuSeqRef.current, kind: "upload", items: [item("upload-files", t("\u4E0A\u4F20\u6587\u4EF6\u2026")), item("upload-folder", t("\u4E0A\u4F20\u6587\u4EF6\u5939\u2026")), item("paste", t("\u7C98\u8D34"))], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
     };
     const openRenameForEntry = (entry) => {
@@ -7658,11 +8384,11 @@
     const taskPercent = taskActive ? taskActive.state === "running" && taskSize === 0 ? 100 : Math.min(100, Math.round(taskBytes * 100 / Math.max(1, taskSize))) : 0;
     const uploadButtonLabel = busy === "reading" ? t("\u8BFB\u53D6\u4E0A\u4F20\u6E90\u2026") : busy === "checking" ? t("\u68C0\u67E5\u51B2\u7A81\u2026") : busy === "staging" ? uploadActivity && uploadActivity.phase === "cancelling" ? t("\u6B63\u5728\u53D6\u6D88\u2026") : uploadActivity && uploadActivity.phase === "committing" ? t("\u63D0\u4EA4\u4F20\u8F93\u2026") : t("\u5199\u5165\u79C1\u6709\u6682\u5B58\u2026") : busy === "uploading" ? uploadProgress && uploadProgress.state === "queued" ? t("\u7B49\u5F85\u4F20\u8F93\u961F\u5217\u2026") : uploadProgress && uploadProgress.state === "running" ? t("\u4E0A\u4F20\u4E2D {0}%", taskPercent) : t("\u63D0\u4EA4\u4F20\u8F93\u2026") : t("\u4E0A\u4F20\u6587\u4EF6\u2026");
     const localPhaseLabel = localActivity ? { creating: t("\u6B63\u5728\u521B\u5EFA\u79C1\u6709\u6682\u5B58\u2026"), writing: t("\u6B63\u5728\u8BFB\u53D6\u5E76\u5199\u5165\u79C1\u6709\u6682\u5B58"), cancelling: t("\u6B63\u5728\u53D6\u6D88\u5E76\u6E05\u7406\u79C1\u6709\u6682\u5B58\u2026"), committing: t("\u6B63\u5728\u63D0\u4EA4\u5230\u4F20\u8F93\u961F\u5217\uFF1B\u6B64\u9636\u6BB5\u7B49\u5F85\u670D\u52A1\u5668\u786E\u8BA4\u2026") }[localActivity.phase] || t("\u6B63\u5728\u51C6\u5907\u4E0A\u4F20\u2026") : "";
-    const iconButton = (name, label, onClick, options = {}) => h("button", {
+    const iconButton = (name, label2, onClick, options = {}) => h("button", {
       type: "button",
       className: "sd-btn ghost xd-icon-action xd-files-" + name,
-      "aria-label": label,
-      title: label,
+      "aria-label": label2,
+      title: label2,
       onClick,
       ...options
     }, fileGlyph(h, name));
@@ -7827,13 +8553,13 @@
           } }, h(
             "table",
             { className: "xd-table xd-files-table", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u5185\u5BB9"), "aria-multiselectable": "true" },
-            h("thead", null, h("tr", null, fileSortHeaders().map(([key, label]) => {
+            h("thead", null, h("tr", null, fileSortHeaders().map(([key, label2]) => {
               const active = sortState.key === key;
               const nextDirection = active && sortDir === "asc" ? t("\u964D\u5E8F") : t("\u5347\u5E8F");
               return h(
                 "th",
                 { key, scope: "col", className: "xd-sort-col xd-sort-col-" + key, "aria-sort": active ? sortDir === "asc" ? "ascending" : "descending" : "none" },
-                h("button", { type: "button", className: "xd-sort-button" + (active ? " active" : ""), "data-sort-key": key, "aria-label": active ? t("\u6309{0}\u6392\u5E8F\uFF08\u5F53\u524D{1}\uFF0C\u70B9\u51FB\u5207\u6362\u4E3A{2}\uFF09", label, sortDir === "asc" ? t("\u5347\u5E8F") : t("\u964D\u5E8F"), nextDirection) : t("\u6309{0}\u6392\u5E8F\uFF0C\u70B9\u51FB\u5347\u5E8F", label), title: t("\u6309{0}\u6392\u5E8F\uFF0C\u70B9\u51FB\u5207\u6362\u4E3A{1}", label, nextDirection), onClick: () => controller.toggleSort(key) }, h("span", { className: "xd-sort-label" }, label), active ? h("span", { className: "xd-sort-arrow", "aria-hidden": "true" }, sortDir === "asc" ? "\u2191" : "\u2193") : null)
+                h("button", { type: "button", className: "xd-sort-button" + (active ? " active" : ""), "data-sort-key": key, "aria-label": active ? t("\u6309{0}\u6392\u5E8F\uFF08\u5F53\u524D{1}\uFF0C\u70B9\u51FB\u5207\u6362\u4E3A{2}\uFF09", label2, sortDir === "asc" ? t("\u5347\u5E8F") : t("\u964D\u5E8F"), nextDirection) : t("\u6309{0}\u6392\u5E8F\uFF0C\u70B9\u51FB\u5347\u5E8F", label2), title: t("\u6309{0}\u6392\u5E8F\uFF0C\u70B9\u51FB\u5207\u6362\u4E3A{1}", label2, nextDirection), onClick: () => controller.toggleSort(key) }, h("span", { className: "xd-sort-label" }, label2), active ? h("span", { className: "xd-sort-arrow", "aria-hidden": "true" }, sortDir === "asc" ? "\u2191" : "\u2193") : null)
               );
             }))),
             h("tbody", null, renderedEntries.map((entry, index) => {
@@ -8325,11 +9051,11 @@
     return preset ? t(preset.name) : cmd.name;
   }
   function commandResult({ cmd, response, sessions }) {
-    const label = commandName(cmd);
+    const label2 = commandName(cmd);
     if (!sessions) {
       const routed = response.routed === "pane";
       return {
-        label,
+        label: label2,
         command: cmd.command,
         code: routed ? "\u2014" : response.code,
         stderr: response.stderr,
@@ -8356,7 +9082,7 @@
       if (res.stderr) errs.push(prefix + " " + res.stderr);
     }
     lines.unshift(failed ? t("\u5DF2\u53D1\u9001\u5230 {0} \u4E2A\u4F1A\u8BDD\uFF0C\u5176\u4E2D {1} \u4E2A\u5931\u8D25\u3002", sessions.length, failed) : t("\u5DF2\u53D1\u9001\u5230 {0} \u4E2A\u4F1A\u8BDD\u3002", sessions.length));
-    return { label: t("{0} \xB7 \u6240\u9009\u4F1A\u8BDD", label), command: cmd.command, code: failed || sessions.some((item) => item.res?.routed === "pane" || item.res?.code !== 0) ? "\u2014" : 0, stdout: lines.join("\n"), stderr: errs.join("\n") };
+    return { label: t("{0} \xB7 \u6240\u9009\u4F1A\u8BDD", label2), command: cmd.command, code: failed || sessions.some((item) => item.res?.routed === "pane" || item.res?.code !== 0) ? "\u2014" : 0, stdout: lines.join("\n"), stderr: errs.join("\n") };
   }
   function CommandPreview({ h, R, cmd, targets, commandTargets, onCancel, onConfirm }) {
     const ref = R.useRef(null);
@@ -8511,11 +9237,11 @@
       result ? h("div", { className: "xd-result" }, h("div", { className: "xd-result-head" }, h("strong", null, result.label || ""), h("code", null, result.command || ""), h("span", { className: "sd-pill" }, t("\u9000\u51FA\u7801 {0}", result.code ?? "\u2014"))), h("pre", { className: "xd-output", tabIndex: 0, "aria-label": t("\u547D\u4EE4\u8F93\u51FA") }, (result.stdout || "") + (result.stderr ? (result.stdout ? "\n" : "") + "[stderr]\n" + result.stderr : "") || t("\uFF08\u65E0\u8F93\u51FA\uFF09"))) : null
     );
   }
-  function execDisabledNotice(h, label) {
+  function execDisabledNotice(h, label2) {
     return h(
       "div",
       { className: "xd-tool xd-placeholder", role: "status" },
-      h("strong", null, t("{0}\u5DF2\u505C\u7528 \xB7 \u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED", label)),
+      h("strong", null, t("{0}\u5DF2\u505C\u7528 \xB7 \u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED", label2)),
       h("p", null, t("\u5982\u9700\u4F7F\u7528\uFF0C\u8BF7\u5728\u8FDE\u63A5\u7F16\u8F91\u5668\u4E2D\u542F\u7528\u201Cexec \u901A\u9053\uFF08\u670D\u52A1\u5668\u76D1\u63A7\uFF09\u201D\u5E76\u91CD\u65B0\u8FDE\u63A5\u3002\u7EC8\u7AEF\u548C SFTP \u4ECD\u53EF\u4F7F\u7528\u3002"))
     );
   }
@@ -8602,12 +9328,12 @@
     }
     return { active, roots: [...known].sort(), manual };
   }
-  function placeName({ label, path }) {
+  function placeName({ label: label2, path }) {
     if (path === "~") return t("\u4E3B\u76EE\u5F55");
-    if (label === "\u6839\u76EE\u5F55") return t("\u6839\u76EE\u5F55");
-    if (label === "\u5E94\u7528\u7A0B\u5E8F") return t("\u5E94\u7528\u7A0B\u5E8F");
-    if (label === "\u7528\u6237\u7A0B\u5E8F") return t("\u7528\u6237\u7A0B\u5E8F");
-    return label;
+    if (label2 === "\u6839\u76EE\u5F55") return t("\u6839\u76EE\u5F55");
+    if (label2 === "\u5E94\u7528\u7A0B\u5E8F") return t("\u5E94\u7528\u7A0B\u5E8F");
+    if (label2 === "\u7528\u6237\u7A0B\u5E8F") return t("\u7528\u6237\u7A0B\u5E8F");
+    return label2;
   }
   function EditorProgramPicker({ h, R, api, initialPath, onCancel, onSelect }) {
     const { useState, useRef, useEffect } = R;
@@ -8711,22 +9437,22 @@
         }
       }
     };
-    const nav = (label, caption, action, disabled, title = label) => h("button", {
+    const nav = (label2, caption, action, disabled, title = label2) => h("button", {
       type: "button",
       className: "sd-btn ghost",
-      "aria-label": label,
+      "aria-label": label2,
       title,
       disabled,
       onClick: action
     }, caption);
-    const shortcut = (label, path, drive) => h("button", {
+    const shortcut = (label2, path, drive) => h("button", {
       type: "button",
       key: path,
       className: "sd-program-place",
       title: path,
       "aria-current": (drive ? activeDrive === path : directory === path) ? "location" : void 0,
       onClick: () => load(path)
-    }, label);
+    }, label2);
     const select = (full) => {
       editing.current = false;
       setAddress(directory);
@@ -8876,13 +9602,13 @@
   function appendReading(history, value) {
     return Number.isFinite(value) && value >= 0 && value <= 100 ? [...history.slice(1 - TRACE_LENGTH), value] : [];
   }
-  function metric(h, className, label, readings, display) {
+  function metric(h, className, label2, readings, display) {
     const last = readings.at(-1);
     const points = readings.length > 1 ? readings.map((value, i) => 100 * i / (readings.length - 1) + "," + (100 - value)).join(" ") : "";
     return h(
       "div",
       { className: "sd-metric " + className },
-      h("div", { className: "sd-metric-label" }, label),
+      h("div", { className: "sd-metric-label" }, label2),
       h("div", { className: "sd-metric-value" }, display, last == null ? null : h("small", null, "%")),
       h(
         "div",
@@ -8897,7 +9623,7 @@
       )
     );
   }
-  function MonitorDetails({ h, R, trigger, setTrigger, label, children }) {
+  function MonitorDetails({ h, R, trigger, setTrigger, label: label2, children }) {
     const ref = R.useRef(null);
     R.useLayoutEffect(() => {
       const popup = ref.current;
@@ -8947,7 +9673,7 @@
     }, [trigger, setTrigger]);
     return h(
       "section",
-      { ref, className: "xd-monitor", popover: "manual", role: "dialog", tabIndex: -1, "aria-label": label },
+      { ref, className: "xd-monitor", popover: "manual", role: "dialog", tabIndex: -1, "aria-label": label2 },
       h(
         "div",
         { className: "xd-monitor-heading" },
@@ -8999,12 +9725,12 @@
           try {
             const res = await api("/monitor/sample?sessionId=" + encodeURIComponent(sessionId), { signal });
             if (signal.aborted) return;
-            const sample2 = res.sample || res;
-            const active = sample2.available !== false;
-            cpuTrace2 = appendReading(cpuTrace2, active ? sample2.cpuPercent : null);
-            memTrace2 = appendReading(memTrace2, active && sample2.memory?.totalBytes !== 0 ? sample2.memory?.percent : null);
-            setResult({ sessionId, hostId, sample: sample2, cpuTrace: cpuTrace2, memTrace: memTrace2 });
-            const host2 = sample2.hostname || activeSession.title || "";
+            const sample3 = res.sample || res;
+            const active = sample3.available !== false;
+            cpuTrace2 = appendReading(cpuTrace2, active ? sample3.cpuPercent : null);
+            memTrace2 = appendReading(memTrace2, active && sample3.memory?.totalBytes !== 0 ? sample3.memory?.percent : null);
+            setResult({ sessionId, hostId, sample: sample3, cpuTrace: cpuTrace2, memTrace: memTrace2 });
+            const host2 = sample3.hostname || activeSession.title || "";
             onStatus?.({ active, get label() {
               return active ? t("\u76D1\u63A7\u91C7\u6837\u4E2D \xB7 {0}", host2) : t("\u76D1\u63A7\u6570\u636E\u4E0D\u53EF\u7528");
             } });
@@ -9031,20 +9757,20 @@
     }, [api, activeSession?.status, connected, disabled, sessionId, hostId, interval]);
     const current = connected && result?.sessionId === sessionId && result.hostId === hostId ? result : null;
     const blocked = disabled || current?.code === "EXEC_DISABLED";
-    const sample = current?.sample;
-    const error = sample?.available === false ? sample.reason ? hostMessage(sample.reason) : t("\u8FDC\u7AEF\u6682\u4E0D\u63D0\u4F9B\u9065\u6D4B") : current?.rawMessage ? hostMessage(current.rawMessage) : current?.error;
-    const available = connected && !blocked && sample && sample.available !== false;
+    const sample2 = current?.sample;
+    const error = sample2?.available === false ? sample2.reason ? hostMessage(sample2.reason) : t("\u8FDC\u7AEF\u6682\u4E0D\u63D0\u4F9B\u9065\u6D4B") : current?.rawMessage ? hostMessage(current.rawMessage) : current?.error;
+    const available = connected && !blocked && sample2 && sample2.available !== false;
     const cpuTrace = current?.cpuTrace || [];
     const memTrace = current?.memTrace || [];
     const cpu = cpuTrace.at(-1)?.toFixed(1) ?? "\u2014";
     const mem = memTrace.at(-1)?.toFixed(1) ?? "\u2014";
     const rate = (n) => available && Number.isFinite(n) && n >= 0 ? formatBytes(n) + "/s" : "\u2014";
-    const down = "\u2193 " + rate(sample?.network?.rxBps);
-    const up = "\u2191 " + rate(sample?.network?.txBps);
-    const ips = Array.isArray(sample?.ips) ? sample.ips.filter(Boolean).join(", ") : "";
-    const host = sample?.hostname || activeSession?.title || t("\u8FDC\u7AEF\u4E3B\u673A");
+    const down = "\u2193 " + rate(sample2?.network?.rxBps);
+    const up = "\u2191 " + rate(sample2?.network?.txBps);
+    const ips = Array.isArray(sample2?.ips) ? sample2.ips.filter(Boolean).join(", ") : "";
+    const host = sample2?.hostname || activeSession?.title || t("\u8FDC\u7AEF\u4E3B\u673A");
     const identity = error ? t("\u76D1\u63A7\u5F02\u5E38\uFF1A{0}", error) : !activeSession ? t("\u5C1A\u672A\u8FDE\u63A5 \xB7 \u65E0\u4F1A\u8BDD\u76D1\u63A7") : connected ? host + " \xB7 " + (ips || t("IP \u83B7\u53D6\u4E2D\u2026")) : [host, [activeSession.username, activeSession.address].filter(Boolean).join("@")].filter(Boolean).join(" \xB7 ");
-    const label = available ? t("\u5F53\u524D\u4F1A\u8BDD\u76D1\u63A7 CPU {0}%\uFF0C\u5185\u5B58 {1}%\uFF0C\u7F51\u7EDC {2}", cpu, mem, down + " " + up) : blocked ? t("\u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED\uFF0C\u76D1\u63A7\u5DF2\u505C\u7528") : error ? t("\u76D1\u63A7\u6682\u4E0D\u53EF\u7528") : connected ? t("\u6B63\u5728\u91C7\u6837\u2026") : t("\u76D1\u63A7\u672A\u8FDE\u63A5\uFF0C\u65E0\u9065\u6D4B\u6570\u636E");
+    const label2 = available ? t("\u5F53\u524D\u4F1A\u8BDD\u76D1\u63A7 CPU {0}%\uFF0C\u5185\u5B58 {1}%\uFF0C\u7F51\u7EDC {2}", cpu, mem, down + " " + up) : blocked ? t("\u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED\uFF0C\u76D1\u63A7\u5DF2\u505C\u7528") : error ? t("\u76D1\u63A7\u6682\u4E0D\u53EF\u7528") : connected ? t("\u6B63\u5728\u91C7\u6837\u2026") : t("\u76D1\u63A7\u672A\u8FDE\u63A5\uFF0C\u65E0\u9065\u6D4B\u6570\u636E");
     const open = Boolean(trigger);
     const jump = (tool) => {
       setTrigger(null);
@@ -9059,8 +9785,8 @@
         {
           type: "button",
           className: "xd-monitor-trigger",
-          title: label,
-          "aria-label": label,
+          title: label2,
+          "aria-label": label2,
           "aria-haspopup": "dialog",
           "aria-expanded": open,
           "data-error": Boolean(error && !blocked),
@@ -9071,13 +9797,13 @@
           { width: 15, height: 15, viewBox: "0 0 20 20", fill: "none", "aria-hidden": true },
           h("path", { d: "M1 10h4l3-7 4 14 3-7h4", stroke: "currentColor", strokeWidth: 1.7, strokeLinejoin: "round", strokeLinecap: "round" })
         ),
-        available ? h("span", { className: "xd-monitor-cpu" }, "CPU ", h("b", null, cpu === "\u2014" ? cpu : cpu + "%")) : h("span", { className: "xd-monitor-state" }, blocked ? t("\u76D1\u63A7\u5DF2\u505C\u7528") : error ? t("\u76D1\u63A7\u6682\u4E0D\u53EF\u7528") : connected ? label : t("\u76D1\u63A7")),
+        available ? h("span", { className: "xd-monitor-cpu" }, "CPU ", h("b", null, cpu === "\u2014" ? cpu : cpu + "%")) : h("span", { className: "xd-monitor-state" }, blocked ? t("\u76D1\u63A7\u5DF2\u505C\u7528") : error ? t("\u76D1\u63A7\u6682\u4E0D\u53EF\u7528") : connected ? label2 : t("\u76D1\u63A7")),
         available && h("span", { className: "xd-monitor-mem" }, t("\u5185\u5B58"), " ", h("b", null, mem === "\u2014" ? mem : mem + "%")),
         available && h("span", { className: "xd-monitor-rates" }, down, "  ", up)
       ),
       open && h(
         MonitorDetails,
-        { h, R, trigger, setTrigger, label },
+        { h, R, trigger, setTrigger, label: label2 },
         h("div", { className: "xd-monitor-id", title: identity, "data-error": !!error }, blocked ? host : identity),
         blocked ? execDisabledNotice(h, t("\u76D1\u63A7")) : available ? h(
           "div",
@@ -9089,7 +9815,7 @@
             { className: "sd-metric xd-net-metric", title: t("\u7F51\u7EDC \u2193 / \u2191") },
             h("div", { className: "sd-metric-value xd-netvalue" }, h("span", null, down), h("span", null, up))
           )
-        ) : connected && !error && h("div", null, label),
+        ) : connected && !error && h("div", null, label2),
         onJump && h(
           "div",
           { className: "xd-monitor-jumps", role: "group", "aria-label": t("\u4ECE\u76D1\u63A7\u8DF3\u8F6C\u5230\u5DE5\u5177\u9875") },
@@ -9276,7 +10002,7 @@
   }
   function HistoryPopup({ h, R, api, sessionId, initialText, caret, sensitive: sensitive2, onPick, onClose }) {
     const language2 = getLanguage();
-    const label = (zh, en) => language2 === "en" ? en : zh;
+    const label2 = (zh, en) => language2 === "en" ? en : zh;
     const panel = R.useRef(null), input = R.useRef(null), selected = R.useRef(null);
     const listId = R.useId();
     const [data, setData] = R.useState(null);
@@ -9406,9 +10132,9 @@
           { role: "gridcell", className: "xd-history-value", dir: "ltr" },
           part ? [command.slice(0, part.start), h("mark", { key: "word" }, command.slice(part.start, part.end)), command.slice(part.end)] : command
         ),
-        h("div", { role: "gridcell" }, remote ? label("\u8FDC\u7AEF", "Remote") : button(
+        h("div", { role: "gridcell" }, remote ? label2("\u8FDC\u7AEF", "Remote") : button(
           favorite ? "\u2605" : "\u2606",
-          favorite ? label("\u53D6\u6D88\u6536\u85CF", "Unstar") : label("\u6536\u85CF", "Star"),
+          favorite ? label2("\u53D6\u6D88\u6536\u85CF", "Unstar") : label2("\u6536\u85CF", "Star"),
           void 0,
           { tabIndex: i === index ? 0 : -1, "aria-pressed": favorite, disabled: busy || confirm }
         ))
@@ -9421,12 +10147,12 @@
         request("favorite", { command: row.command, favorite: !row.favorite });
       } else if (event.target.closest(".xd-history-value")) pick(row);
     }
-    const prompt = label("\u641C\u7D22\u547D\u4EE4\u5386\u53F2", "Search command history");
-    const clear = label("\u6E05\u7A7A\u672C\u673A", "Clear local");
-    const hint = label("\u2191\u2193 \u9009\u547D\u4EE4\u3000\u2190\u2192 \u9009\u8BCD\u3000Enter \u586B\u5165\uFF0C\u4E0D\u6267\u884C", "\u2191\u2193 Command \xB7 \u2190\u2192 Word \xB7 Enter to insert only");
+    const prompt = label2("\u641C\u7D22\u547D\u4EE4\u5386\u53F2", "Search command history");
+    const clear = label2("\u6E05\u7A7A\u672C\u673A", "Clear local");
+    const hint = label2("\u2191\u2193 \u9009\u547D\u4EE4\u3000\u2190\u2192 \u9009\u8BCD\u3000Enter \u586B\u5165\uFF0C\u4E0D\u6267\u884C", "\u2191\u2193 Command \xB7 \u2190\u2192 Word \xB7 Enter to insert only");
     return h(
       "div",
-      { ref: panel, className: "xd-history", role: "dialog", "aria-label": label("\u547D\u4EE4\u5386\u53F2", "Command history"), onKeyDown: navigate },
+      { ref: panel, className: "xd-history", role: "dialog", "aria-label": label2("\u547D\u4EE4\u5386\u53F2", "Command history"), onKeyDown: navigate },
       h(
         "div",
         { className: "xd-history-head" },
@@ -9451,41 +10177,41 @@
           }
         }),
         button(
-          fuzzy ? label("\u6A21\u7CCA", "Fuzzy") : label("\u524D\u7F00", "Prefix"),
-          label("\u6A21\u7CCA\u641C\u7D22", "Fuzzy search"),
+          fuzzy ? label2("\u6A21\u7CCA", "Fuzzy") : label2("\u524D\u7F00", "Prefix"),
+          label2("\u6A21\u7CCA\u641C\u7D22", "Fuzzy search"),
           () => {
             setFuzzy(!fuzzy);
             reset();
           },
           { "aria-pressed": fuzzy }
         ),
-        button("\u2605", label("\u4EC5\u6536\u85CF", "Favorites only"), () => {
+        button("\u2605", label2("\u4EC5\u6536\u85CF", "Favorites only"), () => {
           setFavorites(!favorites);
           reset();
         }, { "aria-pressed": favorites }),
-        button("\xD7", label("\u5173\u95ED\u5386\u53F2", "Close history"), () => onClose())
+        button("\xD7", label2("\u5173\u95ED\u5386\u53F2", "Close history"), () => onClose())
       ),
       h("div", { className: "xd-history-list", id: listId, role: "grid", "aria-label": prompt, "aria-busy": busy, onClick: activate }, entries),
-      !active && !failed && h("div", { role: "status" }, busy ? label("\u8BFB\u53D6\u4E2D\u2026", "Loading\u2026") : rows2.length ? label("\u6CA1\u6709\u5339\u914D\u7684\u547D\u4EE4", "No matching commands") : label("\u6682\u65E0\u547D\u4EE4\u5386\u53F2", "No command history yet")),
+      !active && !failed && h("div", { role: "status" }, busy ? label2("\u8BFB\u53D6\u4E2D\u2026", "Loading\u2026") : rows2.length ? label2("\u6CA1\u6709\u5339\u914D\u7684\u547D\u4EE4", "No matching commands") : label2("\u6682\u65E0\u547D\u4EE4\u5386\u53F2", "No command history yet")),
       failed && h(
         "div",
         { role: "alert" },
-        failed === "full" ? label("\u6536\u85CF\u5DF2\u6EE1\uFF0C\u8BF7\u5148\u53D6\u6D88\u4E00\u9879\u6536\u85CF", "Favorites full. Unstar a command first.") : label("\u5386\u53F2\u64CD\u4F5C\u5931\u8D25", "History request failed"),
-        button(label("\u91CD\u65B0\u52A0\u8F7D", "Reload"), label("\u91CD\u65B0\u52A0\u8F7D\u5386\u53F2", "Reload history"), () => request("list"))
+        failed === "full" ? label2("\u6536\u85CF\u5DF2\u6EE1\uFF0C\u8BF7\u5148\u53D6\u6D88\u4E00\u9879\u6536\u85CF", "Favorites full. Unstar a command first.") : label2("\u5386\u53F2\u64CD\u4F5C\u5931\u8D25", "History request failed"),
+        button(label2("\u91CD\u65B0\u52A0\u8F7D", "Reload"), label2("\u91CD\u65B0\u52A0\u8F7D\u5386\u53F2", "Reload history"), () => request("list"))
       ),
       data?.remoteEnabled && data.remoteError && h(
         "div",
         { role: "status" },
-        label("\u8FDC\u7AEF\u5386\u53F2\u8BFB\u53D6\u4E0D\u5B8C\u6574\uFF0C\u672C\u673A\u5386\u53F2\u4E0D\u53D7\u5F71\u54CD", "Remote history incomplete. Local history is unaffected.")
+        label2("\u8FDC\u7AEF\u5386\u53F2\u8BFB\u53D6\u4E0D\u5B8C\u6574\uFF0C\u672C\u673A\u5386\u53F2\u4E0D\u53D7\u5F71\u54CD", "Remote history incomplete. Local history is unaffected.")
       ),
       h("div", { id: listId + "-hint", className: "xd-history-hint" }, hint),
       h("div", { className: "xd-history-actions" }, confirm ? [
-        h("span", { key: "question", role: "alert" }, label("\u6E05\u7A7A\u6B64\u4E3B\u673A\u7684\u672C\u673A\u5386\u53F2\u548C\u6536\u85CF\uFF1F\u8FDC\u7AEF\u4E0D\u53D8\u3002", "Clear local history and favorites for this host? Remote history stays intact.")),
-        button(label("\u53D6\u6D88", "Cancel"), label("\u53D6\u6D88", "Cancel"), reset, { key: "cancel", autoFocus: true }),
+        h("span", { key: "question", role: "alert" }, label2("\u6E05\u7A7A\u6B64\u4E3B\u673A\u7684\u672C\u673A\u5386\u53F2\u548C\u6536\u85CF\uFF1F\u8FDC\u7AEF\u4E0D\u53D8\u3002", "Clear local history and favorites for this host? Remote history stays intact.")),
+        button(label2("\u53D6\u6D88", "Cancel"), label2("\u53D6\u6D88", "Cancel"), reset, { key: "cancel", autoFocus: true }),
         button(clear, clear, () => request("clear"), { key: "clear", className: "xd-history-danger" })
       ] : [
-        toggle("recording", label("\u672C\u673A\u8BB0\u5F55", "Record locally"), label("\u8BB0\u5F55\u6B64\u4E3B\u673A\u53D1\u9001\u7684\u547D\u4EE4", "Record commands sent to this host")),
-        toggle("remoteEnabled", label("\u8BFB\u53D6\u8FDC\u7AEF", "Read remote"), label("\u53EA\u8BFB Bash/Zsh \u5386\u53F2\uFF0C\u6BCF\u6B21\u8FDE\u63A5\u6700\u591A\u8BFB\u53D6\u4E00\u6B21", "Read Bash/Zsh history once per connection, without saving it")),
+        toggle("recording", label2("\u672C\u673A\u8BB0\u5F55", "Record locally"), label2("\u8BB0\u5F55\u6B64\u4E3B\u673A\u53D1\u9001\u7684\u547D\u4EE4", "Record commands sent to this host")),
+        toggle("remoteEnabled", label2("\u8BFB\u53D6\u8FDC\u7AEF", "Read remote"), label2("\u53EA\u8BFB Bash/Zsh \u5386\u53F2\uFF0C\u6BCF\u6B21\u8FDE\u63A5\u6700\u591A\u8BFB\u53D6\u4E00\u6B21", "Read Bash/Zsh history once per connection, without saving it")),
         button(clear, clear, () => setConfirm(true), { key: "confirm", disabled: busy || !data?.local.length })
       ])
     );
@@ -9634,7 +10360,7 @@
       }
     };
     const targetId = commandId + "-target";
-    const button = (label, title, onClick, attrs = {}) => h("button", {
+    const button = (label2, title, onClick, attrs = {}) => h("button", {
       type: "button",
       className: "xd-compose-action",
       title,
@@ -9642,7 +10368,7 @@
       disabled: !active,
       onClick,
       ...attrs
-    }, label);
+    }, label2);
     const toggle = () => {
       caret.current = commandRef.current.selectionStart;
       store.edit({ expanded: !expanded });
@@ -9697,8 +10423,8 @@
           split && button("\u25EB", t("\u62C6\u5206\u5F53\u524D\u5206\u5C4F"), () => setMenu(!menu), { "aria-expanded": menu })
         ),
         menu && split && h("div", { className: "xd-compose-menu" }, ...["row", "col"].map((dir) => {
-          const label = dir === "row" ? t("\u5411\u53F3\u62C6\u5206\u5206\u5C4F") : t("\u5411\u4E0B\u62C6\u5206\u5206\u5C4F");
-          return button(label, label, () => {
+          const label2 = dir === "row" ? t("\u5411\u53F3\u62C6\u5206\u5206\u5C4F") : t("\u5411\u4E0B\u62C6\u5206\u5206\u5C4F");
+          return button(label2, label2, () => {
             setMenu(false);
             split(dir);
           }, { key: dir });
@@ -9799,7 +10525,24 @@
   }
 
   // src/client/terminal-view.js
-  var ANSI_COLORS = { black: "#1b222a", red: "#ff6b6b", green: "#7ee787", yellow: "#f2cc60", blue: "#79c0ff", magenta: "#d2a8ff", cyan: "#56d4dd", white: "#d7e3ea" };
+  var ANSI_COLORS = {
+    black: "#1b222a",
+    red: "#ff6b6b",
+    green: "#7ee787",
+    yellow: "#f2cc60",
+    blue: "#79c0ff",
+    magenta: "#d2a8ff",
+    cyan: "#56d4dd",
+    white: "#d7e3ea",
+    "bright-black": "#7f7f7f",
+    "bright-red": "#ff0000",
+    "bright-green": "#00ff00",
+    "bright-yellow": "#ffff00",
+    "bright-blue": "#5c5cff",
+    "bright-magenta": "#ff00ff",
+    "bright-cyan": "#00ffff",
+    "bright-white": "#ffffff"
+  };
   function cssColor(value, role) {
     if (!value || !ANSI_COLORS[value]) return value;
     return `var(--xd-${role}-${value}, ${ANSI_COLORS[value]})`;
@@ -9811,9 +10554,7 @@
     if (span.inverse) [fg, bg] = [bg || "var(--xd-bg, #06131c)", fg || "var(--xd-fg, #cfe3ec)"];
     if (fg) style.color = fg;
     if (bg) style.backgroundColor = bg;
-    if (span.bold) style.fontWeight = 600;
     if (span.dim) style.opacity = 0.62;
-    if (span.italic) style.fontStyle = "italic";
     const decorations = [];
     if (span.underline) decorations.push("underline");
     if (span.strike) decorations.push("line-through");
@@ -9826,18 +10567,50 @@
   function renderSpans(h, spans) {
     return spans.map((span, key) => {
       const style = spanStyle(span);
-      if (span.cellWidth) style.width = span.cellWidth + "ch";
-      return h("span", { key, style, "data-hit": span.highlight, className: span.cellWidth ? "xd-term-cell" : void 0 }, span.text);
+      style.width = (span.cellWidth || span.text.length) + "ch";
+      const text = span.bold || span.italic ? h("span", { style: { fontWeight: span.bold ? "bolder" : void 0, fontStyle: span.italic ? "italic" : void 0 } }, span.text) : span.text;
+      return h("span", { key, style, "data-hit": span.highlight, className: span.cellWidth ? "xd-term-cell" : void 0 }, text);
     });
   }
+  function fontKey(settings) {
+    return JSON.stringify(["fontFamily", "fontSize", "lineHeight", "fontWeight", "ligatures"].map((key) => settings?.["terminal." + key]));
+  }
+  function usePaneZoom(R, cache, settings) {
+    const saved = fontKey(settings?.savedFont || settings);
+    const preview = saved !== fontKey(settings);
+    const revision = settings?.fontRevision;
+    const [zoom, setZoom] = R.useState(() => cache.zoom);
+    const current = zoom?.font === saved && zoom.revision === revision;
+    const offset = current && !preview ? zoom.offset : 0;
+    R.useLayoutEffect(() => {
+      if (zoom && !current) {
+        delete cache.zoom;
+        setZoom(null);
+      }
+    }, [cache, current, zoom]);
+    const change = (event) => {
+      if (!event.ctrlKey && !event.metaKey || event.altKey || event.ctrlKey && event.metaKey || event.keyCode === 229 || event.isComposing || event.nativeEvent?.isComposing) return false;
+      const delta = event.key === "+" || event.key === "=" ? 1 : event.key === "-" ? -1 : event.key === "0" ? 0 : null;
+      if (delta === null) return false;
+      event.preventDefault();
+      event.stopPropagation();
+      if (preview) return true;
+      const base = settings?.["terminal.fontSize"] ?? 13.5;
+      const next = delta ? Math.max(6 - base, Math.min(48 - base, offset + delta)) : 0;
+      cache.zoom = { font: saved, revision, offset: next };
+      setZoom(cache.zoom);
+      return true;
+    };
+    return { offset, change };
+  }
   function terminalSize(grid, probe) {
-    if (!grid || !probe) return null;
+    if (!grid || !probe || !grid.getClientRects().length) return null;
     const box = getComputedStyle(grid);
     const cell = getComputedStyle(probe);
     const cols = Math.floor(parseFloat(box.width) / (parseFloat(cell.width) / 100));
     const rows2 = Math.floor(parseFloat(box.height) / parseFloat(cell.height));
-    if (!Number.isFinite(cols) || !Number.isFinite(rows2) || cols < 2 || rows2 < 2) return null;
-    return { cols: Math.min(500, cols), rows: Math.min(500, rows2) };
+    if (!Number.isFinite(cols) || !Number.isFinite(rows2) || !grid.clientWidth || !grid.clientHeight) return null;
+    return { cols: Math.max(2, Math.min(500, cols)), rows: Math.max(2, Math.min(500, rows2)) };
   }
   function terminalChannel(cache, sessionId, create) {
     const sameSession = cache.channel?.sessionId === sessionId;
@@ -9914,6 +10687,8 @@
     const connected = Boolean(sessionId && activeSession.status === "connected");
     const local2 = R.useRef({});
     const cache = screenCache || activeSession?.screenCache || local2.current;
+    const zoom = usePaneZoom(R, cache, settings);
+    const display = R.useMemo(() => terminalDisplayStyle(settings || {}, zoom.offset), [settings, zoom.offset]);
     const settingsRef = R.useRef(settings);
     settingsRef.current = settings;
     const [status, setStatus] = R.useState("idle");
@@ -10019,7 +10794,7 @@
             } catch {
             }
           } }));
-          em.resize(term.cols, term.rows);
+          em.resize(term.cols, term.rows, { reflow: true });
           const url = "/shelldock/api/terminal/stream?id=" + encodeURIComponent(id);
           source = new EventSource(url, { withCredentials: true });
           let resizing = false;
@@ -10031,7 +10806,7 @@
             try {
               await api("/terminal/resize", { method: "POST", body: { terminalId: id, ...size } });
               if (!current()) return;
-              em.resize(size.cols, size.rows);
+              em.resize(size.cols, size.rows, { reflow: true });
               paint();
             } catch (err) {
               if (current()) requestFailed(err);
@@ -10146,6 +10921,7 @@
       }
     };
     const onKeyDown = (event) => {
+      if (zoom.change(event)) return;
       const key = event.key;
       const lower = typeof key === "string" ? key.toLowerCase() : "";
       if (event.ctrlKey && event.shiftKey && !event.altKey && lower === "c") {
@@ -10233,10 +11009,10 @@
       paint();
       focusTerminal();
     };
-    const findButton = (label, symbol, onClick, options) => h("button", {
+    const findButton = (label2, symbol, onClick, options) => h("button", {
       type: "button",
-      title: label,
-      "aria-label": label,
+      title: label2,
+      "aria-label": label2,
       onClick,
       ...options
     }, symbol);
@@ -10370,7 +11146,7 @@
       ),
       hasScreen ? h(
         "div",
-        { className: "xd-term-screen sd-screen", ref: screenRef, role: "log", "aria-label": t("\u4EA4\u4E92\u5F0F\u7EC8\u7AEF\u8F93\u51FA"), "data-cursor-shape": cursorShape, "data-follow-appearance": settings?.["terminal.followAppearance"] === true, tabIndex: active ? -1 : 0, onKeyDown, onMouseUp, onContextMenu, onClick: focusInput, style: { cursor: "text", userSelect: "text" } },
+        { className: "xd-term-screen sd-screen", ref: screenRef, role: "log", "aria-label": t("\u4EA4\u4E92\u5F0F\u7EC8\u7AEF\u8F93\u51FA"), "data-cursor-shape": cursorShape, "data-follow-appearance": settings?.["terminal.followAppearance"] === true, tabIndex: active ? -1 : 0, onKeyDown, onMouseUp, onContextMenu, onClick: focusInput, style: { ...display, cursor: "text", userSelect: "text" } },
         h(
           "div",
           { className: "xd-term-lines", ref: gridRef, style: active ? void 0 : { overflow: "auto", overscrollBehavior: "contain" } },
@@ -10384,7 +11160,16 @@
             }, rows: 1 })
           )
         )
-      ) : h("div", { className: "sd-screen" }, h("div", { className: "xd-term-placeholder" }, h("div", { className: "xd-term-title" }, activeSession.title), !retry && message)),
+      ) : h(
+        "div",
+        { className: "sd-screen", style: sessionStatus === "connecting" ? display : void 0 },
+        h(
+          "div",
+          { className: "xd-term-placeholder", style: sessionStatus === "connecting" ? { font: "inherit", color: "inherit" } : void 0 },
+          h("div", { className: "xd-term-title" }, activeSession.title),
+          !retry && message
+        )
+      ),
       message && (hasScreen || retry || openFailed) ? h(
         "div",
         { className: "xd-term-status", role: "status" },
@@ -10602,15 +11387,15 @@
           warnings.push(local("\u4EE5\u4E0B\u8F83\u65B0\u7684\u5907\u4EFD\u4E0D\u53EF\u7528\uFF0C\u786E\u8BA4\u540E\u5C06\u6062\u590D\u66F4\u65E9\u7248\u672C\uFF1A", "Newer backups are unavailable. Confirm to use an older version: ") + rejected.join("; "));
         }
         if (target.registered === false) warnings.push(local("\u6B64\u6587\u4EF6\u672A\u767B\u8BB0\uFF0C\u4EC5\u6838\u9A8C\u7ED3\u6784\uFF0C\u65F6\u95F4\u4E3A\u6587\u4EF6\u4FEE\u6539\u65F6\u95F4\u3002\u8BF7\u5148\u6838\u5B9E\u6765\u6E90\u3002", "Unregistered file. Only structure verified; time is file modification time. Check the source first."));
-        const label = backupLabel(target);
-        warnings.push(t("\u5C06\u5173\u95ED\u5E76\u91CD\u5F00\u672C\u5730\u5B58\u50A8\uFF0C\u5E76\u4ECE\u300C{0}\u300D\u6062\u590D\u3002\u5907\u4EFD\u521B\u5EFA\u540E\u7684\u672C\u5730\u6570\u636E\u6539\u52A8\u4F1A\u88AB\u56DE\u6EDA\uFF0C\u6062\u590D\u671F\u95F4\u8BF7\u52FF\u64CD\u4F5C\u5176\u4ED6\u9875\u9762\u3002\u786E\u8BA4\u7EE7\u7EED\uFF1F", label));
+        const label2 = backupLabel(target);
+        warnings.push(t("\u5C06\u5173\u95ED\u5E76\u91CD\u5F00\u672C\u5730\u5B58\u50A8\uFF0C\u5E76\u4ECE\u300C{0}\u300D\u6062\u590D\u3002\u5907\u4EFD\u521B\u5EFA\u540E\u7684\u672C\u5730\u6570\u636E\u6539\u52A8\u4F1A\u88AB\u56DE\u6EDA\uFF0C\u6062\u590D\u671F\u95F4\u8BF7\u52FF\u64CD\u4F5C\u5176\u4ED6\u9875\u9762\u3002\u786E\u8BA4\u7EE7\u7EED\uFF1F", label2));
         if (!await confirmAction(confirmed, t("\u6062\u590D\u5907\u4EFD"), warnings.join("\n"))) return;
         const body = { backupId: target.id, expectedSha256: target.sha256 };
         const res = await api("/storage/restore", { method: "POST", body });
         setVerifyReport(null);
         setEnforceReport(null);
         await reload(true);
-        notifyUser(notify, t("\u5DF2\u4ECE\u5907\u4EFD\u6062\u590D\u5E76\u91CD\u5F00\u5B58\u50A8") + " \xB7 " + label + (res.restored && res.restored.previousQuarantine ? t("\uFF1B\u539F\u4E3B\u5E93\u5DF2\u9694\u79BB\u4FDD\u7559") : ""), "");
+        notifyUser(notify, t("\u5DF2\u4ECE\u5907\u4EFD\u6062\u590D\u5E76\u91CD\u5F00\u5B58\u50A8") + " \xB7 " + label2 + (res.restored && res.restored.previousQuarantine ? t("\uFF1B\u539F\u4E3B\u5E93\u5DF2\u9694\u79BB\u4FDD\u7559") : ""), "");
       });
     }
     async function exportAudit() {
@@ -10631,11 +11416,11 @@
         setBusy("");
       }
     }
-    async function copyText(text, label) {
+    async function copyText(text, label2) {
       try {
         if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
           await navigator.clipboard.writeText(String(text || ""));
-          notifyUser(notify, t("{0}\u5DF2\u590D\u5236", label), "");
+          notifyUser(notify, t("{0}\u5DF2\u590D\u5236", label2), "");
         } else notifyUser(notify, t("\u5F53\u524D\u73AF\u5883\u4E0D\u652F\u6301\u526A\u8D34\u677F\uFF0C\u8BF7\u624B\u52A8\u590D\u5236"), "error");
       } catch (err) {
         notifyUser(notify, t("\u590D\u5236\u5931\u8D25\uFF1A{0}", errorText4(err)), "error");
@@ -11984,7 +12769,7 @@
     );
   }
   function harbor(h) {
-    const beacon = (x, y, radius, label) => h(
+    const beacon = (x, y, radius, label2) => h(
       "g",
       { transform: `translate(${x} ${y})` },
       h("circle", { r: radius, opacity: 0.3 }),
@@ -11993,7 +12778,7 @@
       h("circle", { r: radius, className: "sd-harbor-pulse" }),
       h("circle", { r: 6.5, strokeWidth: 1.5 }),
       h("circle", { r: 3.5, fill: "currentColor", stroke: "none" }),
-      h("text", { y: label === "LOCAL" ? 69 : -radius - 22, fill: "currentColor", stroke: "none" }, label)
+      h("text", { y: label2 === "LOCAL" ? 69 : -radius - 22, fill: "currentColor", stroke: "none" }, label2)
     );
     return h(
       "div",
@@ -12416,6 +13201,9 @@
     brandIcon: icon_default,
     SETTINGS,
     DEFAULT_SETTINGS,
+    PREVIEW_KEYS,
+    validDisplayValue,
+    TerminalPreferences,
     i18n: i18n_exports,
     Welcome,
     CommandPalette,
@@ -12424,7 +13212,7 @@
     TerminalPanel,
     ToolsPane: ToolsPane2,
     StoragePanel,
-    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default].join("\n"),
+    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default].join("\n"),
     invalidateFileBrowser,
     resolveRemotePath,
     breadcrumbSegments,
@@ -12488,7 +13276,7 @@
         return { unknown: [...unknown], important };
       }
       /* Kept in sync with src/shared/settings.js; tests assert equality. */
-      const { SETTINGS: SETTINGS_META, DEFAULT_SETTINGS, i18n } = window.__ShellDockExt;
+      const { SETTINGS: SETTINGS_META, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, i18n } = window.__ShellDockExt;
       const { t, hostMessage } = i18n;
       // Slot metadata can be read before the workbench mounts. SQLite wins once loaded.
       i18n.setLanguage(i18n.resolveLanguage(i18n.readDisplayModes(window)["general.language"], window.navigator?.language));
@@ -12697,11 +13485,11 @@
         return labels[value] || String(value);
       }
 
-      function SettingsDialog({ open, snapshot, onClose, onSave, initialGroup, returnFocusRef }) {
+      function SettingsDialog({ open, snapshot, onClose, onSave, initialGroup, returnFocusRef, edits, setEdits, displayTheme, userThemes }) {
         const [group, setGroup] = useState("general");
         // Overlay only edited fields: a preference broadcast must not replace a draft,
         // or silently roll back untouched settings when this dialog saves later.
-        const [edits, setEdits] = useState({});
+        const previewing = Object.keys(edits).some(key => validDisplayValue(key, edits[key]));
         const draft = { ...snapshot.values, ...edits };
 
         const [saving, setSaving] = useState(false);
@@ -12722,6 +13510,7 @@
         const groupItems = SETTINGS_META.filter(item => item.group === group);
         const changedKeys = SETTINGS_META.filter(item => draft[item.key] !== snapshot.values[item.key]);
         const dirty = changedKeys.length > 0;
+        const invalidDisplay = changedKeys.some(({ key }) => PREVIEW_KEYS.includes(key) && !validDisplayValue(key, draft[key]));
         const editValues = changes => setEdits(old => {
           const next = { ...old };
           for (const [key, value] of Object.entries(changes)) {
@@ -12736,7 +13525,7 @@
         const openProgramPicker = () => { if (saving) return; const current = typeof draft["editor.program"] === "string" ? draft["editor.program"].trim().replace(/^"(.+)"$/, "$1") : ""; const absoluteLooking = /^(?:[A-Za-z]:(?:[\\/]|$)|[\\/]|~)/.test(current); setProgramPicker({ open: true, initialPath: absoluteLooking ? current : "" }); };
         const chooseProgram = programPath => { update(programMeta, programPath); setProgramPicker({ open: false, initialPath: "" }); setMessage({ kind: "", get text() { return t("已选宿主程序并填入草稿：") + programPath + t("。点“应用并保存”后，对下一次打开生效。"); } }); focusProgramBrowse(); };
         const restoreDefaultProgram = () => { update(programMeta, ""); setMessage({ kind: "", get text() { return t("已恢复默认程序（草稿）：留空时 Windows 使用记事本（notepad.exe），macOS/Linux 使用系统默认程序；参数模板保持不变。点“应用并保存”后生效。"); } }); };
-        const save = async () => { if (!dirty || saving) return; const patch = {}; for (const item of changedKeys) { const value = draft[item.key]; if (item.type === "integer" && (!Number.isInteger(value) || value < item.min || value > item.max)) { setMessage({ kind: "error", get text() { return t("未保存：") + t(item.label) + t(" 必须是 ") + item.min + "–" + item.max + t(" 之间的整数。"); } }); return; } if (item.type === "string" && (value.length > 1024 || value.includes("\0"))) { setMessage({ kind: "error", get text() { return t("未保存：") + t(item.label) + t(" 最多 1024 个字符，且不能包含空字符。"); } }); return; } patch[item.key] = value; } setSaving(true); setMessage({ kind: "", get text() { return t("正在提交到本地 SQLite…"); } }); try { await onSave(patch); setEdits({}); setMessage({ kind: "ok", text: "" }); } catch (error) { setMessage({ kind: "error", get text() { return t("未保存：") + errorText(error) + t("。旧设置保持生效，可重试或取消。"); } }); } finally { setSaving(false); } };
+        const save = async () => { if (!dirty || saving || invalidDisplay) return; const patch = {}; for (const item of changedKeys) { const value = draft[item.key]; if (item.type === "integer" && (!Number.isInteger(value) || value < item.min || value > item.max)) { setMessage({ kind: "error", get text() { return t("未保存：") + t(item.label) + t(" 必须是 ") + item.min + "–" + item.max + t(" 之间的整数。"); } }); return; } if (item.type === "string" && (value.length > 1024 || value.includes("\0"))) { setMessage({ kind: "error", get text() { return t("未保存：") + t(item.label) + t(" 最多 1024 个字符，且不能包含空字符。"); } }); return; } patch[item.key] = value; } setSaving(true); setMessage({ kind: "", get text() { return t("正在提交到本地 SQLite…"); } }); try { await onSave(patch); setEdits({}); setMessage({ kind: "ok", text: "" }); } catch (error) { setMessage({ kind: "error", get text() { return t("未保存：") + errorText(error) + (previewing ? t("。预览尚未保存，可重试或关闭撤销。") : t("。旧设置保持生效，可重试或取消。")); } }); } finally { setSaving(false); } };
         const resetGroup = () => { editValues(Object.fromEntries(groupItems.map(item => [item.key, item.defaultValue]))); setMessage({ kind: "", get text() { return t("已填入本组默认值（尚未保存）"); } }); };
         const applyLabel = item => item.apply === "immediate" ? t("立即生效") : item.apply === "next-connection" ? t("重连或新连接生效") : item.apply === "next-open" ? t("下次打开文件生效") : t("下一个新终端生效");
         return h("div", { className: "sd-overlay", role: "presentation", onMouseDown: event => { if (event.target === event.currentTarget && !saving) onClose(); } },
@@ -12745,8 +13534,12 @@
             h("div", { className: "sd-modal-main" },
               h("nav", { className: "sd-nav", role: "tablist", "aria-label": t("设置分组"), "aria-orientation": "vertical" }, Object.keys(GROUP_TITLES).map(id => h("button", { key: id, role: "tab", "aria-selected": group === id, "aria-controls": "sd-settings-pane", id: "sd-tab-" + id, tabIndex: group === id ? 0 : -1, onClick: () => setGroup(id), onKeyDown: event => { const ids = Object.keys(GROUP_TITLES); const i = ids.indexOf(group); if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") { event.preventDefault(); const n = event.key === "Home" ? 0 : event.key === "End" ? ids.length - 1 : (i + (event.key === "ArrowDown" ? 1 : -1) + ids.length) % ids.length; setGroup(ids[n]); dialogRef.current?.querySelector("#sd-tab-" + ids[n])?.focus(); } } }, h("span", null, t(GROUP_TITLES[id])), h("span", { style: { fontSize: "9.5px", opacity: .65 } }, String(SETTINGS_META.filter(item => item.group === id).length))))),
               h("div", { className: "sd-settings-pane", id: "sd-settings-pane", role: "tabpanel", "aria-labelledby": "sd-tab-" + group, tabIndex: 0 },
-                h("h3", { className: "sd-pane-title" }, t(GROUP_TITLES[group])), h("div", { className: "sd-pane-sub" }, t("修改后点“应用并保存”才会生效。")),
-                groupItems.map(item => { const id = "sd-control-" + item.key; const val = draft[item.key]; let control; if (item.type === "boolean") control = h("input", { id, className: "sd-switch", type: "checkbox", role: "switch", checked: Boolean(val), "aria-label": t(item.label), onChange: event => update(item, event.target.checked) }); else if (item.type === "integer") { const invalid = !Number.isInteger(val) || val < item.min || val > item.max; control = h("div", { className: "sd-integer-control" }, h("input", { id, type: "number", inputMode: "numeric", min: item.min, max: item.max, step: 1, value: val === "" ? "" : String(val), "aria-label": t(item.label), "aria-invalid": invalid ? "true" : undefined, "aria-describedby": id + "-hint", onChange: event => update(item, event.target.value) }), h("span", { id: id + "-hint", className: "sd-range-hint", "aria-live": "polite" }, invalid ? item.min + "–" + item.max + t(" 的整数") : item.key === "terminal.keepaliveSeconds" ? t("0 关闭 · 默认 30 · 最大 3600") : t("默认 ") + item.defaultValue + " · " + item.min + "–" + item.max)); } else if (item.type === "string") {
+                h("h3", { className: "sd-pane-title" }, t(GROUP_TITLES[group])), h("div", { className: "sd-pane-sub" }, group === "terminal" ? t("字体与配色会在本窗口实时预览。应用并保存后同步到其他窗口，关闭则撤销预览。") : t("修改后点“应用并保存”才会生效。")),
+                group === "terminal" && h(window.__ShellDockExt.TerminalPreferences, {
+                  h, R: React, settings: { ...draft, displayTheme, userThemes }, saving,
+                  onChange: changes => { editValues(changes); setMessage({ kind: "", text: "" }); },
+                }),
+                groupItems.filter(item => !PREVIEW_KEYS.includes(item.key)).map(item => { const id = "sd-control-" + item.key; const val = draft[item.key]; let control; if (item.type === "boolean") control = h("input", { id, className: "sd-switch", type: "checkbox", role: "switch", checked: Boolean(val), "aria-label": t(item.label), onChange: event => update(item, event.target.checked) }); else if (item.type === "integer") { const invalid = !Number.isInteger(val) || val < item.min || val > item.max; control = h("div", { className: "sd-integer-control" }, h("input", { id, type: "number", inputMode: "numeric", min: item.min, max: item.max, step: 1, value: val === "" ? "" : String(val), "aria-label": t(item.label), "aria-invalid": invalid ? "true" : undefined, "aria-describedby": id + "-hint", onChange: event => update(item, event.target.value) }), h("span", { id: id + "-hint", className: "sd-range-hint", "aria-live": "polite" }, invalid ? item.min + "–" + item.max + t(" 的整数") : item.key === "terminal.keepaliveSeconds" ? t("0 关闭 · 默认 30 · 最大 3600") : t("默认 ") + item.defaultValue + " · " + item.min + "–" + item.max)); } else if (item.type === "string") {
                   const textInput = h("input", { id, className: "sd-input sd-string-setting", type: "text", maxLength: 1024, value: val, "aria-label": t(item.label), "aria-describedby": id + "-hint", autoComplete: "off", spellCheck: false, onChange: event => update(item, event.target.value) });
                   if (item.key === "editor.program") {
                     const programValue = typeof val === "string" ? val.trim() : "";
@@ -12762,12 +13555,11 @@
                     h("div", { className: "sd-setting-desc", id: item.type === "string" ? id + "-hint" : undefined }, h("code", { style: { fontSize: "9.5px", opacity: .7 } }, item.key), item.key === "general.language" ? t("。跟随系统使用浏览器报告的语言，非中文环境显示 English。切换时保留输入内容。") :
                       item.key === "general.appearance" ? t("。跟随系统时实时切换；原生标题栏和菜单由宿主管理，可能保持原外观。") :
                       item.key === "terminal.showHistory" ? t("。仅控制入口显示，不改变历史记录设置。") :
-                      item.key === "terminal.followAppearance" ? t("。仅切换终端显示配色，不重建会话或改写原有颜色。关闭后恢复原配色。") :
                       item.key === "layout.autoSelectNewTab" ? t("。关闭后，新会话不抢占已有活动会话的标签、分屏或键盘焦点；尚无活动会话时仍选中。") : item.key === "layout.confirmCloseWindow" ? t("。已有连接/连接中会话时，退出前询问数量并可取消。") : item.key === "layout.confirmCloseSession" ? t("。只关闭目标 SSH 会话及其传输，不影响其它标签。") : item.key === "terminal.keepaliveSeconds" ? t("。每跳独立发送 OpenSSH keepalive；0 关闭，连续三次最多等 15 秒无响应即断开。下一连接或重连生效。") : item.key === "transfer.downloadDirectory" ? t("。填本机绝对路径或 ~，留空用 Downloads。开始下载时才创建目录。") : item.key === "editor.program" ? t("。只影响运行 ShellDock 的宿主电脑。“浏览…”选择该机上的程序，不经过 shell。留空使用默认程序（Windows 记事本 / macOS open / Linux xdg-open）。不影响已打开的会话。启动成功只表示已交付副本并开始监看，不保证保存一定回传成功。") : item.key === "editor.arguments" ? t("。按空白分隔参数，{file} 代表副本的绝对路径。省略时自动追加路径，不经 shell 展开。") : item.key === "editor.debounceMs" ? t("。保存后等待这段时间再回传，期间多次保存只传最后一版。持续写入时最多等 2 秒或所设时长，取较长者。已打开的副本保持原设置。") : item.apply === "immediate" ? t("。保存提交后立即跨窗口生效。") : t("。不重建现有终端；保留给下一次连接/新终端使用。") )),
                     h("div", { className: "sd-setting-control" }, control));
                 }),
                 h("div", { style: { marginTop: "12px" } }, h("button", { className: "sd-btn ghost", onClick: resetGroup, disabled: saving }, t("本组恢复默认（草稿）"))))),
-            h("footer", { className: "sd-modal-foot" }, h("div", { className: "sd-modal-message " + message.kind, role: message.kind === "error" ? "alert" : "status", "aria-live": "polite" }, (message.kind === "ok" ? t("已保存并提交。即时项立即生效；延迟项仅应用到后续重连、新连接或新终端，不重建当前终端。外部编辑设置对新建会话生效，复用中的副本保持原设置。") : message.text) || (dirty ? t("有 {0} 项未保存，仍使用原设置。", changedKeys.length) : t("所有修改均已提交"))), h("div", { className: "sd-modal-actions" }, h("button", { className: "sd-btn ghost", onClick: () => { if (!dirty) { onClose(); return; } if (window.confirm(t('放弃未保存的设置修改？'))) onClose(); }, disabled: saving }, t("取消")), h("button", { className: "sd-btn primary", onClick: save, disabled: !dirty || saving }, saving ? t("提交中…") : t("应用并保存"))))), programPicker.open ? h(window.__ShellDockExt.EditorProgramPicker, { h, R: React, api, initialPath: programPicker.initialPath, onCancel: closeProgramPicker, onSelect: chooseProgram }) : null);
+            h("footer", { className: "sd-modal-foot" }, h("div", { className: "sd-modal-message " + message.kind, role: message.kind === "error" ? "alert" : "status", "aria-live": "polite" }, (invalidDisplay ? t("请检查终端字号、行高或字体名称。") : message.kind === "ok" ? t("已保存并提交。即时项立即生效；延迟项仅应用到后续重连、新连接或新终端，不重建当前终端。外部编辑设置对新建会话生效，复用中的副本保持原设置。") : message.text) || (previewing ? t("有 {0} 项未保存，正在预览终端外观。", changedKeys.length) : dirty ? t("有 {0} 项未保存，仍使用原设置。", changedKeys.length) : t("所有修改均已提交"))), h("div", { className: "sd-modal-actions" }, h("button", { className: "sd-btn ghost", onClick: () => { if (!dirty) { onClose(); return; } if (window.confirm(t('放弃未保存的设置修改？'))) onClose(); }, disabled: saving }, t("取消")), h("button", { className: "sd-btn primary", onClick: save, disabled: !dirty || invalidDisplay || saving }, saving ? t("提交中…") : t("应用并保存"))))), programPicker.open ? h(window.__ShellDockExt.EditorProgramPicker, { h, R: React, api, initialPath: programPicker.initialPath, onCancel: closeProgramPicker, onSelect: chooseProgram }) : null);
       }
 
       function ConfirmDialog({ request, onCancel, onConfirm }) {
@@ -13530,6 +14322,21 @@
           };
         }, [popover]);
         const [settingsOpen, setSettingsOpen] = useState(false);
+        const [settingsEdits, setSettingsEdits] = useState({});
+        const [userThemes, setUserThemes] = useState([]);
+        // Never broadcast a draft. Only the display fields can affect a live pane before save.
+        const terminalPreview = useMemo(() => Object.fromEntries(Object.entries(settingsEdits)
+          .filter(([key, value]) => validDisplayValue(key, value))), [settingsEdits]);
+        const savedFont = settingsSnap.values;
+        const fontRevision = useMemo(() => ({}), [savedFont["terminal.fontFamily"], savedFont["terminal.fontSize"],
+          savedFont["terminal.fontWeight"], savedFont["terminal.lineHeight"], savedFont["terminal.ligatures"]]);
+        useEffect(() => {
+          let cancelled = false;
+          api("/terminal-themes").then(data => {
+            if (!cancelled) setUserThemes(Array.isArray(data.themes) ? data.themes : []);
+          }).catch(() => { /* Keep the last good palette if the host is temporarily unavailable. */ });
+          return () => { cancelled = true; };
+        }, [settingsOpen, savedFont["terminal.theme"], savedFont["terminal.lightTheme"], savedFont["terminal.darkTheme"]]);
         const [storageOpen, setStorageOpen] = useState(false);
         const [, setMonitorStatus] = useState({ active: false, get label() { return t("监控未连接，无遥测数据"); } });
         const [settingsGroup, setSettingsGroup] = useState("general");
@@ -13693,7 +14500,8 @@
         const reloadCatalog = useCallback(async () => { try { const data = await api('/catalog?includeDeleted=1'); const next = { hosts:data.hosts || [], folders:data.folders || [], credentials:data.credentials || { available:false } }; catalogRef.current = next; setCatalog(next); try { catalogBroadcastRef.current?.postMessage({ type:'catalog-changed', origin:catalogInstanceId.current }); } catch {} return next; } catch (error) { notify(() => t('目录刷新失败：') + errorText(error), 'error'); return null; } }, [notify]);
         const removeTab = useCallback(key => { const closing = tabsRef.current.find(tab => tab.key === key); if (closing) { const dropCache = cache => { if (!cache) return; cache.channel = null; cache.screen = null; cache.carry = null; cache.cwd = ''; }; dropCache(closing.screenCache); if (closing.paneCaches) Object.values(closing.paneCaches).forEach(dropCache); closing.screenCache = null; closing.paneCaches = null; } setPaneMaxByTab(prev => { if (!(key in prev)) return prev; const next = { ...prev }; delete next[key]; return next; }); const next = tabsRef.current.filter(tab => tab.key !== key); tabsRef.current = next; setTabs(next); if (splitRef.current === key) setSplitTab(null); if (activeTabRef.current === key) { const fallback = next[next.length - 1]?.key || null; activeTabRef.current = fallback; setActiveTab(fallback); if (fallback === splitRef.current) setSplitTab(null); } }, [setSplitTab, setTabs, setActiveTab]);
         const updateTab = useCallback((key, patch) => { const next = tabsRef.current.map(tab => tab.key === key ? { ...tab, ...patch } : tab); tabsRef.current = next; setTabs(next); }, []);
-        const tabTerminalSettings = tab => { const profile = tab && tab.terminalProfile; return profile ? { ...settingsSnap.values, ...profile } : settingsSnap.values; };
+        const tabTerminalSettings = tab => ({ ...settingsSnap.values, ...tab?.terminalProfile,
+          ...terminalPreview, displayTheme: display.theme, userThemes, savedFont, fontRevision });
         const captureTerminalProfile = () => { const values = (settingsRef.current && settingsRef.current.values) || {}; return { 'terminal.encoding': values['terminal.encoding'] || 'utf-8', 'terminal.term': values['terminal.term'] || 'xterm-256color', 'terminal.backspaceSend': values['terminal.backspaceSend'] === 'ascii' ? 'ascii' : 'del' }; };
         const toggleSplit = tab => { if (!tab || tab.key === activeTabRef.current || tab.status !== "connected") return; setSplitTab(current => current === tab.key ? null : tab.key); if (tab.unread || tab.background) updateTab(tab.key, { unread:false, background:false }); };
         useEffect(() => {
@@ -13918,7 +14726,7 @@
         const settingsReturnRef = useRef(null);
 
         const openSettings = (group = "general", trigger) => { const active = trigger || (document.activeElement && document.activeElement.tagName !== "BODY" ? document.activeElement : null); settingsReturnRef.current = active || settingsButtonRef.current; setSettingsGroup(group); setSettingsOpen(true); };
-        const closeSettings = () => { setSettingsOpen(false); };
+        const closeSettings = () => { setSettingsEdits({}); setSettingsOpen(false); };
 
         const separator = (key, label, testId, min, max) => {
           const vertical = key !== 'terminalHeight';
@@ -14066,7 +14874,7 @@
             onReconnect:reconnectTab, onCopy:tab => startConnect(hostForTab(tab), null, true), onDisconnect:disconnectTab,
             onRename:tab => setRenameRequest({ key:tab.key, nonce:Date.now() + Math.random() }), onRestoreName:restoreTabName, onRemove:closeTab }) : null,
           blankMenu ? h(SessionBlankMenu, { menu:blankMenu, total:tabs.length, onClose:() => setBlankMenu(null), onCloseAll:closeAllTabs }) : null,
-          h(SettingsDialog, { open: settingsOpen, snapshot: settingsSnap, onClose: closeSettings, onSave: saveSettings, initialGroup: settingsGroup, returnFocusRef: settingsReturnRef }),
+          h(SettingsDialog, { open: settingsOpen, snapshot: settingsSnap, edits: settingsEdits, setEdits: setSettingsEdits, displayTheme: display.theme, userThemes, onClose: closeSettings, onSave: saveSettings, initialGroup: settingsGroup, returnFocusRef: settingsReturnRef }),
           storageOpen ? h(StorageManagerDialog, { onClose: () => setStorageOpen(false), api, notify }) : null,
           h(ConfirmDialog, { request: confirmRequest, onCancel: () => { const kind = confirmRequest?.kind; setConfirmRequest(null); if (kind === "close-session") notify(() => t("已取消，会话保持连接。"), ""); if (kind === "close-all") notify(() => t("已取消，全部会话保持不变。"), ""); }, onConfirm: confirmAction }),
           editor ? h(HostEditor, { editor, folders: catalog.folders, hosts: catalog.hosts, credentialsAvailable: Boolean(catalog.credentials?.available), terminalSettings: settingsSnap.values, onClose: closeEditor, onSaved: onHostSaved, notify, dialogRef: editorDialogRef }) : null,

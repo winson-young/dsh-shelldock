@@ -1,6 +1,6 @@
 # Stage 07 · 终端体验与操作效率
 
-**2026-12-29 · V1.0 / P0 · 07.1、07.2 已实现，下一批 07.3。** [前置可靠性复核](release-gates.md)与[隔离回环验证](implementation.md)已有结果。下表是验收口径，不表示真实桌面已全部通过。
+**2026-12-29 · V1.0 / P0 · 07.1–07.3 已实现，下一批 07.4。** [前置可靠性复核](release-gates.md)与[隔离回环验证](implementation.md)已有结果。下表是验收口径，不表示真实桌面已全部通过。
 
 [产品路线](roadmap.md) · [开发旅程第七站](shelldock-journey.html#stage-07) · [第六站已交付能力](stage06-status.md) · [原始验收](requirements/acceptance.md)
 
@@ -27,9 +27,10 @@
 
 ## 07.3 · 字体、配色与阅读
 
-- **[TERM-07](requirements/acceptance.md#term-07)**：字体、字号、行距、字重、连字、缺字回退、终端独立缩放。中英文、宽字符和 Emoji 的光标、选区与实际列对齐。
-- **[TERM-08](requirements/acceptance.md#term-08)**：沿用[现有外观跟随偏好](../src/shared/settings.js)，补主题搜索、预览、自定义与恢复默认。首批规划 Quiet Harbor Dark、Quiet Harbor Light、Midnight、Deep Ocean、Graphite、Paper 六套；不是现有主题清单。
-- 在已有分屏、新终端、重启后三种情况下验收。预览可取消，关闭跟随后恢复固定配色；换色或缩放不重建 Shell、不丢输出、不打断运行中的程序。
+- **[TERM-07](requirements/acceptance.md#term-07)**：[终端偏好](../src/client/terminal-preferences.js)提供本机常用等宽字体检测、逗号回退栈、6–48 px 字号、0.8–2 倍自然行高、五档字重与连字。`Ctrl` / `⌘` 加 `+`、`-`、`0` 只缩放当前分屏。改色不影响缩放，取消排版草稿还原缩放，提交排版变更后复位。
+- **[TERM-08](requirements/acceptance.md#term-08)**：[六套内置配色](../src/client/terminal-display.js)为 Quiet Harbor Dark、Quiet Harbor Light、Midnight、Deep Ocean、Graphite、Paper。固定默认 Dark，跟随模式默认 Light / Dark，替代原始目录的 Tomorrow 系列默认项。支持搜索、16 色预览、[本机 Ghostty 配色](../src/host/terminal-themes.js)、主题缺失回退与恢复默认。
+
+**本批结果**：三路 Shell 回环已验证排版、独立缩放、新建分屏继承、配色跟随与撤销，SQLite 重开与旧快照另有[自动化验证](../test/stage07-display-settings.test.js)。实际系统字体、输入法及全屏交互程序仍需在真实 Desktop 复验，见[验证记录](implementation.md)。
 
 ## 07.4 · 补全、鼠标与按键
 

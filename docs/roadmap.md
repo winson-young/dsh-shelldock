@@ -30,7 +30,7 @@
 
 - [原始目录](requirements/catalog.json)仍为 139 项 / 421 条 AC（验收标准）。01–06 保留原归属；以下把原 07–15 的 **82 项 / 249 条 AC** 各归入一站，点击编号可回查原条款。这里的条数包含已调整、暂缓和退出主线的条款，不是承诺量或通过数。
 - 表中「完善 / 复核」指复用现有能力补差；「调整」以新决策为准，不能直接勾选旧 AC；「暂缓」不排入当前版本；「不做」仅保留追溯。新增工作按场景单独验收，不抵扣原 AC。
-- 07.1 已实现终端查找和应用全屏还原；桌面全屏待验。07.2 已实现命令草稿与历史，下一批 07.3 做字体、配色与阅读。AI 可提前验证宿主能力，不应阻塞 V1.0；不恢复旧版五落位或四套预设。
+- 07.1 已实现终端查找和应用全屏还原；桌面全屏待验。07.2 已实现命令草稿与历史，07.3 已实现排版、独立缩放与主题预览。下一批 07.4 做命令栏补全、鼠标、编码与快捷键。AI 可提前验证宿主能力，不应阻塞 V1.0；不恢复旧版五落位或四套预设。
 
 ## Stage 07 · 终端体验与操作效率
 
@@ -40,7 +40,7 @@
 | --- | --- | --- |
 | [TERM-02](requirements/acceptance.md#term-02)、[TERM-03](requirements/acceptance.md#term-03) | 07.1 · 查找已实现，桌面全屏待验 | 屏幕与回滚统一查找，分屏独立计数与循环定位；复核 Esc、系统全屏及双窗口还原。 |
 | [TERM-04](requirements/acceptance.md#term-04)、[TERM-06](requirements/acceptance.md#term-06) | 07.2 · 按修订范围实现 | 分屏草稿、目标复核、多行预览；历史按主机隔离，只填入不执行，可关闭记录或跳过本次。远端历史默认关闭。 |
-| [TERM-07](requirements/acceptance.md#term-07)、[TERM-08](requirements/acceptance.md#term-08) | 完善阅读 | 字体、字号、行高、缩放、六套起步主题和预览；不重建 Shell。 |
+| [TERM-07](requirements/acceptance.md#term-07)、[TERM-08](requirements/acceptance.md#term-08) | 阅读体验已实现 | 字体、行高、分屏缩放、六套主题与本机自定义配色；回环切换不重建 Shell，真实桌面待验。 |
 | [TERM-05](requirements/acceptance.md#term-05)、[TERM-10](requirements/acceptance.md#term-10)、[TERM-11](requirements/acceptance.md#term-11)、[TERM-12](requirements/acceptance.md#term-12) | 补全提前，完善输入兼容 | 补全只作用于命令框，不抢 Shell 的 Tab；复核编码、输入法、光标、鼠标与快捷键冲突。 |
 
 **验收场景**：暂停跟随新输出后能读旧日志并看到新增行提示；两屏搜索不同词互不影响。关闭查找还焦终端，多行粘贴先预览，不直接执行。

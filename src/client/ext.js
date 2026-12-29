@@ -1,8 +1,11 @@
 /** Browser extension entry: bundled to an IIFE and prepended to the hand-written DSH client module by scripts/build-client.mjs. */
-import { SETTINGS, DEFAULT_SETTINGS } from '../shared/settings.js'
+import { SETTINGS, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue } from '../shared/settings.js'
 import * as i18n from './i18n.js'
 import APPEARANCE from './appearance.css'
 import TERMINAL_THEME from './terminal-theme.css'
+import TERMINAL_GRID from './terminal-grid.css'
+import TERMINAL_PREFERENCES from './terminal-preferences.css'
+import { TerminalPreferences } from './terminal-preferences.js'
 import { createEmulator, encodeKey } from './terminal-core.js'
 import * as Tools from './tools.js'
 import { EditorProgramPicker } from './program-picker.js'
@@ -27,10 +30,10 @@ import { invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBr
 
 const ToolsPane = Tools.ToolsPane
 window.__ShellDockExt = Object.freeze({
-  brandIcon, SETTINGS, DEFAULT_SETTINGS, i18n, Welcome, CommandPalette,
+  brandIcon, SETTINGS, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, TerminalPreferences, i18n, Welcome, CommandPalette,
   EditorProgramPicker,
   MonitorPanel, TerminalPanel, ToolsPane, StoragePanel,
-  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE, COMPOSER, HISTORY].join('\n'),
+  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE, COMPOSER, HISTORY, TERMINAL_GRID, TERMINAL_PREFERENCES].join('\n'),
   invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
   formatBytes: Tools.formatBytes, formatRate: Tools.formatRate, normalizeTransfer: Tools.normalizeTransfer,
   joinRemote: Tools.joinRemote, parentRemote: Tools.parentRemote, arrayBufferToBase64: Tools.arrayBufferToBase64,

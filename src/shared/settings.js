@@ -7,6 +7,20 @@ export const SETTINGS_GROUPS = Object.freeze([
   { id: 'monitor', title: '网络监控' },
 ])
 
+// The complete set added in 07.3 is also the compatibility boundary for v4 backups.
+const displayRows = [
+  ['terminal.fontFamily', 'terminal', '终端字体', '', 'string', 'immediate'],
+  ['terminal.fontSize', 'terminal', '字号', 13.5, ['number', 6, 48], 'immediate'],
+  ['terminal.lineHeight', 'terminal', '行高', 1, ['number', 0.8, 2], 'immediate'],
+  ['terminal.fontWeight', 'terminal', '字重', 400, ['enum-number', [300, 400, 500, 600, 700]], 'immediate'],
+  ['terminal.ligatures', 'terminal', '编程连字', false, 'boolean', 'immediate'],
+  ['terminal.theme', 'terminal', '固定配色', 'quiet-harbor-dark', 'string', 'immediate'],
+  ['terminal.lightTheme', 'terminal', '浅色配色', 'quiet-harbor-light', 'string', 'immediate'],
+  ['terminal.darkTheme', 'terminal', '深色配色', 'quiet-harbor-dark', 'string', 'immediate'],
+]
+export const DISPLAY_KEYS = Object.freeze(displayRows.map(row => row[0]))
+export const PREVIEW_KEYS = Object.freeze([...DISPLAY_KEYS, 'terminal.followAppearance'])
+
 const rows = [
   ['general.reduceMotion', 'general', '减少动效', false, 'boolean', 'immediate'],
   ['general.addressBarStyle', 'general', '地址栏样式', 'breadcrumb', ['path', 'breadcrumb'], 'immediate'],
@@ -24,6 +38,7 @@ const rows = [
   ['terminal.showHistory', 'terminal', '显示命令历史入口', true, 'boolean', 'immediate'],
   ['terminal.keepaliveSeconds', 'terminal', '保活间隔（秒）', 30, ['integer', 0, 3600], 'next-connection'],
   ['terminal.followAppearance', 'terminal', '配色跟随界面外观', false, 'boolean', 'immediate'],
+  ...displayRows,
   ['transfer.confirmOverwrite', 'transfer', '覆盖前确认', true, 'boolean', 'immediate'],
   ['transfer.concurrent', 'transfer', '并发传输数', 2, ['enum-number', [1, 2, 3, 4]], 'immediate'],
   ['transfer.downloadDirectory', 'transfer', '默认下载目录', '', 'string', 'immediate'],
@@ -34,12 +49,12 @@ const rows = [
   ['monitor.refreshMs', 'monitor', '监控刷新周期', 2000, ['enum-number', [1000, 2000, 5000]], 'immediate'],
 ]
 
-function typeOf(spec) { return Array.isArray(spec) ? spec[0] === 'enum-number' ? 'enum-number' : spec[0] === 'integer' ? 'integer' : 'enum' : spec === 'boolean' ? 'boolean' : typeof spec }
+function typeOf(spec) { return Array.isArray(spec) ? spec[0] === 'enum-number' ? 'enum-number' : ['integer', 'number'].includes(spec[0]) ? spec[0] : 'enum' : spec === 'boolean' ? 'boolean' : typeof spec }
 
 export const SETTINGS = Object.freeze(rows.map(([key, group, label, defaultValue, spec, apply]) => {
   const type = typeOf(spec)
   const choices = type === 'enum' ? [...spec] : type === 'enum-number' ? [...spec[1]] : undefined
-  const range = type === 'integer' ? { min: spec[1], max: spec[2] } : {}
+  const range = type === 'integer' || type === 'number' ? { min: spec[1], max: spec[2] } : {}
   return Object.freeze({ key, group, label, defaultValue, type, ...(choices ? { choices } : {}), ...range, apply })
 }))
 export const SETTINGS_BY_KEY = new Map(SETTINGS.map(item => [item.key, item]))
@@ -47,6 +62,20 @@ export const DEFAULT_SETTINGS = Object.freeze(Object.fromEntries(SETTINGS.map(it
 
 export class SettingsValidationError extends Error {
   constructor(code, message, key) { super(message); this.name = 'SettingsValidationError'; this.code = code; this.key = key }
+}
+
+export function validDisplayValue(key, value) {
+  const item = SETTINGS_BY_KEY.get(key)
+  if (!PREVIEW_KEYS.includes(key)) return false
+  if (item.type === 'number') return Number.isFinite(value) && value >= item.min && value <= item.max
+  if (item.type === 'enum-number') return item.choices.includes(value)
+  if (item.type === 'boolean') return typeof value === 'boolean'
+  if (typeof value !== 'string') return false
+  if (key === 'terminal.fontFamily') {
+    return value.length <= 512 && /^[\p{L}\p{M}\p{N} .,'"_+-]*$/u.test(value)
+  }
+  // An installed theme may disappear. Keep its id, not a path or arbitrary CSS.
+  return /^(?:[a-z][a-z0-9-]{0,63}|user:[^/\\:\x00-\x1f\x7f]{1,255})$/u.test(value)
 }
 
 /** Validate a patch without mutating current values. Every key is checked before a save begins. */
@@ -58,7 +87,8 @@ export function validateSettingsPatch(input, current = DEFAULT_SETTINGS) {
   for (const [key, value] of entries) {
     const item = SETTINGS_BY_KEY.get(key)
     if (!item) throw new SettingsValidationError('UNKNOWN_SETTING', `未知设置：${key}`, key)
-    const valid = item.type === 'boolean' ? typeof value === 'boolean'
+    const valid = PREVIEW_KEYS.includes(key) ? validDisplayValue(key, value)
+      : item.type === 'boolean' ? typeof value === 'boolean'
       : item.type === 'enum' ? item.choices.includes(value)
       : item.type === 'enum-number' ? typeof value === 'number' && item.choices.includes(value)
       : item.type === 'integer' ? Number.isInteger(value) && value >= item.min && value <= item.max

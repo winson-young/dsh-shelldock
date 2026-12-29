@@ -535,7 +535,7 @@ test('SGR 16 色、256 色与真彩色（fg/bg 表示）', () => {
   const spans = em.snapshot().lines[0].spans;
   assert.equal(spans.length, 6);
   assert.deepEqual({ fg: spans[0].fg, bg: spans[0].bg, text: spans[0].text }, { fg: 'red', bg: 'white', text: 'A' });
-  assert.deepEqual({ fg: spans[1].fg, bg: spans[1].bg, text: spans[1].text }, { fg: '#ff0000', bg: '#ffffff', text: 'B' });
+  assert.deepEqual({ fg: spans[1].fg, bg: spans[1].bg, text: spans[1].text }, { fg: 'bright-red', bg: 'bright-white', text: 'B' });
   assert.deepEqual({ fg: spans[2].fg, bg: spans[2].bg, text: spans[2].text }, { fg: '#ff0000', bg: '#0000ff', text: 'C' });
   assert.deepEqual({ fg: spans[3].fg, bg: spans[3].bg, text: spans[3].text }, { fg: '#808080', bg: '#080808', text: 'D' });
   assert.deepEqual({ fg: spans[4].fg, bg: spans[4].bg, text: spans[4].text }, { fg: '#010203', bg: '#ff8000', text: 'E' });
@@ -543,13 +543,13 @@ test('SGR 16 色、256 色与真彩色（fg/bg 表示）', () => {
   assert.equal(spans[5].bg, null);
   assert.equal(spans[5].text, 'F' + ' '.repeat(34));
 
-  // 30-37 返回 8 个基础色名；90-97 返回 8 个亮色 hex
+  // 30-37 返回 8 个基础色名；90-97 返回 8 个亮色名，显式索引仍返回 hex
   const basic = createEmulator({ cols: 16, rows: 1 });
   for (let i = 0; i < 8; i++) basic.write(CSI + (30 + i) + 'm' + ch(65 + i));
   for (let i = 0; i < 8; i++) basic.write(CSI + (90 + i) + 'm' + ch(97 + i));
   const bspans = basic.snapshot().lines[0].spans;
   assert.deepEqual(bspans.slice(0, 8).map((s) => s.fg), ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']);
-  assert.deepEqual(bspans.slice(8).map((s) => s.fg), ['#7f7f7f', '#ff0000', '#00ff00', '#ffff00', '#5c5cff', '#ff00ff', '#00ffff', '#ffffff']);
+  assert.deepEqual(bspans.slice(8).map((s) => s.fg), ['bright-black', 'bright-red', 'bright-green', 'bright-yellow', 'bright-blue', 'bright-magenta', 'bright-cyan', 'bright-white']);
 
   // 256 色立方体边界：16 → #000000，196 → #ff0000，231 → #ffffff；灰阶 232 → #080808，255 → #eeeeee
   const c256 = createEmulator({ cols: 5, rows: 1 });
@@ -560,7 +560,7 @@ test('SGR 16 色、256 色与真彩色（fg/bg 表示）', () => {
   const bg = createEmulator({ cols: 8, rows: 1 });
   bg.write(CSI + '40ma' + CSI + '100mb' + CSI + '48;5;196mc' + CSI + '48;2;0;255;0md' + CSI + '49me');
   const bgspans = bg.snapshot().lines[0].spans;
-  assert.deepEqual(bgspans.slice(0, 5).map((s) => s.bg), ['black', '#7f7f7f', '#ff0000', '#00ff00', null]);
+  assert.deepEqual(bgspans.slice(0, 5).map((s) => s.bg), ['black', 'bright-black', '#ff0000', '#00ff00', null]);
   assert.equal(bgspans[4].text, 'e   ');
 
   // 空参数、未知代码被忽略；畸形扩展色不会误当成后续 SGR 数字

@@ -200,6 +200,7 @@ class TerminalEmulator {
     this._title = '';
     this._cwd = '';
     this._scrollback = [];
+    this._resizeWraps = new WeakMap();
     this._historyHead = 0;
     this._unread = 0;
     this._reading = false;
@@ -226,18 +227,83 @@ class TerminalEmulator {
     if (hadTitle) this._emitTitle('');
   }
 
-  resize(cols, rows) {
+  resize(cols, rows, { reflow = false } = {}) {
     const newCols = parseDimension(cols, this._cols);
     const newRows = parseDimension(rows, this._rows);
     if (newCols === this._cols && newRows === this._rows) return;
+    const wrap = reflow && newCols >= 2;
     this._cols = newCols;
     this._rows = newRows;
-    for (let i = 0; i < this._scrollback.length; i++) {
-      this._scrollback[i] = this._adjustRowWidth(this._scrollback[i], newCols);
+    if (wrap) this._reflowMain();
+    else {
+      for (let i = 0; i < this._scrollback.length; i++) {
+        this._scrollback[i] = this._adjustRowWidth(this._scrollback[i], newCols);
+      }
+      this._adjustScreen(this._main, newCols, newRows);
     }
-    this._adjustScreen(this._main, newCols, newRows);
     if (this._alt) this._adjustScreen(this._alt, newCols, newRows);
     if (this._scrollOffset > this._scrollback.length) this._scrollOffset = this._scrollback.length;
+  }
+
+  // Only join breaks we introduced ourselves. A hard VT line break (or a row
+  // replaced by an application redraw) must never merge into its predecessor.
+  _reflowMain() {
+    const main = this._main;
+    const history = this._scrollback.length;
+    const source = this._scrollback.concat(main.lines);
+    const offset = this._savedMain?.scrollOffset ?? this._scrollOffset;
+    const rows = [];
+    let top = 0, dest, x = 0, wrap, dropped = 0;
+    const points = [main, main.saved].filter(Boolean).map(state => ({
+      state, row: history + state.cursor.y, col: state.cursor.x + Number(state.pendingWrap),
+    }));
+    for (let i = 0; i < source.length; i++) {
+      // Narrowing long logs must not materialize millions of throwaway rows.
+      if (i < history && rows.length > 2 * (this._scrollbackLimit + 1)) {
+        const trim = rows.length - this._scrollbackLimit - 1;
+        rows.splice(0, trim); dropped += trim; top -= trim;
+      }
+      const row = source[i];
+      if (wrap?.next !== row) {
+        dest = this._blankRow(); rows.push(dest); x = 0;
+      }
+      if (i === history - offset) top = rows.length - 1;
+      wrap = this._resizeWraps.get(row);
+      const markers = points.filter(p => p.row === i);
+      let end = row.length;
+      while (end && row[end - 1] === BLANK_CELL) end--;
+      if (wrap && wrap.next === source[i + 1]) end = Math.max(end, wrap.used);
+      for (const p of markers) end = Math.max(end, p.col);
+      for (let col = 0; col <= end; col++) {
+        // Move a wide pair as a unit. Its unused edge cell is not output.
+        if (col < end && x + row[col].width > this._cols) {
+          const next = this._blankRow();
+          this._resizeWraps.set(dest, { used: x, next });
+          dest = next; rows.push(dest); x = 0;
+        }
+        for (const p of markers) if (p.col === col) {
+          p.state.cursor = { x: Math.min(x, this._cols - 1), y: rows.length - 1 };
+          p.state.pendingWrap = x === this._cols;
+        }
+        if (col < end) dest[x++] = row[col];
+      }
+    }
+    // Consume unused rows below the prompt before moving content to history.
+    let end = rows.length;
+    while (end > main.cursor.y + 1 && rows[end - 1].every(cell => cell === BLANK_CELL)) end--;
+    const start = Math.max(0, end - this._rows);
+    this._scrollback = rows.slice(Math.max(0, start - this._scrollbackLimit), start);
+    this._historyHead += dropped + start - history;
+    const nextOffset = offset ? Math.min(this._scrollback.length, Math.max(0, start - top)) : 0;
+    if (this._savedMain) this._savedMain.scrollOffset = nextOffset;
+    else this._scrollOffset = nextOffset;
+    for (const { state } of points) {
+      if (state.cursor.y < start) state.pendingWrap = false;
+      state.cursor.y = Math.max(0, Math.min(this._rows - 1, state.cursor.y - start));
+    }
+    main.lines = rows.slice(start, start + this._rows);
+    while (main.lines.length < this._rows) main.lines.push(this._blankRow());
+    main.scrollTop = 0; main.scrollBottom = this._rows - 1;
   }
 
   _adjustRowWidth(row, newCols) {
@@ -871,7 +937,9 @@ class TerminalEmulator {
     s.lines[s.cursor.y] = next;
   }
 
-  _attachCombining(ch) {
+  // A split write may continue a glyph already on screen (combining accent,
+  // flag, skin tone, emoji variation selector or a ZWJ sequence).
+  _extendGlyph(ch, cp) {
     const s = this._screen;
     let x = s.pendingWrap ? this._cols - 1 : s.cursor.x - 1;
     if (x < 0) return;
@@ -880,16 +948,35 @@ class TerminalEmulator {
     if (x < 0) return;
     const cell = row[x];
     if (!cell) return;
-    row[x] = { ...cell, text: cell.text + ch };
+    const base = cell.text;
+    const join = cp === 0x200d && /^\p{Extended_Pictographic}/u.test(base) ||
+      base.endsWith('\u200d') && /\p{Extended_Pictographic}/u.test(ch) ||
+      /^\p{Regional_Indicator}$/u.test(base) && /\p{Regional_Indicator}/u.test(ch);
+    if (!join && !isCombiningCodePoint(cp)) return false;
+    const text = base + ch;
+    if (cell.width === 1 && (cp === 0xfe0f || cp === 0x20e3) && /^\p{Emoji}/u.test(base)) {
+      // VS16 can widen a text glyph after it has already reached the edge.
+      row[x] = BLANK_CELL; s.cursor.x = x; s.pendingWrap = false;
+      this._printGlyph(text, 2, cell.style);
+    } else row[x] = { ...cell, text };
+    return true;
   }
 
   _putChar(ch) {
     const cp = ch.codePointAt(0);
     if (cp === undefined) return;
-    if (isZeroWidthCodePoint(cp)) return;
-    if (isCombiningCodePoint(cp)) { this._attachCombining(ch); return; }
+    if (cp >= 0x300) {
+      const combining = isCombiningCodePoint(cp);
+      if ((combining || cp === 0x200d || /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(ch)) &&
+          this._extendGlyph(ch, cp)) return;
+      if (combining || isZeroWidthCodePoint(cp)) return;
+    }
+    const wide = isWideCodePoint(cp) || (cp >= 0x2300 && /\p{Emoji_Presentation}/u.test(ch));
+    this._printGlyph(ch, wide ? 2 : 1, this._screen.pen);
+  }
+
+  _printGlyph(ch, width, style) {
     const cols = this._cols;
-    let width = isWideCodePoint(cp) ? 2 : 1;
     if (width === 2 && cols < 2) width = 1;
     const s = this._screen;
     // Delayed wrap: a character written to the last column sets pendingWrap; only the NEXT printable character wraps.
@@ -906,8 +993,8 @@ class TerminalEmulator {
     const x = s.cursor.x;
     const row = s.lines[s.cursor.y];
     this._clearForOverwrite(row, x, width);
-    row[x] = { text: ch, width, style: s.pen };
-    if (width === 2) row[x + 1] = { text: '', width: 0, style: s.pen };
+    row[x] = { text: ch, width, style };
+    if (width === 2) row[x + 1] = { text: '', width: 0, style };
     const end = x + width;
     if (end >= cols) {
       s.cursor.x = cols - 1;
@@ -1040,8 +1127,8 @@ class TerminalEmulator {
       if (p === 49) { pen = { ...pen, bg: null }; continue; }
       if (p >= 30 && p <= 37) { pen = { ...pen, fg: ANSI_NAMES[p - 30] }; continue; }
       if (p >= 40 && p <= 47) { pen = { ...pen, bg: ANSI_NAMES[p - 40] }; continue; }
-      if (p >= 90 && p <= 97) { pen = { ...pen, fg: ANSI_HEX[8 + p - 90] }; continue; }
-      if (p >= 100 && p <= 107) { pen = { ...pen, bg: ANSI_HEX[8 + p - 100] }; continue; }
+      if (p >= 90 && p <= 97) { pen = { ...pen, fg: 'bright-' + ANSI_NAMES[p - 90] }; continue; }
+      if (p >= 100 && p <= 107) { pen = { ...pen, bg: 'bright-' + ANSI_NAMES[p - 100] }; continue; }
       if (p === 38 || p === 48) {
         const mode = list[i + 1];
         const target = p === 38 ? 'fg' : 'bg';

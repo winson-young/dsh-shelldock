@@ -1,12 +1,17 @@
 /** Interactive SSH terminal panel: POST input + SSE output, reuses a lightweight VT emulator bundled by ext.js. */
 import { createEmulator, encodeKey } from './terminal-core.js';
+import { terminalDisplayStyle } from './terminal-display.js';
 import { createTerminalSearch, highlightSpans } from './terminal-search.js';
 import { hostMessage, t } from './i18n.js';
 import { CommandBar } from './command-bar.js';
 import { useInputReview } from './input-review.js';
 
-const ANSI_COLORS = { black: '#1b222a', red: '#ff6b6b', green: '#7ee787', yellow: '#f2cc60', blue: '#79c0ff', magenta: '#d2a8ff', cyan: '#56d4dd', white: '#d7e3ea' };
-// Only the eight named ANSI colors follow the palette. Explicit RGB and indexed
+const ANSI_COLORS = {
+  black: '#1b222a', red: '#ff6b6b', green: '#7ee787', yellow: '#f2cc60', blue: '#79c0ff', magenta: '#d2a8ff', cyan: '#56d4dd', white: '#d7e3ea',
+  'bright-black': '#7f7f7f', 'bright-red': '#ff0000', 'bright-green': '#00ff00', 'bright-yellow': '#ffff00',
+  'bright-blue': '#5c5cff', 'bright-magenta': '#ff00ff', 'bright-cyan': '#00ffff', 'bright-white': '#ffffff',
+};
+// Only the sixteen named ANSI colors follow the palette. Explicit RGB and indexed
 // colors from the emulator must survive a theme switch and history replay intact.
 function cssColor(value, role) {
   if (!value || !ANSI_COLORS[value]) return value;
@@ -18,9 +23,7 @@ function spanStyle(span) {
   if (span.inverse) [fg, bg] = [bg || 'var(--xd-bg, #06131c)', fg || 'var(--xd-fg, #cfe3ec)'];
   if (fg) style.color = fg;
   if (bg) style.backgroundColor = bg;
-  if (span.bold) style.fontWeight = 600;
   if (span.dim) style.opacity = 0.62;
-  if (span.italic) style.fontStyle = 'italic';
   const decorations = [];
   if (span.underline) decorations.push('underline'); if (span.strike) decorations.push('line-through');
   if (decorations.length) style.textDecoration = decorations.join(' ');
@@ -32,19 +35,58 @@ function normalizeCursorShape(value) { return value === 'bar' || value === 'unde
 function renderSpans(h, spans) {
   return spans.map((span, key) => {
     const style = spanStyle(span);
-    if (span.cellWidth) style.width = span.cellWidth + 'ch';
-    return h('span', { key, style, 'data-hit': span.highlight, className: span.cellWidth ? 'xd-term-cell' : undefined }, span.text);
+    // Keep ASCII runs intact for coding ligatures. Measure all advances in the
+    // grid font, never the bold/italic fallback chosen to paint an individual run.
+    style.width = (span.cellWidth || span.text.length) + 'ch';
+    const text = span.bold || span.italic
+      ? h('span', { style: { fontWeight: span.bold ? 'bolder' : undefined, fontStyle: span.italic ? 'italic' : undefined } }, span.text)
+      : span.text;
+    return h('span', { key, style, 'data-hit': span.highlight, className: span.cellWidth ? 'xd-term-cell' : undefined }, text);
   });
 }
 
+function fontKey(settings) {
+  return JSON.stringify(['fontFamily', 'fontSize', 'lineHeight', 'fontWeight', 'ligatures']
+    .map(key => settings?.['terminal.' + key]));
+}
+
+// A zoom belongs to a pane, not the connection or the settings dialog. A draft
+// suppresses it temporarily; a committed font change invalidates even hidden panes.
+function usePaneZoom(R, cache, settings) {
+  const saved = fontKey(settings?.savedFont || settings);
+  const preview = saved !== fontKey(settings);
+  const revision = settings?.fontRevision;
+  const [zoom, setZoom] = R.useState(() => cache.zoom);
+  const current = zoom?.font === saved && zoom.revision === revision;
+  const offset = current && !preview ? zoom.offset : 0;
+  R.useLayoutEffect(() => {
+    if (zoom && !current) { delete cache.zoom; setZoom(null); }
+  }, [cache, current, zoom]);
+  const change = event => {
+    if ((!event.ctrlKey && !event.metaKey) || event.altKey || event.ctrlKey && event.metaKey ||
+        event.keyCode === 229 || event.isComposing || event.nativeEvent?.isComposing) return false;
+    const delta = event.key === '+' || event.key === '=' ? 1 : event.key === '-' ? -1 : event.key === '0' ? 0 : null;
+    if (delta === null) return false;
+    event.preventDefault(); event.stopPropagation();
+    if (preview) return true;
+    const base = settings?.['terminal.fontSize'] ?? 13.5;
+    const next = delta ? Math.max(6 - base, Math.min(48 - base, offset + delta)) : 0;
+    cache.zoom = { font: saved, revision, offset: next };
+    setZoom(cache.zoom);
+    return true;
+  };
+  return { offset, change };
+}
+
 function terminalSize(grid, probe) {
-  if (!grid || !probe) return null;
+  if (!grid || !probe || !grid.getClientRects().length) return null;
   // Read layout pixels, not transformed screen pixels, including after a font change.
   const box = getComputedStyle(grid); const cell = getComputedStyle(probe);
   const cols = Math.floor(parseFloat(box.width) / (parseFloat(cell.width) / 100));
   const rows = Math.floor(parseFloat(box.height) / parseFloat(cell.height));
-  if (!Number.isFinite(cols) || !Number.isFinite(rows) || cols < 2 || rows < 2) return null;
-  return { cols: Math.min(500, cols), rows: Math.min(500, rows) };
+  if (!Number.isFinite(cols) || !Number.isFinite(rows) || !grid.clientWidth || !grid.clientHeight) return null;
+  // The host accepts 2..500. Large fonts can leave a small split just one row.
+  return { cols: Math.max(2, Math.min(500, cols)), rows: Math.max(2, Math.min(500, rows)) };
 }
 
 // The tab owns the shell, not the mounted pane. A split or rapid tab switch can
@@ -128,6 +170,8 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const connected = Boolean(sessionId && activeSession.status === 'connected');
   const local = R.useRef({});
   const cache = screenCache || activeSession?.screenCache || local.current;
+  const zoom = usePaneZoom(R, cache, settings);
+  const display = R.useMemo(() => terminalDisplayStyle(settings || {}, zoom.offset), [settings, zoom.offset]);
   const settingsRef = R.useRef(settings);
   settingsRef.current = settings;
   const [status, setStatus] = R.useState('idle');
@@ -208,7 +252,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         channel.terminalId = id;
         try { onTerminalReadyRef.current?.({ terminalId: id, paneId, sessionId }); } catch {}
         const em = channel.emulator ??= createEmulator({ cols: term.cols, rows: term.rows, scrollback: 4000, onCwd: path => { cache.cwd = path; try { onCwdRef.current?.(path); } catch {} } });
-        em.resize(term.cols, term.rows);
+        em.resize(term.cols, term.rows, { reflow: true });
         const url = '/shelldock/api/terminal/stream?id=' + encodeURIComponent(id);
         source = new EventSource(url, { withCredentials: true });
         let resizing = false;
@@ -220,7 +264,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
           try {
             await api('/terminal/resize', { method: 'POST', body: { terminalId: id, ...size } });
             if (!current()) return;
-            em.resize(size.cols, size.rows); paint();
+            em.resize(size.cols, size.rows, { reflow: true }); paint();
           } catch (err) { if (current()) requestFailed(err); return; }
           finally { resizing = false; }
           // Another drag may have finished while this request was in flight.
@@ -307,6 +351,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   };
 
   const onKeyDown = event => {
+    if (zoom.change(event)) return;
     const key = event.key;
     const lower = typeof key === 'string' ? key.toLowerCase() : '';
     if (event.ctrlKey && event.shiftKey && !event.altKey && lower === 'c') { event.preventDefault(); copySelection(); return; }
@@ -464,7 +509,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
       h('span', null, secondary ? t('对比终端') : t('主终端')),
       h('strong', null, name),
       endpoint && endpoint !== name ? h('span', null, endpoint) : null),
-    hasScreen ? h('div', { className: 'xd-term-screen sd-screen', ref: screenRef, role: 'log', 'aria-label': t("交互式终端输出"), 'data-cursor-shape': cursorShape, 'data-follow-appearance': settings?.['terminal.followAppearance'] === true, tabIndex: active ? -1 : 0, onKeyDown, onMouseUp, onContextMenu, onClick: focusInput, style: { cursor: 'text', userSelect: 'text' } },
+    hasScreen ? h('div', { className: 'xd-term-screen sd-screen', ref: screenRef, role: 'log', 'aria-label': t("交互式终端输出"), 'data-cursor-shape': cursorShape, 'data-follow-appearance': settings?.['terminal.followAppearance'] === true, tabIndex: active ? -1 : 0, onKeyDown, onMouseUp, onContextMenu, onClick: focusInput, style: { ...display, cursor: 'text', userSelect: 'text' } },
       h('div', { className: 'xd-term-lines', ref: gridRef, style: active ? undefined : { overflow: 'auto', overscrollBehavior: 'contain' } },
         h('span', { className: 'xd-term-probe', ref: probeRef, 'aria-hidden': true }),
         visible ? visible.lines.map((line, i) => h('div', { key: i, className: 'xd-term-line' }, renderSpans(h, highlightSpans(line.spans, results?.visible?.[i]))))
@@ -472,7 +517,9 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         active && h('div', { className: 'xd-term-anchor', style: position },
           inView && cursor.visible ? h('span', { className: 'xd-term-cursor', 'aria-hidden': true }) : null,
           h('textarea', { ref: inputRef, className: 'xd-term-capture', 'aria-label': t("终端键盘输入，焦点在此处输入命令；按 F6 离开终端，下一项为命令输入框"), title: t("终端键盘捕获 · F6 移至命令输入框"), autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, onPaste, onCompositionEnd: event => sendInput(event.data), onChange: () => {}, rows: 1 }))))
-      : h('div', { className: 'sd-screen' }, h('div', { className: 'xd-term-placeholder' }, h('div', { className: 'xd-term-title' }, activeSession.title), !retry && message)),
+      : h('div', { className: 'sd-screen', style: sessionStatus === 'connecting' ? display : undefined },
+        h('div', { className: 'xd-term-placeholder', style: sessionStatus === 'connecting' ? { font: 'inherit', color: 'inherit' } : undefined },
+          h('div', { className: 'xd-term-title' }, activeSession.title), !retry && message)),
     message && (hasScreen || retry || openFailed) ? h('div', { className: 'xd-term-status', role: 'status' },
       h('span', null, message),
       retry && onReconnect && activeSession.hostId ? h('button', { type: 'button', className: 'sd-btn', onClick: () => onReconnect(activeSession) }, t("重新连接")) : null,

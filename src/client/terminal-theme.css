@@ -47,8 +47,17 @@
   opacity: 1; background: var(--sd-bg); border-color: var(--sd-border); color: var(--sd-muted); box-shadow: none;
 }
 
-/* Keep focus, selection and cursor local to the output, even in a light workbench.
-   The default dark screen and the original ANSI fallback values stay unchanged. */
+/* The screen owns the font. Override earlier workbench rules that hardcode
+   the grid size and row height; scale only once, on the immediate child. */
+.sd-root[data-theme] .xd-term-screen > .xd-term-lines {
+  font: inherit; font-variant-ligatures: inherit; font-kerning: inherit;
+  letter-spacing: inherit; word-spacing: inherit;
+  --xd-line-height: inherit; line-height: var(--xd-line-step, normal);
+}
+.sd-root[data-theme] .xd-term .xd-term-screen .xd-term-wait { color: var(--xd-fg, var(--sd-muted)); }
+
+/* Inline terminalDisplayStyle values take precedence. Retain the original
+   dark and light defaults for screens mounted without a display profile. */
 .sd-root .xd-term-screen[data-follow-appearance] { color-scheme: dark; --sd-focus: #86f9e5; }
 .sd-root .xd-term-screen[data-follow-appearance]::selection,
 .sd-root .xd-term-screen[data-follow-appearance] ::selection {
@@ -97,5 +106,10 @@
 .sd-root .xd-find :focus-visible, .sd-root .xd-follow:focus-visible { outline:2px solid var(--sd-focus); outline-offset:1px; }
 .sd-root .xd-follow { right:10px; bottom:46px; cursor:pointer; padding:5px 10px; border-radius:16px; }
 .sd-root .xd-find[data-low] + .xd-follow { bottom:auto; top:6px; }
-.sd-root .xd-term-line [data-hit] { color:#1d2018 !important; background:#ffdc82 !important; opacity:1 !important; }
-.sd-root .xd-term-line [data-hit=current] { color:#062c29 !important; background:#62f1d6 !important; box-shadow:inset 0 -2px #00877d; }
+.sd-root .xd-term-line [data-hit] {
+  color:var(--xd-hit-fg, #1d2018) !important; background:var(--xd-hit-bg, #ffdc82) !important; opacity:1 !important;
+}
+.sd-root .xd-term-line [data-hit=current] {
+  color:var(--xd-current-fg, #062c29) !important; background:var(--xd-current-bg, #62f1d6) !important;
+  box-shadow:inset 0 -2px currentColor;
+}

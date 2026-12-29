@@ -1,0 +1,67 @@
+/* Fit the settings pane, not the full desktop. Terminal colors live only in the samples. */
+.sd-root .sd-terminal-preferences {
+  display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; margin: 0; padding: 0; border: 0;
+  color: var(--sd-text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.sd-root .sd-tp-section {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 0 18px;
+  border-bottom: 1px solid var(--sd-border);
+}
+.sd-root .sd-tp-row, .sd-root .sd-tp-switch { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.sd-root .sd-tp-row { justify-content: space-between; }
+.sd-root .sd-tp-row h4 { margin: 0; font-size: 14px; font-weight: 650; }
+.sd-root .sd-tp-switch { cursor: pointer; width: fit-content; max-width: 100%; }
+.sd-root .sd-tp-switch input { margin: 0; }
+.sd-root .sd-tp-section small { color: var(--sd-muted); font-size: 11.5px; line-height: 1.5; }
+.sd-root .sd-tp-section small[role=alert] { color: var(--sd-danger); }
+.sd-root .sd-tp-section :is(.sd-input, .sd-select) {
+  width: 100%; min-width: 0; height: 34px; padding: 5px 9px; color: var(--sd-text); background: var(--sd-field, var(--sd-bg));
+  border: 1px solid var(--sd-control-border, var(--sd-border)); border-radius: 7px; font-size: 13px;
+}
+.sd-root .sd-tp-section input.sd-input[aria-invalid=true] { border-color: var(--sd-danger); }
+.sd-root .sd-tp-section :is(button, input, select, [tabindex]):focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }
+.sd-root .sd-tp-family { display: flex; gap: 10px; flex-wrap: wrap; }
+.sd-root .sd-tp-family > :first-child { flex: 2 1 210px; }
+.sd-root .sd-tp-family > label { flex: 1 1 160px; }
+.sd-root .sd-tp-field { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 5px; }
+.sd-root .sd-tp-params {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr)); gap: 12px; align-items: start;
+}
+.sd-root .sd-tp-params .sd-tp-switch { align-self: center; }
+.sd-root .sd-tp-section input[type=range] { width: 100%; min-width: 0; height: 16px; margin: 0; cursor: pointer; }
+.sd-root .sd-tp-section :is(input[type=range], input[type=radio]) { accent-color: var(--sd-accent); }
+
+.sd-root .sd-tp-modes, .sd-root .sd-tp-cards { display: grid; gap: 8px; }
+.sd-root .sd-tp-modes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.sd-root .sd-tp-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 246px), 1fr));
+  max-height: 188px; overflow: auto; padding: 3px;
+}
+.sd-root .sd-tp-cards:empty { display: none; }
+.sd-root .sd-tp-card, .sd-root .sd-tp-modes button {
+  min-width: 0; cursor: pointer; border: 1px solid var(--sd-border); background: var(--sd-panel2);
+  color: var(--sd-text); text-align: start; border-radius: 8px; padding: 8px 10px;
+}
+.sd-root .sd-tp-modes button small { display: block; margin-top: 2px; }
+.sd-root .sd-tp-card { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sd-root .sd-tp-card input { cursor: pointer; margin: 0; width: 14px; height: 14px; }
+.sd-root .sd-tp-name { flex: 1 1 110px; }
+.sd-root .sd-tp-card:hover, .sd-root .sd-tp-modes button:hover { background: var(--sd-hover); border-color: var(--sd-accent); }
+.sd-root .sd-tp-card[data-selected=true], .sd-root .sd-tp-modes button[aria-pressed=true] {
+  border-color: var(--sd-accent); background: var(--sd-selected);
+}
+.sd-root .sd-tp-modes button[aria-pressed=true] { box-shadow: inset 3px 0 var(--sd-accent); }
+.sd-root .sd-tp-chips {
+  display: flex; align-items: center; gap: 4px; padding: 5px 7px; border-radius: 5px; font: 600 12px/1.25 monospace;
+  box-shadow: inset 0 0 0 1px #80808045;
+}
+.sd-root .sd-tp-chips i { width: 9px; height: 9px; border-radius: 50%; }
+
+.sd-root .sd-tp-preview, .sd-root .sd-tp-section > .sd-tp-sample { border: 1px solid var(--sd-border); border-radius: 9px; }
+.sd-root .sd-tp-preview { overflow: hidden; }
+.sd-root .sd-tp-preview .sd-tp-sample:focus-visible { outline-offset: -3px; }
+.sd-root .sd-tp-sample { padding: 13px 14px; white-space: pre; overflow: auto; letter-spacing: normal; }
+.sd-root .sd-tp-lines { line-height: var(--xd-line-step); }
+.sd-root .sd-tp-cursor { display: inline-block; width: .58em; height: 1em; vertical-align: -.15em; background: var(--xd-cursor); }
+.sd-root .sd-tp-ansi { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; padding: 0 14px 14px; }
+.sd-root .sd-tp-ansi span { height: 15px; border-radius: 3px; box-shadow: inset 0 0 0 1px #80808045; }

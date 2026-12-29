@@ -1,5 +1,8 @@
 // Source strings are message IDs, not user content.
 export default {
+  "字体与配色会在本窗口实时预览。应用并保存后同步到其他窗口，关闭则撤销预览。": "Preview fonts and colors in this window. Apply and save to sync across windows, or close to undo the preview.",
+  "有 {0} 项未保存，正在预览终端外观。": "Unsaved changes: {0}. Previewing terminal appearance.",
+  "请检查终端字号、行高或字体名称。": "Check the terminal font size, line height or font names.",
   "交互终端": "Interactive shell",
   "独立执行通道": "Separate exec channel",
   "请核对命令和执行通道。每个勾选的目标只执行一次。": "Check the command and channels. Run once per selected target.",

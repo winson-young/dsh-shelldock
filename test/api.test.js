@@ -28,6 +28,27 @@ function post(base, route, value, headers = { 'Content-Type': 'application/json'
 }
 async function json(response) { return { status: response.status, headers: response.headers, data: await response.json() } }
 
+test('TERM-08 local themes: return colors only, tolerate missing/deleted, incomplete and oversized files', async t => {
+  const { base, dir } = await setup(t)
+  const read = async () => (await json(await fetch(base + '/terminal-themes'))).data.themes
+  assert.deepEqual(await read(), [])
+  const folder = path.join(dir, 'themes')
+  fs.mkdirSync(folder)
+  const filename = path.join(folder, '海岸.ghostty')
+  const content = ['foreground = #AABBCC', 'background=1e2233', 'cursor-color = #55aa88',
+    'config-file = ignore-me', ...Array.from({ length: 16 }, (_, i) => `palette = ${i} = #abcd${i.toString(16).padStart(2, '0')}`)].join('\r\n')
+  fs.writeFileSync(filename, content)
+  fs.writeFileSync(path.join(folder, 'broken'), content.replace('#abcd00', 'bad'))
+  fs.writeFileSync(path.join(folder, 'too-large'), content + ' '.repeat(65536))
+  fs.writeFileSync(path.join(folder, '.hidden'), content)
+  const themes = await read()
+  assert.equal(themes.length, 1)
+  assert.deepEqual(themes[0], { id: 'user:海岸.ghostty', name: '海岸', foreground: '#aabbcc', background: '#1e2233', cursor: '#55aa88',
+    palette: Array.from({ length: 16 }, (_, i) => '#abcd0' + i.toString(16)) })
+  fs.unlinkSync(filename)
+  assert.deepEqual(await read(), [])
+})
+
 test('API health and bootstrap expose the stored defaults with no-store headers', async t => {
   const { base } = await setup(t)
   const health = await json(await fetch(base + '/health'))
@@ -40,7 +61,7 @@ test('API health and bootstrap expose the stored defaults with no-store headers'
   assert.equal(boot.status, 200)
   assert.equal(boot.data.ok, true)
   assert.equal(boot.data.settings.revision, 0)
-  assert.equal(Object.keys(boot.data.settings.values).length, 24)
+  assert.equal(Object.keys(boot.data.settings.values).length, 32)
   assert.equal(boot.data.settings.values['editor.program'], '')
   assert.equal(boot.data.settings.values['editor.arguments'], '{file}')
   assert.equal(boot.data.settings.values['editor.debounceMs'], 500)

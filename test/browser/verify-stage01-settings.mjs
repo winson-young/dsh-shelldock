@@ -27,8 +27,13 @@ const USERNAME = 'tester'
 const PASSWORD = 'correct-horse-7'
 const HOST_NAME = 'settings-fixture'
 const HOME = '/home/' + USERNAME
+const DISPLAY = {
+  'terminal.fontFamily': '', 'terminal.fontSize': 13.5, 'terminal.lineHeight': 1, 'terminal.fontWeight': 400,
+  'terminal.ligatures': false, 'terminal.theme': 'quiet-harbor-dark',
+  'terminal.lightTheme': 'quiet-harbor-light', 'terminal.darkTheme': 'quiet-harbor-dark',
+}
 const DEFAULTS = {
-  'general.language': 'system', 'general.appearance': 'system', 'terminal.followAppearance': false,
+  ...DISPLAY, 'general.language': 'system', 'general.appearance': 'system', 'terminal.followAppearance': false,
   'general.reduceMotion': false,
   'general.addressBarStyle': 'breadcrumb',
   'layout.autoSelectNewTab': true,
@@ -537,7 +542,7 @@ try {
   current.fixture = await startSshFixture()
   current.runtime = await startRuntime(current.store, current.fixture, dataDir)
 
-  // The catalog is the 24 live settings including Stage 04.6 download and Stage 04.7 external-editor preferences.
+  // The catalog is the 32 live settings including Stage 04.6 download and Stage 04.7 external-editor preferences.
   const initial = await bootstrap()
   assert.deepEqual(Object.keys(initial.values).sort(), Object.keys(DEFAULTS).sort(), 'only the implemented settings are returned')
   assert.deepEqual(initial.warnings, [], 'fresh store has no settings warnings')
@@ -566,10 +571,34 @@ try {
   for (const [group, keys] of Object.entries(GROUPS)) {
     await dialog.locator('#sd-tab-' + group).click()
     assert.equal(await dialog.locator('#sd-tab-' + group).getAttribute('aria-selected'), 'true')
-    assert.equal(await dialog.locator('.sd-setting').count(), keys.length, 'setting count in ' + group)
+    const terminal = group === 'terminal'
+    assert.equal(await dialog.locator('.sd-setting').count(), keys.length - Number(terminal), 'standard rows in ' + group)
+    if (terminal) {
+      const panel = dialog.locator('.sd-terminal-preferences')
+      const selectedTheme = () => panel.locator('.sd-tp-cards input:checked').inputValue()
+      const field = key => panel.locator('[id="sd-control-terminal.' + key + '"]')
+      for (const key of ['fontFamily', 'fontSize', 'lineHeight', 'fontWeight']) {
+        assert.equal(await field(key).inputValue(), String(DISPLAY['terminal.' + key]))
+      }
+      assert.equal(await field('ligatures').isChecked(), false)
+      assert.equal(await panel.locator('.sd-tp-ansi > span').count(), 16)
+      assert.equal(await selectedTheme(), DISPLAY['terminal.theme'])
+      await field('followAppearance').click()
+      for (const key of ['lightTheme', 'darkTheme']) {
+        await field(key).click()
+        assert.equal(await selectedTheme(), DISPLAY['terminal.' + key])
+      }
+      await field('followAppearance').click()
+      seenCatalog.push(...Object.keys(DISPLAY))
+    }
     for (const key of keys) {
       const control = dialog.locator('[id="sd-control-' + key + '"]')
       await control.waitFor({ state: 'visible' })
+      if (key === 'terminal.followAppearance') {
+        assert.equal(await control.isChecked(), false)
+        seenCatalog.push(key)
+        continue
+      }
       assert.equal(await control.getAttribute('aria-label'), LABELS[key], 'accessible label for ' + key)
       assert.equal(await control.evaluate(el => el.closest('.sd-setting').querySelector('.sd-setting-label').textContent), LABELS[key])
       const tag = await control.evaluate(el => el.closest('.sd-setting').querySelector('.sd-apply-tag').textContent)
@@ -601,8 +630,8 @@ try {
       seenCatalog.push(LABELS[key])
     }
   }
-  assert.equal(seenCatalog.length, 24)
-  console.log('PASS catalog: real options center renders the 24 settings in 5 groups, labels/choices/defaults/apply tags match; saved-value controls are SQLite-backed')
+  assert.equal(seenCatalog.length, 32)
+  console.log('PASS catalog: real options center renders the 32 settings in 5 groups, labels/choices/defaults/apply tags match; saved-value controls are SQLite-backed')
 
   const cssState = () => current.page.evaluate(() => {
     const root = document.querySelector('.sd-root')
@@ -1066,7 +1095,7 @@ try {
   // Persist a complete known state baseline before simulating real SQLite write failure.
   const beforeFailure = await bootstrap()
   assert.deepEqual(beforeFailure.values, {
-    'general.language': 'system', 'general.appearance': 'system', 'terminal.followAppearance': false,
+    ...DISPLAY, 'general.language': 'system', 'general.appearance': 'system', 'terminal.followAppearance': false,
     'general.addressBarStyle': 'breadcrumb', 'general.reduceMotion': true, 'layout.autoSelectNewTab': true, 'layout.confirmCloseWindow': true, 'layout.confirmCloseSession': true, 'layout.showGrid': false,
     'terminal.cursorStyle': 'underline', 'terminal.encoding': 'utf-8', 'terminal.copyOnSelect': false, 'terminal.rightClickPaste': true, 'terminal.commandBar': true, 'terminal.showHistory': true, 'terminal.keepaliveSeconds': 0,
     'transfer.confirmOverwrite': false, 'transfer.concurrent': 4, 'transfer.downloadDirectory': '', 'transfer.askDownloadLocation': false,
@@ -1084,7 +1113,7 @@ try {
   assert.deepEqual(afterInvalidEnum.warnings, [])
   const cursorAfterInvalidEnum = await page.locator('.xd-term-screen').getAttribute('data-cursor-shape')
   assert.equal(cursorAfterInvalidEnum, 'underline', 'rejected enum does not alter the active terminal or its UI')
-  console.log('PASS SET-01/2 invalid enum POST: terminal.cursorStyle=sideways with valid sibling monitor.refreshMs=5000 -> HTTP 400 {code:INVALID_VALUE,message:设置值无效：terminal.cursorStyle}; revision ' + afterInvalidEnum.revision + ' and all 24 values unchanged; live cursor/UI untouched')
+  console.log('PASS SET-01/2 invalid enum POST: terminal.cursorStyle=sideways with valid sibling monitor.refreshMs=5000 -> HTTP 400 {code:INVALID_VALUE,message:设置值无效：terminal.cursorStyle}; revision ' + afterInvalidEnum.revision + ' and all 32 values unchanged; live cursor/UI untouched')
 
   // SET-01/2(B): a real SQLite write-lock failure, not an injected store fault or a CAS conflict.
   // Hold RESERVED with a second native SQLite connection; production store has busyTimeout=120ms, maxRetries=0.
@@ -1133,7 +1162,7 @@ try {
   assert.deepEqual((await openTerminals()).map(t => t.terminalId), liveTerminalIdsBeforeFailure, 'failed settings save does not reconnect/rebuild terminals')
   assert.equal(await page.locator('.xd-term-screen').getAttribute('data-cursor-shape'), 'underline')
   assert.equal(current.errors.length, requestErrorsBefore, 'failed save produces no uncaught page error')
-  console.log('PASS SET-01/2 SQLite write failure: real BEGIN IMMEDIATE lock -> POST /settings 503 STORE_BUSY; UI shows visible role=alert 未保存/修改未提交, draft (confirmOverwrite + showGrid) retained and retry enabled; persisted revision=' + rollbackBootstrap.revision + ' and all 24 values unchanged, old CSS and all 3 live terminals untouched')
+  console.log('PASS SET-01/2 SQLite write failure: real BEGIN IMMEDIATE lock -> POST /settings 503 STORE_BUSY; UI shows visible role=alert 未保存/修改未提交, draft (confirmOverwrite + showGrid) retained and retry enabled; persisted revision=' + rollbackBootstrap.revision + ' and all 32 values unchanged, old CSS and all 3 live terminals untouched')
 
   // Release the real lock, then retry the SAME dirty dialog without reopening or redoing edits.
   blocker.exec('ROLLBACK'); blocker.close(); blocker = null
@@ -1171,7 +1200,7 @@ try {
     assert.equal(Number(setRaw.run('"sideways"', 'terminal.cursorStyle').changes), 1)
     assert.equal(Number(setRaw.run('"forever"', 'terminal.keepaliveSeconds').changes), 1)
     assert.equal(Number(setRaw.run('9999', 'monitor.refreshMs').changes), 1)
-    assert.equal(Number(mutator.prepare("SELECT COUNT(*) AS n FROM settings WHERE value_json NOT IN ('null')").get().n), 24)
+    assert.equal(Number(mutator.prepare("SELECT COUNT(*) AS n FROM settings WHERE value_json NOT IN ('null')").get().n), 32)
   } finally { mutator.close() }
 
   // Real cold reopen: store tolerates per-row damage, UI surfaces every warning, defaults are live, good rows survive.
@@ -1183,12 +1212,12 @@ try {
   const recovered = await bootstrap()
   assert.equal(recovered.revision, afterRecovery.revision, 'damaged read does not advance revision')
   assert.deepEqual(recovered.values, {
-    'general.language': 'system', 'general.appearance': 'system', 'terminal.followAppearance': false,
+    ...DISPLAY, 'general.language': 'system', 'general.appearance': 'system', 'terminal.followAppearance': false,
     'general.addressBarStyle': 'breadcrumb', 'general.reduceMotion': true, 'layout.autoSelectNewTab': true, 'layout.confirmCloseWindow': true, 'layout.confirmCloseSession': true, 'layout.showGrid': true,
     'terminal.cursorStyle': 'block', 'terminal.encoding': 'utf-8', 'terminal.copyOnSelect': false, 'terminal.rightClickPaste': true, 'terminal.commandBar': true, 'terminal.showHistory': true, 'terminal.keepaliveSeconds': 30,
     'transfer.confirmOverwrite': true, 'transfer.concurrent': 4, 'transfer.downloadDirectory': '', 'transfer.askDownloadLocation': false,
     'editor.program': '', 'editor.arguments': '{file}', 'editor.debounceMs': 500, 'monitor.refreshMs': 2000,
-  }, '4 corrupt rows independently fall back to their own defaults; 20 valid persisted values survive')
+  }, '4 corrupt rows independently fall back to their own defaults; 28 valid persisted values survive')
   assert.equal(recovered.warnings.filter(w => w.code === 'INVALID_SETTING').map(w => w.key).sort().join(','), ['monitor.refreshMs', 'terminal.cursorStyle', 'terminal.encoding', 'terminal.keepaliveSeconds'].sort().join(','))
   for (const key of ['monitor.refreshMs', 'terminal.cursorStyle', 'terminal.encoding', 'terminal.keepaliveSeconds']) {
     assert.ok(recovered.warnings.some(w => w.code === 'INVALID_SETTING' && w.key === key && w.message === '设置已损坏，' + key + ' 已回退默认值'), 'per-key warning for ' + key)
@@ -1215,7 +1244,8 @@ try {
     }
   }
   const normalizedUi = Object.fromEntries(Object.entries(uiValues).map(([k, v]) => [k, typeof DEFAULTS[k] === 'number' ? Number(v) : v]))
-  assert.deepEqual(normalizedUi, recovered.values, 'all 24 real dialog controls display sanitized values, not stale draft or false saved values')
+  assert.deepEqual(normalizedUi, Object.fromEntries(Object.entries(recovered.values).filter(([key]) => !(key in DISPLAY))),
+    'existing dialog controls display sanitized values, not stale draft or false saved values')
   await closeSettings()
   const cssRecovered = await cssState()
   assert.equal(cssRecovered.grid, 'true'); assert.equal(cssRecovered.reduce, 'true')
@@ -1234,9 +1264,9 @@ try {
   await until(() => monitorRequestsAfterReopen.length >= 3, 'monitor requests using recovered default period', 180, 100)
   const recoveredGaps = monitorRequestsAfterReopen.slice(1, 3).map((at, i) => at - monitorRequestsAfterReopen[i])
   assert.ok(recoveredGaps.every(gap => gap >= 1600 && gap <= 2800), 'recovered monitor default 2000ms actual request gaps=' + JSON.stringify(recoveredGaps))
-  console.log('PASS SET-01/2 damaged native SQLite rows cold reopen: 4 invalid rows -> block/utf-8/keepalive30/refresh2000 independently with 4 INVALID_SETTING + 1 SETTINGS_JSON_CORRUPT warnings; revision still ' + recovered.revision + '; all 15 valid rows retained (incl. reduceMotion=true, concurrent=4, confirmOverwrite=true, confirmSession=true); persistent warning banner shows all 5 warnings; all 24 real controls show sanitized values; recovered terminal=block/utf-8/keepalive30000 and actual monitor gaps=' + JSON.stringify(recoveredGaps))
+  console.log('PASS SET-01/2 damaged native SQLite rows cold reopen: 4 invalid rows -> block/utf-8/keepalive30/refresh2000 independently with 4 INVALID_SETTING + 1 SETTINGS_JSON_CORRUPT warnings; revision still ' + recovered.revision + '; all 15 valid rows retained (incl. reduceMotion=true, concurrent=4, confirmOverwrite=true, confirmSession=true); persistent warning banner shows all 5 warnings; all 32 real controls show sanitized values; recovered terminal=block/utf-8/keepalive30000 and actual monitor gaps=' + JSON.stringify(recoveredGaps))
 
-  // Repair one setting via the real UI. Saving rewrites all 24 rows (clears corrupt JSON), preserves every valid value, and updates live monitor cadence immediately.
+  // Repair one setting via the real UI. Saving rewrites all 32 rows (clears corrupt JSON), preserves every valid value, and updates live monitor cadence immediately.
   const beforeRepair = await bootstrap()
   const repairCountBefore = monitorRequestsAfterReopen.length
   const repairStartedAt = Date.now()
@@ -1256,7 +1286,7 @@ try {
   const checkDb = new DatabaseSync(dbPath, { readOnly: true })
   let repairedRows
   try { repairedRows = checkDb.prepare('SELECT key,value_json FROM settings ORDER BY key').all() } finally { checkDb.close() }
-  assert.equal(repairedRows.length, 24)
+  assert.equal(repairedRows.length, 32)
   for (const [key, expected] of Object.entries(afterSave.values)) {
     const row = repairedRows.find(item => item.key === key)
     assert.ok(row); assert.deepEqual(JSON.parse(row.value_json), expected, 'SQLite row '+key+' is valid JSON and equals API value after repair')
@@ -1264,7 +1294,7 @@ try {
   assert.equal(JSON.parse(repairedRows.find(item => item.key === 'terminal.encoding').value_json), 'utf-8')
   assert.equal(JSON.parse(repairedRows.find(item => item.key === 'monitor.refreshMs').value_json), 5000)
   assert.deepEqual(current.errors, [], 'no uncaught browser errors during recovery')
-  console.log('PASS SET-01/2 UI repair: save monitor.refreshMs=5000 -> revision ' + beforeRepair.revision + '->' + afterSave.revision + ', warnings cleared, SQLite all 24 rows valid JSON, only monitor interval changed (other 23 incl. repaired fallbacks and valid reduceMotion/concurrent/confirmOverwrite retained); live monitor resampled after ' + immediateDelay + 'ms then periods ' + JSON.stringify(repairedGaps) + '; same terminal kept')
+  console.log('PASS SET-01/2 UI repair: save monitor.refreshMs=5000 -> revision ' + beforeRepair.revision + '->' + afterSave.revision + ', warnings cleared, SQLite all 32 rows valid JSON, only monitor interval changed (other 31 incl. repaired fallbacks and valid reduceMotion/concurrent/confirmOverwrite retained); live monitor resampled after ' + immediateDelay + 'ms then periods ' + JSON.stringify(repairedGaps) + '; same terminal kept')
 
   // Unknown keys can be dismissed without hiding warnings for damaged values.
   const unknownKeys = ['general.unknown', 'custom.flag', 'custom.option', 'terminal.unknown']
@@ -1289,7 +1319,7 @@ try {
   assert.ok((await reopened.locator('.sd-recovery-banner').innerText()).includes('monitor.refreshMs'))
   assert.equal((await bootstrap()).warnings.filter(w => w.code === 'UNKNOWN_SETTING').length, unknownKeys.length)
   assert.deepEqual(current.errors, [])
-  console.log('BROWSER_STAGE01_SETTINGS_OK: SET-01/1 + SET-01/2 — 24 settings UI-backed SQLite/production services/real Chrome')
+  console.log('BROWSER_STAGE01_SETTINGS_OK: SET-01/1 + SET-01/2 — 32 settings UI-backed SQLite/production services/real Chrome')
 } catch (error) {
   console.error('BROWSER_STAGE01_SETTINGS_FAILED:', error && error.stack ? error.stack : error)
   if (current.page && !current.page.isClosed()) { console.error('PAGE URL', current.page.url()); try { console.error('PAGE ROOT', await current.page.locator('.sd-root').innerText().catch(() => '')) } catch {} }

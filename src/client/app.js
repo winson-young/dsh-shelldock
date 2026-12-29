@@ -46,7 +46,7 @@
         return { unknown: [...unknown], important };
       }
       /* Kept in sync with src/shared/settings.js; tests assert equality. */
-      const { SETTINGS: SETTINGS_META, DEFAULT_SETTINGS, i18n } = window.__ShellDockExt;
+      const { SETTINGS: SETTINGS_META, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, i18n } = window.__ShellDockExt;
       const { t, hostMessage } = i18n;
       // Slot metadata can be read before the workbench mounts. SQLite wins once loaded.
       i18n.setLanguage(i18n.resolveLanguage(i18n.readDisplayModes(window)["general.language"], window.navigator?.language));
@@ -255,11 +255,11 @@
         return labels[value] || String(value);
       }
 
-      function SettingsDialog({ open, snapshot, onClose, onSave, initialGroup, returnFocusRef }) {
+      function SettingsDialog({ open, snapshot, onClose, onSave, initialGroup, returnFocusRef, edits, setEdits, displayTheme, userThemes }) {
         const [group, setGroup] = useState("general");
         // Overlay only edited fields: a preference broadcast must not replace a draft,
         // or silently roll back untouched settings when this dialog saves later.
-        const [edits, setEdits] = useState({});
+        const previewing = Object.keys(edits).some(key => validDisplayValue(key, edits[key]));
         const draft = { ...snapshot.values, ...edits };
 
         const [saving, setSaving] = useState(false);
@@ -280,6 +280,7 @@
         const groupItems = SETTINGS_META.filter(item => item.group === group);
         const changedKeys = SETTINGS_META.filter(item => draft[item.key] !== snapshot.values[item.key]);
         const dirty = changedKeys.length > 0;
+        const invalidDisplay = changedKeys.some(({ key }) => PREVIEW_KEYS.includes(key) && !validDisplayValue(key, draft[key]));
         const editValues = changes => setEdits(old => {
           const next = { ...old };
           for (const [key, value] of Object.entries(changes)) {
@@ -294,7 +295,7 @@
         const openProgramPicker = () => { if (saving) return; const current = typeof draft["editor.program"] === "string" ? draft["editor.program"].trim().replace(/^"(.+)"$/, "$1") : ""; const absoluteLooking = /^(?:[A-Za-z]:(?:[\\/]|$)|[\\/]|~)/.test(current); setProgramPicker({ open: true, initialPath: absoluteLooking ? current : "" }); };
         const chooseProgram = programPath => { update(programMeta, programPath); setProgramPicker({ open: false, initialPath: "" }); setMessage({ kind: "", get text() { return t("已选宿主程序并填入草稿：") + programPath + t("。点“应用并保存”后，对下一次打开生效。"); } }); focusProgramBrowse(); };
         const restoreDefaultProgram = () => { update(programMeta, ""); setMessage({ kind: "", get text() { return t("已恢复默认程序（草稿）：留空时 Windows 使用记事本（notepad.exe），macOS/Linux 使用系统默认程序；参数模板保持不变。点“应用并保存”后生效。"); } }); };
-        const save = async () => { if (!dirty || saving) return; const patch = {}; for (const item of changedKeys) { const value = draft[item.key]; if (item.type === "integer" && (!Number.isInteger(value) || value < item.min || value > item.max)) { setMessage({ kind: "error", get text() { return t("未保存：") + t(item.label) + t(" 必须是 ") + item.min + "–" + item.max + t(" 之间的整数。"); } }); return; } if (item.type === "string" && (value.length > 1024 || value.includes("\0"))) { setMessage({ kind: "error", get text() { return t("未保存：") + t(item.label) + t(" 最多 1024 个字符，且不能包含空字符。"); } }); return; } patch[item.key] = value; } setSaving(true); setMessage({ kind: "", get text() { return t("正在提交到本地 SQLite…"); } }); try { await onSave(patch); setEdits({}); setMessage({ kind: "ok", text: "" }); } catch (error) { setMessage({ kind: "error", get text() { return t("未保存：") + errorText(error) + t("。旧设置保持生效，可重试或取消。"); } }); } finally { setSaving(false); } };
+        const save = async () => { if (!dirty || saving || invalidDisplay) return; const patch = {}; for (const item of changedKeys) { const value = draft[item.key]; if (item.type === "integer" && (!Number.isInteger(value) || value < item.min || value > item.max)) { setMessage({ kind: "error", get text() { return t("未保存：") + t(item.label) + t(" 必须是 ") + item.min + "–" + item.max + t(" 之间的整数。"); } }); return; } if (item.type === "string" && (value.length > 1024 || value.includes("\0"))) { setMessage({ kind: "error", get text() { return t("未保存：") + t(item.label) + t(" 最多 1024 个字符，且不能包含空字符。"); } }); return; } patch[item.key] = value; } setSaving(true); setMessage({ kind: "", get text() { return t("正在提交到本地 SQLite…"); } }); try { await onSave(patch); setEdits({}); setMessage({ kind: "ok", text: "" }); } catch (error) { setMessage({ kind: "error", get text() { return t("未保存：") + errorText(error) + (previewing ? t("。预览尚未保存，可重试或关闭撤销。") : t("。旧设置保持生效，可重试或取消。")); } }); } finally { setSaving(false); } };
         const resetGroup = () => { editValues(Object.fromEntries(groupItems.map(item => [item.key, item.defaultValue]))); setMessage({ kind: "", get text() { return t("已填入本组默认值（尚未保存）"); } }); };
         const applyLabel = item => item.apply === "immediate" ? t("立即生效") : item.apply === "next-connection" ? t("重连或新连接生效") : item.apply === "next-open" ? t("下次打开文件生效") : t("下一个新终端生效");
         return h("div", { className: "sd-overlay", role: "presentation", onMouseDown: event => { if (event.target === event.currentTarget && !saving) onClose(); } },
@@ -303,8 +304,12 @@
             h("div", { className: "sd-modal-main" },
               h("nav", { className: "sd-nav", role: "tablist", "aria-label": t("设置分组"), "aria-orientation": "vertical" }, Object.keys(GROUP_TITLES).map(id => h("button", { key: id, role: "tab", "aria-selected": group === id, "aria-controls": "sd-settings-pane", id: "sd-tab-" + id, tabIndex: group === id ? 0 : -1, onClick: () => setGroup(id), onKeyDown: event => { const ids = Object.keys(GROUP_TITLES); const i = ids.indexOf(group); if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") { event.preventDefault(); const n = event.key === "Home" ? 0 : event.key === "End" ? ids.length - 1 : (i + (event.key === "ArrowDown" ? 1 : -1) + ids.length) % ids.length; setGroup(ids[n]); dialogRef.current?.querySelector("#sd-tab-" + ids[n])?.focus(); } } }, h("span", null, t(GROUP_TITLES[id])), h("span", { style: { fontSize: "9.5px", opacity: .65 } }, String(SETTINGS_META.filter(item => item.group === id).length))))),
               h("div", { className: "sd-settings-pane", id: "sd-settings-pane", role: "tabpanel", "aria-labelledby": "sd-tab-" + group, tabIndex: 0 },
-                h("h3", { className: "sd-pane-title" }, t(GROUP_TITLES[group])), h("div", { className: "sd-pane-sub" }, t("修改后点“应用并保存”才会生效。")),
-                groupItems.map(item => { const id = "sd-control-" + item.key; const val = draft[item.key]; let control; if (item.type === "boolean") control = h("input", { id, className: "sd-switch", type: "checkbox", role: "switch", checked: Boolean(val), "aria-label": t(item.label), onChange: event => update(item, event.target.checked) }); else if (item.type === "integer") { const invalid = !Number.isInteger(val) || val < item.min || val > item.max; control = h("div", { className: "sd-integer-control" }, h("input", { id, type: "number", inputMode: "numeric", min: item.min, max: item.max, step: 1, value: val === "" ? "" : String(val), "aria-label": t(item.label), "aria-invalid": invalid ? "true" : undefined, "aria-describedby": id + "-hint", onChange: event => update(item, event.target.value) }), h("span", { id: id + "-hint", className: "sd-range-hint", "aria-live": "polite" }, invalid ? item.min + "–" + item.max + t(" 的整数") : item.key === "terminal.keepaliveSeconds" ? t("0 关闭 · 默认 30 · 最大 3600") : t("默认 ") + item.defaultValue + " · " + item.min + "–" + item.max)); } else if (item.type === "string") {
+                h("h3", { className: "sd-pane-title" }, t(GROUP_TITLES[group])), h("div", { className: "sd-pane-sub" }, group === "terminal" ? t("字体与配色会在本窗口实时预览。应用并保存后同步到其他窗口，关闭则撤销预览。") : t("修改后点“应用并保存”才会生效。")),
+                group === "terminal" && h(window.__ShellDockExt.TerminalPreferences, {
+                  h, R: React, settings: { ...draft, displayTheme, userThemes }, saving,
+                  onChange: changes => { editValues(changes); setMessage({ kind: "", text: "" }); },
+                }),
+                groupItems.filter(item => !PREVIEW_KEYS.includes(item.key)).map(item => { const id = "sd-control-" + item.key; const val = draft[item.key]; let control; if (item.type === "boolean") control = h("input", { id, className: "sd-switch", type: "checkbox", role: "switch", checked: Boolean(val), "aria-label": t(item.label), onChange: event => update(item, event.target.checked) }); else if (item.type === "integer") { const invalid = !Number.isInteger(val) || val < item.min || val > item.max; control = h("div", { className: "sd-integer-control" }, h("input", { id, type: "number", inputMode: "numeric", min: item.min, max: item.max, step: 1, value: val === "" ? "" : String(val), "aria-label": t(item.label), "aria-invalid": invalid ? "true" : undefined, "aria-describedby": id + "-hint", onChange: event => update(item, event.target.value) }), h("span", { id: id + "-hint", className: "sd-range-hint", "aria-live": "polite" }, invalid ? item.min + "–" + item.max + t(" 的整数") : item.key === "terminal.keepaliveSeconds" ? t("0 关闭 · 默认 30 · 最大 3600") : t("默认 ") + item.defaultValue + " · " + item.min + "–" + item.max)); } else if (item.type === "string") {
                   const textInput = h("input", { id, className: "sd-input sd-string-setting", type: "text", maxLength: 1024, value: val, "aria-label": t(item.label), "aria-describedby": id + "-hint", autoComplete: "off", spellCheck: false, onChange: event => update(item, event.target.value) });
                   if (item.key === "editor.program") {
                     const programValue = typeof val === "string" ? val.trim() : "";
@@ -320,12 +325,11 @@
                     h("div", { className: "sd-setting-desc", id: item.type === "string" ? id + "-hint" : undefined }, h("code", { style: { fontSize: "9.5px", opacity: .7 } }, item.key), item.key === "general.language" ? t("。跟随系统使用浏览器报告的语言，非中文环境显示 English。切换时保留输入内容。") :
                       item.key === "general.appearance" ? t("。跟随系统时实时切换；原生标题栏和菜单由宿主管理，可能保持原外观。") :
                       item.key === "terminal.showHistory" ? t("。仅控制入口显示，不改变历史记录设置。") :
-                      item.key === "terminal.followAppearance" ? t("。仅切换终端显示配色，不重建会话或改写原有颜色。关闭后恢复原配色。") :
                       item.key === "layout.autoSelectNewTab" ? t("。关闭后，新会话不抢占已有活动会话的标签、分屏或键盘焦点；尚无活动会话时仍选中。") : item.key === "layout.confirmCloseWindow" ? t("。已有连接/连接中会话时，退出前询问数量并可取消。") : item.key === "layout.confirmCloseSession" ? t("。只关闭目标 SSH 会话及其传输，不影响其它标签。") : item.key === "terminal.keepaliveSeconds" ? t("。每跳独立发送 OpenSSH keepalive；0 关闭，连续三次最多等 15 秒无响应即断开。下一连接或重连生效。") : item.key === "transfer.downloadDirectory" ? t("。填本机绝对路径或 ~，留空用 Downloads。开始下载时才创建目录。") : item.key === "editor.program" ? t("。只影响运行 ShellDock 的宿主电脑。“浏览…”选择该机上的程序，不经过 shell。留空使用默认程序（Windows 记事本 / macOS open / Linux xdg-open）。不影响已打开的会话。启动成功只表示已交付副本并开始监看，不保证保存一定回传成功。") : item.key === "editor.arguments" ? t("。按空白分隔参数，{file} 代表副本的绝对路径。省略时自动追加路径，不经 shell 展开。") : item.key === "editor.debounceMs" ? t("。保存后等待这段时间再回传，期间多次保存只传最后一版。持续写入时最多等 2 秒或所设时长，取较长者。已打开的副本保持原设置。") : item.apply === "immediate" ? t("。保存提交后立即跨窗口生效。") : t("。不重建现有终端；保留给下一次连接/新终端使用。") )),
                     h("div", { className: "sd-setting-control" }, control));
                 }),
                 h("div", { style: { marginTop: "12px" } }, h("button", { className: "sd-btn ghost", onClick: resetGroup, disabled: saving }, t("本组恢复默认（草稿）"))))),
-            h("footer", { className: "sd-modal-foot" }, h("div", { className: "sd-modal-message " + message.kind, role: message.kind === "error" ? "alert" : "status", "aria-live": "polite" }, (message.kind === "ok" ? t("已保存并提交。即时项立即生效；延迟项仅应用到后续重连、新连接或新终端，不重建当前终端。外部编辑设置对新建会话生效，复用中的副本保持原设置。") : message.text) || (dirty ? t("有 {0} 项未保存，仍使用原设置。", changedKeys.length) : t("所有修改均已提交"))), h("div", { className: "sd-modal-actions" }, h("button", { className: "sd-btn ghost", onClick: () => { if (!dirty) { onClose(); return; } if (window.confirm(t('放弃未保存的设置修改？'))) onClose(); }, disabled: saving }, t("取消")), h("button", { className: "sd-btn primary", onClick: save, disabled: !dirty || saving }, saving ? t("提交中…") : t("应用并保存"))))), programPicker.open ? h(window.__ShellDockExt.EditorProgramPicker, { h, R: React, api, initialPath: programPicker.initialPath, onCancel: closeProgramPicker, onSelect: chooseProgram }) : null);
+            h("footer", { className: "sd-modal-foot" }, h("div", { className: "sd-modal-message " + message.kind, role: message.kind === "error" ? "alert" : "status", "aria-live": "polite" }, (invalidDisplay ? t("请检查终端字号、行高或字体名称。") : message.kind === "ok" ? t("已保存并提交。即时项立即生效；延迟项仅应用到后续重连、新连接或新终端，不重建当前终端。外部编辑设置对新建会话生效，复用中的副本保持原设置。") : message.text) || (previewing ? t("有 {0} 项未保存，正在预览终端外观。", changedKeys.length) : dirty ? t("有 {0} 项未保存，仍使用原设置。", changedKeys.length) : t("所有修改均已提交"))), h("div", { className: "sd-modal-actions" }, h("button", { className: "sd-btn ghost", onClick: () => { if (!dirty) { onClose(); return; } if (window.confirm(t('放弃未保存的设置修改？'))) onClose(); }, disabled: saving }, t("取消")), h("button", { className: "sd-btn primary", onClick: save, disabled: !dirty || invalidDisplay || saving }, saving ? t("提交中…") : t("应用并保存"))))), programPicker.open ? h(window.__ShellDockExt.EditorProgramPicker, { h, R: React, api, initialPath: programPicker.initialPath, onCancel: closeProgramPicker, onSelect: chooseProgram }) : null);
       }
 
       function ConfirmDialog({ request, onCancel, onConfirm }) {
@@ -1088,6 +1092,21 @@
           };
         }, [popover]);
         const [settingsOpen, setSettingsOpen] = useState(false);
+        const [settingsEdits, setSettingsEdits] = useState({});
+        const [userThemes, setUserThemes] = useState([]);
+        // Never broadcast a draft. Only the display fields can affect a live pane before save.
+        const terminalPreview = useMemo(() => Object.fromEntries(Object.entries(settingsEdits)
+          .filter(([key, value]) => validDisplayValue(key, value))), [settingsEdits]);
+        const savedFont = settingsSnap.values;
+        const fontRevision = useMemo(() => ({}), [savedFont["terminal.fontFamily"], savedFont["terminal.fontSize"],
+          savedFont["terminal.fontWeight"], savedFont["terminal.lineHeight"], savedFont["terminal.ligatures"]]);
+        useEffect(() => {
+          let cancelled = false;
+          api("/terminal-themes").then(data => {
+            if (!cancelled) setUserThemes(Array.isArray(data.themes) ? data.themes : []);
+          }).catch(() => { /* Keep the last good palette if the host is temporarily unavailable. */ });
+          return () => { cancelled = true; };
+        }, [settingsOpen, savedFont["terminal.theme"], savedFont["terminal.lightTheme"], savedFont["terminal.darkTheme"]]);
         const [storageOpen, setStorageOpen] = useState(false);
         const [, setMonitorStatus] = useState({ active: false, get label() { return t("监控未连接，无遥测数据"); } });
         const [settingsGroup, setSettingsGroup] = useState("general");
@@ -1251,7 +1270,8 @@
         const reloadCatalog = useCallback(async () => { try { const data = await api('/catalog?includeDeleted=1'); const next = { hosts:data.hosts || [], folders:data.folders || [], credentials:data.credentials || { available:false } }; catalogRef.current = next; setCatalog(next); try { catalogBroadcastRef.current?.postMessage({ type:'catalog-changed', origin:catalogInstanceId.current }); } catch {} return next; } catch (error) { notify(() => t('目录刷新失败：') + errorText(error), 'error'); return null; } }, [notify]);
         const removeTab = useCallback(key => { const closing = tabsRef.current.find(tab => tab.key === key); if (closing) { const dropCache = cache => { if (!cache) return; cache.channel = null; cache.screen = null; cache.carry = null; cache.cwd = ''; }; dropCache(closing.screenCache); if (closing.paneCaches) Object.values(closing.paneCaches).forEach(dropCache); closing.screenCache = null; closing.paneCaches = null; } setPaneMaxByTab(prev => { if (!(key in prev)) return prev; const next = { ...prev }; delete next[key]; return next; }); const next = tabsRef.current.filter(tab => tab.key !== key); tabsRef.current = next; setTabs(next); if (splitRef.current === key) setSplitTab(null); if (activeTabRef.current === key) { const fallback = next[next.length - 1]?.key || null; activeTabRef.current = fallback; setActiveTab(fallback); if (fallback === splitRef.current) setSplitTab(null); } }, [setSplitTab, setTabs, setActiveTab]);
         const updateTab = useCallback((key, patch) => { const next = tabsRef.current.map(tab => tab.key === key ? { ...tab, ...patch } : tab); tabsRef.current = next; setTabs(next); }, []);
-        const tabTerminalSettings = tab => { const profile = tab && tab.terminalProfile; return profile ? { ...settingsSnap.values, ...profile } : settingsSnap.values; };
+        const tabTerminalSettings = tab => ({ ...settingsSnap.values, ...tab?.terminalProfile,
+          ...terminalPreview, displayTheme: display.theme, userThemes, savedFont, fontRevision });
         const captureTerminalProfile = () => { const values = (settingsRef.current && settingsRef.current.values) || {}; return { 'terminal.encoding': values['terminal.encoding'] || 'utf-8', 'terminal.term': values['terminal.term'] || 'xterm-256color', 'terminal.backspaceSend': values['terminal.backspaceSend'] === 'ascii' ? 'ascii' : 'del' }; };
         const toggleSplit = tab => { if (!tab || tab.key === activeTabRef.current || tab.status !== "connected") return; setSplitTab(current => current === tab.key ? null : tab.key); if (tab.unread || tab.background) updateTab(tab.key, { unread:false, background:false }); };
         useEffect(() => {
@@ -1476,7 +1496,7 @@
         const settingsReturnRef = useRef(null);
 
         const openSettings = (group = "general", trigger) => { const active = trigger || (document.activeElement && document.activeElement.tagName !== "BODY" ? document.activeElement : null); settingsReturnRef.current = active || settingsButtonRef.current; setSettingsGroup(group); setSettingsOpen(true); };
-        const closeSettings = () => { setSettingsOpen(false); };
+        const closeSettings = () => { setSettingsEdits({}); setSettingsOpen(false); };
 
         const separator = (key, label, testId, min, max) => {
           const vertical = key !== 'terminalHeight';
@@ -1624,7 +1644,7 @@
             onReconnect:reconnectTab, onCopy:tab => startConnect(hostForTab(tab), null, true), onDisconnect:disconnectTab,
             onRename:tab => setRenameRequest({ key:tab.key, nonce:Date.now() + Math.random() }), onRestoreName:restoreTabName, onRemove:closeTab }) : null,
           blankMenu ? h(SessionBlankMenu, { menu:blankMenu, total:tabs.length, onClose:() => setBlankMenu(null), onCloseAll:closeAllTabs }) : null,
-          h(SettingsDialog, { open: settingsOpen, snapshot: settingsSnap, onClose: closeSettings, onSave: saveSettings, initialGroup: settingsGroup, returnFocusRef: settingsReturnRef }),
+          h(SettingsDialog, { open: settingsOpen, snapshot: settingsSnap, edits: settingsEdits, setEdits: setSettingsEdits, displayTheme: display.theme, userThemes, onClose: closeSettings, onSave: saveSettings, initialGroup: settingsGroup, returnFocusRef: settingsReturnRef }),
           storageOpen ? h(StorageManagerDialog, { onClose: () => setStorageOpen(false), api, notify }) : null,
           h(ConfirmDialog, { request: confirmRequest, onCancel: () => { const kind = confirmRequest?.kind; setConfirmRequest(null); if (kind === "close-session") notify(() => t("已取消，会话保持连接。"), ""); if (kind === "close-all") notify(() => t("已取消，全部会话保持不变。"), ""); }, onConfirm: confirmAction }),
           editor ? h(HostEditor, { editor, folders: catalog.folders, hosts: catalog.hosts, credentialsAvailable: Boolean(catalog.credentials?.available), terminalSettings: settingsSnap.values, onClose: closeEditor, onSaved: onHostSaved, notify, dialogRef: editorDialogRef }) : null,
