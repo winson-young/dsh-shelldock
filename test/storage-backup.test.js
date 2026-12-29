@@ -258,7 +258,7 @@ test('pruneBackups and removeBackup honour retention, invalid files and missing 
     const b1 = store.backup()
     store.saveSettings({ 'layout.showGrid': true }, 1)
     const b2 = store.backup()
-    store.saveLayout({ ...DEFAULT_LAYOUT, leftWidth: 300, rightWidth: 600, monitorHeight: 200, terminalHeight: 400 }, 0)
+    store.saveLayout({ ...DEFAULT_LAYOUT, leftWidth: 300, dockWidth: 600, terminalHeight: 400 }, 0)
     const b3 = store.backup()
     assert.equal(new Set([b1.id, b2.id, b3.id]).size, 3)
     assert.throws(() => store.pruneBackups({ keep: 0 }), e => e.code === 'INVALID_PRUNE_OPTIONS')

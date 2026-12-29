@@ -23,107 +23,230 @@ const executablePath = browserCandidates.find(candidate => existsSync(candidate)
 if (!executablePath) throw new Error('未找到 Chrome/Chromium；请用 SHELLDOCK_BROWSER_PATH 指定浏览器可执行文件');
 const browser = await chromium.launch({ executablePath, headless: true });
 const errors = []; let passed = 0; const ok = message => { passed += 1; console.log('PASS ' + message); };
-const slotsEqual = (a, b) => a.monitor === b.monitor && a.sessions === b.sessions && a.tools === b.tools;
+const defaults = { leftWidth: 224, dockWidth: 380, terminalHeight: 360, activeTool: 'files', dockHidden: false, leftHidden: false };
 try {
-  const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1360, height: 1100 } });
+  const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1660, height: 1100 } });
   page.on('pageerror', error => errors.push(error.stack || String(error)));
   const boot = async () => { await page.goto(base); await page.evaluate(() => window.__harness.start()); await page.locator('[data-testid=open-shelldock]').click(); await page.locator('[data-testid=workspace-grid]').waitFor({ timeout: 5000 }); };
   const rect = async selector => page.locator(selector).first().evaluate(el => { const b = el.getBoundingClientRect(); return { top: b.top, left: b.left, right: b.right, bottom: b.bottom, width: b.width, height: b.height }; });
   const gridRect = () => rect('[data-testid=workspace-grid]');
-  const domBlocks = async () => page.evaluate(() => { const blocksOf = sel => [...document.querySelectorAll(sel)].map(el => el.dataset.block); const columns = [...document.querySelectorAll('.sd-column')]; const byClass = name => { const col = columns.find(el => el.classList.contains(name)); return col ? blocksOf('.sd-column.' + name + ' > .sd-zone') : []; }; return { left: byClass('sd-left'), dock: byClass('sd-dock-col'), main: byClass('sd-right'), leftCols: document.querySelectorAll('.sd-column.sd-left').length, dockCols: document.querySelectorAll('.sd-column.sd-dock-col').length, mainCols: document.querySelectorAll('.sd-column.sd-right').length }; });
-  const assertDomForSlots = async (slots, label) => { const dom = await domBlocks(); const order = ['monitor', 'sessions']; const expectedLeft = order.filter(block => slots[block] === 'lt').concat(order.filter(block => slots[block] === 'lb')); const expectedDock = order.filter(block => slots[block] === 'rt').concat(order.filter(block => slots[block] === 'rb')).concat(slots.tools === 'rt' ? ['tools'] : []).concat(slots.tools === 'rb' ? ['tools'] : []); const expectedDockOrder = ['monitor', 'sessions', 'tools'].filter(block => slots[block] === 'rt').concat(['monitor', 'sessions', 'tools'].filter(block => slots[block] === 'rb')); assert.deepEqual(dom.left, expectedLeft, label + ' 左列按 lt→lb'); assert.deepEqual(dom.dock, expectedDockOrder, label + ' 停靠列按 rt→rb'); assert.deepEqual(dom.main, slots.tools === 'bottom' ? ['terminal', 'tools'] : ['terminal'], label + ' 主列终端在上、底部工具在下'); const zones = [...dom.left, ...dom.dock, ...dom.main.filter(block => block !== 'terminal')]; assert.equal(zones.length, 3, label + ' 三个区块都存在'); assert.deepEqual([...zones].sort(), ['monitor', 'sessions', 'tools'], label + ' 三个区块不丢不重'); };
-  const openPanel = async () => { if (!(await page.locator('#sd-layout-panel').count())) { await page.getByRole('button', { name: '布局与尺寸', exact: true }).click(); await page.locator('#sd-layout-panel').waitFor({ timeout: 2500 }); } };
-  const closePanel = async () => { if (await page.locator('#sd-layout-panel').count()) { await page.getByRole('button', { name: '布局与尺寸', exact: true }).click(); await page.locator('#sd-layout-panel').waitFor({ state: 'detached', timeout: 2500 }); } };
-  const defaultSlots = { monitor: 'lb', sessions: 'lt', tools: 'rt' };
-  const resetDefaults = async () => { await openPanel(); await page.locator('#sd-layout-panel button', { hasText: '全部恢复默认' }).click(); await until(async () => { const v = (await layout()).value; return slotsEqual(v.slots, defaultSlots) && v.leftWidth === 280 && v.rightWidth === 560 && v.monitorHeight === 190 && v.terminalHeight === 380 && v.toolsCollapsed === false && v.dockHidden === false && v.toolsDockWidth === null && v.toolsSavedHeight === 300; }, '全部恢复默认已提交 SQLite'); };
-  const selectSlot = async (block, target) => { await openPanel(); const select = page.locator('select[data-slot-block=' + block + ']'); const option = select.locator('option[value=' + target + ']'); assert.equal(await option.isDisabled(), false, block + ' 的合法落点 ' + target + ' 应可用'); await select.selectOption(target); await until(async () => (await layout()).value.slots[block] === target, block + ' 移到 ' + target + ' 已提交'); };
-  const selectToolTab = async id => { await page.locator('[role=tab][data-tool=' + id + ']').click(); await until(async () => (await layout()).value.activeTool === id, 'activeTool 提交为 ' + id); };
+  const grid = page.locator('[data-testid=workspace-grid]');
+  const terminal = page.locator('.qh-terminal');
+  const catalog = page.locator('.qh-catalog');
+  const toolPanel = page.locator('#sd-tool-pane');
+  const rail = page.locator('.qh-rail');
+  const tool = id => rail.locator('[data-tool="' + id + '"]');
+  const sep = name => page.getByTestId('sep-' + name);
+  const more = page.getByRole('button', { name: '更多操作', exact: true });
+  const menu = page.locator('#sd-layout-panel');
+  const maxButton = page.getByTestId('tools-maximize');
+  const monitor = page.locator('.sd-foot .xd-monitor-trigger');
+  const visible = locator => locator.waitFor({ state: 'visible', timeout: 5000 });
+  const hidden = locator => locator.waitFor({ state: 'hidden', timeout: 5000 });
+  const saved = async patch => until(async () => {
+    const { value } = await layout();
+    return Object.entries(patch).every(([key, expected]) => value[key] === expected);
+  }, '布局持久化 ' + JSON.stringify(patch));
+  const resize = async (width, height, mode) => {
+    await page.setViewportSize({ width, height });
+    await until(async () => await grid.getAttribute('data-mode') === mode, mode + ' mode');
+  };
+  const selectTool = async id => {
+    if (await tool(id).getAttribute('aria-pressed') !== 'true') await tool(id).click();
+    await visible(toolPanel);
+    assert.equal(await toolPanel.getAttribute('aria-labelledby'), 'sd-tool-tab-' + id);
+    await saved({ activeTool: id });
+  };
+  const reset = async () => {
+    await more.click();
+    await menu.getByRole('button', { name: '全部恢复默认' }).click();
+    await hidden(menu);
+    await saved(defaults);
+    assert.deepEqual((await layout()).value, defaults);
+  };
+  const jump = async id => {
+    await monitor.click();
+    await page.locator('[data-monitor-jump="' + id + '"]').click();
+    await hidden(page.locator('.xd-monitor'));
+    await visible(toolPanel);
+    assert.equal(await tool(id).getAttribute('aria-pressed'), 'true');
+    await saved({ activeTool: id });
+  };
+
   await boot();
-  const initialLayout = (await layout()).value; const initialRev = (await layout()).revision;
-  assert.equal(initialLayout.leftWidth, 280); assert.equal(initialLayout.terminalHeight, 380); assert.equal(initialLayout.toolsDockWidth, null); assert.equal(initialLayout.dockHidden, false); assert.equal(initialLayout.toolsCollapsed, false);
-  assert.equal(await page.locator('.sd-zone[data-block=monitor]').getAttribute('aria-label'), '左上：当前会话监控');
-  assert.equal(await page.locator('.sd-zone[data-block=sessions]').getAttribute('aria-label'), '左下：会话与连接切换区');
-  assert.ok((await page.locator('.sd-zone[data-block=terminal]').getAttribute('aria-label')).startsWith('中央：'));
-  assert.deepEqual(initialLayout.slots, defaultSlots)
-  await assertDomForSlots(defaultSlots, '默认三栏'); ok('默认左侧监控和会话，中央全高终端，右侧工具')
-  await page.setViewportSize({width: 2514, height: 1012})
-  await until(async () => (await rect('.sd-dock-col')).width === 830, '宽屏自适应右栏')
-  // 等待区块入场动画（sd-panel-in）结束后再测量几何尺寸，避免把动画中的缩放误判为布局错误。
-  await page.waitForFunction(() => (document.getAnimations?.() || []).every(animation => animation.playState !== 'running'), null, { timeout: 5000 }).catch(() => {});
-  const wideGrid = await gridRect(), wideTerm = await rect('.sd-terminal')
-  assert.ok(wideTerm.width > 1100 && Math.abs(wideTerm.height - wideGrid.height) < 2)
-  await openPanel()
-  const panelRect = await rect('#sd-layout-panel'), headerRect = await rect('.sd-top')
-  assert.ok(panelRect.top >= headerRect.bottom - 2 && panelRect.top < headerRect.bottom + 15)
-  assert.ok(Math.abs(headerRect.right - panelRect.right) < 10 && panelRect.bottom < 1012)
-  assert.equal(await page.locator('[data-preset=tools-right]').getAttribute('aria-pressed'), 'true')
-  await page.keyboard.press('Escape')
-  await page.locator('#sd-layout-panel').waitFor({state:'detached'})
-  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-controls')), 'sd-layout-panel')
-  await page.setViewportSize({width: 1360, height: 1100})
-  await until(async () => (await rect('.sd-dock-col')).width === 460, '常规窗口自适应右栏')
-  ok('弹层锚定顶栏右侧，Esc 关闭并返回焦点，默认宽度随窗口调整')
-  const presets = { blueprint: { monitor: 'lt', sessions: 'lb', tools: 'bottom' }, 'sessions-up': { monitor: 'lb', sessions: 'lt', tools: 'bottom' }, 'tools-right': { monitor: 'lb', sessions: 'lt', tools: 'rt' }, 'monitor-right': { sessions: 'lt', monitor: 'rt', tools: 'bottom' } };
-  const presetLabels = { blueprint: '面板在下', 'sessions-up': '会话列表在上', 'tools-right': '面板在右', 'monitor-right': '监控在右' };
-  await openPanel();
-  for (const [id, slots] of Object.entries(presets)) { await page.locator('#sd-layout-panel button[data-preset=' + id + ']').click(); await until(async () => slotsEqual((await layout()).value.slots, slots) && (await layout()).value.dockHidden === false, '预设 ' + id + ' 已提交'); for (const other of Object.keys(presets)) assert.equal(await page.locator('#sd-layout-panel button[data-preset=' + other + ']').getAttribute('aria-pressed'), String(other === id), '只当前预设按下: ' + other); await closePanel(); await assertDomForSlots(slots, '预设 ' + id); if (id === 'sessions-up') { const order = await page.locator('.sd-column.sd-left > .sd-zone').evaluateAll(nodes => nodes.map(n => n.dataset.block)); assert.deepEqual(order, ['sessions', 'monitor'], '会话列表在上'); } if (id === 'tools-right') { const grid = await gridRect(); const dock = await rect('.sd-column.sd-dock-col'); const term = await rect('.sd-column.sd-right'); assert.ok(Math.abs(dock.width - 460) <= 2, '停靠右侧默认宽约 460 DIP: ' + dock.width); assert.ok(Math.abs(dock.height - grid.height) <= 2, '右栏整栏高'); assert.ok(term.right <= dock.left, '终端在面板左侧'); assert.ok((await domBlocks()).dock.includes('tools'), '工具面板在右栏'); } await openPanel(); }
-  assert.equal(await page.locator('#sd-layout-panel button[aria-pressed=true]').count(), 1, '循环结束时只有监控在右预设按下');
-  // 上面循环结束时最后一个预设是 monitor-right；检查自定义布局使预设全部不按。
-  await page.locator('select[data-slot-block=monitor]').selectOption('rb'); await until(async () => (await layout()).value.slots.monitor === 'rb', '自定义落点已提交'); assert.equal(await page.locator('#sd-layout-panel button[data-preset][aria-pressed=true]').count(), 0, '自定义布局时预设全部不按'); await closePanel(); await assertDomForSlots((await layout()).value.slots, '自定义落位');
-  const afterPresets = await layout(); for (const key of ['leftWidth', 'rightWidth', 'monitorHeight', 'terminalHeight', 'toolsDockWidth', 'toolsSavedHeight']) assert.equal(afterPresets.value[key], initialLayout[key], '预设只改位置不改尺寸: ' + key); ok('四个预设依次应用、仅匹配预设按下、自定义全不按下、仅改位置不改尺寸');
-  // 预设之外调整尺寸后恢复默认，确认位置、栏宽和比例同时回默认并持久化。
-  await openPanel(); await page.locator('#sd-layout-panel button[data-preset=tools-right]').click(); await until(async () => slotsEqual((await layout()).value.slots, presets['tools-right']), '回到面板在右'); await closePanel();
-  await page.locator('[data-testid=sep-columns]').focus(); await page.keyboard.press('ArrowRight'); await page.locator('[data-testid=sep-dock]').focus(); await page.keyboard.press('ArrowLeft'); await page.locator('[data-testid=sep-monitor]').focus(); await page.keyboard.press('ArrowDown');
-  await until(async () => { const v = (await layout()).value; return v.leftWidth === 292 && v.toolsDockWidth === 472 && v.monitorHeight === 202; }, '调整尺寸已提交');
-  await resetDefaults(); const sliderVals = await page.locator('#sd-layout-panel input[type=range]').evaluateAll(nodes => nodes.map(n => [n.getAttribute('aria-label'), Number(n.value)])); assert.deepEqual(sliderVals, [['调整左栏宽度', 280], ['调整右栏宽度', 460], ['调整会话监控高度', 190], ['调整底部布局的终端高度', 380]], '恢复默认后滑块回默认值'); await closePanel(); await assertDomForSlots(defaultSlots, '恢复默认');
-  const assertDefault = async label => { const v = (await layout()).value; for (const key of Object.keys(initialLayout)) if (key !== 'slots' && key !== 'activeTool') assert.equal(v[key], initialLayout[key], label + ' ' + key); assert.deepEqual(JSON.parse(JSON.stringify(v.slots)), defaultSlots, label + ' slots'); };
-  await assertDefault('全部恢复默认'); await boot(); await assertDefault('重启后保持默认'); await assertDomForSlots(defaultSlots, '重启默认');
-  assert.equal(await page.locator('[data-testid=sep-columns]').getAttribute('aria-valuenow'), '280'); assert.equal(await page.locator('[data-testid=sep-monitor]').getAttribute('aria-valuenow'), '190'); assert.equal(await page.locator('[data-testid=sep-dock]').getAttribute('aria-valuenow'), '460'); ok('恢复默认同时还原落位、栏宽、比例；滑块与分隔条回默认且重启保持');
-  // WS-03：逐一通过布局页下拉框应用三类块的每个合法落位，非法选项禁用；位置即时反映在 DOM。
-  const legal = { monitor: ['lt', 'lb', 'rt', 'rb'], sessions: ['lt', 'lb', 'rt', 'rb'], tools: ['bottom', 'rt', 'rb'] };
-  for (const [block, targets] of Object.entries(legal)) { for (const target of targets) { await resetDefaults(); const select = page.locator('select[data-slot-block=' + block + ']'); if (block === 'tools') { assert.equal(await select.locator('option[value=lt]').count(), 0, '工具不能进左栏'); assert.equal(await select.locator('option[value=lb]').count(), 0, '工具不能进左栏'); } else assert.equal(await select.locator('option[value=bottom]').count(), 0, block + ' 不能置于终端下方'); await select.selectOption(target); await until(async () => (await layout()).value.slots[block] === target, block + ' → ' + target + ' 提交'); await closePanel(); const slots = (await layout()).value.slots; await assertDomForSlots(slots, block + '→' + target); } } ok('三类块逐一放到所有合法落位，非法落点禁用，落位即时更新且不丢块');
-  // AC2：占位交换、被挤出块去首个可用合法空位。
-  await resetDefaults(); await closePanel(); await selectSlot('tools', 'rt'); await until(async () => slotsEqual((await layout()).value.slots, { monitor: 'lb', sessions: 'lt', tools: 'rt' }), '准备工具停靠右侧'); await closePanel();
-  await page.locator('.sd-zone-head[data-block=monitor]').click({ button: 'right' }); const monitorMenu = page.locator('[data-panel-menu=monitor]'); await monitorMenu.waitFor(); assert.equal(await monitorMenu.locator('[data-move-target=bottom]').isDisabled(), true, '右键菜单拒绝监控去终端下方'); await monitorMenu.locator('[data-move-target=rt]').click(); await until(async () => slotsEqual((await layout()).value.slots, { monitor: 'rt', sessions: 'lt', tools: 'rb' }), '监控进 rt，工具被挤出到首个可用空位 rb'); await assertDomForSlots({ monitor: 'rt', sessions: 'lt', tools: 'rb' }, '挤出回退'); const dockOrder = await page.locator('.sd-column.sd-dock-col > .sd-zone').evaluateAll(nodes => nodes.map(n => n.dataset.block)); assert.deepEqual(dockOrder, ['monitor', 'tools'], '右栏按 rt→rb 排列'); assert.equal(await page.locator('[data-testid=sep-monitor-dock]').count(), 1, '右栏两块之间有分隔条');
-  await resetDefaults(); await closePanel(); await page.locator('.sd-zone-head[data-block=sessions]').click({ button: 'right' }); const sessionsMenu = page.locator('[data-panel-menu=sessions]'); await sessionsMenu.waitFor(); await sessionsMenu.locator('[data-move-target=lb]').click(); await until(async () => slotsEqual((await layout()).value.slots, { monitor: 'lt', sessions: 'lb', tools: 'rt' }), '会话进 lb 与监控交换'); await assertDomForSlots({ monitor: 'lt', sessions: 'lb', tools: 'rt' }, '占用交换'); const leftOrder = await page.locator('.sd-column.sd-left > .sd-zone').evaluateAll(nodes => nodes.map(n => n.dataset.block)); assert.deepEqual(leftOrder, ['monitor', 'sessions'], '交换后监控在上'); ok('占用位置交换、被挤出块落到首个可用合法空位、按钮和区块保留');
-  // 空列与空括号：左列没有块时整列隐藏，不留空白分隔；右栏无内容时不留 sep-dock。
-  await resetDefaults(); await closePanel(); await selectSlot('tools', 'rt'); await until(async () => (await layout()).value.slots.tools === 'rt', 'tools rt'); await selectSlot('monitor', 'rt'); await until(async () => slotsEqual((await layout()).value.slots, { monitor: 'rt', sessions: 'lt', tools: 'rb' }), 'monitor rt / tools rb'); await selectSlot('sessions', 'rb'); await until(async () => slotsEqual((await layout()).value.slots, { monitor: 'rt', sessions: 'rb', tools: 'bottom' }), '两监控/会话进右栏、工具回底部'); await closePanel(); const emptyLeftSlots = (await layout()).value.slots; await assertDomForSlots(emptyLeftSlots, '左列空'); assert.equal(await page.locator('.sd-column.sd-left').count(), 0, '左列空时不渲染左列'); assert.equal(await page.locator('[data-testid=sep-columns]').count(), 0, '左列空时不显示空白分隔条'); assert.equal(await page.locator('[data-testid=sep-dock]').count(), 1, '左列空但仍保留主列与右栏分隔条'); await resetDefaults(); await closePanel(); await selectSlot('tools', 'rt'); await closePanel(); await selectSlot('tools', 'bottom'); await closePanel(); assert.equal(await page.locator('.sd-column.sd-dock-col').count(), 0, '右栏无停靠块时整列隐藏'); assert.equal(await page.locator('[data-testid=sep-dock]').count(), 0, '右栏无停靠块时不留空分隔条'); ok('空列隐藏整列、对应分隔条不显示，不残留空白分隔');
-  // AC3：同一移动通过右键菜单和布局页下拉框得到一致排列。
-  await resetDefaults(); await closePanel(); await page.locator('.sd-zone-head[data-block=monitor]').click({ button: 'right' }); await page.locator('[data-panel-menu=monitor] [data-move-target=rt]').click(); await until(async () => slotsEqual((await layout()).value.slots, { monitor: 'rt', sessions: 'lt', tools: 'rb' }), '菜单移动监控到 rt'); const menuResult = JSON.parse(JSON.stringify((await layout()).value.slots)); await resetDefaults(); await closePanel(); await selectSlot('monitor', 'rt'); await closePanel(); await until(async () => slotsEqual((await layout()).value.slots, menuResult), '下拉框移动监控到 rt'); assert.deepEqual(JSON.parse(JSON.stringify((await layout()).value.slots)), menuResult, '菜单与布局页最终排列一致'); await assertDomForSlots(menuResult, '菜单与布局页一致'); await resetDefaults(); await closePanel(); await page.locator('.sd-zone-head[data-block=tools]').click({ button: 'right' }); await page.locator('[data-panel-menu=tools] [data-move-target=bottom]').click(); await until(async () => slotsEqual((await layout()).value.slots, { monitor: 'lb', sessions: 'lt', tools: 'bottom' }), '菜单移动工具到底部'); await resetDefaults(); await closePanel(); await selectSlot('tools', 'bottom'); await closePanel(); assert.deepEqual(JSON.parse(JSON.stringify((await layout()).value.slots)), { monitor: 'lb', sessions: 'lt', tools: 'bottom' }, '工具菜单与下拉框排列一致'); ok('右键菜单与布局页位置下拉框走同一移动规则，最终排列一致');
-  // 拖拽：合法目标高亮，放下即时移动；非法落点不高亮也不改变布局。
-  await resetDefaults(); await closePanel(); const dragStart = async (source, target, expectHighlight) => { await page.evaluate(({ source, target }) => { const dt = new DataTransfer(); window.__sdDND = dt; document.querySelector('.sd-zone-head[data-block=' + source + ']').dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt })); setTimeout(() => { document.querySelector('.sd-zone[data-block=' + target + ']').dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt })); }, 30); }, { source, target }); await page.waitForTimeout(160); assert.equal(await page.locator('.sd-zone.sd-drop-target').count(), expectHighlight ? 1 : 0, source + '→' + target + ' 高亮=' + expectHighlight); if (expectHighlight) await page.evaluate(({ target }) => { document.querySelector('.sd-zone[data-block=' + target + ']').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: window.__sdDND })); }, { target }); else await page.evaluate(({ source }) => { document.querySelector('.sd-zone-head[data-block=' + source + ']').dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: window.__sdDND })); }, { source }); };
-  await dragStart('tools', 'monitor', false); await page.waitForTimeout(500); assert.deepEqual(JSON.parse(JSON.stringify((await layout()).value.slots)), defaultSlots, '非法拖放拒绝且不丢块'); await dragStart('sessions', 'monitor', true); await until(async () => slotsEqual((await layout()).value.slots, { monitor: 'lt', sessions: 'lb', tools: 'rt' }), '拖放会话到监控位置交换'); await until(async () => (await page.locator('.sd-zone.sd-drop-target').count()) === 0, '放下后高亮清除'); await assertDomForSlots({ monitor: 'lt', sessions: 'lb', tools: 'rt' }, '拖拽交换'); ok('拖拽合法目标高亮并交换，非法落点被拒绝，放下后高亮清除');
-  // WS-05：工具面板收起、展开、跨区跳转、保存高度。
-  await resetDefaults(); await closePanel(); await selectToolTab('files'); await closePanel(); await selectSlot('tools', 'bottom'); await closePanel(); const gridBefore = await gridRect(); const termBefore = await rect('.sd-terminal'); const toolsBefore = await rect('.sd-zone[data-block=tools]'); const tabsBefore = await rect('.sd-tabs-row'); assert.ok(toolsBefore.height > 250 && gridBefore.height > 700, '窗口高度足够验证收起后终端占满: grid ' + gridBefore.height + ', tools ' + toolsBefore.height + ', term ' + termBefore.height);
-  await page.locator('[data-action=collapse-tools]').click(); await until(async () => { const v = (await layout()).value; return v.toolsCollapsed === true && v.toolsSavedHeight > 300; }, '收起状态与恢复高度写入 SQLite'); const collapsedLayout = (await layout()).value; assert.ok(Math.abs(collapsedLayout.toolsSavedHeight - toolsBefore.height) <= 8, '保存高度约等于收起前工具区高度: ' + collapsedLayout.toolsSavedHeight + ' vs ' + toolsBefore.height); await until(async () => await page.locator('.sd-zone[data-block=tools].sd-collapsed').count() === 1 && await page.locator('#sd-tool-pane').count() === 0, 'DOM 进入收起态'); const headDisplay = await page.locator('.sd-zone[data-block=tools] .sd-zone-head').evaluate(el => getComputedStyle(el).display); assert.equal(headDisplay, 'none', '收起后头部隐藏'); const cols = await page.locator('.sd-zone[data-block=tools] .sd-tabs').evaluate(el => getComputedStyle(el).overflowX); assert.ok(['auto', 'scroll'].includes(cols), '标签行可横向滚动'); const termCollapsed = await rect('.sd-terminal'); const toolsCollapsedRect = await rect('.sd-zone[data-block=tools]'); const tabsCollapsedRect = await rect('.sd-tabs-row'); assert.ok(termCollapsed.height > termBefore.height + 150, '收起后终端占据剩余高度（' + termBefore.height + '→' + termCollapsed.height + '）'); assert.ok(toolsCollapsedRect.height <= tabsCollapsedRect.height + 4 && toolsCollapsedRect.height < 70, '收起后工具区只剩标签行: ' + toolsCollapsedRect.height); assert.ok(termCollapsed.bottom <= toolsCollapsedRect.top + 1, '终端占满工具标签行上方空间'); assert.equal(await page.locator('.sd-zone[data-block=tools] .sd-tab').count(), 6, '收起后六个标签仍可见'); ok('收起后只剩标签行、终端占满剩余高度，收起状态与恢复高度写入 SQLite');
-  await page.locator('[data-action=collapse-tools]').click(); await until(async () => (await layout()).value.toolsCollapsed === false && await page.locator('#sd-tool-pane').count() === 1, '再次操作恢复工具面板'); const termRestored = await rect('.sd-terminal'); const toolsRestored = await rect('.sd-zone[data-block=tools]'); assert.ok(Math.abs(termRestored.height - termBefore.height) <= 2, '恢复原终端高度'); assert.ok(Math.abs(toolsRestored.height - toolsBefore.height) <= 2, '恢复原工具区高度'); assert.equal(await page.locator('[role=tab][data-tool=files][aria-selected=true]').count(), 1, '恢复此前页签'); ok('收起后再操作恢复之前的高度和页签');
-  await page.locator('[data-action=collapse-tools]').click(); await until(async () => (await layout()).value.toolsCollapsed === true, '再次收起'); await page.locator('[role=tab][data-tool=processes]').click(); await until(async () => { const v = (await layout()).value; return v.toolsCollapsed === false && v.activeTool === 'processes'; }, '收起态点击进程标签展开并选中'); assert.equal(await page.locator('[role=tab][data-tool=processes][aria-selected=true]').count(), 1, '进程页签选中'); assert.equal(await page.locator('#sd-tool-pane').count(), 1, '工具面板展开'); await page.locator('[data-action=collapse-tools]').click(); await until(async () => (await layout()).value.toolsCollapsed === true, '收起后准备跨区跳转'); await page.locator('[data-monitor-jump=network]').click(); await until(async () => { const v = (await layout()).value; return v.toolsCollapsed === false && v.activeTool === 'network'; }, '收起态从监控跳转网络展开并选中'); assert.equal(await page.locator('[role=tab][data-tool=network][aria-selected=true]').count(), 1, '网络页签选中'); await assertDomForSlots((await layout()).value.slots, '跳转后布局'); ok('收起态点击标签名与监控跨区跳转均展开并选中对应页');
-  // 右键菜单和快捷键也能切换收起；收起状态重启后恢复。
-  await page.locator('.sd-zone-head[data-block=tools]').click({ button: 'right' }); const toolsMenu = page.locator('[data-panel-menu=tools]'); await toolsMenu.waitFor(); await toolsMenu.locator('[data-menu-action=collapse-tools]').click(); await until(async () => (await layout()).value.toolsCollapsed === true, '右键菜单收起'); await page.locator('.sd-tabs-row').click({ button: 'right' }); await page.locator('[data-panel-menu=tools] [data-menu-action=collapse-tools]').click(); await until(async () => (await layout()).value.toolsCollapsed === false, '收起态标签行右键展开');
-  await page.locator('[data-action=collapse-tools]').click(); await until(async () => { const v = (await layout()).value; return v.toolsCollapsed === true && v.toolsSavedHeight > 300; }, '再次收起并保存'); const savedHeight = (await layout()).value.toolsSavedHeight; const savedTerminal = await rect('.sd-terminal'); await boot(); const persisted = (await layout()).value; assert.equal(persisted.toolsCollapsed, true, '重启后保持收起'); assert.equal(persisted.toolsSavedHeight, savedHeight, '重启后保持恢复高度'); await until(async () => await page.locator('.sd-zone[data-block=tools].sd-collapsed').count() === 1 && await page.locator('#sd-tool-pane').count() === 0, '重启后 DOM 保持收起'); assert.equal(await page.locator('[role=tab][data-tool=network][aria-selected=true]').count(), 1, '收起后标签行的选中页保持'); await page.locator('[data-action=collapse-tools]').click(); await until(async () => (await layout()).value.toolsCollapsed === false, '重启后展开'); const reopened = await rect('.sd-zone[data-block=tools]'); assert.ok(Math.abs(reopened.height - savedHeight) <= 8, '展开恢复重启前保存高度: ' + reopened.height + ' vs ' + savedHeight); assert.equal(await page.locator('[role=tab][data-tool=network][aria-selected=true]').count(), 1, '展开后此前选中的网络页保留'); ok('右键菜单可收起/展开；收起状态与恢复高度经重启仍保留并恢复原页');
-  // WS-06：停靠右侧宽度、窗口缩放、横向滚动、隐藏窄条及重启保留。
-  await resetDefaults(); await closePanel(); await selectToolTab('commands'); await closePanel(); await selectSlot('tools', 'rt'); await closePanel(); await until(async () => slotsEqual((await layout()).value.slots, { monitor: 'lb', sessions: 'lt', tools: 'rt' }), '工具停靠右侧'); await assertDomForSlots({ monitor: 'lb', sessions: 'lt', tools: 'rt' }, '停靠右侧');
-  const gridDock = await gridRect(); let dockRect = await rect('.sd-column.sd-dock-col'); let mainRect = await rect('.sd-column.sd-right'); assert.ok(Math.abs(dockRect.width - 460) <= 2, '默认停靠宽约 460 DIP: ' + dockRect.width); assert.ok(Math.abs(dockRect.height - gridDock.height) <= 2, '停靠面板整栏高'); assert.ok(mainRect.right <= dockRect.left, '终端在左、停靠栏在右'); assert.equal(await page.locator('.sd-column.sd-dock-col .sd-zone[data-block=tools]').count(), 1, '工具面板位于右栏'); const overflow = await page.locator('.sd-tabs').evaluate(el => ({ x: getComputedStyle(el).overflowX, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })); assert.ok(['auto', 'scroll'].includes(overflow.x), '标签容器 overflow-x 可滚动: ' + overflow.x); const sepDock = page.locator('[data-testid=sep-dock]'); await sepDock.focus(); await page.keyboard.press('Home'); await until(async () => (await layout()).value.toolsDockWidth === 280, '右栏缩到 commands 最小宽度 280'); const overflowNarrow = await page.locator('.sd-tabs').evaluate(el => ({ x: getComputedStyle(el).overflowX, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })); assert.ok(overflowNarrow.scrollWidth > overflowNarrow.clientWidth, '窗口/右栏放不下时标签条横向溢出可滚动: ' + JSON.stringify(overflowNarrow)); await sepDock.focus(); for (let i = 0; i < 10; i += 1) await page.keyboard.press('ArrowLeft'); await until(async () => (await layout()).value.toolsDockWidth === 400, '右栏宽度调到 400'); ok('工具面板移到右侧后终端在左、停靠栏整栏高约 460 DIP、标签条横向滚动');
-  await page.setViewportSize({ width: 1500, height: 1100 }); await until(async () => { const r = await rect('.sd-column.sd-dock-col'); const main = await rect('.sd-column.sd-right'); return Math.abs(r.width - 400) <= 2 && main.width > 500; }, '宽窗口下右栏仍为 400，终端吸收额外宽度'); const wideMain = await rect('.sd-column.sd-right'); await page.setViewportSize({ width: 1340, height: 1100 }); await page.waitForTimeout(500); const dockNarrow = await rect('.sd-column.sd-dock-col'); const mainNarrow = await rect('.sd-column.sd-right'); assert.ok(Math.abs(dockNarrow.width - 400) <= 2, '窗口变窄但终端未到下限时右栏保持 400: ' + dockNarrow.width); assert.ok(mainNarrow.width < wideMain.width - 100, '窗口变窄主要压缩终端列: ' + wideMain.width + ' → ' + mainNarrow.width); await page.setViewportSize({ width: 1240, height: 1100 }); await until(async () => { const r = await rect('.sd-column.sd-dock-col'); const main = await rect('.sd-column.sd-right'); return r.width < 398 && r.width >= 280 && main.width <= 302; }, '窄到终端最小宽度后右栏才让出宽度'); await page.setViewportSize({ width: 1500, height: 1100 }); await until(async () => { const r = await rect('.sd-column.sd-dock-col'); return Math.abs(r.width - 400) <= 2; }, '窗口放宽后右栏回到保存的 400'); ok('窗口缩放先压缩终端，只有终端达下限后右栏再收窄，放宽后恢复保存宽度');
-  await page.locator('[data-action=hide-dock]').click(); await until(async () => (await layout()).value.dockHidden === true, '隐藏右栏提交'); await until(async () => await page.locator('.sd-column.sd-dock-col').count() === 0 && await page.locator('[data-testid=dock-strip]').count() === 1, '隐藏后停靠列隐藏且出现窄条'); assert.equal(await page.locator('.sd-zone[data-block=tools]').count(), 0, '隐藏后不再渲染停靠工具区'); const strip = await rect('[data-testid=dock-strip]'); assert.ok(Math.abs(strip.width - 40) <= 2, '窄条约 40 DIP 可点击: ' + strip.width); await page.locator('[data-testid=dock-strip]').click(); await until(async () => (await layout()).value.dockHidden === false && await page.locator('.sd-column.sd-dock-col').count() === 1, '点击窄条恢复右栏'); assert.equal(await page.locator('[role=tab][data-tool=commands][aria-selected=true]').count(), 1, '恢复后保留原页签');
-  await page.locator('[data-action=hide-dock]').click(); await until(async () => (await layout()).value.dockHidden === true, '再次隐藏右栏'); await page.locator('[data-monitor-jump=network]').click(); await until(async () => { const v = (await layout()).value; return v.dockHidden === false && v.activeTool === 'network'; }, '隐藏右栏后打开网络页恢复右栏并选中网络'); assert.equal(await page.locator('.sd-column.sd-dock-col [role=tab][data-tool=network][aria-selected=true]').count(), 1, '网络标签选中且右栏可见'); assert.equal(await page.locator('.sd-column.sd-dock-col #sd-tool-pane').count(), 1, '网络工具页显示'); await page.locator('[data-action=hide-dock]').click(); await until(async () => (await layout()).value.dockHidden === true, '再隐藏用于重启验证'); const beforeReload = (await layout()).value; await boot(); const afterReload = (await layout()).value; assert.equal(slotsEqual(afterReload.slots, { monitor: 'lb', sessions: 'lt', tools: 'rt' }), true, '重启保留停靠侧'); assert.equal(afterReload.toolsDockWidth, 400, '重启保留停靠宽度'); assert.equal(afterReload.activeTool, 'network', '重启保留选中页'); assert.equal(afterReload.dockHidden, true, '重启保留隐藏状态'); await until(async () => await page.locator('[data-testid=dock-strip]').count() === 1 && await page.locator('.sd-column.sd-dock-col').count() === 0, '重启后仍显示窄条且右栏隐藏'); await page.locator('[data-testid=dock-strip]').click(); await until(async () => (await layout()).value.dockHidden === false, '重启后点击窄条恢复右栏'); const dockRestored = await rect('.sd-column.sd-dock-col'); assert.ok(Math.abs(dockRestored.width - 400) <= 2, '重启后恢复保存的 400 宽'); assert.equal(await page.locator('[role=tab][data-tool=network][aria-selected=true]').count(), 1, '重启后选中网络'); ok('隐藏右栏出现可点击窄条；点击与打开网络页均可恢复并选中网络；重启保留停靠侧、宽度、选中页和隐藏状态');
-  // 显式测试隐藏右栏快捷键 Alt+Shift+R。
-  await page.locator('[data-testid=workspace-grid]').click({ position: { x: 4, y: 4 } }); await page.keyboard.press('Alt+Shift+R'); await until(async () => (await layout()).value.dockHidden === true, 'Alt+Shift+R 隐藏右栏'); await page.keyboard.press('Alt+Shift+R'); await until(async () => (await layout()).value.dockHidden === false, 'Alt+Shift+R 恢复右栏'); ok('Alt+Shift+R 隐藏并恢复右栏');
-  // WS-08：最大化按会话独立、重启不保留；全屏只显示终端；还原面板保留原工具页。
-  await resetDefaults(); await closePanel(); await selectToolTab('commands'); await closePanel();
-  const addBlank = async () => { await page.locator('.sd-session-top button', { hasText: '空白标签' }).click(); await until(async () => await page.locator('.sd-session-tab').count() === 2, '新建第二个空白标签'); };
-  await addBlank(); const tabsLoc = page.locator('.sd-session-tab > button[role=tab]'); assert.equal(await tabsLoc.count(), 2, '两个会话标签'); assert.equal(await tabsLoc.nth(1).getAttribute('aria-selected'), 'true', '第二个标签激活');
-  const maxButton = page.locator('[data-testid=tools-maximize]'); await maxButton.click(); await until(async () => await page.locator('.sd-zone[data-block=tools].sd-zone-maximized').count() === 1 && await page.locator('.sd-terminal').count() === 0, '会话 B 放大隐藏终端'); assert.equal(await maxButton.getAttribute('aria-label'), '还原面板'); assert.equal(await maxButton.getAttribute('aria-pressed'), 'true'); assert.equal(await page.locator('.sd-column.sd-left').count(), 1, '放大保留左侧监控/会话'); assert.equal(await page.locator('[data-action=collapse-tools]').isDisabled(), true, '最大化时收起按钮禁用不会失联'); const toolsMaxRect = await rect('.sd-zone[data-block=tools].sd-zone-maximized'); const gridMaxRect = await gridRect(); assert.ok(Math.abs(toolsMaxRect.height - gridMaxRect.height) <= 2, '放大工具区占满右侧内容区高度'); assert.ok(toolsMaxRect.width > gridMaxRect.width * 0.5, '放大工具区占满主内容区宽度');
-  await tabsLoc.nth(0).click(); await until(async () => await page.locator('.sd-terminal').count() === 1 && await maxButton.getAttribute('aria-label') === '放大面板', '切到会话 A 不受 B 放大影响'); await tabsLoc.nth(1).click(); await until(async () => await page.locator('.sd-terminal').count() === 0 && await maxButton.getAttribute('aria-label') === '还原面板', '切回会话 B 仍保持放大'); ok('放大按会话保留与隔离：会话 B 放大、切 A 不受影响、切回 B 仍放大');
-  await page.keyboard.press('Control+Shift+Enter'); await until(async () => await page.locator('.sd-root.sd-terminal-fullscreen').count() === 1, 'Ctrl+Shift+Enter 进入仅终端全屏'); assert.equal(await page.locator('.sd-terminal').count(), 1, '全屏只显示终端'); assert.equal(await page.locator('.sd-zone-tools').count(), 0, '全屏不显示工具面板'); assert.equal(await page.locator('.sd-column.sd-left').count(), 0, '全屏不显示左右非终端区域'); assert.ok((await page.locator('.sd-fullscreen-hint').innerText()).includes('全屏终端'), '全屏提示'); await page.keyboard.press('Escape'); await until(async () => await page.locator('[data-testid=workspace-grid]').count() === 1, '空白/未连接会话 Esc 退出全屏'); await until(async () => await page.locator('.sd-terminal').count() === 0 && await maxButton.getAttribute('aria-label') === '还原面板', '退出全屏后仍保留会话 B 的放大状态'); await maxButton.click(); await until(async () => await page.locator('.sd-terminal').count() === 1 && await maxButton.getAttribute('aria-label') === '放大面板', '还原面板显示终端'); assert.equal(await page.locator('[role=tab][data-tool=commands][aria-selected=true]').count(), 1, '还原后仍在原命令页'); ok('放大→全屏→Esc 退全屏→还原面板：恢复原命令页和终端，最大化和全屏均无失联隐藏按钮');
-  await maxButton.click(); await until(async () => await page.locator('.sd-zone-maximized').count() === 1, '再次放大用于放入命令输入框'); await page.locator('[data-command-insert="系统信息"]').click(); await until(async () => await page.locator('.sd-terminal').count() === 1 && await page.locator('.sd-zone-maximized').count() === 0, '放大状态从命令页放入命令输入框自动还原终端'); await until(async () => await page.locator('#sd-command-input').count() === 1, '命令输入框可见'); assert.equal(await page.locator('#sd-command-input').inputValue(), 'uname -a', '草稿为快捷命令原文'); assert.ok((await page.locator('.sd-toast').innerText()).includes('已放入命令输入框，尚未发送'), '提示尚未发送'); const focusedId = await page.evaluate(() => document.activeElement?.id); assert.equal(focusedId, 'sd-command-input', '放入后聚焦命令输入框而非自动发送'); await page.waitForTimeout(350); assert.equal(await page.locator('#sd-command-input').inputValue(), 'uname -a', '草稿仍保留，不会自动执行'); ok('放大状态从命令页“放入命令输入框”后还原终端、输入框可见且已聚焦，不自动发送');
-  // 全屏在普通布局下也可切换并回到原工具页。
-  await selectToolTab('network'); await closePanel(); await page.keyboard.press('Control+Shift+Enter'); await until(async () => await page.locator('.sd-root.sd-terminal-fullscreen').count() === 1, '普通布局进入全屏'); assert.equal(await page.locator('.sd-terminal').count(), 1, '普通全屏只有终端'); await page.keyboard.press('Control+Shift+Enter'); await until(async () => await page.locator('[data-testid=workspace-grid]').count() === 1, 'Ctrl+Shift+Enter 退出全屏'); await until(async () => await page.locator('.sd-terminal').count() === 1, '退出全屏终端恢复'); assert.equal(await page.locator('[role=tab][data-tool=network][aria-selected=true]').count(), 1, '退出全屏保留网络页'); ok('普通布局全屏只显示终端，退出后恢复终端与原工具页');
-  // 放大不持久：重启后状态清空。
-  await selectToolTab('commands'); await closePanel(); await maxButton.click(); await until(async () => await page.locator('.sd-zone-maximized').count() === 1 && await page.locator('.sd-terminal').count() === 0, '重启前会话处于放大'); await boot(); await until(async () => await page.locator('.sd-terminal').count() === 1, '重启后不保留放大'); assert.equal(await maxButton.getAttribute('aria-label'), '放大面板'); assert.equal(await page.locator('.sd-zone-maximized').count(), 0, '重启后无放大状态'); assert.equal(await page.locator('[role=tab][data-tool=commands][aria-selected=true]').count(), 1, '重启后保留工具页选择'); ok('重启后不保留放大状态，终端与原工具页默认可见');
-  // WS-08：未连接/空白会话也可操作放大、还原与放入命令输入框。
-  await maxButton.click(); await until(async () => await page.locator('.sd-zone-maximized').count() === 1, '无 SSH 会话时仍可放大'); await maxButton.click(); await until(async () => await page.locator('.sd-terminal').count() === 1, '无 SSH 会话时仍可还原'); await page.locator('[data-command-insert="当前用户"]').click(); await until(async () => await page.locator('#sd-command-input').count() === 1, '无 SSH 会话仍出现草稿输入框'); assert.equal(await page.locator('#sd-command-input').inputValue(), 'whoami'); assert.equal(await page.locator('#sd-command-input').getAttribute('readonly'), '', '未连接时输入框可聚焦但只读，不会误发送'); ok('未连接/空白会话可放大、还原并从命令页放入命令输入框且不误发送');
-  // 快捷键收起/展开工具，且不影响编辑控件。
-  await page.locator('[data-testid=workspace-grid]').click({ position: { x: 4, y: 4 } }); await page.keyboard.press('Alt+Shift+T'); await until(async () => (await layout()).value.toolsCollapsed === true, 'Alt+Shift+T 收起工具'); await page.keyboard.press('Alt+Shift+T'); await until(async () => (await layout()).value.toolsCollapsed === false, 'Alt+Shift+T 展开工具'); ok('Alt+Shift+T 收起/展开工具面板');
+  await visible(grid.locator(':scope > .sd-zone-tools'));
+  assert.deepEqual((await layout()).value, defaults);
+  assert.equal(await grid.getAttribute('data-mode'), 'wide');
+  assert.equal(await page.locator('.sd-top [role=tablist]').getAttribute('aria-orientation'), 'horizontal');
+  assert.equal(await catalog.getAttribute('aria-label'), '服务器');
+  assert.equal(await catalog.locator('[role=tab]').count(), 0);
+  assert.deepEqual(await rail.locator('[data-tool]').evaluateAll(nodes => nodes.map(n => n.dataset.tool)),
+    ['files', 'transfers', 'processes', 'network', 'commands']);
+  assert.equal(await tool('files').getAttribute('aria-pressed'), 'true');
+  const initialTerm = await rect('.qh-terminal');
+  assert.equal((await rect('.qh-catalog')).width, 224);
+  assert.equal((await rect('.sd-zone-tools')).width, 380);
+  assert.ok(Math.abs(initialTerm.height - (await gridRect()).height) < 2);
+  assert.ok(initialTerm.right <= (await rect('.sd-zone-tools')).left);
+  await visible(monitor);
+  ok('宽屏：顶部会话、服务器侧栏、全高终端、工具面板与竖向导航、底部监控');
+
+  await more.click();
+  await visible(menu);
+  await page.keyboard.press('Escape');
+  await hidden(menu);
+  assert.ok(await more.evaluate(button => document.activeElement === button));
+  await tool('files').press('End');
+  assert.ok(await tool('commands').evaluate(button => document.activeElement === button));
+  await page.keyboard.press('ArrowDown');
+  assert.ok(await tool('files').evaluate(button => document.activeElement === button));
+  await sep('columns').press('ArrowRight');
+  await sep('dock').press('ArrowLeft');
+  await saved({ leftWidth: 232, dockWidth: 388 });
+  await sep('dock').press('Enter');
+  await saved({ dockWidth: 380 });
+  const box = await sep('dock').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 - 40, box.y + 30, { steps: 5 });
+  await page.mouse.up();
+  await saved({ dockWidth: 420 });
+  await boot();
+  await until(async () => (await rect('.sd-zone-tools')).width === 420, '重载恢复拖动尺寸');
+  assert.equal((await rect('.qh-catalog')).width, 232);
+  await sep('dock').dblclick();
+  await saved({ dockWidth: 380 });
+  await reset();
+  ok('键盘导航、菜单回焦、拖动和键盘调宽、重载保持及恢复默认');
+
+  await tool('files').click();
+  await hidden(toolPanel);
+  await saved({ dockHidden: true });
+  assert.ok((await rect('.qh-terminal')).width > initialTerm.width + 370);
+  await boot();
+  await hidden(toolPanel);
+  await visible(rail);
+  await jump('network');
+  await saved({ dockHidden: false });
+  await page.locator('[data-action=hide-dock]').click();
+  await saved({ dockHidden: true });
+  await jump('processes');
+  await saved({ dockHidden: false });
+  await page.keyboard.press('Alt+Shift+T');
+  await saved({ dockHidden: true });
+  await page.keyboard.press('Alt+Shift+T');
+  await saved({ dockHidden: false });
+  await page.keyboard.press('Alt+Shift+R');
+  await hidden(catalog);
+  await saved({ leftHidden: true });
+  await page.keyboard.press('Alt+Shift+R');
+  await visible(catalog);
+  await saved({ leftHidden: false });
+  const search = catalog.getByRole('searchbox');
+  await search.press('Alt+Shift+T');
+  await visible(toolPanel);
+  await search.press('Alt+Shift+R');
+  await visible(catalog);
+  ok('工具收起持久化、监控跨区跳转、服务器/工具快捷键与输入框保护');
+
+  // MockDshShell occupies 234px. Breakpoints follow the remaining plugin width, not the viewport.
+  await resize(1360, 880, 'regular');
+  await hidden(toolPanel);
+  await visible(catalog);
+  await selectTool('network');
+  assert.ok((await rect('.qh-terminal')).width >= 350);
+  await tool('network').click();
+  await hidden(toolPanel);
+  await resize(1040, 850, 'compact');
+  await hidden(catalog);
+  await page.getByRole('button', { name: '显示服务器', exact: true }).click();
+  await visible(catalog);
+  assert.equal(await catalog.getAttribute('data-drawer'), 'true');
+  await page.keyboard.press('Escape');
+  await hidden(catalog);
+  await selectTool('files');
+  await visible(sep('terminal'));
+  assert.ok((await rect('.qh-terminal')).bottom <= (await rect('.sd-zone-tools')).top);
+  await sep('terminal').press('ArrowDown');
+  await saved({ terminalHeight: 368 });
+  await resize(1040, 400, 'compact');
+  await hidden(terminal);
+  await hidden(sep('terminal'));
+  await visible(toolPanel);
+  await resize(780, 800, 'single');
+  await visible(terminal);
+  await hidden(toolPanel);
+  await selectTool('commands');
+  await hidden(terminal);
+  await rail.getByRole('button', { name: '终端', exact: true }).click();
+  await visible(terminal);
+  await hidden(toolPanel);
+  await resize(1660, 1100, 'wide');
+  await visible(toolPanel);
+  await visible(catalog);
+  assert.equal(await tool('commands').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual((await layout()).value, { ...defaults, terminalHeight: 368, activeTool: 'commands' });
+  ok('常规按需展开、紧凑抽屉与上下分区、矮窗及窄屏单区域、恢复宽屏偏好');
+
+  await reset();
+  await selectTool('commands');
+  await page.locator('.qh-tabs').getByRole('button', { name: /空白标签/ }).click();
+  const tabs = page.locator('.qh-tabs [role=tab]');
+  await until(async () => await tabs.count() === 2, '新增空白会话');
+  assert.equal(await tabs.nth(1).getAttribute('aria-selected'), 'true');
+  const original = await terminal.elementHandle();
+  await maxButton.click();
+  await hidden(terminal);
+  assert.equal(await maxButton.getAttribute('aria-label'), '还原面板');
+  await tabs.first().click();
+  await visible(terminal);
+  assert.equal(await maxButton.getAttribute('aria-pressed'), 'false');
+  await tabs.last().click();
+  await hidden(terminal);
+  await page.keyboard.press('Control+Shift+Enter');
+  await visible(page.locator('.sd-root.sd-terminal-fullscreen'));
+  await visible(terminal);
+  await hidden(rail);
+  await hidden(toolPanel);
+  await hidden(catalog);
+  await hidden(page.locator('.sd-top'));
+  await hidden(page.locator('.sd-foot'));
+  await page.keyboard.press('Escape');
+  await hidden(page.locator('.sd-terminal-fullscreen'));
+  await hidden(terminal);
+  await visible(maxButton);
+  assert.equal(await maxButton.getAttribute('aria-pressed'), 'true');
+  await maxButton.click();
+  await visible(terminal);
+  assert.ok(await original.evaluate(el => el === document.querySelector('.qh-terminal')), '切换模式保留终端容器');
+  assert.equal(await tool('commands').getAttribute('aria-pressed'), 'true');
+  ok('最大化按会话独立，终端全屏 Esc 退出还原原会话和工具状态');
+
+  const checkDraft = async (name, text) => {
+    await page.locator('[data-command-insert="' + name + '"]').click();
+    await visible(terminal);
+    const input = page.locator('#sd-command-input');
+    await visible(input);
+    await until(async () => await input.inputValue() === text && await input.evaluate(el => el === document.activeElement), '仅填入并聚焦命令草稿');
+    assert.ok(await input.evaluate(el => el.readOnly));
+    assert.ok(await page.locator('.sd-toast').filter({ hasText: '尚未发送' }).isVisible());
+  };
+  await maxButton.click();
+  await checkDraft('系统信息', 'uname -a');
+  await selectTool('network');
+  await page.keyboard.press('Control+Shift+Enter');
+  await visible(page.locator('.sd-terminal-fullscreen'));
+  await page.keyboard.press('Control+Shift+Enter');
+  await hidden(page.locator('.sd-terminal-fullscreen'));
+  assert.equal(await tool('network').getAttribute('aria-pressed'), 'true');
+  await selectTool('commands');
+  await maxButton.click();
+  await hidden(terminal);
+  await boot();
+  await visible(terminal);
+  await visible(maxButton);
+  assert.equal(await maxButton.getAttribute('aria-pressed'), 'false');
+  await checkDraft('当前用户', 'whoami');
+  ok('快捷命令放入仅填充只读草稿，最大化不持久化，普通全屏往返不丢失活动工具');
   assert.deepEqual(errors, [], '无未捕获页面错误'); console.log('BROWSER_STAGE06_WORKBENCH_OK ' + passed + ' groups (isolated host-contract emulation; no real DSH profile or SSH session)');
 } catch (error) { console.log('PAGE_ERRORS', errors); throw error; } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); store.close(); await rm(dataDir, { recursive: true, force: true }); }

@@ -25,7 +25,7 @@ try {
   const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1400, height: 950 } }); page.on('pageerror', error => errors.push(error.stack || String(error))); page.on('dialog', async dialog => { nativeDialogs.push({ type: dialog.type(), message: dialog.message() }); if (acceptDiscard && dialog.type() === 'confirm') { acceptDiscard = false; await dialog.accept(); } else await dialog.dismiss(); });
   await page.goto(base); await page.evaluate(() => window.__harness.start()); await until(async () => await page.locator('[data-testid=open-shelldock]').count() === 1, 'open button'); await page.locator('[data-testid=open-shelldock]').click(); await page.locator('[data-testid=workspace-grid]').waitFor();
   const activeId = () => page.evaluate(() => document.activeElement?.id || '');
-  const newButton = page.locator('.sd-quick-head button').filter({ hasText: '新建连接' });
+  const newButton = page.locator('.sd-quick-head').getByRole('button', { name: '新建连接', exact: true });
   const catalog = async () => (await get('/catalog')).hosts;
   await newButton.click(); let dialog = page.getByRole('dialog', { name: '新建连接' }); await dialog.waitFor();
   await dialog.getByRole('button', { name: '创建连接', exact: true }).click();
@@ -43,7 +43,7 @@ try {
   await until(async () => await dialog.locator('#sd-err-name').count() === 1, 'server duplicate name mapped'); assert.match(await dialog.locator('#sd-err-name').innerText(), /重复|同名|已存在/); await until(async () => await activeId() === 'sd-host-name', 'duplicate name focused'); assert.equal(await dialog.locator('#sd-host-name').inputValue(), '校验目标'); assert.equal((await catalog()).length, 1); assert.equal((await catalog())[0].revision, 1);
   await dialog.locator('#sd-host-name').fill('校验目标二'); await dialog.locator('#sd-host-port').fill('2202'); await dialog.getByRole('button', { name: '创建连接', exact: true }).click(); await until(async () => (await catalog()).length === 2, 'renamed draft saved'); await until(async () => await page.getByRole('dialog', { name: '新建连接' }).count() === 0, 'renamed saved editor closed'); assert.equal((await catalog()).find(h => h.name === '校验目标二').port, 2202);
   console.log('PASS CON-09 inline backend name collision preserves the draft and source record; correcting the name saves without a duplicate');
-  await page.locator('.sd-quick-head button').filter({ hasText: '连接管理器' }).click(); const manager = page.getByRole('dialog', { name: '连接管理器' }); await manager.waitFor();
+  await page.locator('.qh-servers-foot').getByRole('button', { name: '连接管理器', exact: true }).click(); const manager = page.getByRole('dialog', { name: '连接管理器' }); await manager.waitFor();
   const original = saved; const row = () => manager.locator('tbody tr[data-id="' + original.id + '"]');
   await row().getByRole('button', { name: '校验目标', exact: true }).focus(); await page.keyboard.press('F2'); let edit = page.getByRole('dialog', { name: '编辑连接：校验目标' }); await edit.waitFor();
   await edit.locator('#sd-host-name').fill('名'.repeat(121)); const saveEdit = () => edit.getByRole('button', { name: '保存连接', exact: true }).click(); await saveEdit();

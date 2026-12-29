@@ -671,9 +671,29 @@ try {
   await waitRows(NAME_ASC, "name ascending restored by switching columns")
   check(true, "switching back to an inactive column always starts ascending and restores the default ordering")
   // Filtering: a hidden selection is pruned, cannot become a download target, and never revives after clearing.
-  await pane.locator('tr[data-file-name="beta.txt"]').click()
+  const actions = pane.locator('.xd-file-actions')
+  const returnToDirectoryActions = async () => {
+    // A completed upload selects the newly published roots in the current directory.
+    await until(async () => await pane.getAttribute('data-upload-state') === 'idle' && await actions.locator('.xd-files-more').isEnabled(), 'directory has settled after any in-flight upload')
+    const clear = actions.locator('.xd-files-clear-selection')
+    if (await clear.isVisible()) await clear.click()
+    await actions.locator('.xd-files-upload').waitFor({ state: 'visible' })
+  }
+  const beta = pane.locator('tr[data-file-name="beta.txt"]')
+  check(await actions.getAttribute('data-mode') === 'directory' && await actions.locator('.xd-files-upload-folder').isVisible() && await downloadBtn.count() === 0, 'no selection offers directory actions only')
+  await beta.click()
   await until(async () => JSON.stringify(await selectedInUi()) === JSON.stringify(["beta.txt"]), "select beta before filtering")
   check(await downloadBtn.isEnabled(), "a single selected regular file enables the download action before filtering")
+  check(await actions.getAttribute('data-mode') === 'selection' && await actions.locator('.xd-files-edit').isVisible() && await actions.locator('.xd-files-upload').count() === 0, 'one regular file replaces directory actions with editing and download actions')
+  await actions.locator('.xd-files-more').click()
+  check(await pane.locator('[data-menu-item=upload-folder]').isVisible() && await pane.locator('[data-menu-item=create-file]').isVisible(), 'More keeps directory actions accessible during a selection')
+  await page.keyboard.press('Escape')
+  await actions.locator('.xd-files-clear-selection').click()
+  check((await selectedInUi()).length === 0 && await beta.evaluate(el => el === document.activeElement), 'clearing a selection returns focus to its row')
+  await beta.click()
+  await beta.press('Escape')
+  check(await actions.getAttribute('data-mode') === 'directory', 'Escape from the table returns to directory actions')
+  await beta.click()
   await searchToggle.click()
   await searchInput.waitFor({ state: "visible" })
   await until(() => searchInput.evaluate(el => el === document.activeElement), "opening search focuses its input")
@@ -686,7 +706,7 @@ try {
   })
   check(JSON.stringify(beforeDebounce.names) === JSON.stringify(NAME_ASC) && beforeDebounce.count === "共 8 项", "typed search text does not immediately filter rows or change the committed count during the debounce window")
   await waitRows(["Alpha.txt"], "uppercase ALPHA matches Alpha.txt after debounce")
-  check((await liveCount()) === "共 8 项 · 匹配 1 项" && (await selectedInUi()).length === 0 && await downloadBtn.isDisabled(), "case-insensitive debounced filter hides other rows, prunes the hidden selection and disables download")
+  check((await liveCount()) === "共 8 项 · 匹配 1 项" && (await selectedInUi()).length === 0 && await downloadBtn.count() === 0, "case-insensitive debounced filter hides other rows, prunes the hidden selection and removes download")
   await pane.locator('tr[data-file-name="Alpha.txt"]').click()
   await until(async () => JSON.stringify(await selectedInUi()) === JSON.stringify(["Alpha.txt"]), "select visible filtered file")
   check(await downloadBtn.isEnabled(), "a visible selected result becomes the actionable target")
@@ -699,21 +719,21 @@ try {
   await searchInput.waitFor({ state: "visible" })
   await searchInput.fill("REPORT")
   await waitRows(["report.txt"], "case-insensitive REPORT filter")
-  check((await liveCount()) === "共 8 项 · 匹配 1 项" && (await selectedInUi()).length === 0 && await downloadBtn.isDisabled(), "changing the filter prunes Alpha.txt once it is hidden and removes the download target")
+  check((await liveCount()) === "共 8 项 · 匹配 1 项" && (await selectedInUi()).length === 0 && await downloadBtn.count() === 0, "changing the filter prunes Alpha.txt once it is hidden and removes the download target")
   await searchInput.fill("good")
   await searchInput.press("Enter")
   await waitRows(["good-link.txt"], "Enter applies the current query without waiting for debounce")
   check((await liveCount()) === "共 8 项 · 匹配 1 项" && (await searchInput.inputValue()) === "good", "Enter commits a valid symlink result immediately")
   await searchClear.click()
   await until(async () => (await pane.locator(".xd-file-search").count()) === 0 && JSON.stringify(await rows()) === JSON.stringify(NAME_ASC), "clear button closes search and restores all rows")
-  check((await liveCount()) === "共 8 项" && (await selectedInUi()).length === 0 && await downloadBtn.isDisabled(), "× button clears the filter, closes search, and leaves no actionable selection")
+  check((await liveCount()) === "共 8 项" && (await selectedInUi()).length === 0 && await downloadBtn.count() === 0, "× button clears the filter, closes search, and leaves no actionable selection")
   await searchToggle.click()
   await searchInput.waitFor({ state: "visible" })
   await searchInput.fill("zzz-no-such-file")
   await pane.locator(".xd-files-nomatch").waitFor({ state: "visible" })
   const noMatch = pane.locator(".xd-files-nomatch")
   const noMatchText = await noMatch.innerText()
-  check((await noMatch.getAttribute("data-filter")) === "zzz-no-such-file" && noMatchText.includes("没有匹配的文件或文件夹") && noMatchText.includes("当前筛选：") && await pane.locator("table[aria-label=远端目录内容]").count() === 0 && (await liveCount()) === "共 8 项 · 匹配 0 项" && await downloadBtn.isDisabled(), "a no-match query shows an explicit filtered empty state, removes the stale table, and has no download target")
+  check((await noMatch.getAttribute("data-filter")) === "zzz-no-such-file" && noMatchText.includes("没有匹配的文件或文件夹") && noMatchText.includes("当前筛选：") && await pane.locator("table[aria-label=远端目录内容]").count() === 0 && (await liveCount()) === "共 8 项 · 匹配 0 项" && await downloadBtn.count() === 0, "a no-match query shows an explicit filtered empty state, removes the stale table, and has no download target")
   await searchInput.press("Escape")
   await until(async () => (await pane.locator(".xd-files-nomatch").count()) === 0 && JSON.stringify(await rows()) === JSON.stringify(NAME_ASC), "Escape clears no-match state")
   check(true, "Esc recovers from a no-match filter to the complete directory")
@@ -783,14 +803,14 @@ try {
   check((await liveCount()) === "共 8 项 · 匹配 5 项" && (await selectedInUi()).length === 0, "changing the query after refresh prunes the now-hidden beta selection")
   await pane.locator('tr[data-file-name="report.txt"]').click()
   await pane.locator('tr[data-file-name="broken-a"]').click({ modifiers: ["Shift"] })
-  check(JSON.stringify(await selectedInUi()) === JSON.stringify(["report.txt", "broken-a"]) && await downloadBtn.isDisabled(), "Shift range is limited to the visible filtered slice; hidden full-list rows are never selected")
+  check(JSON.stringify(await selectedInUi()) === JSON.stringify(["report.txt", "broken-a"]) && await downloadBtn.count() === 0, "Shift range is limited to the visible filtered slice; hidden full-list rows are never selected")
   await searchInput.focus()
   await searchInput.press("Escape")
   await waitRows(SIZE_DESC, "clearing filter returns complete rows with sort retained")
-  check(JSON.stringify(await selectedInUi()) === JSON.stringify(["report.txt", "broken-a"]) && await downloadBtn.isDisabled(), "visible-only range selections remain selected after clearing filter but do not enable a multi-target download")
+  check(JSON.stringify(await selectedInUi()) === JSON.stringify(["report.txt", "broken-a"]) && await downloadBtn.count() === 0, "visible-only range selections remain selected after clearing filter but do not enable a multi-target download")
   await pane.locator('tr[data-file-name="broken-a"]').click()
   await until(async () => JSON.stringify(await selectedInUi()) === JSON.stringify(["broken-a"]), "select broken symlink alone")
-  check(await downloadBtn.isDisabled(), "a selected broken symlink alone is not a valid download target")
+  check(await downloadBtn.count() === 0, "a selected broken symlink alone is not a valid download target")
   await sortButton("permissions").click()
   await waitSort("permissions", "asc")
   await sortButton("permissions").click()
@@ -1267,6 +1287,7 @@ try {
   await page.locator(".sd-tab[data-tool=files]").click()
   await pane.waitFor({ state: "visible" })
   await expectPath(UPLOAD_DIR, "file browser returns to the transfer directory")
+  await returnToDirectoryActions()
   await until(async () => (await rows()).includes("新文件.txt") && (await pane.locator(".xd-files-upload").isEnabled()), "uploaded rows remain visible after returning from queue")
   // The scheduler limits independent transfer tasks, not files inside one staged task. Prepare independent tasks through
   // the same authenticated HTTP routes and real transfer service; only their commit calls are started together.
@@ -1317,6 +1338,7 @@ try {
   const changedTransferSettings = (await getJson("/bootstrap")).settings.values
   check(changedTransferSettings["transfer.concurrent"] === 4 && changedTransferSettings["transfer.confirmOverwrite"] === false && transfers.getConcurrency() === 4, "saved values are 4 and confirmation off, and the live transfer service already reports concurrency 4")
   await settingsDialog.getByRole("button", { name: "关闭选项中心" }).click()
+  await returnToDirectoryActions()
   await until(async () => await settingsDialog.count() === 0 && await pane.locator(".xd-files-upload").isEnabled(), "options closes and upload button becomes available")
   fixture.resetWriteStats(); fixture.operations.writeDelayMs = 240
   const auditBeforeRaised = transferAudit.length; const writesBeforeRaised = fixture.state.sftpWrites
@@ -1480,6 +1502,7 @@ try {
   }, folder045)
   fixture.resetWriteStats()
   const auditBeforeFolder = transferAudit.length
+  await returnToDirectoryActions()
   await folderButton05.click()
   const folderNotice = await waitUploadNotice("completed", "selected directory handle uploads multi-level folders and files")
   const folderAudit = transferAudit.slice(auditBeforeFolder)
@@ -1498,6 +1521,7 @@ try {
     Object.defineProperty(window, "showDirectoryPicker", { configurable: true, writable: true, value: async () => brokenRoot })
   })
   const auditBeforeUnreadable = transferAudit.length; const writesBeforeUnreadable = fixture.state.sftpWrites
+  await returnToDirectoryActions()
   await folderButton05.click()
   const unreadableNotice = await waitUploadNotice("error", "unreadable directory-handle file surfaces an upload source error")
   check(unreadableNotice.includes("无法读取上传源") && unreadableNotice.includes("读取失败目录 045/无法读取.txt") && unreadableNotice.includes("未发送任何内容") && unreadableNotice.includes("仿真不可读") && await uploadNotice.getAttribute("role") === "alert", "unreadable selected file names the failing relative path, keeps an alert visible and states truthfully that nothing was sent")
@@ -1544,6 +1568,7 @@ try {
   fixture.operations.writeDelayMs = 0
   check(!fixture.files.has(UP05 + "/" + cancelName045) && !fixture.files.has(UP05 + "/" + secondCancelName045) && fixture.operations.maxActiveWrites === 1 && fixture.operations.writeRequests === 1 && fixture.operations.activeWrites === 0 && !residue(), "cancelled UI upload finishes only the already in-flight write to its hidden part, publishes neither file, starts no write for the second, and unlinks the remote temp without residue: " + JSON.stringify({ operations: fixture.operations, residue: residue(), firstPublished: fixture.files.has(UP05 + "/" + cancelName045), secondPublished: fixture.files.has(UP05 + "/" + secondCancelName045) }))
   check(cancelCalls045.length === 1 && JSON.parse(cancelCalls045[0].body).id === cancelTaskId045 && (interimCancelText045 === "" || interimCancelText045.includes("取消后不回滚已写入内容")) && cancelAudit045.filter(item => item.method === "POST" && item.route === "/transfers/upload-stage/commit").length === 1 && cancelAudit045.filter(item => item.method === "POST" && item.route === "/transfers/conflicts").length === 1, "one task-scoped cancel request is sent through the real UI for the displayed task id, without re-uploading or submitting a second task")
+  await returnToDirectoryActions()
   check(cancelledNotice045.includes("上传已取消") && cancelledNotice045.includes("本次任务已确认写入 0 个文件、创建 0 个文件夹") && cancelledNotice045.includes("收到取消请求") && cancelledNotice045.includes("已发布或已写入的内容不会回滚") && cancelledNotice045.includes("未完成项目") && cancelledNotice045.includes("不会冒充成功") && await uploadNotice.getAttribute("role") === "status" && await uploadNotice.getAttribute("data-transfer-status") === "cancelled" && await pane.locator(".xd-upload-progress").count() === 0 && await pane.locator(".xd-files-upload").isEnabled(), "cancelled result confirms zero published files and zero created folders, reports accepted cancellation without claiming rollback or full success")
   await closeUploadNotice()
   await page.evaluate(() => {
@@ -2188,15 +2213,19 @@ try {
   check(allActionsReachable047, 'every action button of all ten sessions is reachable by scrolling the panel, including the bottom retry and end buttons')
   await page.setViewportSize({ width: 480, height: 540 }); await sleep(180)
   const smallPanel047 = await panelLayout047()
-  const buttonsFit = await pane.locator('.xd-files-toolbar').evaluate(bar => {
+  const actionsFit047 = () => pane.locator('.xd-file-actions').evaluate(bar => {
     const bounds = bar.getBoundingClientRect()
-    const buttons = [...bar.querySelectorAll('.xd-files-transfers button')]
-    return buttons.length === 4 && buttons.every(button => {
+    const buttons = [...bar.querySelectorAll('button')]
+    return buttons.length >= 4 && buttons.every(button => {
       const rect = button.getBoundingClientRect()
       return rect.width > 0 && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 && button.scrollWidth <= button.clientWidth + 1
     })
   })
-  check(buttonsFit, 'at 480px all four upload and download actions fit the file toolbar without clipping')
+  await returnToDirectoryActions()
+  check(await actionsFit047(), 'at 480px the directory actions fit without clipping')
+  await pane.locator('tr[data-file-name="说明文档.txt"]').click()
+  check(await actionsFit047() && await downloadBtn.isVisible(), 'at 480px selected-file actions also fit without clipping')
+  await pane.locator('.xd-files-clear-selection').click()
   check(smallPanel047.overflowY === 'auto' && smallPanel047.height > 0 && smallPanel047.height <= 281 && smallPanel047.height <= smallPanel047.paneHeight * 0.38 + 2 && smallPanel047.scrollHeight > smallPanel047.clientHeight, 'at a 480x540 viewport the session panel remains bounded to its share of the pane: ' + JSON.stringify(smallPanel047))
   const smallTable047 = await tableWrap047.boundingBox()
   await tableWrap047.evaluate(el => { el.scrollTop = 0 })

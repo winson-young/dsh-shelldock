@@ -375,7 +375,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   if (!activeSession || sessionStatus === 'empty') {
     return h('div', { className: 'xd-term xd-term-idle' },
       h('div', { className: 'sd-screen', role: 'log', 'aria-label': t("终端状态"), tabIndex: 0 },
-        h('div', { className: 'sd-screen-hint' }, h('span', { className: 'sd-screen-prompt' }, 'shelldock:~$ '), t("请在“会话与连接”中选择主机。"))),
+        h('div', { className: 'sd-screen-hint' }, h('span', { className: 'sd-screen-prompt' }, 'shelldock:~$ '), t("从服务器列表选择主机，或按 Ctrl+Shift+K 搜索。"))),
       commandBar(Boolean(commandInsert?.text) && commandEnabled));
   }
   const retry = connected ? (openFailed ? false : status === 'closed' || status === 'reconnecting') : ['failed', 'disconnected'].includes(sessionStatus);

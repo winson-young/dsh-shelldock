@@ -422,6 +422,9 @@ export default {
   "外部编辑": "External edit",
   "更多文件操作": "More file actions",
   "已选 {0} 项": "Selected: {0}",
+  "清除选择": "Clear selection",
+  "冲突 {0}": "Conflicts: {0}",
+  "宿主机副本": "Host copy",
   "版本详情 · SHA-256": "Version details · SHA-256",
   "连接：{0}": "Connection: {0}",
 
@@ -518,7 +521,7 @@ export default {
   "{0}，本次外部编辑已同步": "{0}, external edits synced",
   "文件操作与快捷键": "File actions and shortcuts",
   "双击或按 Enter 进入目录。点列头排序，搜索只筛选当前目录。": "Double-click or press Enter to open a directory. Click column headers to sort. Search filters only this directory.",
-  "Ctrl/⌘ 多选，Shift 连选。右键文件或目录树可新建、重命名、删除。": "Ctrl/⌘ selects multiple items. Shift selects a range. Right-click a file or the directory tree to create, rename or delete.",
+  "Ctrl/⌘ 多选，Shift 连选，Esc 清除选择。右键文件或目录树可新建、重命名、删除。": "Ctrl/⌘ selects multiple items. Shift selects a range. Esc clears the selection. Right-click a file or the directory tree to create, rename or delete.",
   "F2 重命名，Delete（macOS ⌘⌫）删除。根目录不可改名或删除。": "F2 to rename, Delete (⌘⌫ on macOS) to delete. The root directory cannot be renamed or deleted.",
   "外部编辑同步后，修改时间会变色，刷新或离开目录后恢复。到「传输」查看记录、结束编辑或管理副本。": "Synced external edits highlight the modification time until you refresh or leave. Use Transfers to view history, end editing or manage copies.",
 

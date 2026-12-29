@@ -314,7 +314,7 @@ try {
   const executablePath = [process.env.SHELLDOCK_BROWSER_PATH, "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome", "/usr/bin/chromium"].filter(Boolean).find(candidate => existsSync(candidate))
   if (!executablePath) throw new Error("Chrome/Chromium not found")
   browser = await chromium.launch({ executablePath, headless: true })
-  const context = await browser.newContext({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1500, height: 1000 }, acceptDownloads: true })
+  const context = await browser.newContext({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1660, height: 1000 }, acceptDownloads: true })
   const page = await context.newPage()
   page.on("pageerror", error => errors.push(error.stack || String(error)))
   const network = { disconnect: [], hostCancel: [], transferCancel: [], hostConnect: [] }
@@ -335,15 +335,15 @@ try {
   await page.locator("[data-testid=workspace-grid]").waitFor({ timeout: 20000 })
 
   const quick = name => page.locator(".sd-quick [role=option][data-kind=host]", { hasText: name })
-  const tabRole = page.locator(".sd-session-connect [role=tab]")
-  const tabWraps = page.locator(".sd-session-connect .sd-session-tab")
-  const activeTab = page.locator(".sd-session-connect [role=tab][aria-selected=true]")
+  const tabRole = page.locator(".qh-tabs [role=tab]")
+  const tabWraps = page.locator(".qh-tabs .sd-session-tab")
+  const activeTab = page.locator(".qh-tabs [role=tab][aria-selected=true]")
   const tabFor = title => tabRole.filter({ hasText: title })
-  const closeButton = title => page.locator(".sd-session-connect .sd-tab-close[aria-label=\"关闭会话标签 " + title + "\"]")
+  const closeButton = title => page.locator(".qh-tabs .sd-tab-close[aria-label=\"关闭会话标签 " + title + "\"]")
   const splitRoot = page.locator("[data-testid=terminal-split]")
   const splitPanes = () => splitRoot.locator(".sd-split-pane")
-  const splitButton = title => page.locator(".sd-session-connect .sd-tab-split[aria-label=\"与当前终端分屏对比 " + title + "\"]")
-  const cancelSplitButton = title => page.locator(".sd-session-connect .sd-tab-split[aria-label=\"取消与当前终端分屏 " + title + "\"]")
+  const splitButton = title => page.locator(".qh-tabs .sd-tab-split[aria-label=\"与当前终端分屏对比 " + title + "\"]")
+  const cancelSplitButton = title => page.locator(".qh-tabs .sd-tab-split[aria-label=\"取消与当前终端分屏 " + title + "\"]")
 
   const waitDeep = async (read, expected, label, limit = 350) => {
     let last
@@ -362,9 +362,9 @@ try {
   const normalized = text => text.replace(/\s+/g, " ").trim()
   const tabInfo = async title => {
     const tab = tabFor(title)
-    const parts = await tab.locator(".sd-tab-label, .sd-state-label, .sd-unread").allInnerTexts()
+    const label = await tab.getAttribute("aria-label")
     return {
-      text: parts.map(normalized).join(" "),
+      text: label,
       selected: await tab.getAttribute("aria-selected"),
       unread: (await tab.locator(".sd-unread").count()) ? await tab.locator(".sd-unread").getAttribute("aria-label") : null,
     }
@@ -408,7 +408,7 @@ try {
   }
   const activeElementInfo = () => page.evaluate(() => {
     const el = document.activeElement
-    return { tag: el?.tagName || null, role: el?.getAttribute?.("role") || null, label: el?.getAttribute?.("aria-label") || null, inManager: Boolean(el?.closest?.("[role=dialog][aria-label='连接管理器']")), inTerminal: Boolean(el?.closest?.(".xd-term")), inNewTab: Boolean(el?.closest?.(".sd-session-tab")), inSessionConnect: Boolean(el?.closest?.(".sd-session-connect")), text: (el?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80) }
+    return { tag: el?.tagName || null, role: el?.getAttribute?.("role") || null, label: el?.getAttribute?.("aria-label") || null, inManager: Boolean(el?.closest?.("[role=dialog][aria-label='连接管理器']")), inTerminal: Boolean(el?.closest?.(".xd-term")), inNewTab: Boolean(el?.closest?.(".sd-session-tab")), inSessionConnect: Boolean(el?.closest?.(".qh-catalog")), text: (el?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80) }
   })
 
   // (1) Defaults in the real options center, then enable SSH tab-close confirmation in the UI.
@@ -460,39 +460,27 @@ try {
   await saveSettings(settingsDialog, { "layout.confirmCloseSession": true, "layout.confirmCloseWindow": true }, "tab-close confirmation enabled and persisted")
   console.log("PASS SET-05 defaults and preference: real options center defaults (window=true, session=false, autoSelect=true); enabling SSH tab-close confirmation persists true")
 
-  // (2) WS-11/2: the right-column resize slider is a real keyboard-operated, persisted non-drag control (the sibling covers the other three sliders).
-  const layoutButton = page.getByRole("button", { name: "布局与尺寸", exact: true })
+  // WS-11/2: the dock separator itself is the keyboard alternative to dragging.
   await closeSettings(settingsDialog)
-  await layoutButton.click()
-  const layoutPanel = page.locator("#sd-layout-panel")
-  await until(async () => layoutPanel.isVisible(), "layout panel is visible for WS-11/2", 120, 60)
   const layoutBefore = (await getJson("/bootstrap")).layout.value
-  assert.equal(layoutBefore.leftWidth, 280)
-  assert.equal(layoutBefore.monitorHeight, 190)
-  assert.equal(layoutBefore.terminalHeight, 380)
-  const rightSlider = layoutPanel.getByRole("slider", { name: "调整右栏宽度", exact: true })
-  assert.equal(await rightSlider.getAttribute("step"), "10")
-  await rightSlider.focus()
-  await page.keyboard.press("Home")
-  const rightMin = Number(await rightSlider.getAttribute("min"))
-  const rightStep = Number(await rightSlider.getAttribute("step"))
-  const rightExpected = rightMin + rightStep
-  await until(async () => (await getJson("/bootstrap")).layout.value.toolsDockWidth === rightMin, "toolsDockWidth slider Home commits its minimum to SQLite", 150, 80)
-  await page.keyboard.press("ArrowRight")
-  await until(async () => (await getJson("/bootstrap")).layout.value.toolsDockWidth === rightExpected, "toolsDockWidth slider ArrowRight commits min+step to SQLite", 150, 80)
-  const afterRight = (await getJson("/bootstrap")).layout.value
-  assert.equal(afterRight.leftWidth, layoutBefore.leftWidth, "rightWidth keyboard resize must not move the left separator width")
-  assert.equal(afterRight.monitorHeight, layoutBefore.monitorHeight, "rightWidth keyboard resize must not change monitor height")
-  assert.equal(afterRight.terminalHeight, layoutBefore.terminalHeight, "rightWidth keyboard resize must not change terminal height")
-  assert.equal(normalized(await rightSlider.locator("xpath=ancestor::label[1]").innerText()), "右栏宽度 " + rightExpected + " DIP")
-  await layoutPanel.getByRole("button", { name: "全部恢复默认", exact: true }).click()
-  await until(async () => {
-    const v = (await getJson("/bootstrap")).layout.value
-    return v.toolsDockWidth === layoutBefore.toolsDockWidth && v.leftWidth === layoutBefore.leftWidth && v.monitorHeight === layoutBefore.monitorHeight && v.terminalHeight === layoutBefore.terminalHeight
-  }, "reset restores all four layout sizes including toolsDockWidth", 180, 80)
-  await layoutButton.click()
-  await until(async () => !(await layoutPanel.isVisible()), "layout panel closes again", 100, 60)
-  console.log("PASS WS-11/2 right-column resize: toolsDockWidth range slider is keyboard operable (Home then ArrowRight), commits exactly min+step to SQLite without changing the other three sizes, updates its DIP output and resets with all four sizes")
+  const rightSeparator = page.getByRole("separator", { name: "调整右侧栏宽度", exact: true })
+  await rightSeparator.waitFor()
+  assert.equal(await rightSeparator.getAttribute("aria-orientation"), "vertical")
+  assert.equal(Number(await rightSeparator.getAttribute("aria-valuenow")), layoutBefore.dockWidth)
+  const min = Number(await rightSeparator.getAttribute("aria-valuemin"))
+  assert.equal(min, 280)
+  await rightSeparator.press("Home")
+  await until(async () => (await getJson("/bootstrap")).layout.value.dockWidth === min, "dock minimum persisted")
+  await rightSeparator.press("ArrowLeft")
+  await until(async () => (await getJson("/bootstrap")).layout.value.dockWidth === min + 8, "arrow widens dock by one step")
+  assert.deepEqual((await getJson("/bootstrap")).layout.value, { ...layoutBefore, dockWidth: min + 8 })
+  assert.ok((await rightSeparator.getAttribute("aria-valuetext")).startsWith((min + 8) + " DIP"))
+  await page.getByRole("button", { name: "更多操作", exact: true }).click()
+  await page.locator("#sd-layout-panel").getByRole("button", { name: "全部恢复默认", exact: true }).click()
+  await until(async () => (await getJson("/bootstrap")).layout.value.dockWidth === layoutBefore.dockWidth, "dock reset persisted")
+  assert.deepEqual((await getJson("/bootstrap")).layout.value, layoutBefore)
+  await page.locator("#sd-layout-panel").waitFor({ state: "detached" })
+  console.log("PASS WS-11/2 right separator supports keyboard resizing and reset without changing sibling tracks")
 
   // (3) Establish two real SSH sessions and a split comparison (primary B, compare A).
   await quick(HOST_A).dblclick()
@@ -715,7 +703,7 @@ try {
   assert.equal((await getJson("/bootstrap")).settings.values["layout.autoSelectNewTab"], false)
   // First-use TOFU can legitimately add a retry request; assert no new request relative to the pre-manager baseline.
   const connectRequestsBeforeManager = network.hostConnect.length
-  const managerOpenButton = page.locator(".sd-quick .sd-quick-head").getByRole("button", { name: "连接管理器", exact: true })
+  const managerOpenButton = page.locator(".qh-servers-foot").getByRole("button", { name: "连接管理器", exact: true })
   let manager = page.getByRole("dialog", { name: "连接管理器" })
   const waitManagerMountedFocus = async phase => {
     await until(async () => { const focus = await activeElementInfo(); return focus.inManager && focus.tag === "BUTTON" && focus.label === "关闭连接管理器" }, phase + ": manager mount focuses its first control", 120, 50)
@@ -776,8 +764,8 @@ try {
   const pendingC = fixture.state.pendingAuths[0]
   await until(async () => (await tabRole.count()) === 3, "connecting C appears as a third tab while password auth is still pending", 150, 80)
   const cPending = await tabInfo(HOST_C)
-  assert.deepEqual(cPending, { text: HOST_C + " 连接中 ●", selected: "false", unread: "后台新标签，未读，正在连接" })
-  assert.deepEqual(await tabInfo(HOST_A), { text: HOST_A + " 已连接", selected: "true", unread: null })
+  assert.deepEqual(cPending, { text: HOST_C + " · 连接中，未读", selected: "false", unread: "后台新标签，未读，正在连接" })
+  assert.deepEqual(await tabInfo(HOST_A), { text: HOST_A + " · 已连接", selected: "true", unread: null })
   assert.equal(await manager.isVisible(), true, "manager stays open while C is still connecting")
   const focusPending = await activeElementInfo()
   assert.equal(focusPending.inManager, true, "creating the connecting C tab does not pull focus out of the manager")
@@ -800,7 +788,7 @@ try {
   await until(async () => (await manager.count()) === 0, "manager auto-closes after C successfully connects", 250, 100)
   const cDone = await waitConnectedTab(HOST_C, false)
   assert.equal(cDone.unread, "后台新标签，未读，已完成连接")
-  assert.equal(cDone.text, HOST_C + " 后台已连接 ●")
+  assert.equal(cDone.text, HOST_C + " · 后台已连接，未读")
   assert.equal((await tabRole.count()), 3)
   await until(async () => (await sessionIds()).length === 3, "C session exists after auth release", 220, 100)
   const sC = (await getJson("/sessions")).sessions.map(x => x.sessionId).find(id => ![sA, sB2].includes(id))
@@ -857,10 +845,10 @@ try {
   assert.equal(network.hostCancel.length, 0)
   await until(async () => (await tabRole.count()) === 4, "new D tab appears while connecting", 150, 80)
   const dPendingActual = await tabInfo(HOST_D)
-  assert.equal(dPendingActual.text, HOST_D + " 连接中", "autoSelect on selects D immediately while connecting")
+  assert.equal(dPendingActual.text, HOST_D + " · 连接中", "autoSelect on selects D immediately while connecting")
   assert.equal(dPendingActual.selected, "true")
   assert.equal(dPendingActual.unread, null)
-  assert.deepEqual(await tabInfo(HOST_A), { text: HOST_A + " 已连接", selected: "false", unread: null })
+  assert.deepEqual(await tabInfo(HOST_A), { text: HOST_A + " · 已连接", selected: "false", unread: null })
   assert.equal(await manager.isVisible(), true)
   assert.equal(await activeElementInfo().then(x => x.inManager), true, "connecting D did not focus outside the open manager")
   assert.deepEqual(await sessionIds(), [sA, sB2, sC].sort(), "pending D is not yet a session")
@@ -872,7 +860,7 @@ try {
   await until(async () => (await manager.count()) === 0, "manager auto-closes after D connects", 250, 100)
   const dDone = await waitConnectedTab(HOST_D, true)
   assert.equal(dDone.unread, null)
-  assert.equal(dDone.text, HOST_D + " 已连接")
+  assert.equal(dDone.text, HOST_D + " · 已连接")
   await page.locator(".sd-toast").filter({ hasText: "已连接 " + HOST_D }).waitFor({ timeout: 5000 })
   await until(async () => (await sessionIds()).length === 4, "D session exists", 220, 100)
   const sD = (await getJson("/sessions")).sessions.map(x => x.sessionId).find(id => ![sA, sB2, sC].includes(id))
@@ -904,7 +892,7 @@ try {
   const pendingE = fixture.state.pendingAuths[0]
   await until(async () => (await tabRole.count()) === 5, "E connecting tab appears", 150, 80)
   const ePending = await tabInfo(HOST_E)
-  assert.deepEqual(ePending, { text: HOST_E + " 连接中", selected: "true", unread: null })
+  assert.deepEqual(ePending, { text: HOST_E + " · 连接中", selected: "true", unread: null })
   assert.equal(await manager.count(), 0)
   const sessionsBeforeE = await sessionIds()
   const openBeforeE = await openTerminalIds()
@@ -929,7 +917,7 @@ try {
   assert.equal(fixture.state.pendingAuths.length, 1)
   assert.equal(fixture.state.pendingAuths[0], pendingE)
   assert.equal(pendingE.ctx !== null, true)
-  assert.deepEqual(await tabInfo(HOST_E), { text: HOST_E + " 连接中", selected: "true", unread: null }, "connecting E tab remains selected and unchanged after cancel")
+  assert.deepEqual(await tabInfo(HOST_E), { text: HOST_E + " · 连接中", selected: "true", unread: null }, "connecting E tab remains selected and unchanged after cancel")
   assert.equal(await tabRole.count(), 5)
   assert.deepEqual(await sessionIds(), sessionsBeforeE)
   assert.deepEqual(await openTerminalIds(), openBeforeE)
@@ -967,7 +955,7 @@ try {
   const sessionsBeforeBlank = await sessionIds()
   await blankButton.click()
   await until(async () => (await tabRole.count()) === 6, "empty quick-connect tab is added", 100, 60)
-  const blank = await tabInfo("快速连接（空白）")
+  const blank = await tabInfo("快速连接")
   assert.deepEqual(blank, { text: "快速连接（空白）", selected: "true", unread: null })
   assert.equal(await page.locator(".xd-term .xd-term-screen").count(), 0, "blank tab has no terminal")
   await closeButton("快速连接").click()
@@ -1047,7 +1035,7 @@ try {
   const beforeDirectB = { sessions: await sessionIds(), opened: await openTerminalIds(), transfers: await runningSnapshot(), connected: fixture.state.connected, accepted: fixture.state.accepted, disconnects: network.disconnect.length, held: fixture.state.pendingWrites.map(e => ({ name: e.name, ctxClosed: e.ctx.closed, aborted: e.aborted })) }
   assert.equal(beforeDirectB.connected, 5)
   assert.equal(await tabInfo(HOST_B).then(x => x.selected), "false")
-  assert.equal((await tabInfo(HOST_B)).text, HOST_B + " 已连接")
+  assert.equal((await tabInfo(HOST_B)).text, HOST_B + " · 已连接")
   await closeButton(HOST_B).click()
   assert.equal(await page.getByRole("alertdialog").count(), 0, "confirmation off: no dialog when closing a non-active connected tab")
   await page.locator(".sd-toast").filter({ hasText: "已断开并关闭 " + HOST_B + "。" }).waitFor({ timeout: 5000 })

@@ -1,4 +1,7 @@
 export default {
+  "关闭监控详情": "Close monitoring details",
+  "正在采样…": "Sampling…",
+  "监控已停用": "Monitor disabled",
   "无法打开新的终端分屏，SSH 服务器拒绝了通道。": "Could not open a new terminal pane. The SSH server rejected the channel.",
   "SSH 连接已断开。": "SSH connection lost.",
   "终端会话已结束。": "The terminal session has ended.",
@@ -23,7 +26,7 @@ export default {
   "Enter 发送命令；点击终端直接交互": "Press Enter to send the command, or click the terminal to interact directly.",
   "发送": "Send",
   "终端状态": "Terminal status",
-  "请在“会话与连接”中选择主机。": "Select a host in Sessions & connections.",
+  "从服务器列表选择主机，或按 Ctrl+Shift+K 搜索。": "Choose a server or press Ctrl+Shift+K to search.",
   "连接失败：{0}": "Connection failed: {0}",
   "请检查主机设置。": "Check your host settings.",
   "正在验证主机并建立 SSH 会话…": "Verifying the host and establishing an SSH session…",

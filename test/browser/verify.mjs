@@ -23,7 +23,7 @@ if (!executablePath) throw new Error('未找到 Chrome/Chromium；请用 SHELLDO
 const browser = await chromium.launch({ executablePath, headless: true });
 const errors = [];
 try {
-  const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1360, height: 900 } });
+  const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1600, height: 900 } });
   page.on('pageerror', error => errors.push(error.stack || String(error)));
   const boot = async () => { await page.goto(base); await page.evaluate(() => window.__harness.start()); };
   await boot();
@@ -33,17 +33,22 @@ try {
   assert.equal(await page.locator('[data-testid=workspace-grid]').count(), 0, 'opening does not force the ShellDock main panel');
   await openButton.click();
   const grid = page.locator('[data-testid=workspace-grid]'); await grid.waitFor({ timeout: 2500 });
-  const bodyText = await page.locator('body').innerText();
-  for (const title of ['当前会话监控', '会话与连接', '终端 · 快速连接', '文件']) assert.ok(bodyText.includes(title), 'visible zone ' + title);
-  const initial = await get('/bootstrap'); assert.equal(initial.layout.revision, 0); assert.equal(initial.layout.value.leftWidth, 280); assert.equal(initial.settings.revision, 0);
+  const mode = async expected => until(async () => (await grid.getAttribute('data-mode')) === expected, 'workspace mode: ' + expected);
+  await mode('wide');
+  assert.ok(await page.getByRole('complementary', { name: '服务器' }).isVisible());
+  assert.ok(await page.getByRole('region', { name: '中央：终端与命令输入' }).isVisible());
+  assert.ok(await page.locator('.sd-top .qh-tabs [role=tab][aria-selected=true]').isVisible());
+  assert.ok(await page.locator('.sd-foot .xd-monitor-trigger').isVisible());
+  const initial = await get('/bootstrap'); assert.equal(initial.layout.revision, 0); assert.equal(initial.layout.value.leftWidth, 224); assert.equal(initial.settings.revision, 0);
   console.log('PASS real module registration, sidebar activation and initial render');
-  const toolTabs = page.locator('#sd-tool-pane').locator('..').locator('[role=tab]');
-  const topTabs = page.locator('[role=tab][data-tool]'); assert.equal(await topTabs.count(), 6);
-  assert.equal(await topTabs.evaluateAll(nodes => nodes.map(node => node.textContent).join(',')), '文件,传输,隧道,进程,网络,命令');
-  await topTabs.filter({ hasText: '网络' }).click();
-  await page.waitForTimeout(1000);
-  await until(async () => (await get('/bootstrap')).layout.value.activeTool === 'network' && (await get('/bootstrap')).layout.revision === 1, 'network tool persisted');
-  console.log('PASS six tool tabs and SQLite persistence of selection');
+  const tools = page.getByRole('navigation', { name: '工具页', exact: true });
+  const tool = name => tools.getByRole('button', { name, exact: true });
+  assert.deepEqual(await tools.locator('[data-tool]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['文件','传输','进程','网络','命令']);
+  assert.equal(await tool('文件').getAttribute('aria-pressed'), 'true');
+  await tool('网络').click();
+  await until(async () => (await get('/bootstrap')).layout.value.activeTool === 'network', 'network tool persisted');
+  assert.equal(await page.locator('#sd-tool-pane').getAttribute('aria-labelledby'), 'sd-tool-tab-network');
+  console.log('PASS five tool actions and SQLite persistence of selection');
   await page.getByRole('button', { name: '选项中心', exact: true }).click();
   const dialog = page.getByRole('dialog'); await dialog.waitFor();
   const groups = ['通用', '布局与关闭', '终端', '传输', '网络监控']; const counts = [4, 4, 6, 7, 1]; const seen = [];
@@ -63,61 +68,46 @@ try {
   await page.getByRole('button', { name: '关闭选项中心' }).click(); await dialog.waitFor({ state: 'detached' });
   console.log('PASS 5 groups / 22 controls, immediate setting persisted and reflected in DOM');
   const columns = page.getByRole('separator', { name: '调整左右栏宽度', exact: true });
-  await columns.focus(); await page.keyboard.press('ArrowRight');
-  let saved = await until(async () => { const value = await get('/bootstrap'); return value.layout.revision >= 2 && value.layout.value; }, 'layout keyboard commit');
-  assert.equal(saved.leftWidth, 292); assert.equal(saved.rightWidth, 560);
-  await columns.dblclick();
-  await until(async () => { const l = (await get('/bootstrap')).layout; return l.revision >= 3 && l.value.leftWidth === 280; }, 'double click resets default');
-  await columns.focus(); await page.keyboard.press('ArrowRight');
-  await until(async () => { const l = (await get('/bootstrap')).layout; return l.revision >= 4 && l.value.leftWidth === 292; }, 'final layout commit');
-  saved = (await get('/bootstrap')).layout.value;
-  const monitors = page.locator('[data-testid=sep-monitor]'); await monitors.focus(); await page.keyboard.press('ArrowDown');
-  await until(async () => (await get('/bootstrap')).layout.value.monitorHeight === 202, 'monitor keyboard commit');
-  // The terminal height separator belongs to the bottom-tools preset.
-  await page.locator('[aria-controls=sd-layout-panel]').click();
-  await page.locator('[data-preset=blueprint]').click();
-  await page.locator('[aria-controls=sd-layout-panel]').click();
-  await until(async () => (await get('/bootstrap')).layout.value.slots.tools === 'bottom', 'bottom tool preset committed');
-  const terminal = page.locator('[data-testid=sep-terminal]'); await terminal.focus(); await page.keyboard.press('ArrowUp');
-  await until(async () => (await get('/bootstrap')).layout.value.terminalHeight === 368, 'terminal keyboard commit');
-  console.log('PASS four directional keyboard changes accepted by SQLite validation');
-  // Exercise minimum extents through real keyboard input, then inspect geometry in the browser.
-  for (const id of ['sep-columns', 'sep-monitor', 'sep-terminal']) {
-    const separator = page.locator(`[data-testid=${id}]`); await separator.focus(); await page.keyboard.press('Home');
+  const dock = page.getByRole('separator', { name: '调整右侧栏宽度', exact: true });
+  const terminal = page.getByRole('separator', { name: '调整终端高度', exact: true });
+  const savedSize = (key, size) => until(async () => (await get('/bootstrap')).layout.value[key] === size, key + ' persisted at ' + size);
+  for (const [bar, key, min, initial, arrow] of [[columns, 'leftWidth', 180, 224, 'ArrowRight'], [dock, 'dockWidth', 280, 380, 'ArrowLeft']]) {
+    await bar.press(arrow); await savedSize(key, initial + 8);
+    await bar.press('Home'); await savedSize(key, min);
+    assert.equal(await bar.getAttribute('aria-valuenow'), String(min));
+    await bar.dblclick(); await savedSize(key, initial);
+    await bar.press(arrow); await savedSize(key, initial + 8);
   }
-  await until(async () => { const l = (await get('/bootstrap')).layout.value; return l.leftWidth === 240 && l.monitorHeight === 110 && l.terminalHeight === 300; }, 'all adjustable minima committed');
-  const minimumRects = await page.evaluate(() => {
-    const rect = selector => { const el = document.querySelector(selector); if (!el) return null; const box = el.getBoundingClientRect(); return { top: box.top, bottom: box.bottom, left: box.left, right: box.right, height: box.height, width: box.width }; };
-    return { monitor: rect('.sd-left > .sd-zone:first-child .sd-zone-head'), session: rect('.sd-left > .sd-zone:last-child .sd-session-top'), terminal: rect('.sd-right > .sd-terminal .sd-zone-head'), tools: rect('.sd-right > .sd-zone:last-child'), files: rect('.sd-right [role=tab][aria-selected=true]') };
-  });
-  for (const [name, rect] of Object.entries(minimumRects)) { assert.ok(rect && rect.width > 0 && rect.height > 0, `minimum layout keeps ${name} rendered`); }
-  assert.ok(minimumRects.session.bottom <= minimumRects.terminal.top + 1 || minimumRects.terminal.left > minimumRects.session.right, 'session area stays inside its own column');
-  assert.ok(minimumRects.files.top >= minimumRects.tools.top && minimumRects.files.bottom <= minimumRects.tools.bottom + 1, 'active tool tab stays inside the tools pane at minimum terminal extent');
-  console.log('PASS minimum keyboard extents keep monitor, session, terminal and tool controls measurable and contained in their panes');
-  for (const id of ['sep-columns', 'sep-monitor', 'sep-terminal']) {
-    const separator = page.locator(`[data-testid=${id}]`); await separator.focus(); await separator.dblclick();
-  }
-  await until(async () => { const l = (await get('/bootstrap')).layout.value; return l.leftWidth === 280 && l.monitorHeight === 190 && l.terminalHeight === 380; }, 'all double-click defaults committed');
-  console.log('PASS each adjustable separator restores its default by double click');
-  await columns.focus(); await page.keyboard.press('ArrowRight');
-  await until(async () => (await get('/bootstrap')).layout.value.leftWidth === 292, 'raised width committed');
-  await monitors.focus(); await page.keyboard.press('ArrowDown');
-  await until(async () => (await get('/bootstrap')).layout.value.monitorHeight === 202, 'raised monitor height committed');
-  await terminal.focus(); await page.keyboard.press('ArrowUp');
-  await until(async () => (await get('/bootstrap')).layout.value.terminalHeight === 368, 'raised terminal height committed');
-  await page.screenshot({ path: path.join(here, 'stage01-harness.png'), fullPage: false });
-  await page.reload(); await page.evaluate(() => window.__harness.start()); await page.locator('[data-testid=open-shelldock]').click(); await page.locator('[data-testid=workspace-grid]').waitFor();
-  await until(async () => await page.locator('[data-testid=sep-columns]').getAttribute('aria-valuenow') === '292', 'left width restored');
-  assert.equal(await page.locator('.sd-root').getAttribute('data-reduce-motion'), 'true');
-  assert.equal(await page.locator('[role=tab][data-tool][aria-selected=true]').innerText(), '网络');
-  const final = await get('/bootstrap'); assert.equal(final.layout.value.monitorHeight, 202); assert.equal(final.layout.value.terminalHeight, 368); assert.equal(final.settings.values['general.reduceMotion'], true);
-  console.log('PASS reload restores SQLite settings, active tool and all four persisted dimensions');
-  await page.setViewportSize({ width: 500, height: 900 });
-  await until(async () => await page.locator('[data-testid=workspace-grid]').getAttribute('class') === 'sd-grid stacked', 'responsive stacking');
-  assert.equal(await page.locator('[data-testid=sep-columns-stacked]').count(), 1);
+  const [catalogBox, termBox, toolBox] = await Promise.all(['.qh-catalog','.qh-terminal','.sd-zone-tools'].map(s => grid.locator(s).boundingBox()));
+  assert.ok(catalogBox.width && catalogBox.x + catalogBox.width <= termBox.x && termBox.x + termBox.width <= toolBox.x, 'catalog, terminal and tool do not overlap');
   await page.setViewportSize({ width: 1360, height: 900 });
-  await until(async () => await page.locator('[data-testid=sep-columns]').count() === 1, 'restore wide geometry');
-  console.log('PASS narrow viewport stacks, wide viewport returns to two columns without dropping its saved layout');
+  await mode('regular');
+  await page.locator('#sd-tool-pane').waitFor({ state: 'hidden' });
+  await tool('网络').click(); await dock.waitFor();
+  assert.ok(await grid.locator('.qh-terminal').isVisible());
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await mode('compact');
+  await page.locator('#sd-tool-pane').waitFor({ state: 'hidden' });
+  await tool('网络').click(); await terminal.waitFor();
+  await terminal.press('Home'); await savedSize('terminalHeight', 180);
+  await terminal.dblclick(); await savedSize('terminalHeight', 360);
+  await terminal.press('ArrowUp'); await savedSize('terminalHeight', 352);
+  const bottom = await grid.locator('.sd-zone-tools').boundingBox();
+  const top = await grid.locator('.qh-terminal').boundingBox();
+  assert.ok(top.height && top.y + top.height <= bottom.y, 'compact tools open below terminal');
+  await page.setViewportSize({ width: 500, height: 900 });
+  await mode('single');
+  await tool('终端').waitFor(); await grid.locator('.qh-terminal').waitFor();
+  await tool('网络').click(); await page.locator('#sd-tool-pane').waitFor();
+  assert.equal(await grid.locator('.qh-terminal').isVisible(), false, 'only the selected content is visible');
+  await tool('终端').click(); await grid.locator('.qh-terminal').waitFor();
+  await page.setViewportSize({ width: 1600, height: 900 }); await mode('wide');
+  await page.reload(); await page.evaluate(() => window.__harness.start()); await page.locator('[data-testid=open-shelldock]').click(); await mode('wide');
+  await until(async () => (await columns.getAttribute('aria-valuenow')) === '232' && (await dock.getAttribute('aria-valuenow')) === '388', 'saved widths restored');
+  assert.equal(await page.locator('.sd-root').getAttribute('data-reduce-motion'), 'true');
+  assert.equal(await tool('网络').getAttribute('aria-pressed'), 'true');
+  const final = await get('/bootstrap'); assert.equal(final.layout.value.terminalHeight, 352); assert.equal(final.settings.values['general.reduceMotion'], true);
+  console.log('PASS keyboard and pointer sizing, four responsive modes, and persistence after reload');
   assert.deepEqual(errors, [], 'no uncaught page errors');
   console.log('BROWSER_HARNESS_OK (isolated host-contract emulation; not a real DSH profile or SSH session)');
 } catch (error) { console.log('PAGE_ERRORS', errors); throw error; } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); store.close(); await rm(dataDir, { recursive: true, force: true }); }

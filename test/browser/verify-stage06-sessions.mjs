@@ -228,14 +228,14 @@ try {
   await page.locator("[data-testid=workspace-grid]").waitFor({ timeout: 20000 })
 
   const search = page.locator('.sd-quick input[type="search"][aria-label="搜索连接"]')
-  const tabRows = page.locator(".sd-session-connect .sd-session-tab")
+  const tabRows = page.locator(".qh-tabs .sd-session-tab")
   const paneEls = page.locator(".sd-pane")
   const paneById = id => page.locator('.sd-pane[data-pane-id="' + id + '"]')
   const termOf = scope => scope.locator(".xd-term")
   const screenOf = scope => scope.locator(".xd-term .xd-term-screen")
   const linesOf = async scope => (await termOf(scope).locator(".xd-term-line").allInnerTexts()).map(t => t.split(String.fromCharCode(160)).join(" ").trim())
   const screenText = async scope => (await linesOf(scope)).join("\n")
-  const selectedTabLabel = async () => (await page.locator(".sd-session-connect .sd-session-tab[data-selected=true] .sd-tab-label").first().innerText()).trim()
+  const selectedTabLabel = async () => (await page.locator(".qh-tabs .sd-session-tab[data-selected=true] .sd-tab-label").first().innerText()).trim()
   const blankRightClick = async () => {
     const blank = page.locator(".sd-tabs-blank")
     await blank.waitFor()
@@ -482,7 +482,7 @@ try {
   const paneBoxes = () => page.evaluate(() => { const out = {}; for (const el of document.querySelectorAll(".sd-pane")) { const r = el.getBoundingClientRect(); out[el.getAttribute("data-pane-id")] = { x: r.x, y: r.y, width: r.width, height: r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2 } } return out })
   const paneVisibleCount = () => paneEls.evaluateAll(els => els.filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).display !== "none" }).length)
   const dragHold = async (x0, y0, x1, y1, steps) => { await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move(x1, y1, { steps: steps || 10 }) }
-  const pickToolTab = async id => { const button = page.locator("#sd-tool-tab-" + id); if ((await button.getAttribute("aria-selected")) !== "true") await button.click(); await until(async () => (await button.getAttribute("aria-selected")) === "true", "tool tab " + id + " is selected") }
+  const pickToolTab = async id => { const button = page.locator("#sd-tool-tab-" + id); if ((await button.getAttribute("aria-pressed")) !== "true") await button.click(); await until(async () => (await button.getAttribute("aria-pressed")) === "true", "tool tab " + id + " is selected") }
   const paneReady = async pane => (await pane.locator("input.sd-command-input").getAttribute("placeholder")) === "输入命令，Enter 发送"
 
   let ids = (await paneInfo()).map(item => item.id)
@@ -494,7 +494,7 @@ try {
   const leftShell = shellWith("echo P1-OK")
   assert.ok(leftShell >= 0, "first pane owns a shell")
 
-  await p1.locator('[data-pane-action="split-right"]').click()
+  await page.locator('[data-pane-action="split-right"]').click()
   await until(async () => (await paneEls.count()) === 2 && (await openTerminals()).length === 2, "splitting right opens a second shell")
   ids = (await paneInfo()).map(item => item.id)
   const p2Id = ids.find(id => id !== p1Id)
@@ -519,13 +519,13 @@ try {
         const r = b.getBoundingClientRect()
         if (!r.width || r.left < box.left || r.right > box.right + 0.5) issues.push(b.ariaLabel)
       }
-      for (const b of document.querySelectorAll(".sd-quick-actions button,.sd-tab-action,.sd-pane-head button")) {
+      for (const b of document.querySelectorAll(".sd-quick-heading button,.qh-tabs .sd-iconbtn,.sd-pane-head button")) {
         const r = b.getBoundingClientRect()
         const icon = b.querySelector("svg")?.getBoundingClientRect()
         if (!icon || Math.abs(icon.left + icon.right - r.left - r.right) > 1 ||
             Math.abs(icon.top + icon.bottom - r.top - r.bottom) > 1) issues.push(b.ariaLabel)
       }
-      const tabs = document.querySelector(".sd-tabs-row .sd-tabs")
+      const tabs = document.querySelector(".qh-rail")
       if (tabs.scrollWidth > tabs.clientWidth) issues.push("clipped tools")
       return issues
     } finally { probe.remove() }
@@ -535,9 +535,9 @@ try {
   assert.ok(!(await p1.getAttribute("aria-label")).includes("焦点"), "old pane is not labelled focused")
   const focusStyles = { a: await paneStyle(p1), b: await paneStyle(p2) }
   assert.equal(focusStyles.b.opacity, "1", "focused pane is fully opaque")
-  assert.equal(focusStyles.a.opacity, "0.8", "unfocused pane is dimmed")
-  assert.ok(focusStyles.b.boxShadow.includes("87, 200, 255"), "focused pane has the blue frame: " + focusStyles.b.boxShadow)
-  assert.ok(!focusStyles.a.boxShadow.includes("87, 200, 255"), "unfocused pane has no blue frame")
+  assert.equal(focusStyles.a.opacity, "1", "unfocused output stays readable")
+  assert.notEqual(focusStyles.b.boxShadow, focusStyles.a.boxShadow, "only the active pane has the accent edge")
+  assert.notEqual(focusStyles.b.boxShadow, "none")
   assert.ok((await p2.getAttribute("aria-label")).includes("分屏 2"), "second pane is labelled as split 2")
   assert.ok((await tabRows.first().locator(".sd-pane-count").innerText()).includes("2"), "tab row shows the split count 2")
   await sendInPane(p2, "echo P2-OK")
@@ -552,8 +552,8 @@ try {
   await until(async () => (await focusedPaneId()) === p1Id, "clicking the old pane gives it focus back")
   const swapped = { a: await paneStyle(p1), b: await paneStyle(p2) }
   assert.equal(swapped.a.opacity, "1", "clicked pane becomes fully opaque")
-  assert.ok(swapped.a.boxShadow.includes("87, 200, 255"), "clicked pane gets the blue frame")
-  assert.equal(swapped.b.opacity, "0.8", "previously focused pane is dimmed")
+  assert.equal(swapped.a.boxShadow, focusStyles.b.boxShadow, "accent edge follows focus")
+  assert.equal(swapped.b.opacity, "1", "previously focused pane remains readable")
 
   await p2.locator('[data-pane-action="split-down"]').click()
   await until(async () => (await paneEls.count()) === 3 && (await openTerminals()).length === 3, "splitting down opens a third shell")
@@ -717,12 +717,18 @@ try {
   assert.ok(fixture.state.shells[leftShell].input.includes("echo STILL-MOVED"), "input reaches the original shell after moving")
   console.log("PASS SES-11 drag/drop rearrange, Esc cancel, text selection untouched")
 
-  console.log("CHECK SES-10 closing the focused pane with the tab close button")
+  console.log("CHECK SES-10 tab close covers the whole session; pane close preserves peers")
   await p2.locator(".xd-term-screen").click()
   await until(async () => (await focusedPaneId()) === p2Id, "second pane is focused before closing")
   const openBeforeClose = (await openTerminals()).length
   await tabRows.first().locator(".sd-tab-close").click()
-  await until(async () => (await paneEls.count()) === 2 && (await focusedPaneId()) !== p2Id, "tab close with several panes only closes the focused pane")
+  const closing = page.getByRole("alertdialog")
+  await closing.waitFor()
+  assert.match(await closing.innerText(), /全部 3 个分屏/)
+  await closing.getByRole("button", { name:"取消", exact:true }).click()
+  assert.equal((await openTerminals()).length, openBeforeClose)
+  await p2.locator('[data-pane-action="close-pane"]').click()
+  await until(async () => (await paneEls.count()) === 2 && (await focusedPaneId()) !== p2Id, "pane close only closes the focused pane")
   await until(async () => (await openTerminals()).length === openBeforeClose - 1, "closed pane's shell ends")
   assert.equal(await tabRows.first().getAttribute("data-tab-status"), "connected", "session stays connected after closing one pane")
   assert.equal(await sessionCount(), 1, "closing a pane does not disconnect the session")

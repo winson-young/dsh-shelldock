@@ -103,7 +103,7 @@ test('quota rotates oldest verified backups, always retains the newest valid one
     const b1 = store.backup()
     store.saveSettings({ 'layout.showGrid': true }, 1)
     const b2 = store.backup()
-    store.saveLayout({ leftWidth: 300, rightWidth: 600, monitorHeight: 200, terminalHeight: 400, activeTool: 'files' })
+    store.saveLayout({ leftWidth: 300, dockWidth: 600, terminalHeight: 400, activeTool: 'files' })
     const b3 = store.backup()
     assert.equal(store.listBackups().length, 3)
     store.setQuota({ maxBytes: 0, pruneBackups: true })

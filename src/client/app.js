@@ -12,53 +12,14 @@
       const API_BASE = "/shelldock/api";
       const GROUP_TITLES = { general: "通用", layout: "布局与关闭", terminal: "终端", transfer: "传输", monitor: "网络监控" };
       const TOOLS = [
-        { id: "files", label: "文件", min: 420, hint: "远端文件工作区尚未连接" },
-        { id: "transfers", label: "传输", min: 360, hint: "暂无传输队列" },
-        { id: "tunnels", label: "隧道", min: 340, hint: "暂无端口转发规则" },
-        { id: "processes", label: "进程", min: 320, hint: "暂无远端进程快照" },
-        { id: "network", label: "网络", min: 300, hint: "暂无网络连接数据" },
-        { id: "commands", label: "命令", min: 280, hint: "暂无快捷命令" },
+        { id: "files", label: "文件", hint: "远端文件工作区尚未连接" },
+        { id: "transfers", label: "传输", hint: "暂无传输队列" },
+        { id: "processes", label: "进程", hint: "暂无远端进程快照" },
+        { id: "network", label: "网络", hint: "暂无网络连接数据" },
+        { id: "commands", label: "命令", hint: "暂无快捷命令" },
       ];
-      const SLOT_IDS = ["lt", "lb", "rt", "rb", "bottom"];
-      const BLOCK_IDS = ["monitor", "sessions", "tools"];
-      const BLOCK_LABELS = { monitor: "当前会话监控", sessions: "会话与连接", tools: "工具面板" };
-      const SLOT_LABELS = { lt: "终端左上", lb: "终端左下", rt: "终端右上", rb: "终端右下", bottom: "终端下方" };
-      const BLOCK_SLOTS = { monitor: ["lt", "lb", "rt", "rb"], sessions: ["lt", "lb", "rt", "rb"], tools: ["bottom", "rt", "rb"] };
-      const DEFAULT_SLOTS = { monitor: "lb", sessions: "lt", tools: "rt" };
-      const DEFAULT_LAYOUT = { leftWidth: 280, rightWidth: 560, monitorHeight: 190, terminalHeight: 380, activeTool: "files", slots: { ...DEFAULT_SLOTS }, toolsCollapsed: false, toolsSavedHeight: 300, toolsDockWidth: null, dockHidden: false };
-      const LAYOUT_PRESETS = Object.freeze([
-        { id: "blueprint", label: "面板在下", slots: Object.freeze({ monitor: "lt", sessions: "lb", tools: "bottom" }) },
-        { id: "sessions-up", label: "会话列表在上", slots: Object.freeze({ monitor: "lb", sessions: "lt", tools: "bottom" }) },
-        { id: "tools-right", label: "面板在右", slots: Object.freeze({ ...DEFAULT_SLOTS }) },
-        { id: "monitor-right", label: "监控在右", slots: Object.freeze({ monitor: "rt", sessions: "lt", tools: "bottom" }) },
-      ]);
+      const DEFAULT_LAYOUT = { leftWidth: 224, dockWidth: 380, terminalHeight: 360, activeTool: "files", dockHidden: false, leftHidden: false };
       const DOCK_STRIP_WIDTH = 40;
-      function validSlots(raw) {
-        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
-        if (Object.keys(raw).length !== BLOCK_IDS.length || BLOCK_IDS.some(block => !Object.hasOwn(raw, block))) return false;
-        const used = new Set();
-        for (const block of BLOCK_IDS) { const slot = raw[block]; if (!BLOCK_SLOTS[block].includes(slot) || used.has(slot)) return false; used.add(slot); }
-        return true;
-      }
-      function normalizeSlots(raw) { return validSlots(raw) ? { monitor: raw.monitor, sessions: raw.sessions, tools: raw.tools } : { ...DEFAULT_SLOTS }; }
-      function sameSlots(a, b) { return BLOCK_IDS.every(block => a && b && a[block] === b[block]); }
-      function matchPreset(layout) { const slots = normalizeSlots(layout && layout.slots); return LAYOUT_PRESETS.find(preset => sameSlots(slots, preset.slots)) || null; }
-      function moveBlock(layout, block, target) {
-        if (!BLOCK_IDS.includes(block)) return { ok: false, reason: t("未知的区块") };
-        if (!Object.hasOwn(BLOCK_SLOTS, block) || !BLOCK_SLOTS[block].includes(target)) return { ok: false, reason: (t(BLOCK_LABELS[block]) || t("该区块")) + t("不能放到") + (t(SLOT_LABELS[target]) || t("该位置")) };
-        const slots = normalizeSlots(layout && layout.slots);
-        const source = slots[block];
-        if (source === target) return { ok: true, changed: false, slots };
-        const occupant = BLOCK_IDS.find(item => slots[item] === target);
-        if (!occupant) { slots[block] = target; return { ok: true, changed: true, slots, moved: block }; }
-        if (BLOCK_SLOTS[occupant].includes(source)) { slots[block] = target; slots[occupant] = source; return { ok: true, changed: true, slots, moved: block, swapped: occupant }; }
-        const occupied = new Set(Object.values(slots));
-        const free = SLOT_IDS.find(slot => !occupied.has(slot) && BLOCK_SLOTS[occupant].includes(slot));
-        if (!free) return { ok: false, reason: t(SLOT_LABELS[target]) + t("已被") + t(BLOCK_LABELS[occupant]) + t("占用，且没有可接纳它的空位") };
-        slots[block] = target;
-        slots[occupant] = free;
-        return { ok: true, changed: true, slots, moved: block, evicted: occupant, evictedTo: free };
-      }
       const DISMISSED_SETTINGS_KEY = "shelldock.dismissedUnknownSettings.v1";
       function readDismissedSettings() {
         try {
@@ -93,14 +54,8 @@
       function errorText(error) {
         return typeof error === "string" ? t(error) : hostMessage(error.rawMessage) || error.message;
       }
-      const TOOL_MIN = Object.freeze(Object.fromEntries(TOOLS.map(tool => [tool.id, tool.min])));
       const clamp = (n, min, max) => Math.min(max, Math.max(min, Math.round(n)));
-      const RIGHT_WIDTH_MAX = 960;
-      function normalizeLayoutWidths(layout, toolId = layout.activeTool) {
-        const toolMin = TOOL_MIN[toolId] ?? TOOL_MIN.files;
-        return { ...layout, rightWidth: clamp(layout.rightWidth, toolMin, RIGHT_WIDTH_MAX) };
-      }
-
+      const isTool = id => TOOLS.some(tool => tool.id === id);
       /* Pure policy helpers: unit-testable and shared by the eventual real session/transport layer. */
       function isActiveSession(session) { return session.status === "connected" || session.status === "connecting"; }
       function shouldActivateNewTab(settings, sessions) { return settings["layout.autoSelectNewTab"] === true || !sessions.some(isActiveSession); }
@@ -122,122 +77,52 @@
         }
         return { ask: false, behavior: "none", targetIds: [] };
       }
-      const GRID_GAP = 3, SEPARATOR_SIZE = 10;
-      const GRID_OVERHEAD = GRID_GAP * 2 + SEPARATOR_SIZE;
-      function solveGeometry(viewportWidth, layout) {
-        const overhead = GRID_OVERHEAD, leftMin = 240, leftMax = 420;
-        const tool = Object.hasOwn(TOOL_MIN, layout.activeTool) ? layout.activeTool : "files";
-        const minRight = TOOL_MIN[tool];
-        const desiredLeft = clamp(layout.leftWidth, leftMin, leftMax);
-        if (viewportWidth < leftMin + overhead + minRight) return { stacked: true, leftWidth: Math.max(0, viewportWidth), rightWidth: Math.max(0, viewportWidth), minRight };
-        const rightAvailable = Math.max(minRight, viewportWidth - overhead - desiredLeft);
-        const actualRight = Math.min(Math.max(layout.rightWidth, minRight), rightAvailable);
-        const leftWidth = clamp(Math.min(desiredLeft, viewportWidth - overhead - minRight), leftMin, leftMax);
-        return { stacked: false, leftWidth, rightWidth: viewportWidth - overhead - leftWidth, minRight };
+      // Local overrides belong to this window, never to the stored wide layout.
+      function solveLayout(layout, width, height, view = {}) {
+        const mode = width >= 1280 ? 'wide' : width >= 960 ? 'regular' : width >= 640 ? 'compact' : 'single';
+        const drawer = width < 960;
+        const left = !view.fullscreen && (drawer ? !!view.drawer : !layout.leftHidden);
+        const dock = !view.fullscreen && !view.maximized && (mode === 'wide' ? !layout.dockHidden : !!view.peek);
+        const single = mode === 'single' || (mode === 'compact' && height < 420);
+        const bottom = dock && !single && mode === 'compact';
+        const leftMax = Math.max(180, Math.min(360, width - 40 - 12 - 350 - 280));
+        const leftWidth = clamp(layout.leftWidth, 180, leftMax);
+        const leftTrack = left && !drawer ? leftWidth + 6 : 0;
+        const dockMax = clamp(width - leftTrack - DOCK_STRIP_WIDTH - 6 - 350, 280, 640);
+        const dockWidth = clamp(layout.dockWidth, 280, dockMax);
+        const terminalMax = clamp(height - 216, 180, 1600);
+        const terminalHeight = clamp(layout.terminalHeight, 180, terminalMax);
+        return { mode, left, drawer, leftWidth, leftMax, dockWidth, dockMax, terminalHeight, terminalMax, bottom,
+          showTool: dock || !!view.maximized, showTerminal: !view.maximized && !(single && dock),
+          side: dock && !single && !bottom, rail: !view.fullscreen && mode !== 'single' };
       }
-      const TOOLS_PANEL_MIN_HEIGHT = 300;
-      function solvePanelHeights(gridHeight, layout) {
-        const available = Math.max(0, Math.floor(Number(gridHeight) || 0));
-        const terminalMin = 300, terminalHardMax = 1600, monitorMin = 110, monitorHardMax = 640;
-        // Keep the same drag target and two gaps on both axes.
-        const terminalMax = Math.max(terminalMin, Math.min(terminalHardMax, available - GRID_OVERHEAD - TOOLS_PANEL_MIN_HEIGHT));
-        const monitorMax = Math.max(monitorMin, Math.min(monitorHardMax, available - GRID_OVERHEAD - 140));
-        const desiredTerminal = clamp(Number(layout && layout.terminalHeight) || terminalMin, terminalMin, terminalHardMax);
-        const desiredMonitor = clamp(Number(layout && layout.monitorHeight) || monitorMin, monitorMin, monitorHardMax);
-        return { terminalHeight: Math.min(desiredTerminal, terminalMax), terminalMax, monitorHeight: Math.min(desiredMonitor, monitorMax), monitorMax, toolsMinHeight: TOOLS_PANEL_MIN_HEIGHT };
-      }
-      function solveLayout(layout, viewportWidth, gridHeight) {
-        const base = { ...DEFAULT_LAYOUT, ...(layout || {}), slots: normalizeSlots(layout && layout.slots) };
-        const slots = base.slots;
-        const toolId = Object.hasOwn(TOOL_MIN, base.activeTool) ? base.activeTool : "files";
-        const activeTool = TOOLS.find(tool => tool.id === toolId) || TOOLS[0];
-        const blockAt = slot => BLOCK_IDS.find(block => slots[block] === slot) || null;
-        const leftBlocks = ["lt", "lb"].map(blockAt).filter(Boolean);
-        const dockBlocks = ["rt", "rb"].map(blockAt).filter(Boolean);
-        const hasLeft = leftBlocks.length > 0;
-        const dockPresent = dockBlocks.length > 0;
-        const dockHidden = dockPresent && base.dockHidden === true;
-        const dockVisible = dockPresent && !dockHidden;
-        const showTools = slots.tools;
-        const bottomTools = showTools === "bottom";
-        const toolsCollapsed = base.toolsCollapsed === true;
-        const panel = solvePanelHeights(gridHeight, base);
-        const viewport = Math.max(0, Math.floor(Number(viewportWidth) || 0));
-        const grid = Math.max(0, Math.floor(Number(gridHeight) || 0));
-        const toolMin = TOOL_MIN[toolId] || TOOL_MIN.files;
-        let stacked, leftWidth = 0, dockWidth = 0, columns;
-        if (dockVisible) {
-          const dockMin = dockBlocks.includes("tools") ? toolMin : 280;
-          const mainMin = bottomTools ? toolMin : Math.max(300, 0);
-          const overhead = hasLeft ? GRID_OVERHEAD * 2 : GRID_OVERHEAD;
-          const minTotal = (hasLeft ? 240 : 0) + overhead + mainMin + dockMin;
-          stacked = viewport < minTotal;
-          if (!stacked) {
-            const available = viewport - overhead;
-            const desiredLeft = hasLeft ? clamp(base.leftWidth, 240, 420) : 0;
-            leftWidth = hasLeft ? clamp(Math.min(desiredLeft, available - mainMin - dockMin), 240, 420) : 0;
-            const remaining = available - leftWidth;
-            // A null width follows the workspace until the user resizes the dock.
-            const autoWidth = bottomTools ? 460 : clamp(Math.round(remaining * 0.43 / 10) * 10, 460, 830);
-            const desiredDock = clamp(base.toolsDockWidth ?? autoWidth, dockMin, RIGHT_WIDTH_MAX);
-            dockWidth = clamp(Math.min(desiredDock, remaining - mainMin), dockMin, RIGHT_WIDTH_MAX);
-            columns = hasLeft ? leftWidth + "px " + SEPARATOR_SIZE + "px minmax(0,1fr) " + SEPARATOR_SIZE + "px " + dockWidth + "px" : "minmax(0,1fr) " + SEPARATOR_SIZE + "px " + dockWidth + "px";
-          }
-        } else if (dockHidden) {
-          const stripCost = DOCK_STRIP_WIDTH + GRID_GAP;
-          if (hasLeft) {
-            const geo = solveGeometry(Math.max(0, viewport - stripCost), base);
-            stacked = geo.stacked; leftWidth = geo.leftWidth;
-            columns = stacked ? undefined : leftWidth + "px " + SEPARATOR_SIZE + "px minmax(0,1fr) " + DOCK_STRIP_WIDTH + "px";
-          } else {
-            const minMain = bottomTools ? toolMin : 300;
-            stacked = viewport < minMain + stripCost;
-            columns = stacked ? undefined : "minmax(0,1fr) " + DOCK_STRIP_WIDTH + "px";
-          }
-        } else if (hasLeft) {
-          const geo = solveGeometry(viewport, base);
-          stacked = geo.stacked; leftWidth = geo.leftWidth;
-          columns = stacked ? undefined : leftWidth + "px " + SEPARATOR_SIZE + "px minmax(0,1fr)";
-        } else {
-          const minMain = bottomTools ? toolMin : 300;
-          stacked = viewport < minMain;
-          columns = stacked ? undefined : "minmax(0,1fr)";
+      function sanitizeLayout(raw) {
+        const clean = { ...DEFAULT_LAYOUT };
+        for (const key of Object.keys(clean)) {
+          const value = handlers[key](raw?.[key]);
+          if (value !== undefined) clean[key] = value;
         }
-        const leftRows = leftBlocks.length === 0 ? null : leftBlocks.length === 1 ? (leftBlocks[0] === "monitor" ? panel.monitorHeight + "px" : "minmax(0,1fr)") : (slots.monitor === "lt" ? panel.monitorHeight + "px " + SEPARATOR_SIZE + "px minmax(0,1fr)" : "minmax(0,1fr) " + SEPARATOR_SIZE + "px " + panel.monitorHeight + "px");
-        let dockMonitorMax = 110;
-        if (dockBlocks.includes("monitor")) { const otherMin = dockBlocks.includes("tools") ? (toolsCollapsed ? 44 : TOOLS_PANEL_MIN_HEIGHT) : 140; dockMonitorMax = Math.max(110, Math.min(640, grid - GRID_OVERHEAD - otherMin)); }
-        const dockMonitorHeight = Math.min(panel.monitorHeight, dockMonitorMax);
-        const rowFor = (block, isTop) => { if (block === "monitor") return dockMonitorHeight + "px"; if (block === "tools") return toolsCollapsed ? "auto" : "minmax(300px,1fr)"; if (block === "sessions") return dockBlocks.length > 1 ? "minmax(140px,1fr)" : "minmax(0,1fr)"; return "minmax(0,1fr)"; }; const dockRows = dockBlocks.length === 0 ? null : dockBlocks.length === 1 ? rowFor(dockBlocks[0], true) : rowFor(blockAt("rt"), true) + " " + SEPARATOR_SIZE + "px " + rowFor(blockAt("rb"), false);
-        let mainRows;
-        if (bottomTools) mainRows = toolsCollapsed ? "minmax(0,1fr) auto" : panel.terminalHeight + "px " + SEPARATOR_SIZE + "px minmax(0,1fr)";
-        else mainRows = "minmax(0,1fr)";
-        const bottomToolsHeight = bottomTools ? Math.max(TOOLS_PANEL_MIN_HEIGHT, grid - panel.terminalHeight - GRID_OVERHEAD) : 0;
-        return { slots, leftBlocks, dockBlocks, hasLeft, dockPresent, dockHidden, dockVisible, bottomTools, toolsCollapsed, stacked, leftWidth, dockWidth, columns, activeTool, monitorHeight: panel.monitorHeight, dockMonitorHeight, dockMonitorMax, terminalHeight: panel.terminalHeight, terminalMax: panel.terminalMax, monitorMax: panel.monitorMax, leftRows, dockRows, mainRows, bottomToolsHeight, panel };
-      }
-      function sanitizeLayout(value) {
-        const raw = value || {};
-        const int = (n, min, max, fallback) => Number.isInteger(n) ? clamp(n, min, max) : fallback;
-        const activeTool = typeof raw.activeTool === "string" && Object.hasOwn(TOOL_MIN, raw.activeTool) ? raw.activeTool : DEFAULT_LAYOUT.activeTool;
-        return normalizeLayoutWidths({ leftWidth: int(raw.leftWidth, 240, 420, DEFAULT_LAYOUT.leftWidth), rightWidth: int(raw.rightWidth, 280, RIGHT_WIDTH_MAX, DEFAULT_LAYOUT.rightWidth), monitorHeight: int(raw.monitorHeight, 110, 640, DEFAULT_LAYOUT.monitorHeight), terminalHeight: int(raw.terminalHeight, 300, 1600, DEFAULT_LAYOUT.terminalHeight), activeTool, slots: normalizeSlots(raw.slots), toolsCollapsed: raw.toolsCollapsed === true, toolsSavedHeight: int(raw.toolsSavedHeight, 300, 1600, DEFAULT_LAYOUT.toolsSavedHeight), toolsDockWidth: int(raw.toolsDockWidth, 280, RIGHT_WIDTH_MAX, DEFAULT_LAYOUT.toolsDockWidth), dockHidden: raw.dockHidden === true }, activeTool);
+        return clean;
       }
       function normalizeBootstrap(data) {
         const warnings = [];
         const settings = { values: { ...DEFAULT_SETTINGS }, revision: 0, warnings: [] };
         if (data && data.settings && data.settings.values) { settings.revision = Number(data.settings.revision) || 0; for (const item of SETTINGS_META) { if (typeof data.settings.values[item.key] === typeof item.defaultValue) settings.values[item.key] = data.settings.values[item.key] } settings.warnings = [...(data.settings.warnings || [])]; warnings.push(...settings.warnings); }
-        const layoutWarnings = []; let layout = { ...DEFAULT_LAYOUT, slots: { ...DEFAULT_SLOTS } }; let revision = 0;
-        if (data && data.layout && data.layout.value) { revision = Number(data.layout.revision) || 0; for (const key of Object.keys(DEFAULT_LAYOUT)) { const parsed = handlers[key] ? handlers[key](data.layout.value[key]) : undefined; if (parsed !== undefined) layout[key] = parsed } layoutWarnings.push(...(data.layout.warnings || []).map(w => typeof w === "string" ? { message: w } : w)); warnings.push(...layoutWarnings); }
-        return { settings, layout: { value: normalizeLayoutWidths(layout), revision, warnings: layoutWarnings }, warnings };
+        const layoutWarnings = []; let layout = { ...DEFAULT_LAYOUT }; let revision = 0;
+        if (data?.layout?.value) {
+          revision = Number(data.layout.revision) || 0;
+          layout = sanitizeLayout(data.layout.value);
+          layoutWarnings.push(...(data.layout.warnings || []).map(w => typeof w === "string" ? { message: w } : w));
+          warnings.push(...layoutWarnings);
+        }
+        return { settings, layout: { value: layout, revision, warnings: layoutWarnings }, warnings };
       }
       const handlers = {
-        leftWidth: n => Number.isInteger(n) && n >= 240 && n <= 420 ? n : undefined,
-        rightWidth: n => Number.isInteger(n) && n >= 280 && n <= 960 ? n : undefined,
-        monitorHeight: n => Number.isInteger(n) && n >= 110 && n <= 640 ? n : undefined,
-        terminalHeight: n => Number.isInteger(n) && n >= 300 && n <= 1600 ? n : undefined,
-        activeTool: s => typeof s === "string" && Object.hasOwn(TOOL_MIN, s) ? s : undefined,
-        slots: s => validSlots(s) ? normalizeSlots(s) : undefined,
-        toolsCollapsed: b => typeof b === "boolean" ? b : undefined,
-        toolsSavedHeight: n => Number.isInteger(n) && n >= 300 && n <= 1600 ? n : undefined,
-        toolsDockWidth: n => n === null || Number.isInteger(n) && n >= 280 && n <= 960 ? n : undefined,
+        leftWidth: n => Number.isInteger(n) ? clamp(n, 180, 360) : undefined,
+        dockWidth: n => Number.isInteger(n) ? clamp(n, 280, 640) : undefined,
+        terminalHeight: n => Number.isInteger(n) ? clamp(n, 180, 1600) : undefined,
+        activeTool: id => isTool(id) ? id : undefined,
+        leftHidden: b => typeof b === "boolean" ? b : undefined,
         dockHidden: b => typeof b === "boolean" ? b : undefined,
       };
 
@@ -282,9 +167,7 @@
 .sd-dot{width:7px;height:7px;border-radius:50%;display:inline-block;background:var(--sd-muted);flex:none}.sd-dot.ok{background:var(--sd-accent);box-shadow:0 0 0 3px #24bfa822}.sd-dot.warn{background:var(--sd-warn)}
 .sd-btn{border:1px solid var(--sd-border);background:var(--sd-panel2);color:var(--sd-text);border-radius:8px;padding:7px 11px;font-size:12px;display:inline-flex;align-items:center;gap:6px;transition:background .15s,border-color .15s}.sd-btn:hover:not(:disabled){border-color:#4b6a82;background:#20344a}.sd-btn.primary{background:linear-gradient(135deg,#168d83,#1688a8);border-color:#2bbfb8;color:white}.sd-btn.ghost{background:transparent}.sd-btn.danger{border-color:#87414a;color:var(--sd-danger)}
 .sd-banner{border:1px solid #625234;background:#f0b96514;border-radius:10px;padding:9px 12px;font-size:12px;color:#f6d394;display:flex;gap:8px;align-items:flex-start}.sd-banner.error{border-color:#7f3440;color:#ffc1c7;background:#ff7d8714}
-.sd-grid{display:grid;gap:${GRID_GAP}px;flex:1;min-height:560px;align-items:stretch}.sd-grid.stacked{grid-template-columns:minmax(0,1fr)!important;min-height:0}
-.sd-grid.stacked .sd-split{display:none}.sd-grid.stacked .sd-column{min-height:0;height:auto}.sd-grid.stacked .sd-zone{min-height:200px}
-.sd-column{display:grid;min-width:0;min-height:0;gap:${GRID_GAP}px;align-items:stretch}.sd-left{grid-template-rows:var(--sd-monitor-height) auto minmax(0,1fr)}.sd-right{grid-template-rows:var(--sd-terminal-height) auto minmax(0,1fr)}
+.sd-grid{display:grid;flex:1;min-height:0;min-width:0;align-items:stretch}
 .sd-zone{border:1px solid var(--sd-border);background:linear-gradient(180deg,#ffffff03,transparent),var(--sd-panel);border-radius:12px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;transition:border-color .2s,box-shadow .2s}
 .sd-zone-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-bottom:1px solid var(--sd-border);min-height:42px;flex:none;background:#ffffff02}
 .sd-zone-title{display:flex;align-items:center;gap:8px;font-weight:620;font-size:12.5px;letter-spacing:.02em;min-width:0}.sd-zone-title svg{opacity:.8}
@@ -314,23 +197,25 @@
         splitRight: "M3 3h14v14H3zM10 3v14", splitDown: "M3 3h14v14H3zM3 10h14",
         equalize: "M3 3h14v14H3zM10 3v14M3 10h14",
         compare: "M3 7h14l-4-4M17 13H3l4 4",
+        files: "M2 5a1 1 0 0 1 1-1h5l2 2h7a1 1 0 0 1 1 1v9H2z",
+        transfers: "M6 17V3L2 7M6 3l4 4M14 3v14l4-4M14 17l-4-4",
+        processes: "M2 10h4l2-7 4 14 2-7h4",
+        network: "M8 2h4v4H8zM2 14h5v4H2zM13 14h5v4h-5zM10 6v4M4.5 14v-4h11v4",
+        commands: "M3 5l5 5-5 5M10 15h7",
+        sidebar: "M2 3h16v14H2zM7 3v14", search: "M14 8.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 1 1 11 0M13 13l4.5 4.5",
+        star: "M10 2l2.5 5.1 5.6.8-4.1 4 .97 5.6L10 14.9 5 17.5l1-5.6-4.1-4 5.6-.8z",
+        more: "M4 10h.3M10 10h.3M16 10h.3", import: "M10 2v10M6 8l4 4 4-4M3 12v5h14v-5",
       };
       const actionIcon = name => h("svg", { className:"sd-action-icon", width:16, height:16, viewBox:"0 0 20 20", fill:"none", "aria-hidden":true },
         h("path", { d:actionPaths[name], stroke:"currentColor", strokeWidth:1.7, strokeLinecap:"round", strokeLinejoin:"round" }));
       const IconGear = () => h("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true }, h("path", { d: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z", stroke: "currentColor", strokeWidth: 1.7 }), h("path", { d: "M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.55 2.55-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-3.6v-.09A1.7 1.7 0 0 0 9.65 19.35a1.7 1.7 0 0 0-1.88.34l-.06.06-2.55-2.55.06-.06A1.7 1.7 0 0 0 5.56 15a1.7 1.7 0 0 0-1.56-1.03H3.9v-3.6h.1A1.7 1.7 0 0 0 5.56 9.34a1.7 1.7 0 0 0-.34-1.88L5.16 7.4l2.55-2.55.06.06a1.7 1.7 0 0 0 1.88.34H9.7A1.7 1.7 0 0 0 10.75 3.7V3.6h3.6v.1a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.55 2.55-.06.06a1.7 1.7 0 0 0-.34 1.88v.05a1.7 1.7 0 0 0 1.56 1.03h.09v3.6h-.09A1.7 1.7 0 0 0 19.4 15Z", stroke: "currentColor", strokeWidth: 1.35, strokeLinejoin: "round" }));
 
-      function Zone({ title, subtitle, toolbar, icon, actions, className = "", bodyClass = "", children, ariaLabel, block, draggable, collapsed, dragBlock, dropActive, canDrop, onDragStart, onDragEnd, onDragOverBlock, onDragLeaveBlock, onDropBlock, onContextMenu }) {
-        const sourceOf = event => { try { const raw = event.dataTransfer?.getData("text/plain") || ""; return raw.startsWith("sd-block:") ? raw.slice(9) : null; } catch { return null; } };
-        const sectionProps = { className: "sd-zone " + className + (collapsed ? " sd-collapsed" : "") + (dropActive ? " sd-drop-target" : ""), "aria-label": ariaLabel || title, "data-block": block };
-        if (onDragOverBlock) { sectionProps.onDragOver = event => { const src = dragBlock || sourceOf(event); if (!src || !canDrop?.(src, block)) return; event.preventDefault(); try { event.dataTransfer.dropEffect = "move"; } catch {} onDragOverBlock(src, block, event); }; sectionProps.onDragLeave = event => { if (event.currentTarget.contains(event.relatedTarget)) return; onDragLeaveBlock?.(block, event); }; sectionProps.onDrop = event => { const src = dragBlock || sourceOf(event); if (!src || !canDrop?.(src, block)) return; event.preventDefault(); event.stopPropagation(); onDropBlock?.(src, block, event); }; }
-        const headProps = { className: "sd-zone-head", draggable: draggable === true, "data-block": block };
-        if (onContextMenu) headProps.onContextMenu = event => { event.preventDefault(); event.stopPropagation(); onContextMenu(event); };
-        if (draggable) { headProps.onDragStart = event => { event.stopPropagation(); try { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", "sd-block:" + block); } catch {} onDragStart?.(block, event); }; headProps.onDragEnd = event => onDragEnd?.(block, event); }
-        return h("section", sectionProps,
-          h("header", headProps, toolbar || h(React.Fragment, null,
-            h("div", { className:block === "sessions" ? "sd-zone-title sd-session-top" : "sd-zone-title" }, icon || null, h("span", { title, "aria-live":block === "sessions" ? "polite" : undefined }, title),
+      function Zone({ title, subtitle, icon, actions, className = '', bodyClass = '', children, ariaLabel, block }) {
+        return h('section', { className:'sd-zone ' + className, 'aria-label':ariaLabel || title, 'data-block':block },
+          h('header', { className:'sd-zone-head' },
+            h('div', { className:'sd-zone-title' }, icon, h('span', { title }, title),
               subtitle && h("bdi", { className:"sd-subtitle", dir:"ltr", title:subtitle }, subtitle)),
-            h("div", { className:"sd-zone-actions" }, actions))),
+            h("div", { className:"sd-zone-actions" }, actions)),
           h("div", { className:"sd-body " + bodyClass }, children));
       }
       function Empty({ title, text, children }) { return h("div", { className: "sd-empty" }, h(Icon, { size: 30 }), h("strong", null, title), h("span", null, text), children || null); }
@@ -646,20 +531,90 @@
       }
       function LoginPrompt({ request, credentialsAvailable, onCancel, onSubmit }) { const [secret, setSecret] = useState(''); const [remember, setRemember] = useState(request?.remember !== false); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const ref = useRef(null); const password = request?.kind === 'password'; useEffect(() => { if (request) { setSecret(''); setRemember(request.remember !== false); setBusy(false); setError(''); setTimeout(() => ref.current?.querySelector('input[type=password]')?.focus?.(), 0); } }, [request]); if (!request) return null; const submit = async () => { if (busy) return; if (!secret.length) { setError(password ? '请输入本次登录密码' : '请输入私钥口令'); return; } setBusy(true); setError(''); try { const result = await onSubmit(secret, remember && credentialsAvailable); if (result && result.keepOpen) { setError(result.message ? result : '认证未完成，请重试'); setSecret(''); setBusy(false); } } catch (err) { setError(err); setSecret(''); setBusy(false); } }; return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget && !busy) onCancel(); } }, h('div', { className:'sd-dialog small', role:'dialog', 'aria-modal':true, 'aria-label':password ? t('输入 SSH 密码') : t('输入私钥口令'), ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, password ? t('密码登录 · ') + request.host.name : t('私钥口令 · ') + request.host.name, h('button', { className:'sd-iconbtn', onClick:onCancel, disabled:busy, 'aria-label':t('取消登录') }, actionIcon('close'))), h('form', { className:'sd-dialog-body', onSubmit:e => { e.preventDefault(); submit(); } }, h('div', { style:{fontSize:'12px',marginBottom:'9px'} }, request.host.username + '@' + request.host.address + ':' + request.host.port), request.message ? h('div', { className:'sd-warn', role:'status' }, request.message) : null, h('label', { className:'sd-field' }, password ? t('密码（不回显已保存值）') : t('私钥口令'), h('input', { className:'sd-input', type:'password', value:secret, autoComplete:'off', 'aria-invalid':Boolean(error), onChange:e => { setSecret(e.target.value); setError(''); } })), h('label', { style:{display:'flex',gap:'6px',alignItems:'center',fontSize:'12px',marginTop:'10px'} }, h('input', { type:'checkbox', checked:remember && credentialsAvailable, disabled:!credentialsAvailable, onChange:e => setRemember(e.target.checked) }), t('连接成功后记住本次') + (password ? t('密码') : t('口令'))), h('small', { style:{display:'block',marginTop:'5px',color:'var(--sd-muted)'} }, credentialsAvailable ? t('凭据仅存入 DSH 凭据服务；取消或失败不会保存本次输入。') : t('DSH 凭据服务不可用，本次只用于当前连接，不会保存到任何本地文件。')), error ? h('div', { className:'sd-error-text', role:'alert', style:{marginTop:'8px'} }, errorText(error)) : null, h('footer', { className:'sd-dialog-foot', style:{padding:'12px 0 0',marginTop:'12px'} }, h('button', { type:'button', className:'sd-btn ghost', onClick:onCancel, disabled:busy }, t('取消')), h('button', { type:'submit', className:'sd-btn primary', disabled:busy }, busy ? t('正在连接…') : t('登录')))))); }
       function HostKeyDialog({ request, onCancel, onTrust }) { const [busy, setBusy] = useState(false); const ref = useRef(null); useEffect(() => { if (request) { setBusy(false); setTimeout(() => ref.current?.querySelector('button:not(:disabled)')?.focus?.(), 0); } }, [request]); if (!request) return null; const d = request.details || {}; const unknown = request.code === 'HOST_KEY_UNKNOWN'; const key = d.newKey || {}; const old = d.oldKey || {}; return h('div', { className:'sd-overlay2' }, h('div', { className:'sd-dialog small', role:'alertdialog', 'aria-modal':true, 'aria-label':unknown ? t('首次连接：核对主机指纹') : t('主机密钥发生变化'), ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, unknown ? t('首次连接 · 请核对主机指纹') : t('已拒绝登录 · 主机密钥发生变化')), h('div', { className:'sd-dialog-body' }, d.hopName ? h('div', { className:'sd-warn', role:'status' }, h('strong', null, t('正在校验跳板“') + d.hopName + t('”的主机密钥')), h('div', null, request.targetHost ? t('最终目标：') + request.targetHost.name + t('（') + request.targetHost.username + '@' + request.targetHost.address + ':' + request.targetHost.port + t('）。当前核对的是这一台跳板自己的身份，不是目标主机的指纹。') : t('当前核对的是这一台跳板自己的身份。'))) : null, h('div', { style:{fontSize:'12px'} }, request.host.username + '@' + request.host.address + ':' + request.host.port), unknown ? h('p', { style:{fontSize:'12px'} }, (d.hopName ? t('该跳板地址与端口首次用于此连接。') : t('这是首次连接该地址与端口。')) + t('确认信任前不会发送密码或私钥凭据。')) : h('div', { className:'sd-warn', role:'alert' }, h('strong', null, t('主机密钥与已信任记录不同。已停止连接，未发送用户凭据。')), h('div', null, t('旧指纹：')), h('div', { className:'sd-fp' }, (old.algorithm || t('未知算法')) + ' · ' + (old.fingerprint || t('无记录'))), h('div', null, t('新指纹：')), h('div', { className:'sd-fp' }, (key.algorithm || t('未知算法')) + ' · ' + (key.fingerprint || t('无记录')))), unknown ? h('div', null, h('div', { style:{fontSize:'12px',marginTop:'8px'} }, t('算法：') + (key.algorithm || t('未知'))), h('div', { className:'sd-fp', 'data-testid':'hostkey-fingerprint' }, key.fingerprint || t('未知指纹'))) : null, d.guidance ? h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, hostMessage(d.guidance)) : null, unknown ? h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, t('请通过可信渠道核对服务器指纹。信任后保存到 known_hosts，后续连接不再询问。取消不保存，也不会建立会话。')) : h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, t('此对话框不提供静默覆盖。请先核实服务器是否重装或密钥轮换；在可信处理前不要重试发送凭据。'))), h('footer', { className:'sd-dialog-foot' }, h('button', { className:'sd-btn ghost', onClick:onCancel, disabled:busy }, unknown ? t('取消，不连接') : t('关闭')), unknown ? h('button', { className:'sd-btn primary', disabled:busy, onClick:async () => { setBusy(true); try { await onTrust(); } finally { setBusy(false); } } }, busy ? t('正在信任并连接…') : t('核对无误，信任并连接')) : null))); }
-      function QuickConnect({ hosts, folders, tabs = [], onConnect, onNew, onManager, onImport, onClearRecent, onSelectTab }) {
+      const environments = { dev:'开发环境', test:'测试环境', prod:'生产环境', personal:'个人服务器' };
+      const markKey = 'shelldock.hostMarks';
+      function readMarks() {
+        try {
+          const data = JSON.parse(window.localStorage.getItem(markKey));
+          if (data && typeof data === 'object' && !Array.isArray(data)) return data;
+        } catch {}
+        return {};
+      }
+      function envName(mark) { return Object.hasOwn(environments, mark?.env) ? t(environments[mark.env]) : ''; }
+      function QuickConnect({ hosts, folders, tabs = [], marks, markHost, activeId, onConnect, onNew, onManager, onImport, onClearRecent, onSelectTab }) {
         const [query, setQuery] = useState(''); const [expanded, setExpanded] = useState({}); const [selectedKey, setSelectedKey] = useState(null); const refs = useRef({});
-        const activeHosts = hosts.filter(x => !x.deletedAt); const activeFolders = folders.filter(x => !x.deletedAt); const entries = quickEntries(hosts, query); const recent = entries.recent || []; const recentIds = new Set(recent.map(x => x.id));
+        const activeHosts = hosts.filter(x => !x.deletedAt); const activeFolders = folders.filter(x => !x.deletedAt); const entries = quickEntries(hosts, query); const recent = (entries.recent || []).slice(0, 5);
+        const favorites = activeHosts.filter(host => marks[host.id]?.favorite);
         const rows = []; const byParent = new Map(); for (const f of activeFolders) { const p = f.parentId || ''; if (!byParent.has(p)) byParent.set(p, []); byParent.get(p).push(f); } for (const list of byParent.values()) list.sort((a,b) => a.sortOrder - b.sortOrder || String(a.createdAt).localeCompare(String(b.createdAt)));
-        const childHosts = parent => activeHosts.filter(x => (x.folderId || '') === parent && !recentIds.has(x.id)).sort((a,b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || (a.sortOrder - b.sortOrder) || String(a.id).localeCompare(String(b.id)));
-        const addFolder = (f, depth, inheritedHidden = false) => { const key = 'folder:' + f.id; const hidden = inheritedHidden || recentIds.has('__never__'); rows.push({ type:'folder', key, folder:f, depth }); if (expanded[f.id]) { for (const child of (byParent.get(f.id) || [])) addFolder(child, depth + 1); for (const host of childHosts(f.id)) rows.push({ type:'host', key:'host:' + f.id + ':' + host.id, host, depth:depth + 1 }); } };
+        const childHosts = parent => activeHosts.filter(x => (x.folderId || '') === parent).sort((a,b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || (a.sortOrder - b.sortOrder) || String(a.id).localeCompare(String(b.id)));
+        const addFolder = (f, depth) => {
+          rows.push({ type:'folder', key:'folder:' + f.id, folder:f, depth });
+          if (!expanded[f.id]) return;
+          for (const child of (byParent.get(f.id) || [])) addFolder(child, depth + 1);
+          for (const host of childHosts(f.id)) rows.push({ type:'host', key:'host:' + host.id, host, depth:depth + 1 });
+        };
         const sessionMatches = entries.search ? sessionSearchMatches(tabs, query) : [];
-        if (entries.search) { for (const tab of sessionMatches) rows.push({ type:'session', key:'session:' + tab.key, tab, depth:0 }); for (const host of entries.matches) rows.push({ type:'host', key:'search:' + host.id, host, depth:0 }); } else { if (recent.length) { rows.push({ type:'label', key:'label:recent', label:t('最近连接 · ') + recent.length + ' / 30' }); for (const host of recent) rows.push({ type:'host', key:'recent:' + host.id, host, depth:0 }); } const rootOthers = childHosts(''); const rootFolders = byParent.get('') || []; if (rootOthers.length || rootFolders.length || recent.length) rows.push({ type:'label', key:'label:others', label:t('其他连接') }); for (const f of rootFolders) addFolder(f, 0); for (const host of rootOthers) rows.push({ type:'host', key:'other:' + host.id, host, depth:0 }); }
+        const addGroup = (id, label, list) => {
+          if (!list.length) return;
+          rows.push({ type:'label', key:'label:' + id, label });
+          for (const host of list) rows.push({ type:'host', key:id + ':' + host.id, host, depth:0 });
+        };
+        if (entries.search) {
+          for (const tab of sessionMatches) rows.push({ type:'session', key:'session:' + tab.key, tab, depth:0 });
+          const matches = activeHosts.filter(host => hostMatches({ ...host, note:[host.note, envName(marks[host.id]), ...folderPathNames(activeFolders, host.folderId)].join(' ') }, query));
+          addGroup('search', t('服务器'), matches);
+        } else {
+          addGroup('favorites', t('收藏'), favorites);
+          const latest = recent.filter(host => !marks[host.id]?.favorite);
+          addGroup('recent', t('最近连接 · ') + latest.length, latest);
+          const rootFolders = byParent.get('') || [];
+          const roots = childHosts('').filter(host => !marks[host.id]?.favorite && !latest.includes(host));
+          if (rootFolders.length || roots.length) rows.push({ type:'label', key:'label:others', label:t('我的服务器') });
+          for (const f of rootFolders) addFolder(f, 0);
+          for (const host of roots) rows.push({ type:'host', key:'other:' + host.id, host, depth:0 });
+        }
         const actionable = rows.filter(r => r.type !== 'label');
-        useEffect(() => { setSelectedKey(prev => actionable.some(row => row.key === prev) ? prev : (actionable[0]?.key || null)); }, [query, hosts, folders, expanded, tabs]);
+        // Changing sessions selects its host; browsing the catalog must not switch sessions.
+        const lastActive = useRef(null);
+        useEffect(() => {
+          const activeRow = !query && activeId && actionable.find(row => row.host?.id === activeId);
+          const follow = activeRow && lastActive.current !== activeId;
+          lastActive.current = activeRow ? activeId : null;
+          setSelectedKey(prev => {
+            if (follow) return activeRow.key;
+            if (actionable.some(row => row.key === prev)) return prev;
+            return activeRow?.key || actionable[0]?.key || null;
+          });
+        }, [activeId, query, hosts, folders, expanded, tabs, marks]);
         const focusKey = key => { setSelectedKey(key); setTimeout(() => { refs.current[key]?.focus?.(); refs.current[key]?.scrollIntoView?.({ block:'nearest' }); }, 0); };
         const move = delta => { if (!actionable.length) return; const i = actionable.findIndex(r => r.key === selectedKey); const n = i < 0 ? (delta > 0 ? 0 : actionable.length - 1) : Math.max(0, Math.min(actionable.length - 1, i + delta)); focusKey(actionable[n].key); };
         const activate = row => { if (!row) return; setSelectedKey(row.key); if (row.type === 'folder') { setExpanded(prev => ({ ...prev, [row.folder.id]: !prev[row.folder.id] })); } else if (row.type === 'session') { onSelectTab?.(row.tab); } else if (row.type === 'host') onConnect(row.host); };
-        return h('div', { className:'sd-quick', onKeyDown:e => { if (e.target.tagName === 'INPUT') return; if (e.key === 'ArrowDown') { e.preventDefault(); move(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); } else if (e.key === 'Home') { e.preventDefault(); focusKey(actionable[0]?.key); } else if (e.key === 'End') { e.preventDefault(); focusKey(actionable[actionable.length - 1]?.key); } } }, h('div', { className:'sd-quick-head' }, h('div', { className:'sd-quick-heading' }, h('strong', null, t('服务器')), h('button', { type:'button', className:'sd-btn ghost', onClick:onManager }, t('连接管理器'))), h('input', { className:'sd-input', type:'search', value:query, placeholder:t('搜索名称、地址、用户或备注'), title:t('支持多词搜索，不区分大小写'), 'aria-label':t('搜索连接'), onChange:e => setQuery(e.target.value), onKeyDown:e => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); move(e.key === 'ArrowDown' ? 1 : -1); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); activate(actionable.find(row => row.key === selectedKey) || actionable[0]); } else if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } } }), h('button', { className:activeHosts.length ? 'sd-btn ghost' : 'sd-btn primary', onClick:onNew }, t('新建连接')), h('button', { className:'sd-btn ghost', title:t('打开连接导入预览；先选择文件，只添加新连接'), onClick:onImport }, t('导入连接…')), recent.length && !query ? h('button', { className:'sd-btn ghost', onClick:onClearRecent, title:t('只清除 lastConnectAt，不删除主机和凭据') }, t('清空最近')) : null), rows.length === 0 && activeHosts.length === 0 ? h('div', { className:'sd-empty' }, h('strong', null, query ? t('尚无连接') : t('还没有保存的主机')), h('span', null, query ? t('当前没有可搜索的主机。请先新建或导入连接。') : t('从上方新建或导入 SSH 连接。'))) : rows.length === 0 ? h('div', { className:'sd-empty', role:'status' }, h('strong', null, query ? t('没有匹配的连接') : t('最近连接为空')), h('span', null, query ? t('没有主机匹配「') + query + t('」。搜索覆盖名称、地址、端口、用户名和备注；清空搜索可恢复列表。') : t('暂无最近连接。其余已保存主机仍在其他区，可继续使用或清空搜索。'))) : h('div', { className:'sd-quick-list', role:'listbox', 'aria-label':t('快速连接主机'), 'aria-activedescendant':selectedKey ? 'sd-q-' + selectedKey.replace(/[^a-z0-9]/gi,'-') : undefined }, rows.map(row => row.type === 'label' ? h('div', { key:row.key, className:'sd-quick-label', role:'presentation' }, row.label) : row.type === 'folder' ? h('button', { key:row.key, ref:el => { if (el) refs.current[row.key] = el; }, id:'sd-q-' + row.key.replace(/[^a-z0-9]/gi,'-'), type:'button', role:'option', 'aria-selected':selectedKey === row.key, 'aria-expanded':Boolean(expanded[row.folder.id]), className:'sd-row', 'data-selected':String(selectedKey === row.key), 'data-kind':'folder', 'data-id':row.folder.id, style:{paddingLeft:(8 + row.depth * 18) + 'px'}, onClick:() => setSelectedKey(row.key), onDoubleClick:() => setExpanded(prev => ({ ...prev, [row.folder.id]: !prev[row.folder.id] })), onKeyDown:e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setExpanded(prev => ({ ...prev, [row.folder.id]: !prev[row.folder.id] })); } } }, h('span', { 'aria-hidden':true }, expanded[row.folder.id] ? '▾' : '▸'), h('span', { className:'sd-row-main' }, row.folder.name), h('span', { className:'sd-row-meta' }, t('文件夹'))) : row.type === 'session' ? h('button', { key:row.key, ref:el => { if (el) refs.current[row.key] = el; }, id:'sd-q-' + row.key.replace(/[^a-z0-9]/gi,'-'), type:'button', role:'option', 'aria-selected':selectedKey === row.key, className:'sd-row', 'data-selected':String(selectedKey === row.key), 'data-kind':'session', 'data-id':row.tab.key, style:{paddingLeft:(8 + row.depth * 18) + 'px'}, onClick:() => { setSelectedKey(row.key); onSelectTab?.(row.tab); }, onDoubleClick:() => onSelectTab?.(row.tab), onKeyDown:e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onSelectTab?.(row.tab); } } }, h('span', { 'aria-hidden':true }, '▸'), h('span', { className:'sd-row-main' }, tabLabel(row.tab)), h('span', { className:'sd-row-meta' }, t('会话 · ') + tabPresentation(row.tab).label + (row.tab.title && row.tab.title !== tabLabel(row.tab) ? ' · ' + row.tab.title : ''))): h('button', { key:row.key, ref:el => { if (el) refs.current[row.key] = el; }, id:'sd-q-' + row.key.replace(/[^a-z0-9]/gi,'-'), type:'button', role:'option', 'aria-selected':selectedKey === row.key, className:'sd-row', 'data-selected':String(selectedKey === row.key), 'data-kind':'host', 'data-id':row.host.id, 'data-online':tabs.some(tab => tab.hostId === row.host.id && tab.status === 'connected'), title:row.host.name + ' · ' + endpoint(row.host), style:{paddingLeft:(8 + row.depth * 18) + 'px'}, onClick:() => setSelectedKey(row.key), onDoubleClick:() => onConnect(row.host), onKeyDown:e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onConnect(row.host); } } }, h('svg', { 'aria-hidden':true, width:16, height:16, viewBox:'0 0 20 20', fill:'none', stroke:'currentColor', strokeWidth:1.5 }, h('path', { d:'M2 2h16v6H2z M2 12h16v6H2z M5 5h2 M5 15h2' })), h('span', { className:'sd-row-main' }, row.host.name), h('span', { className:'sd-row-meta' }, row.host.username + '@' + row.host.address + ':' + row.host.port + (row.host.lastConnectAt ? t(' · 最近 ') + row.host.lastConnectAt.slice(0,16).replace('T',' ') : ''))))), h('div', { className:'sd-quick-help' }, t('双击或按 Enter 连接服务器')));
+        const selected = actionable.find(row => row.key === selectedKey)?.host;
+        const mark = marks[selected?.id];
+        const star = mark?.favorite ? t('取消收藏') : t('收藏');
+        const update = patch => {
+          markHost(selected.id, { ...mark, ...patch });
+          if ('favorite' in patch && !entries.search) setSelectedKey((patch.favorite ? 'favorites:' : recent.includes(selected) ? 'recent:' : 'other:') + selected.id);
+        };
+        return h('div', { className:'sd-quick', onKeyDown:e => { if (e.target.matches('input,select')) return; if (e.key === 'ArrowDown') { e.preventDefault(); move(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); } else if (e.key === 'Home') { e.preventDefault(); focusKey(actionable[0]?.key); } else if (e.key === 'End') { e.preventDefault(); focusKey(actionable[actionable.length - 1]?.key); } } },
+          h('div', { className:'sd-quick-head' },
+            h('div', { className:'sd-quick-heading' }, h('strong', null, t('服务器')),
+              h('button', { type:'button', className:'sd-iconbtn', onClick:onImport, 'aria-label':t('导入连接…'), title:t('导入连接…') }, actionIcon('import')),
+              h('button', { type:'button', className:'sd-iconbtn sd-new-host', onClick:onNew, 'aria-label':t('新建连接'), title:t('新建连接') }, actionIcon('add'))),
+            h('input', { className:'sd-input', type:'search', value:query, placeholder:t('搜索服务器或分组'), title:t('支持多词搜索，不区分大小写'), 'aria-label':t('搜索连接'), onChange:e => setQuery(e.target.value), onKeyDown:e => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); move(e.key === 'ArrowDown' ? 1 : -1); } else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); activate(actionable.find(row => row.key === selectedKey) || actionable[0]); } else if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } } })),
+          rows.length === 0 && activeHosts.length === 0 ? h('div', { className:'sd-empty' }, h('strong', null, query ? t('尚无连接') : t('还没有保存的主机')), h('span', null, query ? t('当前没有可搜索的主机。请先新建或导入连接。') : t('从上方新建或导入 SSH 连接。'))) : rows.length === 0 ? h('div', { className:'sd-empty', role:'status' }, h('strong', null, query ? t('没有匹配的连接') : t('最近连接为空')), h('span', null, query ? t('没有主机匹配「') + query + t('」。搜索覆盖名称、地址、端口、用户名和备注；清空搜索可恢复列表。') : t('暂无最近连接。其余已保存主机仍在其他区，可继续使用或清空搜索。'))) : h('div', { className:'sd-quick-list', role:'listbox', 'aria-label':t('快速连接主机'), 'aria-activedescendant':selectedKey ? 'sd-q-' + selectedKey.replace(/[^a-z0-9]/gi,'-') : undefined }, rows.map(row => row.type === 'label' ? h('div', { key:row.key, className:'sd-quick-label', role:'presentation' }, row.label) :
+            row.type === 'folder' ? h('button', { key:row.key, ref:el => { if (el) refs.current[row.key] = el; else delete refs.current[row.key]; }, id:'sd-q-' + row.key.replace(/[^a-z0-9]/gi,'-'), type:'button', role:'option', 'aria-selected':selectedKey === row.key, 'aria-expanded':Boolean(expanded[row.folder.id]), className:'sd-row', 'data-selected':String(selectedKey === row.key), 'data-kind':'folder', 'data-id':row.folder.id, style:{paddingLeft:(8 + Math.min(row.depth, 4) * 12) + 'px'}, onClick:() => setSelectedKey(row.key), onDoubleClick:() => setExpanded(prev => ({ ...prev, [row.folder.id]: !prev[row.folder.id] })), onKeyDown:e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setExpanded(prev => ({ ...prev, [row.folder.id]: !prev[row.folder.id] })); } } }, h('span', { 'aria-hidden':true }, expanded[row.folder.id] ? '▾' : '▸'), h('span', { className:'sd-row-main' }, row.folder.name), h('span', { className:'sd-row-meta' }, t('文件夹'))) :
+            row.type === 'session' ? h('button', { key:row.key, ref:el => { if (el) refs.current[row.key] = el; else delete refs.current[row.key]; }, id:'sd-q-' + row.key.replace(/[^a-z0-9]/gi,'-'), type:'button', role:'option', 'aria-selected':selectedKey === row.key, className:'sd-row', 'data-selected':String(selectedKey === row.key), 'data-kind':'session', 'data-id':row.tab.key, style:{paddingLeft:(8 + Math.min(row.depth, 4) * 12) + 'px'}, onClick:() => { setSelectedKey(row.key); onSelectTab?.(row.tab); }, onDoubleClick:() => onSelectTab?.(row.tab), onKeyDown:e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onSelectTab?.(row.tab); } } }, h('span', { 'aria-hidden':true }, '▸'), h('span', { className:'sd-row-main' }, tabLabel(row.tab)), h('span', { className:'sd-row-meta' }, t('会话 · ') + tabPresentation(row.tab).label + (row.tab.title && row.tab.title !== tabLabel(row.tab) ? ' · ' + row.tab.title : ''))) :
+            h('button', { key:row.key, ref:el => { if (el) refs.current[row.key] = el; else delete refs.current[row.key]; }, id:'sd-q-' + row.key.replace(/[^a-z0-9]/gi,'-'), type:'button', role:'option', 'aria-selected':selectedKey === row.key, className:'sd-row', 'data-selected':String(selectedKey === row.key), 'data-kind':'host', 'data-id':row.host.id, 'data-current':row.host.id === activeId, 'data-online':tabs.some(tab => tab.hostId === row.host.id && tab.status === 'connected'), title:[row.host.name, endpoint(row.host), envName(marks[row.host.id])].filter(Boolean).join(' · '), style:{paddingLeft:(8 + Math.min(row.depth, 4) * 12) + 'px'}, onClick:() => setSelectedKey(row.key), onDoubleClick:() => onConnect(row.host), onKeyDown:e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onConnect(row.host); } } }, h('svg', { 'aria-hidden':true, width:16, height:16, viewBox:'0 0 20 20', fill:'none', stroke:'currentColor', strokeWidth:1.5 }, h('path', { d:'M2 2h16v6H2z M2 12h16v6H2z M5 5h2 M5 15h2' })), h('span', { className:'sd-row-main' }, row.host.name, envName(marks[row.host.id]) && h('small', { className:'qh-env', 'data-env':marks[row.host.id].env }, envName(marks[row.host.id]))), h('span', { className:'sd-row-meta' }, row.host.username + '@' + row.host.address + ':' + row.host.port)))),
+          selected && h('div', { className:'qh-mark', role:'group', 'aria-label':selected.name },
+            h('span', { className:'qh-mark-host', title:endpoint(selected) }, selected.name),
+            h('button', { className:'sd-iconbtn', type:'button', title:star + ' · ' + selected.name, 'aria-label':star + ' · ' + selected.name, 'aria-pressed':!!mark?.favorite, onClick:() => update({ favorite:!mark?.favorite }) }, actionIcon('star')),
+            h('select', { className:'sd-input', 'aria-label':t('环境标识') + ' · ' + selected.name, value:mark?.env || '', onChange:e => update({ env:e.target.value }) },
+              h('option', { value:'' }, t('环境标识')), Object.entries(environments).map(([key, label]) => h('option', { key, value:key }, t(label))))),
+          h('div', { className:'sd-quick-help' }, t('双击或按 Enter 连接服务器')),
+          h('div', { className:'qh-servers-foot' },
+            h('button', { type:'button', className:'sd-btn ghost', onClick:onManager }, t('连接管理器')),
+            recent.length && !query ? h('button', { type:'button', className:'sd-btn ghost', onClick:onClearRecent, title:t('只清除 lastConnectAt，不删除主机和凭据') }, t('清空最近')) : null));
       }
       const MANAGER_COLUMNS = [['name','名称'],['address','地址'],['port','端口'],['username','用户名'],['note','备注']];
       function ConnectionManager({ catalog, includeDeleted, onToggleDeleted, onRefresh, onConnect, onEdit, onCopy, onNewHost, onNewFolder, onRenameFolder, onDeleteHost, onDeleteFolder, onMove, onImport, onOpenVault, closeAfterConnect, onToggleCloseAfter, onClose }) {
@@ -750,8 +705,8 @@
           const terminalId = cache?.channel?.sessionId === tab.sessionId ? cache.channel.terminalId || null : null;
           const blocked = ids.length > 1 && !terminalId;
           const route = ids.length > 1 ? t('分屏 {0}', ids.indexOf(paneId) + 1) : terminalId ? t('交互终端') : t('独立执行通道');
-          const detail = endpoint(tab) + ' · ' + route;
-          return { sessionId:tab.sessionId, label:tabLabel(tab), detail, paneId, terminalId, blocked };
+          const detail = [tab.environment, endpoint(tab), route].filter(Boolean).join(' · ');
+          return { sessionId:tab.sessionId, label:tab.environment ? '[' + tab.environment + '] ' + tabLabel(tab) : tabLabel(tab), detail, paneId, terminalId, blocked };
         });
       }
       // A preview is an exact allowlist, not a request to enumerate sessions again.
@@ -904,8 +859,8 @@
         };
         const renderPane = (paneId, grow) => {
           const cache = cacheFor(paneId); const focused = paneId === activeId; const index = ids.indexOf(paneId) + 1; const paneSession = { ...tab, screenCache:cache, paneId };
-          return h('div', { key:paneId, className:'sd-pane' + (focused ? ' sd-pane-focused' : ''), 'data-pane-id':paneId, 'data-focused':String(focused), 'data-max-hidden': maximize && !focused ? 'true' : undefined, role:'group', 'aria-label':t('分屏 ') + index + ' · ' + label + (focused ? t(' · 焦点') : ''), style:{ flex:grow + ' 1 0%' }, onPointerDownCapture:() => { if (!focused) actions.focusPane(tab.key, paneId); } },
-            h('div', { className:'sd-pane-head' },
+          return h('div', { key:paneId, className:'sd-pane' + (ids.length === 1 ? ' sd-pane-single' : '') + (focused ? ' sd-pane-focused' : ''), 'data-pane-id':paneId, 'data-focused':String(focused), 'data-max-hidden': maximize && !focused ? 'true' : undefined, role:'group', 'aria-label':t('分屏 ') + index + ' · ' + label + (focused ? t(' · 焦点') : ''), style:{ flex:grow + ' 1 0%' }, onPointerDownCapture:() => { if (!focused) actions.focusPane(tab.key, paneId); } },
+            ids.length > 1 && h('div', { className:'sd-pane-head' },
               h('span', { className:'sd-pane-drag-handle', 'data-pane-drag':paneId, title:t('拖动到另一分屏的左/右/上/下方重排'), role:'button', 'aria-label':t('拖动分屏 ') + (index) + t(' 重新排列'), tabIndex:-1, onPointerDown:ev => startMove(ev, paneId) }, '⋮⋮'),
               h('span', { className:'sd-pane-label' }, t('分屏 ') + index + (focused ? t(' · 焦点') : '')),
               h('span', { className:'sd-pane-head-spacer' }),
@@ -945,20 +900,7 @@
         const [draggingKey, setDraggingKey] = React.useState(null); const [drop, setDrop] = React.useState(null);
         const [renaming, setRenaming] = React.useState(null); const renameInputRef = React.useRef(null); const renameSettled = React.useRef(false);
         const order = tabs.map(tab => tab.key).join('|');
-        React.useLayoutEffect(() => {
-          const list = listRef.current;
-          const row = list?.querySelector('.sd-tab-selected');
-          if (!row) return;
-          const update = () => {
-            list.style.setProperty('--sd-current-y', row.offsetTop + 'px');
-            list.style.setProperty('--sd-current-h', row.offsetHeight + 'px');
-          };
-          update();
-          if (typeof ResizeObserver === 'undefined') return;
-          const observer = new ResizeObserver(update);
-          list.querySelectorAll('.sd-session-tab').forEach(el => observer.observe(el));
-          return () => observer.disconnect();
-        }, [activeTab, order]);
+
         const stopAutoScroll = () => { edgeRef.current = 0; if (rafRef.current && typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(rafRef.current); rafRef.current = 0; };
         const clearDrag = () => { stopAutoScroll(); dragKeyRef.current = null; dropRef.current = null; edgeRef.current = 0; setDraggingKey(null); setDrop(null); try { listRef.current?.classList.remove('sd-tab-auto-scrolling'); } catch {} };
         const beginRename = tab => { if (!tab || tab.status === 'empty') return; renameSettled.current = false; setRenaming({ key: tab.key, draft: tabLabel(tab) }); };
@@ -968,9 +910,9 @@
         const autoScroll = () => {
           const el = listRef.current; const direction = edgeRef.current;
           if (!el || !direction) { rafRef.current = 0; return; }
-          const max = Math.max(0, el.scrollHeight - el.clientHeight); const previous = el.scrollTop;
-          el.scrollTop = Math.max(0, Math.min(max, previous + direction * 12));
-          if (el.scrollTop === previous || el.scrollTop <= 0 || el.scrollTop >= max) { edgeRef.current = 0; rafRef.current = 0; try { el.classList.remove('sd-tab-auto-scrolling'); } catch {} return; }
+          const max = Math.max(0, el.scrollWidth - el.clientWidth); const previous = el.scrollLeft;
+          el.scrollLeft = Math.max(0, Math.min(max, previous + direction * 12));
+          if (el.scrollLeft === previous || el.scrollLeft <= 0 || el.scrollLeft >= max) { edgeRef.current = 0; rafRef.current = 0; try { el.classList.remove('sd-tab-auto-scrolling'); } catch {} return; }
           rafRef.current = window.requestAnimationFrame(autoScroll);
         };
         React.useEffect(() => () => { if (rafRef.current && typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(rafRef.current); }, []);
@@ -978,9 +920,9 @@
           const list = listRef.current; const selected = list?.querySelector('.sd-session-tab[data-selected=true]');
           if (!selected) return;
           const reveal = () => {
-            const top = selected.offsetTop; const bottom = top + selected.offsetHeight;
-            if (top < list.scrollTop) list.scrollTop = top - 3;
-            else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight + 3;
+            const left = selected.offsetLeft; const right = left + selected.offsetWidth;
+            if (left < list.scrollLeft) list.scrollLeft = left - 3;
+            else if (right > list.scrollLeft + list.clientWidth) list.scrollLeft = right - list.clientWidth + 3;
           };
           reveal();
           if (typeof ResizeObserver === 'undefined') return;
@@ -995,28 +937,38 @@
           if (!dragKeyRef.current) return;
           event.preventDefault(); try { event.dataTransfer.dropEffect = 'move'; } catch {}
           const list = listRef.current;
-          if (list) { const box = list.getBoundingClientRect(); const direction = event.clientY < box.top + 32 ? -1 : event.clientY > box.bottom - 32 ? 1 : 0; edgeRef.current = direction; if (direction) { list.classList.add('sd-tab-auto-scrolling'); if (!rafRef.current && typeof window.requestAnimationFrame === 'function') rafRef.current = window.requestAnimationFrame(autoScroll); } else { if (rafRef.current && typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(rafRef.current); rafRef.current = 0; list.classList.remove('sd-tab-auto-scrolling'); } }
+          if (list) { const box = list.getBoundingClientRect(); const direction = event.clientX < box.left + 32 ? -1 : event.clientX > box.right - 32 ? 1 : 0; edgeRef.current = direction; if (direction) { list.classList.add('sd-tab-auto-scrolling'); if (!rafRef.current && typeof window.requestAnimationFrame === 'function') rafRef.current = window.requestAnimationFrame(autoScroll); } else { if (rafRef.current && typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(rafRef.current); rafRef.current = 0; list.classList.remove('sd-tab-auto-scrolling'); } }
           if (tab.key === dragKeyRef.current) { dropRef.current = null; setDrop(null); try { event.dataTransfer.dropEffect = 'none'; } catch {} return; }
-          const rect = event.currentTarget.getBoundingClientRect(); const edge = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+          const rect = event.currentTarget.getBoundingClientRect(); const edge = event.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
           if (dropRef.current?.key !== tab.key || dropRef.current?.edge !== edge) { const nextDrop = { key:tab.key, edge }; dropRef.current = nextDrop; setDrop(nextDrop); }
         };
         const dropOnRow = (event, tab) => {
-          event.preventDefault(); event.stopPropagation(); const source = dragKeyRef.current || ''; const rect = event.currentTarget.getBoundingClientRect(); const edge = event.clientY < rect.top + rect.height / 2 ? 'before' : 'after'; const target = source && tab.key !== source ? { key:tab.key, edge } : null;
+          event.preventDefault(); event.stopPropagation(); const source = dragKeyRef.current || ''; const rect = event.currentTarget.getBoundingClientRect(); const edge = event.clientX < rect.left + rect.width / 2 ? 'before' : 'after'; const target = source && tab.key !== source ? { key:tab.key, edge } : null;
           if (source && target) onReorder(source, target.key, target.edge);
           clearDrag();
         };
-        return h('div', { ref:listRef, onDragLeave:e => { if (!e.currentTarget.contains(e.relatedTarget)) { stopAutoScroll(); setDrop(null); dropRef.current = null; } }, onContextMenu:event => { if (event.target.closest('.sd-session-tab') || renaming) return; event.preventDefault(); onOpenBlankMenu?.({ x:event.clientX, y:event.clientY }); }, className:'sd-list sd-tabs-list', role:'tablist', 'aria-label':t('本窗口会话标签'), 'aria-orientation':'vertical' }, [tabs.map(tab => {
+        return h('div', { ref:listRef, onDragLeave:e => { if (!e.currentTarget.contains(e.relatedTarget)) { stopAutoScroll(); setDrop(null); dropRef.current = null; } }, onContextMenu:event => { if (event.target.closest('.sd-session-tab') || renaming) return; event.preventDefault(); onOpenBlankMenu?.({ x:event.clientX, y:event.clientY }); }, className:'sd-list sd-tabs-list', onWheel:event => {
+          const list = event.currentTarget;
+          if (!event.ctrlKey && !event.shiftKey && !event.deltaX && list.scrollWidth > list.clientWidth) list.scrollLeft += event.deltaY;
+        }, role:'tablist', 'aria-label':t('本窗口会话标签'), 'aria-orientation':'horizontal', onKeyDown:event => {
+          if (renaming || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+          const buttons = Array.from(listRef.current.querySelectorAll('[role=tab]'));
+          const index = buttons.indexOf(event.target); if (index < 0) return;
+          event.preventDefault();
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+          buttons[next].focus(); buttons[next].click();
+        } }, [tabs.map(tab => {
           const presentation = tabPresentation(tab); const label = tabLabel(tab); const selected = tab.key === activeTab; const dropClass = drop?.key === tab.key ? ' sd-drop-' + drop.edge : '';
-          const closeLabel = tab.status === 'connected' && countPaneLeaves(tab.paneLayout) > 1 ? t('关闭当前分屏') : t('关闭会话标签');
+          const closeLabel = t('关闭会话标签');
           const context = (x, y, trigger) => { if (tab.status === 'empty') return; onOpenMenu(tab, { x, y }, trigger); };
           return h('div', { key:tab.key, className:'sd-session-tab sd-session-row sd-tab-status-' + presentation.tone + (selected ? ' sd-tab-selected' : '') + (draggingKey === tab.key ? ' sd-tab-dragging' : '') + dropClass, 'data-tab-key':tab.key, 'data-tab-status':tab.status, 'data-selected':String(selected), draggable:renaming?.key !== tab.key, onDragStart:event => { if (renaming) { event.preventDefault(); return; } beginDrag(event, tab); }, onDragOver:event => { if (!renaming) dragOverRow(event, tab); }, onDrop:event => { if (!renaming) dropOnRow(event, tab); }, onDragEnd:clearDrag, onContextMenu:event => { if (tab.status === 'empty' || renaming) return; event.preventDefault(); context(event.clientX, event.clientY, event.currentTarget.querySelector('[role=tab]')); }, onKeyDown:event => { if (renaming || (event.target && event.target.closest && event.target.closest('.sd-tab-rename-input'))) return; if (event.key === 'F2' && tab.status !== 'empty') { event.preventDefault(); event.stopPropagation(); beginRename(tab); return; } if (((event.shiftKey && event.key === 'F10') || event.key === 'ContextMenu') && tab.status !== 'empty') { event.preventDefault(); const trigger = event.currentTarget.querySelector('[role=tab]'); const box = trigger.getBoundingClientRect(); context(box.left + 28, box.bottom, trigger); } } },
-            h('span', { className:'sd-drag-handle', 'aria-hidden':true, title:t('拖动排序') }, '⋮⋮'),
+
             renaming?.key === tab.key ? h('input', { key:'rename', ref:renameInputRef, className:'sd-input sd-tab-rename-input', type:'text', value:renaming.draft, maxLength:120, spellCheck:false, autoComplete:'off', 'aria-label':t('重命名会话 ') + label, 'data-tab-rename':tab.key, onClick:event => event.stopPropagation(), onDoubleClick:event => event.stopPropagation(), onChange:event => { const value = event.target.value.replace(/[\r\n]+/g, ''); setRenaming(prev => prev ? { ...prev, draft:value } : prev); }, onKeyDown:event => { event.stopPropagation(); if (event.nativeEvent?.isComposing || event.keyCode === 229) return; if (event.key === 'Enter') { event.preventDefault(); finishRename(true); } else if (event.key === 'Escape') { event.preventDefault(); finishRename(false); } }, onBlur:() => finishRename(false) }) :
-            h('button', { type:'button', role:'tab', 'aria-selected':selected, className:'sd-session-tab-main', 'aria-label':tab.status === 'empty' ? presentation.label : label + ' · ' + presentation.label + (tab.unread ? t('，未读') : ''), title:tab.status === 'failed' ? (hostMessage(tab.rawError) || tab.error || t('连接失败，可右键重新连接')) : tab.status === 'disconnected' ? t('连接已断开，可右键重新连接') : [label, endpoint(tab), presentation.label].filter(Boolean).join(' · '), onClick:() => onSelect(tab) },
+            h('button', { type:'button', role:'tab', tabIndex:selected ? 0 : -1, 'aria-selected':selected, className:'sd-session-tab-main', 'aria-label':tab.status === 'empty' ? presentation.label : label + ' · ' + presentation.label + (tab.unread ? t('，未读') : ''), title:tab.status === 'failed' ? (hostMessage(tab.rawError) || tab.error || t('连接失败，可右键重新连接')) : tab.status === 'disconnected' ? t('连接已断开，可右键重新连接') : [label, endpoint(tab), presentation.label].filter(Boolean).join(' · '), onClick:() => onSelect(tab) },
               h('span', { className:'sd-state-dot sd-state-' + presentation.tone, 'data-tab-dot':tab.status, 'aria-hidden':'true' }),
-              tab.status !== 'empty' && h('span', { className:'sd-tab-identity' }, h('span', { className:'sd-tab-label' }, label), endpoint(tab) && h('bdi', { className:'sd-tab-endpoint', dir:'ltr' }, endpoint(tab))),
-              h('span', { className:'sd-state-label' + (tab.status === 'connected' ? ' sd-sr-only' : '') }, presentation.label),
-              tab.status !== 'empty' && tab.paneLayout && countPaneLeaves(tab.paneLayout) > 1 ? h('span', { className:'sd-pane-count', 'data-pane-count':countPaneLeaves(tab.paneLayout), title:t('终端分屏数 ') + countPaneLeaves(tab.paneLayout), 'aria-label':t('分屏数 ') + countPaneLeaves(tab.paneLayout) }, '▦ ' + countPaneLeaves(tab.paneLayout)) : null,
+              h('span', { className:'sd-tab-label' }, tab.status === 'empty' ? t('快速连接') : label),
+              tab.status !== 'empty' && h('span', { className:'sd-state-label sd-sr-only' }, presentation.label),
+              tab.status !== 'empty' && tab.paneLayout && countPaneLeaves(tab.paneLayout) > 1 ? h('span', { className:'sd-pane-count', 'data-pane-count':countPaneLeaves(tab.paneLayout), title:t('终端分屏数 ') + countPaneLeaves(tab.paneLayout), 'aria-label':t('分屏数 ') + countPaneLeaves(tab.paneLayout) }, countPaneLeaves(tab.paneLayout)) : null,
               attention.has(tab.sessionId) && h('span', { className:'sd-attention', title:t('外部编辑需要处理') }, '!'),
               tab.unread ? h('span', { className:'sd-unread', title:tab.status === 'connected' ? t('后台新标签，未读，已完成连接') : t('后台新标签，未读，正在连接'), 'aria-label':(tab.status === 'connected' ? t('后台新标签，未读，已完成连接') : t('后台新标签，未读，正在连接')) }, '●') : null),
             tab.key !== activeTab && tab.status === 'connected' && activeSession?.status === 'connected' ? h('button', { type:'button', className:'sd-iconbtn sd-tab-split', title:splitTab === tab.key ? t('取消与当前终端分屏') : t('与当前终端分屏对比'), 'aria-label':(splitTab === tab.key ? t('取消与当前终端分屏 ') : t('与当前终端分屏对比 ')) + label, 'aria-pressed':splitTab === tab.key, style:splitTab === tab.key ? { color:'var(--sd-accent)', borderColor:'var(--sd-accent)' } : null, onClick:() => onToggleSplit(tab) }, actionIcon('compare')) : null,
@@ -1070,49 +1022,10 @@
           item('close', t('关闭'), true, '', onRemove)
         );
       }
-      function PanelContextMenu({ menu, layout, dockPresent, maximized, onMove, onClose, onToggleCollapsed, onToggleHide, onMaximize, onOpenLayout }) {
-        const menuRef = React.useRef(null);
-        React.useEffect(() => {
-          const onPointer = event => { if (!menuRef.current?.contains(event.target)) onClose(); };
-          const onKey = event => {
-            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); return; }
-            const items = Array.from(menuRef.current?.querySelectorAll("button[role=menuitem]:not([disabled])") || []); if (!items.length) return; const at = items.indexOf(document.activeElement);
-            let next = -1; if (event.key === "ArrowDown") next = (at + 1 + items.length) % items.length; else if (event.key === "ArrowUp") next = (at - 1 + items.length) % items.length; else if (event.key === "Home") next = 0; else if (event.key === "End") next = items.length - 1;
-            if (next >= 0) { event.preventDefault(); event.stopPropagation(); items[next].focus(); }
-          };
-          document.addEventListener("mousedown", onPointer, true); document.addEventListener("keydown", onKey, true);
-          const first = menuRef.current?.querySelector("button[role=menuitem]:not([disabled])"); try { first?.focus?.({ preventScroll: true }); } catch {}
-          return () => { document.removeEventListener("mousedown", onPointer, true); document.removeEventListener("keydown", onKey, true); };
-        }, [menu.block, menu.x, menu.y]);
-        const x = Math.max(6, Math.min(menu.x, (window.innerWidth || 1024) - 244)); const y = Math.max(6, Math.min(menu.y, (window.innerHeight || 768) - 360));
-        const block = menu.block; const current = layout.slots[block]; const legal = BLOCK_SLOTS[block] || [];
-        const item = (key, action, text, enabled, why, handler, extra = {}) => h("button", { key, type: "button", role: "menuitem", "data-menu-action": action, disabled: !enabled, title: enabled ? undefined : why, ...extra, onClick: () => { onClose(); handler(); } }, text);
-        return h("div", { ref: menuRef, className: "sd-tab-menu sd-panel-menu", role: "menu", "aria-label": t(BLOCK_LABELS[block]) + t("面板操作"), "data-panel-menu": block, style: { position: "fixed", left: x + "px", top: y + "px", zIndex: 10130 } },
-          h("div", { className: "sd-menu-caption", role: "presentation" }, t(BLOCK_LABELS[block]) + t(" · 移到")),
-          SLOT_IDS.map(slot => item("slot-" + slot, "move-" + slot, t("移到") + t(SLOT_LABELS[slot]) + (slot === current ? t("（当前位置）") : ""), legal.includes(slot) && slot !== current && moveBlock(layout, block, slot).ok, !legal.includes(slot) ? t("这个面板不能放在此处") : slot === current ? t("已在这个位置") : t("目标位置无法交换或没有可接纳的可用空位"), () => onMove(slot), { "data-move-target": slot, "aria-current": slot === current ? "true" : undefined })),
-          h("div", { className: "sd-menu-sep", role: "separator" }),
-          block === "tools" ? item("collapse", "collapse-tools", layout.toolsCollapsed ? t("展开工具面板") : t("收起工具面板"), !maximized, t("放大或全屏时不能收起面板"), onToggleCollapsed, { "data-menu-action": "collapse-tools" }) : null,
-          (block === "tools" && (current === "rt" || current === "rb")) || dockPresent ? item("hide", "hide-dock", layout.dockHidden ? t("显示右侧栏") : t("隐藏右侧栏"), dockPresent && !maximized, t("右侧栏当前没有停靠内容"), onToggleHide, { "data-menu-action": "hide-dock" }) : null,
-          block === "tools" ? item("max", "maximize", maximized ? t("还原面板") : t("放大面板"), true, "", onMaximize, { "data-menu-action": "maximize" }) : null,
-          item("layout", "open-layout", t("布局与尺寸…"), true, "", onOpenLayout, { "data-menu-action": "open-layout" })
-        );
-      }
-      function PresetMap({ slots }) {
-        const bottom = slots.tools === "bottom";
-        const right = bottom && slots.monitor !== "rt" ? 60 : 45;
-        const rect = (key, x, y, width, height, opacity) => h("rect", { key, x, y, width, height, rx:1.5, fill:"currentColor", opacity });
-        const blocks = [rect("term", 16, 1, right-17, bottom ? 18 : 30, .85)];
-        for (const [block, slot] of Object.entries(slots)) {
-          if (slot === "bottom") { blocks.push(rect(block, 16, 21, right-17, 10, .48)); continue; }
-          const pair = Object.values(slots).filter(pos => pos[0] === slot[0]).length > 1;
-          blocks.push(rect(block, slot[0] === "l" ? 1 : 46, pair && slot[1] === "b" ? 17 : 1, 13, pair ? 14 : 30, block === "monitor" ? .28 : .55));
-        }
-        return h("svg", { className:"sd-preset-map", viewBox:"0 0 60 32", "aria-hidden":true }, blocks);
-      }
 
       function Workbench({ ctx }) {
         const [boot, setBoot] = useState({ phase: "loading", error: "", data: null });
-        const [layoutState, setLayoutState] = useState({ value: { ...DEFAULT_LAYOUT, slots: { ...DEFAULT_SLOTS } }, revision: 0, warnings: [] });
+        const [layoutState, setLayoutState] = useState({ value: { ...DEFAULT_LAYOUT }, revision: 0, warnings: [] });
         const [settingsSnap, setSettingsSnap] = useState(() => ({ values: { ...DEFAULT_SETTINGS, ...i18n.readDisplayModes(window) }, revision: 0, warnings: [] }));
         const languageMode = settingsSnap.values["general.language"];
         const appearance = settingsSnap.values["general.appearance"];
@@ -1150,7 +1063,7 @@
         }, [popover]);
         const [settingsOpen, setSettingsOpen] = useState(false);
         const [storageOpen, setStorageOpen] = useState(false);
-        const [monitorStatus, setMonitorStatus] = useState({ active: false, get label() { return t("监控未连接，无遥测数据"); } });
+        const [, setMonitorStatus] = useState({ active: false, get label() { return t("监控未连接，无遥测数据"); } });
         const [settingsGroup, setSettingsGroup] = useState("general");
         const [toast, setToast] = useState(null);
         const [saveState, setSaveState] = useState("idle");
@@ -1159,9 +1072,16 @@
         const [paneMaxByTab, setPaneMaxByTab] = useState({});
         const [paneCwdTick, setPaneCwdTick] = useState(0);
         const [terminalFullscreen, setTerminalFullscreen] = useState(false);
-        const [panelMenu, setPanelMenu] = useState(null);
-        const [dragBlock, setDragBlock] = useState(null);
-        const [dropBlock, setDropBlock] = useState(null);
+        const [drawer, setDrawer] = useState(false);
+        const [peek, setPeek] = useState(false);
+        const [palette, setPalette] = useState(false);
+        const [marks, setMarks] = useState(readMarks);
+        useEffect(() => {
+          const sync = event => { if (event.key === markKey || event.key === null) setMarks(readMarks()); };
+          window.addEventListener('storage', sync);
+          return () => window.removeEventListener('storage', sync);
+        }, []);
+        useEffect(() => { setDrawer(false); setPeek(false); }, [viewport >= 960, viewport >= 1280, viewport >= 640]);
         const [commandInsert, setCommandInsert] = useState(null);
         const commandNonce = useRef(0);
         const [tabs, setTabsRaw] = useState(() => windowShellState.tabs); const tabsRef = useRef(windowShellState.tabs); const [activeTab, setActiveTabRaw] = useState(() => windowShellState.activeTab); const activeTabRef = useRef(windowShellState.activeTab);
@@ -1190,7 +1110,7 @@
         const [nameDialog, setNameDialog] = useState(null); const [moveDialog, setMoveDialog] = useState(null); const [includeDeleted, setIncludeDeleted] = useState(false); const [capabilityNotice, setCapabilityNotice] = useState(null); const [importOpen, setImportOpen] = useState(false); const openImportNotice = () => setImportOpen(true); const openVaultNotice = () => setCapabilityNotice({ get title() { return t('托管密钥库尚未接入'); }, get message() { return t('当前可在连接编辑器的“认证”分区直接指定本机私钥文件。当前版本不包含独立的托管密钥库，不会复制私钥或创建密钥条目。'); } });
         const [closeAfter, setCloseAfter] = useState(() => { try { return window.localStorage.getItem(MANAGER_CLOSE_KEY) === '1'; } catch { return false; } });
         const [confirmRequest, setConfirmRequest] = useState(null);
-        const stageRef = useRef(null); const rootRef = useRef(null); const dragCleanup = useRef(null); const gearRef = useRef(null); const layoutTimer = useRef(null); const toastTimer = useRef(null); const settingsRef = useRef(settingsSnap); const committedLayout = useRef(layoutState); const dragRef = useRef(null); const revisionRef = useRef(0); const layoutRef = useRef(layoutState); const layoutGen = useRef(0); const layoutDirty = useRef(false); const layoutInFlight = useRef(false); const broadcastRef = useRef(null); const catalogBroadcastRef = useRef(null); const catalogInstanceId = useRef(typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : 'window-' + Math.random());
+        const stageRef = useRef(null); const rootRef = useRef(null); const dragCleanup = useRef(null); const layoutTimer = useRef(null); const toastTimer = useRef(null); const settingsRef = useRef(settingsSnap); const committedLayout = useRef(layoutState); const revisionRef = useRef(0); const layoutRef = useRef(layoutState); const layoutGen = useRef(0); const layoutDirty = useRef(false); const layoutInFlight = useRef(false); const broadcastRef = useRef(null); const catalogBroadcastRef = useRef(null); const catalogInstanceId = useRef(typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : 'window-' + Math.random());
         useEffect(() => { settingsRef.current = settingsSnap; }, [settingsSnap]); useEffect(() => { revisionRef.current = layoutState.revision; }, [layoutState.revision]);
         const notify = useCallback((text, kind = "") => { setToast({ kind, get text() { return typeof text === "function" ? text() : text; } }); clearTimeout(toastTimer.current); toastTimer.current = setTimeout(() => setToast(null), 5000); }, []);
         useEffect(() => { const onUnload = event => { const snap = settingsRef.current.values; if (!snap["layout.confirmCloseWindow"]) return; if (!tabsRef.current.some(isActiveSession)) return; event.preventDefault(); event.returnValue = ""; return ""; }; window.addEventListener("beforeunload", onUnload); return () => window.removeEventListener("beforeunload", onUnload); }, []);
@@ -1203,36 +1123,51 @@
         const updateLayout = useCallback(nextOrFn => { const value = typeof nextOrFn === "function" ? nextOrFn(layoutRef.current.value) : nextOrFn; const clean = sanitizeLayout(value); layoutGen.current += 1; layoutDirty.current = true; layoutRef.current = { ...layoutRef.current, ...committedLayout.current, value: clean }; setLayoutState(prev => ({ ...prev, value: clean })); setSaveState("saving"); clearTimeout(layoutTimer.current); layoutTimer.current = setTimeout(() => { layoutTimer.current = null; persistLayout(); }, 320); }, [persistLayout]);
         const resetKey = key => updateLayout(prev => ({ ...prev, [key]: DEFAULT_LAYOUT[key] }));
         const exitBrowserFullscreen = () => { try { if (document.fullscreenElement) { const pending = document.exitFullscreen?.(); pending?.catch?.(() => {}); } } catch {} };
-        const toggleTerminalFullscreen = () => { const next = !terminalFullscreen; setTerminalFullscreen(next); setPanelMenu(null); setPopover(null); try { if (next) { const pending = document.documentElement.requestFullscreen?.(); pending?.catch?.(() => {}); } else exitBrowserFullscreen(); } catch {} };
-        const applySlots = (slots, options = {}) => { const next = normalizeSlots(slots); updateLayout(prev => ({ ...prev, slots: next, ...(options.revealDock ? { dockHidden: false } : {}) })); };
-        const applyMove = (block, target) => { const res = moveBlock(layoutRef.current.value, block, target); if (!res.ok) { notify(() => res.reason || t("不能移动到这个位置"), "error"); setPanelMenu(null); return res; } if (res.changed) applySlots(res.slots, { revealDock: target === "rt" || target === "rb" }); setPanelMenu(null); setDropBlock(null); return res; };
-        const openPanelMenu = (block, event) => { const rect = event.currentTarget?.getBoundingClientRect?.(); const x = event.clientX || (rect ? rect.left + 24 : 24); const y = event.clientY || (rect ? rect.top + 24 : 24); setPanelMenu({ block, x, y }); };
-        const openTool = toolId => { if (!Object.hasOwn(TOOL_MIN, toolId)) return; if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); } updateLayout(prev => ({ ...prev, activeTool: toolId, toolsCollapsed: false, dockHidden: false })); setPanelMenu(null); };
-        const toggleToolsCollapsed = () => { if (terminalFullscreen) return; updateLayout(prev => { if (!prev.toolsCollapsed) { const plan = solveLayout(prev, viewport, gridHeight); const saved = prev.slots.tools === "bottom" ? clamp(plan.bottomToolsHeight, 300, 1600) : clamp(prev.toolsSavedHeight, 300, 1600); return { ...prev, toolsCollapsed: true, toolsSavedHeight: saved }; } return { ...prev, toolsCollapsed: false }; }); setPanelMenu(null); };
-        const toggleDockHidden = () => { if (terminalFullscreen) return; const plan = solveLayout(layoutRef.current.value, viewport, gridHeight); if (!plan.dockBlocks.length) return; updateLayout(prev => ({ ...prev, dockHidden: !prev.dockHidden })); setPanelMenu(null); };
-        const toggleMaximize = () => { if (terminalFullscreen) return; const key = activeTabRef.current || "__blank__"; setMaxByTab(prev => ({ ...prev, [key]: !prev[key] })); setPanelMenu(null); };
-        const insertCommandToTerminal = text => { const clean = String(text ?? "").replace(/[\r\n]+/g, " ").trim(); if (!clean) return; if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); } const key = activeTabRef.current || "no-session"; const insertTab = tabsRef.current.find(tab => tab.key === key); const paneId = insertTab && insertTab.status !== 'empty' ? activePaneOf(insertTab) : 'primary'; setMaxByTab(prev => { if (!prev[key]) return prev; const next = { ...prev }; delete next[key]; return next; }); setCommandInsert({ key, paneId, text: clean, nonce: ++commandNonce.current }); setPanelMenu(null); notify(() => t("已放入命令输入框，尚未发送。"), ""); };
-        const resetAllLayout = () => { updateLayout(prev => ({ ...DEFAULT_LAYOUT, slots: { ...DEFAULT_SLOTS }, activeTool: prev.activeTool })); setMaxByTab({}); setTerminalFullscreen(false); exitBrowserFullscreen(); setPanelMenu(null); };
-        const startBlockDrag = block => { setPanelMenu(null); setDragBlock(block); setDropBlock(null); };
-        const canDropBlock = (source, targetBlock) => Boolean(source && source !== targetBlock && moveBlock(layoutRef.current.value, source, layoutRef.current.value.slots[targetBlock]).ok);
-        const dropOnBlock = (source, targetBlock) => { const target = layoutRef.current.value.slots[targetBlock]; setDragBlock(null); setDropBlock(null); applyMove(source, target); };
+        const toggleTerminalFullscreen = () => { const next = !terminalFullscreen; setTerminalFullscreen(next); setDrawer(false); setPopover(null); try { if (next) { const pending = document.documentElement.requestFullscreen?.(); pending?.catch?.(() => {}); } else exitBrowserFullscreen(); } catch {} };
+        const activeKey = activeTab || '__blank__';
+        const maximized = !terminalFullscreen && !!maxByTab[activeKey];
+        const layout = layoutState.value;
+        const plan = solveLayout(layout, viewport, gridHeight, { drawer, peek, maximized, fullscreen:terminalFullscreen });
+        const restore = () => setMaxByTab(prev => prev[activeKey] ? { ...prev, [activeKey]:false } : prev);
+        const hideTool = () => {
+          restore(); setPeek(false);
+          if (plan.mode === 'wide') updateLayout(prev => ({ ...prev, dockHidden:true }));
+        };
+        const openTool = id => {
+          if (!isTool(id)) return;
+          if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); }
+          if (welcome) showLanding(false);
+          setDrawer(false); setPeek(true);
+          updateLayout(prev => ({ ...prev, activeTool:id, dockHidden:plan.mode === 'wide' ? false : prev.dockHidden }));
+        };
+        const toggleLeft = () => plan.drawer ? setDrawer(v => !v) : updateLayout(prev => ({ ...prev, leftHidden:!prev.leftHidden }));
+        const selectTab = tab => { setActiveTab(tab.key); setDrawer(false); if (plan.mode === 'single' || (plan.mode === 'compact' && !plan.showTerminal)) setPeek(false); };
+        const showPalette = () => { setPopover(null); setDrawer(false); setPalette(true); };
+        const toggleMaximize = () => { if (terminalFullscreen) return; const key = activeTabRef.current || "__blank__"; setMaxByTab(prev => ({ ...prev, [key]: !prev[key] })); };
+        const insertCommandToTerminal = text => { const clean = String(text ?? "").replace(/[\r\n]+/g, " ").trim(); if (!clean) return; if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); } const key = activeTabRef.current || "no-session"; const insertTab = tabsRef.current.find(tab => tab.key === key); const paneId = insertTab && insertTab.status !== 'empty' ? activePaneOf(insertTab) : 'primary'; setMaxByTab(prev => { if (!prev[key]) return prev; const next = { ...prev }; delete next[key]; return next; }); setCommandInsert({ key, paneId, text: clean, nonce: ++commandNonce.current }); if (!plan.showTerminal) setPeek(false); notify(() => t("已放入命令输入框，尚未发送。"), ""); };
+        const resetAllLayout = () => { updateLayout({ ...DEFAULT_LAYOUT }); setMaxByTab({}); setDrawer(false); setPeek(false); setPopover(null); };
         useEffect(() => { const onFs = () => { if (!document.fullscreenElement) setTerminalFullscreen(false); }; document.addEventListener("fullscreenchange", onFs); return () => document.removeEventListener("fullscreenchange", onFs); }, []);
         useEffect(() => {
           if (boot.phase !== "ready") return;
           const onKey = event => {
-            if (event.isComposing) return;
+            if (event.isComposing || !rootRef.current?.getClientRects().length || document.querySelector('dialog[open],[aria-modal=true]:not([hidden])')) return;
+            if (!terminalFullscreen && (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && event.code === 'KeyK') {
+              event.preventDefault(); event.stopPropagation(); showPalette(); return;
+            }
+            if (event.key === 'Escape' && drawer && !event.target.matches?.('input[type=search]:not(:placeholder-shown)')) { event.preventDefault(); setDrawer(false); return; }
             const editable = event.target && typeof event.target.closest === "function" && event.target.closest("input,textarea,select,[contenteditable='true']");
+            if (welcome) return;
             const fullKey = (event.ctrlKey || event.metaKey) && !event.altKey && (event.code === "Enter" || event.key === "Enter") && (event.shiftKey || (event.metaKey && !event.ctrlKey));
             if (fullKey) { event.preventDefault(); event.stopPropagation(); toggleTerminalFullscreen(); return; }
             if (terminalFullscreen && event.key === "Escape") { const tab = tabsRef.current.find(item => item.key === activeTabRef.current); if (!tab || tab.status !== "connected") { event.preventDefault(); event.stopPropagation(); setTerminalFullscreen(false); exitBrowserFullscreen(); } return; }
             if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && !editable) {
-              if (event.code === "KeyT") { event.preventDefault(); event.stopPropagation(); toggleToolsCollapsed(); }
-              else if (event.code === "KeyR") { event.preventDefault(); event.stopPropagation(); toggleDockHidden(); }
+              if (event.code === 'KeyT') { event.preventDefault(); event.stopPropagation(); plan.showTool ? hideTool() : openTool(layout.activeTool); }
+              else if (event.code === 'KeyR') { event.preventDefault(); event.stopPropagation(); toggleLeft(); }
             }
           };
           window.addEventListener("keydown", onKey, true);
           return () => window.removeEventListener("keydown", onKey, true);
-        }, [boot.phase, terminalFullscreen, viewport, gridHeight, updateLayout, layoutState.value]);
+        }, [boot.phase, terminalFullscreen, viewport, gridHeight, updateLayout, layout, drawer, peek, maximized, activeKey, welcome]);
         const saveSettings = useCallback(async patch => { try { const res = await api("/settings", { method: "POST", body: { values: patch, baseRevision: settingsRef.current.revision } }); const next = res.settings; setSettingsSnap(prev => ({ ...prev, values: next.values, revision: next.revision, warnings: [] })); settingsRef.current = { ...settingsRef.current, ...next }; try { broadcastRef.current?.postMessage({ type: "settings", settings: next }); } catch {} return next; } catch (error) { try { const latest = await api("/bootstrap"); const n = normalizeBootstrap(latest); if (n.settings.revision > settingsRef.current.revision) { setSettingsSnap(n.settings); settingsRef.current = n.settings; } } catch {} throw error; } }, []);
         useEffect(() => { tabsRef.current = tabs; windowShellState.tabs = tabs; const active = tabs.find(tab => tab.key === activeTab); document.title = active ? tabLabel(active) + t(' · 远港') : t('远港 · ShellDock'); }, [tabs, activeTab, display.lang]); useEffect(() => { activeTabRef.current = activeTab; windowShellState.activeTab = activeTab; if (splitRef.current === activeTab) setSplitTab(null); }, [activeTab, setSplitTab]); useEffect(() => { if (splitRef.current && !tabs.some(tab => tab.key === splitRef.current && tab.status === "connected")) setSplitTab(null); }, [tabs, setSplitTab]); useEffect(() => { catalogRef.current = catalog; }, [catalog]);
         useEffect(() => { if (activeTab && tabsRef.current.some(tab => tab.key === activeTab && (tab.unread || tab.background))) { const next = tabsRef.current.map(tab => tab.key === activeTab ? { ...tab, unread:false, background:false } : tab); tabsRef.current = next; setTabs(next); } }, [activeTab]);
@@ -1320,6 +1255,7 @@
         }, [notify, reloadCatalog, removeTab, saveRemembered, updateTab]);
         const startConnect = useCallback(async (host, existingKey = null, forceNewTab = false) => {
           if (!host || host.deletedAt) return;
+          setDrawer(false); setPeek(false);
           if (host.authType === 'password' && !host.credential?.configured) {
             setLogin({ host, kind:'password', existingKey, forceNewTab, get message() { return t('此连接未保存可用密码，请输入本次登录密码。'); } }); return;
           }
@@ -1423,9 +1359,9 @@
         const paneActions = { splitPane, focusPane, closePane, setRatio:setPaneRatio, equalize:equalizePanes, movePane, toggleMax:togglePaneMax, shellExit:handlePaneShellExit, paneCwd:handlePaneCwd, paneReady:handlePaneReady, reconnect:reconnectTab };
         const closeTab = tab => {
           const live = tab ? tabsRef.current.find(item => item.key === tab.key) || tab : null;
-          if (live && live.status === 'connected' && live.paneLayout && countPaneLeaves(normalizePaneLayout(live.paneLayout, 'primary')) > 1) { closePane(live.key, activePaneOf(live)); return; }
-          if (!settingsRef.current.values['layout.confirmCloseSession'] || !isActiveSession(tab)) { void finishClose(tab); return; }
-          void (async () => { let pendingTransfers = 0; if (tab.sessionId) { try { const listing = await api('/transfers/list'); pendingTransfers = (listing.transfers || []).filter(item => item.sessionId === tab.sessionId && (item.state === 'queued' || item.state === 'running')).length; } catch { /* The disconnect still cancels transfers on the host; this is a best-effort count for the dialog. */ } } const connected = tab.status === 'connected'; setConfirmRequest({ kind:'close-session', tab, get title() { return connected ? t('关闭活动会话？') : t('取消正在进行的连接？'); }, get message() { return (connected ? t('确认后断开「') + tabLabel(tab) + t('」并关闭此标签；') : t('确认后停止连接「') + tabLabel(tab) + t('」并关闭此标签；')) + (pendingTransfers > 0 ? t('将停止该会话的 ') + pendingTransfers + t(' 个排队或进行中的传输并清理句柄；') : t('该会话的传输与句柄会被停止并清理；')) + t('其它会话、标签和已保存连接不受影响。取消不会改动该会话。'); }, get confirmLabel() { return connected ? t('断开并关闭') : t('取消连接'); }, danger:true }); })(); };
+          const paneCount = live?.status === 'connected' ? countPaneLeaves(normalizePaneLayout(live.paneLayout, 'primary')) : 1;
+          if ((!settingsRef.current.values['layout.confirmCloseSession'] && paneCount === 1) || !isActiveSession(live)) { void finishClose(live); return; }
+          void (async () => { let pendingTransfers = 0; if (tab.sessionId) { try { const listing = await api('/transfers/list'); pendingTransfers = (listing.transfers || []).filter(item => item.sessionId === tab.sessionId && (item.state === 'queued' || item.state === 'running')).length; } catch { /* The disconnect still cancels transfers on the host; this is a best-effort count for the dialog. */ } } const connected = tab.status === 'connected'; setConfirmRequest({ kind:'close-session', tab, get title() { return connected ? t('关闭活动会话？') : t('取消正在进行的连接？'); }, get message() { return (paneCount > 1 ? t('这将关闭此会话的全部 {0} 个分屏。', paneCount) : '') + (connected ? t('确认后断开「') + tabLabel(tab) + t('」并关闭此标签；') : t('确认后停止连接「') + tabLabel(tab) + t('」并关闭此标签；')) + (pendingTransfers > 0 ? t('将停止该会话的 ') + pendingTransfers + t(' 个排队或进行中的传输并清理句柄；') : t('该会话的传输与句柄会被停止并清理；')) + t('其它会话、标签和已保存连接不受影响。取消不会改动该会话。'); }, get confirmLabel() { return connected ? t('断开并关闭') : t('取消连接'); }, danger:true }); })(); };
         const openEditor = (host = null, options = {}) => { if (editorRef.current) { try { editorDialogRef.current?.focus?.(); } catch {} notify(() => t('已有连接编辑器打开；请先完成或取消当前草稿。'), ''); return; } const next = host ? { host, initial: options.copy ? { ...host, name:host.name + t(' 副本'), credential:undefined } : host, copy:Boolean(options.copy) } : { host:null, initial:{ folderId:options.folderId || null, authType:'password' }, copy:false }; editorRef.current = next; setEditor(next); };
         const closeEditor = () => { editorRef.current = null; setEditor(null); };
         const onHostSaved = async (host, savedAsNew, justReload = false, oneTimeSecret = null) => { await reloadCatalog(); closeEditor(); if (welcome && !justReload) showLanding(false); if (justReload) return; if (oneTimeSecret) { notify(() => (savedAsNew ? t('已另存为新连接「') : t('已保存连接「')) + host.name + t('」。本次凭据未写入凭据服务，正在用于建立当前会话。'), ''); await runConnect(host, oneTimeSecret, false); } else notify(() => (savedAsNew ? t('已另存为新连接「') : t('已保存连接「')) + host.name + t('」。连接页与管理器已同步更新。'), ''); };
@@ -1437,7 +1373,7 @@
         const clearRecent = async () => { try { const result = await api('/hosts/clear-recent', { method:'POST', body:{} }); await reloadCatalog(); notify(() => t('已清空最近记录（') + result.cleared + t(' 项）；主机、文件夹和凭据均保留。'), ''); } catch (error) { notify(() => t('清空最近失败：') + errorText(error), 'error'); } };
         const toggleCloseAfter = value => { setCloseAfter(value); try { window.localStorage.setItem(MANAGER_CLOSE_KEY, value ? '1' : '0'); } catch {} };
         const confirmAction = async () => { const req = confirmRequest; setConfirmRequest(null); if (!req) return; if (req.kind === 'close-session') return finishClose(req.tab, true); if (req.kind === 'close-all') return finishCloseAll(req.tabs); try { if (req.kind === 'delete-host') { await api('/hosts/delete', { method:'POST', body:{ id:req.host.id, baseRevision:req.host.revision } }); notify(() => t('已删除连接「') + req.host.name + t('」。'), ''); } else if (req.kind === 'delete-folder') { const result = await api('/folders/delete', { method:'POST', body:{ id:req.folder.id, baseRevision:req.folder.revision } }); notify(() => t('已删除文件夹「') + req.folder.name + t('」；保留并提升了 ') + result.result.promotedHosts + t(' 台主机和 ') + result.result.promotedFolders + t(' 个子文件夹。'), ''); } await reloadCatalog(); } catch (error) { notify(() => t('未删除：') + errorText(error), 'error'); await reloadCatalog(); } };
-        const activeSession = tabs.find(tab => tab.key === activeTab) || null; const splitSession = activeSession?.status === 'connected' && splitTab && splitTab !== activeTab ? tabs.find(tab => tab.key === splitTab && tab.status === "connected") || null : null; const liveTabs = tabs.filter(tab => tab.status !== "empty"); const connectedCount = tabs.filter(tab => tab.status === "connected").length; const connectingCount = tabs.filter(tab => tab.status === "connecting").length;
+        const activeSession = tabs.find(tab => tab.key === activeTab) || null; const splitSession = activeSession?.status === 'connected' && splitTab && splitTab !== activeTab ? tabs.find(tab => tab.key === splitTab && tab.status === "connected") || null : null; const liveTabs = tabs.filter(tab => tab.status !== "empty");
         const menuTab = tabMenu && tabs.find(tab => tab.key === tabMenu.tabKey);
         const sessionNames = Object.fromEntries(tabs.filter(tab => tab.sessionId).map(tab => [tab.sessionId, tabLabel(tab)]));
         const attention = new Set(activity.attention || []);
@@ -1448,109 +1384,141 @@
         const screen = activePane === 'primary' ? activeSession?.screenCache : activeSession?.paneCaches?.[activePane];
         const em = screen?.channel?.emulator;
         const settingsReturnRef = useRef(null);
-        const refsFocusTab = key => { const el = document.querySelector("[role=tablist] [role=tab][aria-selected=true]"); el?.focus?.(); };
-        const openSettings = (group = "general", trigger) => { const active = trigger || (document.activeElement && document.activeElement.tagName !== "BODY" ? document.activeElement : null); settingsReturnRef.current = active || gearRef.current; setSettingsGroup(group); setSettingsOpen(true); };
+
+        const openSettings = (group = "general", trigger) => { const active = trigger || (document.activeElement && document.activeElement.tagName !== "BODY" ? document.activeElement : null); settingsReturnRef.current = active || settingsButtonRef.current; setSettingsGroup(group); setSettingsOpen(true); };
         const closeSettings = () => { setSettingsOpen(false); };
 
-        const onSeparatorDown = (event, kind) => {
-          event.stopPropagation(); dragCleanup.current?.();
-          const startX = event.clientX, startY = event.clientY; const start = { ...layoutState.value, slots: { ...layoutState.value.slots } }; const plan = solveLayout(start, viewport, gridHeight);
-          const slots = start.slots; const monitorInDock = slots.monitor === "rt" || slots.monitor === "rb";
-          const monitorVal = monitorInDock ? plan.dockMonitorHeight : plan.monitorHeight;
-          const monitorColBlocks = (slots.monitor === "lt" || slots.monitor === "lb") ? ["monitor", "sessions"].filter(block => ["lt", "lb"].includes(slots[block])) : ["monitor", "sessions", "tools"].filter(block => ["rt", "rb"].includes(slots[block]));
-          const monitorTop = slots.monitor === "lt" || slots.monitor === "rt"; const monitorSign = monitorColBlocks.length > 1 && !monitorTop ? -1 : 1; const monitorMax = monitorInDock ? plan.dockMonitorMax : plan.monitorMax;
-          const dockMin = plan.dockBlocks.includes("tools") ? (TOOL_MIN[start.activeTool] || TOOLS[0].min) : 280;
-          const startVal = kind === "vertical" ? plan.leftWidth : kind === "dock" ? plan.dockWidth : kind === "monitor" ? monitorVal : plan.terminalHeight;
-          dragRef.current = { kind, startX, startY, start, startVal, monitorSign, monitorMax, dockMin }; setDrag(kind);
-          const onMove = ev => { const cur = dragRef.current; if (!cur) return; const dx = ev.clientX - cur.startX, dy = ev.clientY - cur.startY;
-            if (cur.kind === "vertical") updateLayout({ ...cur.start, leftWidth: clamp(cur.startVal + dx, 240, 420) });
-            else if (cur.kind === "dock") updateLayout({ ...cur.start, toolsDockWidth: clamp(cur.startVal - dx, cur.dockMin, RIGHT_WIDTH_MAX) });
-            else if (cur.kind === "monitor") updateLayout({ ...cur.start, monitorHeight: clamp(cur.startVal + cur.monitorSign * dy, 110, cur.monitorMax) });
-            else if (cur.kind === "terminal") updateLayout({ ...cur.start, terminalHeight: clamp(cur.startVal + dy, 300, cur.max || solveLayout(cur.start, viewport, gridHeight).terminalMax) }); };
-          const detach = () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); window.removeEventListener("pointercancel", onUp); if (dragCleanup.current === detach) dragCleanup.current = null; };
-          const onUp = () => { dragRef.current = null; setDrag(null); detach(); }; dragCleanup.current = detach; window.addEventListener("pointermove", onMove); window.addEventListener("pointerup", onUp); window.addEventListener("pointercancel", onUp);
-        };
-        const onSeparatorKey = (event, kind) => {
-          const step = event.shiftKey ? 40 : 12; let dir = 0; if (event.key === "ArrowLeft" || event.key === "ArrowUp" || event.key === "Home") dir = -1; else if (event.key === "ArrowRight" || event.key === "ArrowDown" || event.key === "End") dir = 1; if (!dir) return;
-          if ((kind === "vertical" || kind === "dock") && (event.key === "ArrowUp" || event.key === "ArrowDown")) return; if ((kind === "monitor" || kind === "terminal") && (event.key === "ArrowLeft" || event.key === "ArrowRight")) return;
-          event.preventDefault(); const cur = { ...layoutState.value, slots: { ...layoutState.value.slots } }; const plan = solveLayout(cur, viewport, gridHeight);
-          if (kind === "vertical") { const target = event.key === "Home" ? 240 : event.key === "End" ? 420 : plan.leftWidth + dir * step; updateLayout({ ...cur, leftWidth: clamp(target, 240, 420) }); return; }
-          if (kind === "dock") { const min = plan.dockBlocks.includes("tools") ? (TOOL_MIN[cur.activeTool] || TOOLS[0].min) : 280; const target = event.key === "Home" ? min : event.key === "End" ? RIGHT_WIDTH_MAX : plan.dockWidth - dir * step; updateLayout({ ...cur, toolsDockWidth: clamp(target, min, RIGHT_WIDTH_MAX) }); return; }
-          if (kind === "monitor") { const inDock = cur.slots.monitor === "rt" || cur.slots.monitor === "rb"; const blocks = inDock ? ["monitor", "sessions", "tools"].filter(block => ["rt", "rb"].includes(cur.slots[block])) : ["monitor", "sessions"].filter(block => ["lt", "lb"].includes(cur.slots[block])); const top = cur.slots.monitor === "lt" || cur.slots.monitor === "rt"; const sign = blocks.length > 1 && !top ? -1 : 1; const value = inDock ? plan.dockMonitorHeight : plan.monitorHeight; const max = inDock ? plan.dockMonitorMax : plan.monitorMax; const target = event.key === "Home" ? 110 : event.key === "End" ? max : value + sign * dir * step; updateLayout({ ...cur, monitorHeight: clamp(target, 110, max) }); return; }
-          if (kind === "terminal") { const target = event.key === "Home" ? 300 : event.key === "End" ? plan.terminalMax : plan.terminalHeight + dir * step; updateLayout({ ...cur, terminalHeight: clamp(target, 300, plan.terminalMax) }); }
+        const separator = (key, label, testId, min, max) => {
+          const vertical = key !== 'terminalHeight';
+          const sign = key === 'dockWidth' ? -1 : 1;
+          const value = plan[key];
+          const resize = next => updateLayout(prev => ({ ...prev, [key]:clamp(next, min, max) }));
+          const onKeyDown = event => {
+            const arrows = vertical ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+            if (![...arrows, 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            const delta = (event.key === arrows[0] ? -1 : 1) * sign * (event.shiftKey ? 32 : 8);
+            resize(event.key === 'Home' ? min : event.key === 'End' ? max : value + delta);
+          };
+          const onPointerDown = event => {
+            dragCleanup.current?.(); setDrag(key);
+            const pos = vertical ? 'clientX' : 'clientY';
+            const origin = event[pos];
+            const move = e => resize(value + sign * (e[pos] - origin));
+            const end = () => {
+              window.removeEventListener('pointermove', move);
+              for (const type of ['pointerup','pointercancel','blur']) window.removeEventListener(type, end);
+              dragCleanup.current = null; setDrag(null);
+            };
+            window.addEventListener('pointermove', move);
+            for (const type of ['pointerup','pointercancel','blur']) window.addEventListener(type, end);
+            dragCleanup.current = end;
+          };
+          return h(Separator, { key, orientation:vertical ? 'vertical' : 'horizontal', label, value, min, max, dragging:drag === key, testId, onPointerDown, onKeyDown, onReset:() => resetKey(key) });
         };
         if (boot.phase === "loading") return h("div", { className: "sd-root", ...displayProps, ref: rootRef }, h("style", null, STYLE + STAGE2_STYLE + (window.__ShellDockExt?.STYLE || "")), h("div", { role: "status", style: { padding: "28px", fontSize: "13px", color: "var(--sd-muted)" } }, t("正在打开远港本地工作台…")));
         if (boot.phase === "error") return h("div", { className: "sd-root", ...displayProps, ref: rootRef }, h("style", null, STYLE + STAGE2_STYLE + (window.__ShellDockExt?.STYLE || "")), h("div", { style: { padding: "24px", maxWidth: "560px" } }, h("h2", { style: { marginTop: 0, fontSize: "16px" } }, t("远港无法打开本地存档")), h("div", { className: "sd-banner error", role: "alert" }, errorText(boot.error)), h("button", { className: "sd-btn", style: { marginTop: "12px" }, onClick: () => window.location.reload() }, t("重试连接"))));
         const notices = recoveryNotices(settingsSnap.warnings.concat(layoutState.warnings || []), dismissedSettings);
-        const settings = settingsSnap.values; const layout = layoutState.value; const plan = solveLayout(layout, viewport, gridHeight); const activeTool = plan.activeTool; const slots = plan.slots;
-        const activeKey = activeTabRef.current || "__blank__"; const maximized = maxByTab[activeKey] === true; const toolsRight = slots.tools === "rt" || slots.tools === "rb";
-        const shortSlot = { lt: t("左上"), lb: t("左下"), rt: t("右上"), rb: t("右下"), bottom: t("终端下方") }; const toolTabLabel = slots.tools === "rt" ? t("右上：工具六页") : t("右下：工具六页");
-        const dragProps = block => ({ block, draggable: true, dragBlock, dropActive: dropBlock === slots[block], canDrop: canDropBlock, onDragStart: startBlockDrag, onDragEnd: () => { setDragBlock(null); setDropBlock(null); }, onDragOverBlock: (source, target) => setDropBlock(slots[target]), onDragLeaveBlock: target => setDropBlock(current => current === slots[target] ? null : current), onDropBlock: dropOnBlock, onContextMenu: event => openPanelMenu(block, event) });
-        const monitorZone = h(Zone, Object.assign({}, dragProps("monitor"), { title: t("当前会话监控"), ariaLabel: shortSlot[slots.monitor] + t("：当前会话监控"), icon: h(Icon, { size: 15 }), actions: h(StatusDot, { active: monitorStatus.active, label: monitorStatus.label }) }), window.__ShellDockExt ? h(window.__ShellDockExt.MonitorPanel, { h, R: React, api, activeSession: activeSession?.status === "empty" ? null : activeSession, settings: settingsSnap.values, onStatus: setMonitorStatus, onJump: openTool, compact: plan.stacked || (slots.monitor === "rt" || slots.monitor === "rb" ? plan.dockMonitorHeight : plan.monitorHeight) <= 130 }) : h(Empty, { title: t("监控暂不可用"), text: t("扩展脚本未载入") }));
-        const sessionsZone = h(Zone, Object.assign({}, dragProps("sessions"), { bodyClass: "sd-sessions-body", title: t("会话 (") + liveTabs.length + ")", ariaLabel: shortSlot[slots.sessions] + t("：会话与连接切换区"), icon: h("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true }, h("path", { d: "M5 6h14M5 12h14M5 18h9", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" })), actions: h("div", { className:"sd-quick-actions" }, h("button", { type:"button", className:"sd-iconbtn", onClick: openBlankTab, title:t("＋ 空白标签"), "aria-label":t("＋ 空白标签") }, actionIcon('add')), h("button", { className: "sd-iconbtn", ref: gearRef, "aria-label": t("打开选项中心"), title: t("选项中心"), onClick: event => openSettings("general", event.currentTarget) }, h(IconGear))) }),
-
-          h("div", { className: "sd-body sd-session-connect" }, tabs.length === 0 ? h("div", { className: "sd-empty sd-session-empty" }, h("strong", null, t("还没有 SSH 会话")), h("span", null, t("从下方选择已保存主机，或新建连接。"))) : h(SessionTabs, { tabs, attention, activeTab, splitTab, activeSession, renameRequest, onRename: (tab, value) => renameTab(tab, value), onRestoreName: restoreTabName, onSelect: tab => setActiveTab(tab.key), onClose: closeTab, onToggleSplit: toggleSplit, onReorder: (source, target, edge) => setTabs(prev => reorderTabs(prev, source, target, edge)), onOpenMenu: (tab, point, trigger) => setTabMenu({ tabKey: tab.key, ...point, trigger }), onOpenBlankMenu: point => { setTabMenu(null); setBlankMenu(point); } }), h(QuickConnect, { hosts: catalog.hosts, folders: catalog.folders, tabs, onSelectTab: tab => setActiveTab(tab.key), onConnect: startConnect, onNew: () => openEditor(null, {}), onManager: () => setManagerOpen(true), onImport: openImportNotice, onClearRecent: clearRecent })));
-        const terminalZone = h(Zone, { block: "terminal", title: activeSession ? tabLabel(activeSession) : t("主会话"), subtitle: endpoint(activeSession), ariaLabel: toolsRight ? t("中央：终端与命令输入") : t("右上：终端与命令输入"), icon: h("svg", { width: 15, height: 15, viewBox: "0 0 24 24", fill: "none", "aria-hidden": true }, h("path", { d: "m5 7 4 5-4 5m7 0h6", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" })), className: "sd-terminal", actions: h(StatusDot, { active: activeSession?.status === "connected", label: activeSession?.status === "connected" ? t("SSH 会话已连接") : activeSession ? tabPresentation(activeSession).label : t("尚无活动连接") }) },
+        const settings = settingsSnap.values;
+        const activeTool = TOOLS.find(item => item.id === layout.activeTool);
+        const iconButton = (icon, title, onClick, props = {}) => h('button', { type:'button', className:'sd-iconbtn', title, 'aria-label':title, onClick, ...props }, icon === 'settings' ? h(IconGear) : actionIcon(icon));
+        const markHost = (id, mark) => {
+          const next = { ...marks, [id]:mark };
+          if (!mark.favorite && !mark.env) delete next[id];
+          setMarks(next);
+          try { window.localStorage.setItem(markKey, JSON.stringify(next)); } catch { notify(() => t('标记仅在当前窗口生效。')); }
+        };
+        const monitorZone = h(window.__ShellDockExt.MonitorPanel, { h, R:React, api, activeSession:activeSession?.status === 'empty' ? null : activeSession, settings, onStatus:setMonitorStatus, onJump:openTool });
+        const sessionTabs = tabs.length > 0 && h(SessionTabs, { tabs, attention, activeTab, splitTab, activeSession, renameRequest, onRename: (tab, value) => renameTab(tab, value), onRestoreName: restoreTabName, onSelect:selectTab, onClose: closeTab, onToggleSplit: toggleSplit, onReorder: (source, target, edge) => setTabs(prev => reorderTabs(prev, source, target, edge)), onOpenMenu: (tab, point, trigger) => setTabMenu({ tabKey: tab.key, ...point, trigger }), onOpenBlankMenu: point => { setTabMenu(null); setBlankMenu(point); } });
+        const serverPane = h('aside', { key:'catalog', className:'qh-catalog', 'aria-label':t('服务器'), 'data-drawer':plan.drawer, hidden:!plan.left },
+          h(QuickConnect, { hosts:catalog.hosts, folders:catalog.folders, tabs, marks, markHost, activeId:activeSession?.hostId, onSelectTab:selectTab, onConnect:startConnect, onNew:() => openEditor(null, {}), onManager:() => setManagerOpen(true), onImport:openImportNotice, onClearRecent:clearRecent }));
+        const mark = marks[activeSession?.hostId];
+        const splitReady = target && !splitSession && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) === 1;
+        const terminalActions = h(React.Fragment, null,
+          envName(mark) && h('span', { className:'qh-env', 'data-env':mark.env }, envName(mark)),
+          splitReady && iconButton('splitRight', t('向右拆分分屏'), () => splitPane(activeKey, activePane, 'row'), { 'data-pane-action':'split-right' }),
+          splitReady && iconButton('splitDown', t('向下拆分分屏'), () => splitPane(activeKey, activePane, 'col'), { 'data-pane-action':'split-down' }),
+          iconButton(terminalFullscreen ? 'restore' : 'maximize', terminalFullscreen ? t('退出终端全屏') : t('终端全屏'), toggleTerminalFullscreen));
+        const terminalZone = h(Zone, { block:'terminal', title:activeSession ? tabLabel(activeSession) : t('主会话'), subtitle:endpoint(activeSession), ariaLabel:t('中央：终端与命令输入'), icon:actionIcon('commands'), className:'sd-terminal', actions:terminalActions },
           window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, activeSession: splitSession, settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, settings: tabTerminalSettings(activeSession), notify, commandInsert, maximize: paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
-        const toolsCollapsed = !maximized && plan.toolsCollapsed; const gridColumns = plan.stacked ? undefined : maximized ? (plan.hasLeft ? plan.leftWidth + "px " + SEPARATOR_SIZE + "px minmax(0,1fr)" : "minmax(0,1fr)") : plan.columns;
-        const toolsTabs = h("div", { className: "sd-tabs-row" },
-          h("div", { className: "sd-tabs", role: "tablist", "aria-label": t("工具页"), onKeyDown: event => { const i = TOOLS.findIndex(tool => tool.id === activeTool.id); let n = -1; if (event.key === "ArrowRight" || event.key === "ArrowLeft") n = (i + (event.key === "ArrowRight" ? 1 : -1) + TOOLS.length) % TOOLS.length; else if (event.key === "Home") n = 0; else if (event.key === "End") n = TOOLS.length - 1; if (n >= 0) { event.preventDefault(); openTool(TOOLS[n].id); const id = "sd-tool-tab-" + TOOLS[n].id; window.setTimeout(() => document.getElementById(id)?.focus?.(), 0); } } },
-            TOOLS.map(tool => h("button", { key: tool.id, className: "sd-tab", role: "tab", id: "sd-tool-tab-" + tool.id, "data-tool": tool.id, "aria-selected": activeTool.id === tool.id, "aria-controls": "sd-tool-pane", tabIndex: activeTool.id === tool.id ? 0 : -1, onClick: () => openTool(tool.id) }, t(tool.label), tool.id === "transfers" && taskCount > 0 ? h("span", { className:pending.length || activity.failed ? "sd-task-count warn" : "sd-task-count" }, taskCount) : null))),
-          h("div", { className: "sd-tab-tools" },
-            h("button", { type: "button", className: "sd-btn ghost sd-tab-action", "data-action": "collapse-tools", "aria-label": toolsCollapsed ? t("展开工具面板") : t("收起工具面板"), "aria-expanded": String(!toolsCollapsed), disabled: maximized, title: maximized ? t("放大时不能收起，请先还原面板") : toolsCollapsed ? t("展开并恢复原高度") : t("收起后只保留标签行"), onClick: toggleToolsCollapsed }, actionIcon(toolsCollapsed ? 'expand' : 'collapse')),
-            h("button", { type: "button", className: "sd-btn ghost sd-tab-action", "data-testid": "tools-maximize", "data-action": "maximize", "aria-label": maximized ? t("还原面板") : t("放大面板"), "aria-pressed": maximized, onClick: toggleMaximize, title: maximized ? t("还原面板") : t("放大面板") }, actionIcon(maximized ? 'restore' : 'maximize')),
-            toolsRight && !maximized ? h("button", { type:"button", className:"sd-btn ghost sd-tab-action", "data-action":"hide-dock", onClick:toggleDockHidden, title:t("隐藏右栏"), "aria-label":t("隐藏右栏") }, actionIcon('hide')) : null));
-        const toolsZone = h(Zone, Object.assign({}, dragProps("tools"), { bodyClass:"sd-tools-body",
-          className:"sd-zone-tools" + (toolsCollapsed ? " sd-zone-collapsed" : "") + (maximized ? " sd-zone-maximized" : ""),
-          toolbar:toolsTabs, title:t(activeTool.label), ariaLabel:toolTabLabel, collapsed:toolsCollapsed }),
-
-          toolsCollapsed ? null : h("div", { className: "sd-body", role: "tabpanel", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, onInsert: insertCommandToTerminal, onRunAll: onRunAllCommands, commandTargets: commandTargetsFor(tabs), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.cwd || ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
-        if (terminalFullscreen) return h("div", { className: "sd-root sd-terminal-fullscreen", ...displayProps, ref: rootRef, "data-reduce-motion": String(Boolean(settings["general.reduceMotion"])), "data-grid": String(settings["layout.showGrid"]) }, h("style", null, STYLE + STAGE2_STYLE + (window.__ShellDockExt?.STYLE || "")), h("div", { className: "sd-shell sd-fullscreen-shell" }, h("div", { className: "sd-grid sd-fullscreen-grid" }, terminalZone), h("div", { className: "sd-fullscreen-hint", role: "status" }, t("全屏终端 · 按 Ctrl+Shift+Enter 或 Esc 退出"))), toast ? h("div", { className: "sd-toast " + toast.kind, role: toast.kind === "error" ? "alert" : "status", "aria-live": "polite" }, toast.text) : null);
-        const blockZone = block => block === "monitor" ? monitorZone : block === "sessions" ? sessionsZone : toolsZone;
-        const dockMin = plan.dockBlocks.includes("tools") ? (TOOL_MIN[layout.activeTool] || TOOLS[0].min) : 280;
-        const slotColumn = (blocks, separator) => { const out = []; blocks.forEach((block, index) => { if (index > 0 && separator) out.push(separator); out.push(blockZone(block)); }); return out; };
-        const leftCol = plan.hasLeft ? h("div", { className: "sd-column sd-left", style: { "--sd-monitor-height": plan.monitorHeight + "px", gridTemplateRows: plan.leftRows } }, slotColumn(plan.leftBlocks, plan.leftBlocks.length > 1 ? h(Separator, { orientation: "horizontal", label: t("调整会话监控与会话列表的高度；窄屏下按可用高度收缩，放宽后恢复已保存尺寸"), value: plan.monitorHeight, min: 110, max: plan.monitorMax, dragging: drag === "monitor", testId: "sep-monitor", onPointerDown: event => onSeparatorDown(event, "monitor"), onKeyDown: event => onSeparatorKey(event, "monitor"), onReset: () => resetKey("monitorHeight") }) : null)) : null;
-        const dockCol = plan.dockPresent && !plan.dockHidden && !maximized ? h("div", { className: "sd-column sd-dock-col", style: { "--sd-monitor-height": plan.dockMonitorHeight + "px", gridTemplateRows: plan.dockRows } }, slotColumn(plan.dockBlocks, plan.dockBlocks.length > 1 && plan.dockBlocks.includes("monitor") ? h(Separator, { orientation: "horizontal", label: t("调整右栏监控与其余区块的高度"), value: plan.dockMonitorHeight, min: 110, max: plan.dockMonitorMax, dragging: drag === "monitor", testId: "sep-monitor-dock", onPointerDown: event => onSeparatorDown(event, "monitor"), onKeyDown: event => onSeparatorKey(event, "monitor"), onReset: () => resetKey("monitorHeight") }) : null)) : null;
-        const verticalSeparator = (key, label, testId, value, min, max, kind, reset, orientationText) => orientationText === "stacked" ? h(Separator, { orientation: "horizontal", label: label + t("（纵向排列时保留设置）"), value, min, max, dragging: drag === kind, testId: testId + "-stacked", onPointerDown: event => onSeparatorDown(event, kind), onKeyDown: event => onSeparatorKey(event, kind), onReset: reset }) : h("div", { className: "sd-vsplit", role: "separator", tabIndex: 0, "aria-label": label, "aria-orientation": "vertical", "aria-valuemin": min, "aria-valuemax": max, "aria-valuenow": value, "aria-valuetext": value + t(" DIP；左右方向键调整，双击恢复默认"), "data-dragging": drag === kind ? "true" : "false", "data-testid": testId, onPointerDown: event => onSeparatorDown(event, kind), onKeyDown: event => onSeparatorKey(event, kind), onDoubleClick: event => { event.preventDefault(); reset(); } });
-        const leftSeparator = verticalSeparator("columns", t("调整左右栏宽度"), "sep-columns", plan.leftWidth, 240, 420, "vertical", () => resetKey("leftWidth"), plan.stacked ? "stacked" : "row");
-        const dockSeparator = verticalSeparator("dock", t("调整右侧栏宽度"), "sep-dock", plan.dockWidth, dockMin, RIGHT_WIDTH_MAX, "dock", () => resetKey("toolsDockWidth"), plan.stacked ? "stacked" : "row");
-        const gridNodes = [];
-        if (maximized) { if (plan.hasLeft) { gridNodes.push(leftCol, leftSeparator); } gridNodes.push(h("div", { className: "sd-column sd-right sd-maximized", style: { gridTemplateRows: "minmax(0,1fr)" } }, toolsZone)); }
-        else {
-          if (leftCol) { gridNodes.push(leftCol); if (plan.dockVisible || plan.dockHidden) gridNodes.push(leftSeparator); else if (plan.hasLeft) gridNodes.push(leftSeparator); }
-          const mainColumn = h("div", { className: "sd-column sd-right", style: { "--sd-terminal-height": plan.terminalHeight + "px", gridTemplateRows: plan.mainRows } }, plan.bottomTools && plan.toolsCollapsed ? [terminalZone, toolsZone] : plan.bottomTools ? [terminalZone, h(Separator, { orientation: "horizontal", label: t("调整终端与工具区的高度；窄屏下按可用高度收缩，放宽后恢复已保存尺寸"), value: plan.terminalHeight, min: 300, max: plan.terminalMax, dragging: drag === "terminal", testId: "sep-terminal", onPointerDown: event => onSeparatorDown(event, "terminal"), onKeyDown: event => onSeparatorKey(event, "terminal"), onReset: () => resetKey("terminalHeight") }), toolsZone] : [terminalZone]);
-          if (plan.dockVisible) { if (plan.stacked) { gridNodes.push(mainColumn, dockSeparator, dockCol); } else { gridNodes.push(mainColumn, dockSeparator, dockCol); } } else if (plan.dockHidden) { gridNodes.push(mainColumn, h("button", { type: "button", className: "sd-dock-strip", "data-testid": "dock-strip", "aria-label": t("显示右侧栏"), title: t("显示右侧栏（窄条 / 右键菜单 / Alt+Shift+R）"), onClick: toggleDockHidden }, h("span", { "aria-hidden": true }, "◀"), h("span", { className: "sd-dock-strip-text" }, t("栏")))); } else { gridNodes.push(mainColumn); }
-        }
-        const presetActive = matchPreset({ slots });
-        const layoutControls = h("div", { className: "sd-layout-pop", id: "sd-layout-panel", role: "region", "aria-label": t("布局尺寸非拖拽调整") },
-          h("div", { className: "sd-layout-section" }, h("div", { className: "sd-layout-caption" }, t("布局预设")), h("div", { className: "sd-preset-list", role: "group", "aria-label": t("布局预设") }, LAYOUT_PRESETS.map(preset => h("button", { key: preset.id, type: "button", className: "sd-btn ghost sd-preset", "data-preset": preset.id, "aria-pressed": presetActive?.id === preset.id, onClick: () => applySlots(preset.slots, { revealDock: true }) }, h(PresetMap, { slots:preset.slots }), t(preset.label)))), h("span", { className: "sd-preset-note" }, t("默认面板在右。切换预设保留尺寸，双击右栏分隔条恢复自动宽度。"))),
-          h("div", { className: "sd-layout-fields" }, [{ key: "leftWidth", label: t("左栏宽度"), min: 240, max: 420 }, { key: "rightWidth", label: toolsRight ? t("右栏宽度") : t("右栏最小宽度"), min: 280, max: RIGHT_WIDTH_MAX }, { key: "monitorHeight", label: t("会话监控高度"), min: 110, max: 640 }, { key: "terminalHeight", label: toolsRight ? t("底部布局的终端高度") : t("终端高度"), min: 300, max: 1600 }].map(field => { const monitorInDock = slots.monitor === "rt" || slots.monitor === "rb"; const val = field.key === "leftWidth" ? layout.leftWidth : field.key === "rightWidth" ? (toolsRight ? (plan.dockWidth || layout.toolsDockWidth || 460) : layout.rightWidth) : field.key === "monitorHeight" ? (monitorInDock ? plan.dockMonitorHeight : plan.monitorHeight) : plan.terminalHeight; const fieldMin = field.key === "rightWidth" ? (toolsRight ? dockMin : Math.max(280, TOOL_MIN[layout.activeTool] || 280)) : field.key === "monitorHeight" ? 110 : field.min; const fieldMax = field.key === "rightWidth" ? RIGHT_WIDTH_MAX : field.key === "terminalHeight" ? plan.terminalMax : field.key === "monitorHeight" ? (monitorInDock ? plan.dockMonitorMax : plan.monitorMax) : 420; return h("label", { className: "sd-layout-field", key: field.key }, h("span", null, field.label, " ", h("output", null, val + " DIP")), h("input", { type: "range", min: fieldMin, max: fieldMax, step: 10, value: val, "aria-label": t("调整") + field.label, onChange: event => updateLayout({ ...layout, [field.key === "rightWidth" ? (toolsRight ? "toolsDockWidth" : "rightWidth") : field.key]: Number(event.target.value) }) })); })),
-          h("div", { className: "sd-layout-section" }, h("div", { className: "sd-layout-caption" }, t("区块位置")), h("div", { className: "sd-slot-grid" }, BLOCK_IDS.map(block => { const current = slots[block]; const options = BLOCK_SLOTS[block]; return h("label", { className: "sd-layout-field sd-slot-field", key: block }, h("span", null, t(BLOCK_LABELS[block]) + t(" 位置")), h("select", { "data-slot-block": block, "aria-label": t(BLOCK_LABELS[block]) + t("的位置"), value: current, onChange: event => applyMove(block, event.target.value) }, options.map(slot => h("option", { key: slot, value: slot, disabled: slot !== current && !moveBlock(layout, block, slot).ok }, t(SLOT_LABELS[slot]))))); }))),
-          h("div", { className: "sd-layout-actions" }, h("span", { style: { fontSize: "11px", color: "var(--sd-muted)" } }, t("拖动分隔条或用方向键调整，双击复位。")), h("div", { role: "group", "aria-label": t("布局操作"), style: { display: "flex", gap: "6px", flexWrap: "wrap" } },
-            h("button", { type: "button", className: "sd-btn ghost", onClick: resetAllLayout }, t("全部恢复默认")),
-            h("button", { type: "button", className: "sd-btn ghost", onClick: () => applySlots({ ...slots, monitor: slots.sessions, sessions: slots.monitor }) }, t("交换监控与会话")),
-            h("button", { type: "button", className: "sd-btn ghost", onClick: () => applyMove("tools", toolsRight ? "bottom" : "rt") }, toolsRight ? t("工具置底") : t("工具移到右侧")))));
-        return h("div", { className: "sd-root", ...displayProps, ref: rootRef, "data-reduce-motion": String(Boolean(settings["general.reduceMotion"])), "data-grid": String(settings["layout.showGrid"]) },
+        const toolButtons = TOOLS.map(tool => {
+          const selected = plan.showTool && activeTool.id === tool.id;
+          const badge = tool.id === 'transfers' && taskCount > 0;
+          return h('button', { key:tool.id, type:'button', id:'sd-tool-tab-' + tool.id, className:'qh-tool', 'data-tool':tool.id, title:t(tool.label), 'aria-label':t(tool.label), 'aria-controls':'sd-tool-pane', 'aria-pressed':selected,
+            onClick:() => selected ? hideTool() : openTool(tool.id) },
+            actionIcon(tool.id), plan.mode === 'single' && h('span', null, t(tool.label)), badge && h('b', null, taskCount));
+        });
+        const toolRail = h('nav', { className:'qh-rail', 'aria-label':t('工具页'), onKeyDown:event => {
+          const buttons = [...event.currentTarget.querySelectorAll('button')];
+          const i = buttons.indexOf(event.target);
+          const n = ({ ArrowUp:i - 1, ArrowLeft:i - 1, ArrowDown:i + 1, ArrowRight:i + 1, Home:0, End:buttons.length - 1 })[event.key];
+          if (n != null) { event.preventDefault(); buttons[(buttons.length + n) % buttons.length].focus(); }
+        } }, plan.mode === 'single' && h('button', { className:'qh-tool', 'aria-pressed':plan.showTerminal, onClick:hideTool }, actionIcon('splitDown'), h('span', null, t('终端'))), toolButtons);
+        const toolsZone = h(Zone, { block:'tools', bodyClass:'sd-tools-body', className:'sd-zone-tools', title:t(activeTool.label), subtitle:activeSession && tabLabel(activeSession), actions:h(React.Fragment, null,
+          plan.mode !== 'single' && iconButton(maximized ? 'restore' : 'maximize', maximized ? t('还原面板') : t('放大面板'), toggleMaximize, { 'data-testid':'tools-maximize', 'aria-pressed':maximized }),
+          iconButton('close', t('收起工具面板'), hideTool, { 'data-action':'hide-dock' })), },
+          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, onInsert: insertCommandToTerminal, onRunAll: onRunAllCommands, commandTargets: commandTargetsFor(tabs.map(tab => ({ ...tab, environment:envName(marks[tab.hostId]) }))), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.cwd || ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
+        // Keep the same terminal subtree mounted through resize, focus mode and tool changes.
+        const columns = [plan.left && !plan.drawer && plan.leftWidth + 'px 6px', 'minmax(0,1fr)', plan.side && '6px ' + plan.dockWidth + 'px', plan.rail && DOCK_STRIP_WIDTH + 'px'].filter(Boolean).join(' ');
+        const gridNodes = h('div', { className:'sd-grid qh-grid', 'data-mode':plan.mode, ref:stageRef, 'data-testid':'workspace-grid', style:{ gridTemplateColumns:columns } },
+          drawer && plan.drawer && h('button', { type:'button', className:'qh-scrim', 'aria-label':t('收起服务器'), onClick:toggleLeft }),
+          serverPane,
+          plan.left && !plan.drawer && separator('leftWidth', t('调整左右栏宽度'), 'sep-columns', 180, plan.leftMax),
+          h('div', { className:'qh-main', style:{ gridTemplateRows:plan.bottom ? plan.terminalHeight + 'px 6px minmax(0,1fr)' : 'minmax(0,1fr)' } },
+            h('div', { className:'qh-terminal', hidden:!plan.showTerminal }, terminalZone),
+            plan.bottom && separator('terminalHeight', t('调整终端高度'), 'sep-terminal', 180, plan.terminalMax),
+            !plan.side && plan.showTool && toolsZone),
+          plan.side && separator('dockWidth', t('调整右侧栏宽度'), 'sep-dock', 280, plan.dockMax),
+          plan.side && toolsZone, plan.rail && toolRail);
+        const switchTo = tab => { showLanding(false); selectTab(tab); };
+        const newBlank = () => { showLanding(false); setPeek(false); setDrawer(plan.drawer); openBlankTab(); };
+        const showHelp = () => setPopover('sd-keyboard-help');
+        const actions = [
+          ['new', t('新建连接'), () => openEditor(null, {})], ['blank', t('＋ 空白标签'), newBlank],
+          ['manager', t('连接管理器'), () => setManagerOpen(true)], ['import', t('导入连接…'), openImportNotice],
+          ['settings', t('选项中心'), () => openSettings('general', settingsButtonRef.current)],
+          ['storage', t('存储管理'), () => setStorageOpen(true)], ['help', t('键盘帮助'), showHelp],
+          ['reset', t('全部恢复默认'), resetAllLayout],
+        ];
+        if (splitReady) actions.push(['right', t('向右拆分分屏'), () => splitPane(activeKey, activePane, 'row')], ['down', t('向下拆分分屏'), () => splitPane(activeKey, activePane, 'col')]);
+        const items = palette ? [
+          ...tabs.map(tab => ({ id:'tab-' + tab.key, label:tabLabel(tab), detail:endpoint(tab), group:t('会话'), run:() => switchTo(tab) })),
+          ...catalog.hosts.filter(host => !host.deletedAt).map(host => ({ id:'host-' + host.id, label:host.name, detail:[endpoint(host), envName(marks[host.id]), ...folderPathNames(catalog.folders, host.folderId)].filter(Boolean).join(' · '), group:t('服务器'), run:() => startConnect(host) })),
+          ...actions.map(([id, label, run]) => ({ id, label, run, group:t('常用操作') })),
+          ...TOOLS.map(tool => ({ id:tool.id, label:t(tool.label), group:t('工具页'), run:() => openTool(tool.id) })),
+        ] : [];
+        const layoutControls = h('div', { className:'qh-more', id:'sd-layout-panel' },
+          actions.slice(2,8).map(([id,label,run]) => h('button', { key:id, className:'sd-btn ghost', onClick:() => { headerRef.current?.querySelector('[aria-controls="sd-layout-panel"]')?.focus(); setPopover(null); run(); } }, label)));
+        return h("div", { className: "sd-root" + (terminalFullscreen ? " sd-terminal-fullscreen" : ""), ...displayProps, ref: rootRef, "data-reduce-motion": String(Boolean(settings["general.reduceMotion"])), "data-grid": String(settings["layout.showGrid"]) },
           h("style", null, STYLE + STAGE2_STYLE + (window.__ShellDockExt?.STYLE || "")),
           h("div", { className: "sd-shell" },
-            h("header", { className: "sd-top", ref: headerRef }, h("div", { className: "sd-brand" }, h(BrandIcon, { className: "sd-mark", size: 34 }), h("div", null, h("h1", { className: "sd-title" }, t("远港 · ShellDock")))), !welcome && h("button", { className:"sd-btn ghost sd-new-host", onClick:() => openEditor(null, {}) }, t("＋ 新建连接")),
-              h("div", { className: "sd-actions" }, !welcome && !liveTabs.length && h("button", { className:"sd-btn ghost", onClick:() => showLanding(true) }, t("欢迎页")), !welcome && h("span", { className: "sd-badge" }, h(StatusDot, { active: connectedCount > 0, label: connectedCount > 0 ? t("{0} 个 SSH 会话已连接", connectedCount) : connectingCount > 0 ? t("正在建立 SSH 会话") : t("尚未连接任何会话") }), liveTabs.length ? t("{0} 个会话", liveTabs.length) : t("尚未连接")), h("button", { className: "sd-btn ghost", "aria-expanded": layoutPanel, "aria-controls": "sd-layout-panel", onClick: () => { if (welcome) showLanding(false); setPopover(layoutPanel ? null : "sd-layout-panel"); } }, t("布局与尺寸")), h("button", { className: "sd-btn ghost", "aria-expanded": keyboardHelp, "aria-controls": "sd-keyboard-help", onClick: () => setPopover(keyboardHelp ? null : "sd-keyboard-help") }, t("键盘帮助")), h("button", { className: "sd-btn ghost", ref: settingsButtonRef, onClick: event => { setPopover(null); openSettings("general", event.currentTarget); } }, h(IconGear), t("选项中心")), h("button", { className: "sd-btn ghost", onClick: () => { setPopover(null); setStorageOpen(true); } }, t("存储管理"))),
+            !terminalFullscreen && h('header', { className:'sd-top', ref:headerRef },
+              h('div', { className:'sd-brand' }, h(BrandIcon, { className:'sd-mark', size:26 }), h('h1', { className:'sd-title' }, t('远港 · ShellDock'))),
+              !welcome && iconButton('sidebar', plan.left ? t('收起服务器') : t('显示服务器'), toggleLeft, { 'aria-expanded':plan.left }),
+              !welcome && h('div', { className:'qh-tabs' }, sessionTabs, iconButton('add', t('＋ 空白标签'), newBlank)),
+              h('div', { className:'sd-actions' },
+                !welcome && !liveTabs.length && h('button', { className:'sd-btn ghost qh-home', onClick:() => showLanding(true) }, t('欢迎页')),
+                iconButton('search', t('命令面板') + ' · Ctrl+Shift+K', showPalette, { 'aria-haspopup':'dialog' }),
+                iconButton('settings', t('选项中心'), event => openSettings('general', event.currentTarget), { ref:settingsButtonRef }),
+                iconButton('more', t('更多操作'), () => setPopover(popover ? null : 'sd-layout-panel'), { 'aria-expanded':!!popover, 'aria-controls':keyboardHelp ? 'sd-keyboard-help' : 'sd-layout-panel' })),
             popover ? h("div", { className: "sd-floating" },
-              keyboardHelp ? h("section", { id: "sd-keyboard-help", className: "sd-key-help", role: "region", "aria-label": t("键盘操作帮助") }, h("h2", null, t("键盘操作")), h("ul", null, h("li", null, t("Tab / Shift+Tab：在当前界面内按顺序移动到下一个或上一个控件，Enter 或空格触发按钮。")), h("li", null, t("在连接搜索框选中主机后按 Enter 发起连接；首次连接核对中按 Tab 到“核对无误，信任并连接”，再按 Enter。")), h("li", null, t("工具页、布局预设与位置选择：方向键或 Home / End 切换选择。")), h("li", null, t("「布局与尺寸」内的滑块用方向键调整，分隔条用方向键调整（按住 Shift 加大步长），双击分隔条或按 Enter 恢复默认；区块可拖到另一区块或空槽，也可用右键菜单或位置下拉框完成相同移动。")), h("li", null, t("Ctrl+Shift+Enter（macOS 为 Cmd+Enter）切换仅终端全屏，Esc 在无连接时退出；Alt+Shift+T 收起/展开工具标签，Alt+Shift+R 隐藏/恢复右侧栏；布局放大只对当前会话有效。")), h("li", null, t("在选项中心或存储管理中按 Esc 关闭；关闭后焦点回到打开它的按钮。终端捕获键盘时，普通 Tab / Shift+Tab 会发送给远端 Shell（补全 / 反向补全）；按 F6 释放键盘捕获，不向远端发送输入，下一次 Tab 可到命令输入和后续控件。")))) : null,
+              keyboardHelp ? h("section", { id: "sd-keyboard-help", className: "sd-key-help", role: "region", "aria-label": t("键盘操作帮助") }, h("h2", null, t("键盘操作")), h("ul", null, h("li", null, t("Tab / Shift+Tab：在当前界面内按顺序移动到下一个或上一个控件，Enter 或空格触发按钮。")), h("li", null, t("在连接搜索框选中主机后按 Enter 发起连接；首次连接核对中按 Tab 到“核对无误，信任并连接”，再按 Enter。")), h("li", null, t("Ctrl+Shift+K 打开命令面板；Alt+Shift+R 切换服务器，Alt+Shift+T 切换工具。")), h("li", null, t("Ctrl+Shift+Enter 切换终端全屏。方向键调整分隔条，双击或按 Enter 恢复默认。")), h("li", null, t("在选项中心或存储管理中按 Esc 关闭；关闭后焦点回到打开它的按钮。终端捕获键盘时，普通 Tab / Shift+Tab 会发送给远端 Shell（补全 / 反向补全）；按 F6 释放键盘捕获，不向远端发送输入，下一次 Tab 可到命令输入和后续控件。")))) : null,
               layoutPanel ? layoutControls : null
             ) : null),
             notices.important.length ? h("div", { className: "sd-banner sd-recovery-banner", role: "status" }, notices.important.map(w => hostMessage(w.message)).join("；")) : null,
             notices.unknown.length ? h("div", { className: "sd-banner sd-unknown-settings" }, h("span", { role: "status" }, t("当前版本不支持以下设置，已忽略：") + notices.unknown.join(t("、"))), h("button", { type: "button", className: "sd-iconbtn", "aria-label": t("关闭并不再提示这些未知设置"), title: t("关闭并不再提示这些未知设置"), onClick: () => { const { next, saved } = rememberDismissedSettings(dismissedSettings, notices.unknown); setDismissedSettings(next); if (!saved) notify(() => t("无法保存偏好，本次已关闭提示，刷新后可能再次显示。")); settingsButtonRef.current?.focus(); } }, actionIcon('close'))) : null,
-            welcome ? h(window.__ShellDockExt.Welcome, { h, R:React, endpoint, hosts:quickEntries(catalog.hosts, "").recent,
+            welcome ? h(window.__ShellDockExt.Welcome, { h, R:React, endpoint, hosts:catalog.hosts, onSearch:showPalette,
               onNew:() => openEditor(null, {}), onImport:openImportNotice, onManager:() => setManagerOpen(true),
               onConnect:host => startConnect(host), onWorkbench:() => showLanding(false)
-            }) : h("div", { className: "sd-grid" + (plan.stacked ? " stacked" : ""), ref: stageRef, style: { gridTemplateColumns: gridColumns }, "data-testid": "workspace-grid" }, gridNodes),
-            !welcome && h("footer", { className:"sd-foot" },
+            }) : gridNodes,
+            !welcome && !terminalFullscreen && plan.mode === 'single' && toolRail,
+            !welcome && !terminalFullscreen && h('footer', { className:'sd-foot' },
               h("div", { className:"sd-statusline" },
                 h(StatusDot, { active:Boolean(target), label:target ? t("SSH 会话已连接") : t("尚无活动连接") }),
                 h("span", null, target ? t("SSH 会话已连接") : activeSession ? tabPresentation(activeSession).label : t("尚无活动连接")),
-                target && h("bdi", { dir:"ltr", title:target }, target),
+
                 target && em?.cols && em.rows ? h("span", null, em.cols + " × " + em.rows) : null),
+              monitorZone,
               h("div", { className:"sd-statusline" },
                 pending.length > 0 && h("button", { className:"sd-task-alert", onClick:() => { setActiveTab(pending[0].key); openTool("transfers"); } },
                   t("外部编辑待处理：{0}", tabLabel(pending[0]))),
@@ -1558,10 +1526,9 @@
                   t("传输 {0}", activity.active || 0), activity.progress != null && activity.progress < 1 ? " · " + Math.floor(activity.progress * 100) + "%" : "",
                   activity.rate > 0 ? " · " + window.__ShellDockExt.formatRate(activity.rate) + "/s" : "",
                   activity.failed ? t(" · 失败 {0}", activity.failed) : ""),
-                h("span", { role:"status", "aria-live":"polite", className:saveState === "error" ? "sd-task-alert" : "" },
-                  saveState === "saving" ? t("布局提交中…") : saveState === "saved" ? t("布局已提交") : saveState === "error" ? t("布局未保存") : t("布局已载入")))),
+                saveState === 'error' && h('span', { role:'status', className:'sd-task-alert' }, t('布局未保存')))),
             toast ? h("div", { className: "sd-toast " + toast.kind, role: toast.kind === "error" ? "alert" : "status", "aria-live": "polite" }, toast.text) : null),
-          panelMenu ? h(PanelContextMenu, { menu: panelMenu, layout, dockPresent: plan.dockPresent, maximized, onMove: slot => applyMove(panelMenu.block, slot), onClose: () => setPanelMenu(null), onToggleCollapsed: toggleToolsCollapsed, onToggleHide: toggleDockHidden, onMaximize: toggleMaximize, onOpenLayout: () => { setPanelMenu(null); setPopover("sd-layout-panel"); } }) : null,
+          palette && h(window.__ShellDockExt.CommandPalette, { React, items, onClose:() => setPalette(false) }),
           menuTab ? h(SessionContextMenu, { menu:tabMenu, tab:menuTab, canConnect:Boolean(hostForTab(menuTab)), onClose:closeMenu,
             onReconnect:reconnectTab, onCopy:tab => startConnect(hostForTab(tab), null, true), onDisconnect:disconnectTab,
             onRename:tab => setRenameRequest({ key:tab.key, nonce:Date.now() + Math.random() }), onRestoreName:restoreTabName, onRemove:closeTab }) : null,
@@ -1592,7 +1559,7 @@
           return ctx.layout.panelInfo.subscribe(() => { const active = ctx.layout.panelInfo.getSnapshot().activePanelId; if (active === PANEL_ID) { previous = active; try { window.localStorage.setItem("shelldock.activePanel.v1", "1"); } catch {} return; } if (previous === PANEL_ID && active !== PANEL_ID) { try { window.localStorage.removeItem("shelldock.activePanel.v1"); } catch {} } previous = active; });
         }, "shelldock: remember active panel");
       }
-      return { inject: ["slots", "layout"], apply, __test: { PANEL_ID, DEFAULT_SETTINGS, DEFAULT_LAYOUT, SETTINGS_META, TOOLS, TOOL_MIN, clamp, isActiveSession, shouldActivateNewTab, evaluateClose, solveGeometry, solvePanelHeights, normalizeBootstrap, recoveryNotices, readDismissedSettings, rememberDismissedSettings, normalizeLayoutWidths, reorderTabs, tabLabel, endpoint, commandTargetsFor, checkedCommandTargets, tabPresentation, quickEntries, hostMatches, searchTokens, sessionSearchMatches, SLOT_IDS, BLOCK_IDS, BLOCK_SLOTS, DEFAULT_SLOTS, LAYOUT_PRESETS, validSlots, normalizeSlots, matchPreset, moveBlock, sanitizeLayout, solveLayout, DOCK_STRIP_WIDTH, normalizePaneLayout, paneNodeIds, countPaneLeaves, activePaneOf, splitPaneLayout, removePaneLeaf, updateSplitLayout, equalizePaneLayout, movePaneLayout, paneMinimumExtent, nearestPaneInDirection } };
+      return { inject: ["slots", "layout"], apply, __test: { PANEL_ID, DEFAULT_SETTINGS, DEFAULT_LAYOUT, SETTINGS_META, TOOLS, clamp, isActiveSession, shouldActivateNewTab, evaluateClose, normalizeBootstrap, recoveryNotices, readDismissedSettings, rememberDismissedSettings, reorderTabs, tabLabel, endpoint, commandTargetsFor, checkedCommandTargets, tabPresentation, quickEntries, hostMatches, searchTokens, sessionSearchMatches, sanitizeLayout, solveLayout, DOCK_STRIP_WIDTH, normalizePaneLayout, paneNodeIds, countPaneLeaves, activePaneOf, splitPaneLayout, removePaneLeaf, updateSplitLayout, equalizePaneLayout, movePaneLayout, paneMinimumExtent, nearestPaneInDirection } };
     },
   });
 })();

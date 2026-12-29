@@ -213,6 +213,13 @@ export function externalEditorOpenBlockReason(selectedEntries) {
   if (entry.type && entry.type !== 'file') return t("只有远端普通文件可以用外部编辑器打开");
   return '';
 }
+
+/** Use the same eligibility check for the toolbar, its menu and the action itself. */
+export function canDownloadSelection(entries) {
+  return entries.length > 0 && entries.every(entry => entry && !entry.broken &&
+    (!entry.type || entry.type === 'file' || entry.type === 'directory'));
+}
+
 /** Keep the opt-in target bound to the exact link and target shown in the menu. */
 export function externalEditorLinkSelection(selected, dir) {
   const entry = selected.length === 1 ? selected[0] : null;
@@ -1245,10 +1252,16 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, fallba
   }
   const panelView = (history = false, sessionName = '') => {
     const cards = history ? sessions : sessions.filter(showEditorInFiles);
-    return cards.length === 0 ? null : h('div', { className: 'xd-editor-panel', role: 'region', 'aria-label': sessionName ? t("外部编辑器会话：{0}", sessionName) : t("外部编辑器会话"), 'data-editor-count': cards.length },
-      h('details', { className: 'xd-editor-scope-note', 'data-editor-scope-note': '' },
-        h('summary', null, t("宿主机（不是浏览器所在设备）· 离线、冲突或失败时保留本地副本。")),
-        t("启动不代表回传成功。仅保护已落盘的内容，未保存的修改由编辑器恢复。")),
+    if (!cards.length) return null;
+    const conflicts = cards.filter(session => editorSyncState(session) === 'conflict').length;
+    return h('div', { className: 'xd-editor-panel', role: 'region', 'aria-label': sessionName ? t("外部编辑器会话：{0}", sessionName) : t("外部编辑器会话"), 'data-editor-count': cards.length },
+      h('div', { className: 'xd-editor-overview' },
+        h('strong', null, t("外部编辑"), ' · ', cards.length),
+        conflicts ? h('span', { className: 'xd-editor-conflicts' }, t("冲突 {0}", conflicts)) : null,
+        h('details', { className: 'xd-editor-scope-note', 'data-editor-scope-note': '' },
+          h('summary', null, t("宿主机副本")),
+          t("宿主机（不是浏览器所在设备）· 离线、冲突或失败时保留本地副本。"), ' ',
+          t("启动不代表回传成功。仅保护已落盘的内容，未保存的修改由编辑器恢复。"))),
       cards.map(session => h('div', { key: session.id, role: 'group', 'aria-label': (session.hostId ? t("连接 {0} · ", session.hostId) : '') + session.remotePath, className: 'xd-editor-session xd-editor-' + editorSyncState(session), 'data-editor-session': session.id, 'data-editor-state': session.state, 'data-editor-sync-state': editorSyncState(session), 'data-editor-dirty': session.dirty, 'data-cleanup-pending': editorCleanupPending(session) || undefined, 'data-local-missing': session.localMissing || undefined, 'data-editor-path': session.remotePath },
         h('div', { className: 'xd-editor-head' }, sessionName ? h('span', { className: 'xd-editor-session-name', 'data-editor-session-name': '' }, sessionName) : null, h('strong', { className: 'xd-editor-name', title: session.filename || session.remotePath }, session.filename || session.remotePath), h('span', { className: 'xd-editor-state', role: 'status', tabIndex: -1, 'aria-atomic': true }, editorStatusIcon(h, session), externalEditorStateLabel(session)), h('code', { className: 'xd-editor-path', title: session.remotePath }, session.remotePath)),
         h('div', { className: 'xd-editor-message', role: 'status' }, externalEditorMessage(session)),
@@ -1363,7 +1376,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
   const [uploadActivity, setUploadActivity] = R.useState(null); const [dragTarget, setDragTarget] = R.useState(null); const [cancelBusy, setCancelBusy] = R.useState(false); const [uploadCancelError, setUploadCancelError] = useLocalizedValue(R);
   const [menu, setMenu] = R.useState(null); const [entryDialog, setEntryDialog] = R.useState(null); const [deleteJob, setDeleteJob] = R.useState(null); const [deleteNotice, setDeleteNotice] = useLocalizedValue(R);
   const [downloadPicker, setDownloadPicker] = R.useState(null); const [downloadConflicts, setDownloadConflicts] = R.useState(null); const [downloadBusy, setDownloadBusy] = R.useState(false);
-  const downloadButtonRef = R.useRef(null); const downloadToButtonRef = R.useRef(null); const downloadLockRef = R.useRef(false);
+  const downloadButtonRef = R.useRef(null); const moreButtonRef = R.useRef(null); const downloadLockRef = R.useRef(false);
   // Stage 04.7: external editor sessions are owned by the host service, so a remount or a
   // tool-page switch only re-reads them; it never ends a session or the external editor.
   const refreshRef = R.useRef(null);
@@ -1438,8 +1451,12 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
   if (!controller) return h('div', { className: 'xd-tool xd-files' }, h('div', { className: 'sd-banner error', role: 'status' }, t("远端文件读取失败：缺少 SSH 会话")));
   const loading = snapshot.status === 'loading' || snapshot.status === 'idle'; const errorInfo = snapshot.error ? fileBrowserErrorMessage(snapshot.error) : null; const entries = (snapshot.data && snapshot.data.entries) || []; const visibleEntries = snapshot.visibleEntries || [];
   const selectedEntries = controller.selectedEntries(); const selectedEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
-  const downloadableEntries = selectedEntries.filter(entry => entry && entry.broken !== true && (!entry.type || entry.type === 'file' || entry.type === 'directory'));
-  const canDownload = selectedEntries.length > 0 && downloadableEntries.length === selectedEntries.length;
+  const canDownload = canDownloadSelection(selectedEntries);
+  const clearSelection = () => {
+    controller.selectNames([], snapshot.activeName);
+    wrapRef.current?.querySelector('tr[data-file-index][tabindex="0"]')?.focus();
+  };
+  const focusTransferAction = ref => setTimeout(() => (ref.current || moreButtonRef.current)?.focus(), 0);
   const closeSearchAndFocus = () => { controller.closeSearch(); setTimeout(() => searchButtonRef.current?.focus(), 0); };
   const onSearchKeyDown = event => {
     if (event.key === 'Enter') { event.preventDefault(); controller.submitSearch(); }
@@ -1451,7 +1468,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
     const { title, text } = format();
     notify(t("{0}：{1}", title, text), 'error');
   };
-  const releaseUpload = () => { uploadRunRef.current = false; uploadOpRef.current = null; if (fileRef.current) fileRef.current.value = ''; if (folderRef.current) folderRef.current.value = ''; if (mountedRef.current) { setBusy(''); setUploadActivity(null); setCancelBusy(false); setDragTarget(null); setTimeout(() => uploadButtonRef.current?.focus(), 0); } };
+  const releaseUpload = () => { uploadRunRef.current = false; uploadOpRef.current = null; if (fileRef.current) fileRef.current.value = ''; if (folderRef.current) folderRef.current.value = ''; if (mountedRef.current) { setBusy(''); setUploadActivity(null); setCancelBusy(false); setDragTarget(null); focusTransferAction(uploadButtonRef); } };
   const cancelLocalUpload = () => { const op = uploadOpRef.current; if (!op || op.cancelRequested || op.phase === 'committing' || op.phase === 'accepted') return; op.cancelRequested = true; setCancelBusy(true); op.activity = { ...op.activity, phase: 'cancelling' }; if (mountedRef.current) setUploadActivity({ ...op.activity }); try { op.controller.abort(); } catch { /* the request may already have finished */ } };
   const cancelQueuedUpload = async () => { const id = (uploadOpRef.current && uploadOpRef.current.taskId) || (uploadProgress && uploadProgress.id); const current = uploadProgress; if (!id || !current || !['queued', 'running'].includes(current.state) || current.cancelRequested || cancelBusy) return; setCancelBusy(true); setUploadCancelError(null); try { await api('/transfers/cancel', { method: 'POST', body: { id } }); if (mountedRef.current) setUploadProgress(prev => prev && prev.id === id ? { ...prev, cancelRequested: true } : prev); } catch (err) { if (mountedRef.current) setUploadCancelError(() => t("取消请求未送达：{0}；任务可能仍在继续。", errorText(err))); } finally { if (mountedRef.current) setCancelBusy(false); } };
   const runStagedUpload = async (request, policy) => {
@@ -1517,7 +1534,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
       handedOff = true; await runStagedUpload({ source, files: source.files, roots: source.roots, dir, manifest }, skipConfirmation ? 'overwrite' : undefined);
     } finally { if (!keepLock && !handedOff) releaseUpload(); }
   };
-  const cancelUploadDecision = () => { uploadRunRef.current = false; uploadOpRef.current = null; setConflictRequest(null); setBusy(''); setUploadActivity(null); setCancelBusy(false); notify(t("已取消上传：没有暂存或写入任何内容，也没有加入传输队列。"), ''); setTimeout(() => uploadButtonRef.current?.focus(), 0); };
+  const cancelUploadDecision = () => { uploadRunRef.current = false; uploadOpRef.current = null; setConflictRequest(null); setBusy(''); setUploadActivity(null); setCancelBusy(false); notify(t("已取消上传：没有暂存或写入任何内容，也没有加入传输队列。"), ''); focusTransferAction(uploadButtonRef); };
   const uploadFiles = fileList => { const selected = fileList; return beginUpload(null, () => collectSelectedFiles(selected)); };
   const chooseUploadFiles = () => { if (!uploadUnavailable() && fileRef.current) fileRef.current.click(); };
   const chooseUploadFolder = () => { if (uploadUnavailable()) return; if (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function') { void beginUpload(null, async () => { let handle; try { handle = await window.showDirectoryPicker({ mode: 'read' }); } catch (error) { if (error && error.name === 'AbortError') return null; throw error; } return collectDirectoryHandle(handle); }); } else if (folderRef.current) folderRef.current.click(); };
@@ -1561,14 +1578,14 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
   };
   const downloadSelected = (mode = 'standard') => {
     if (downloadBusy || downloadPicker || downloadConflicts) return; const now = controller.getSnapshot(); if (now.status !== 'ready' || !now.data || now.disconnected) return;
-    const entries = controller.selectedEntries(); if (!entries.length || entries.some(entry => !entry || entry.broken === true || (entry.type && entry.type !== 'file' && entry.type !== 'directory'))) return;
+    const entries = controller.selectedEntries(); if (!canDownloadSelection(entries)) return;
     const dir = currentDir(); const items = entries.map(entry => ({ name: entry.name, type: entry.type || 'file', remotePath: joinRemotePath(dir, entry.name) })); void startDownload(items, mode);
   };
   const downloadDirectoryFromTree = (path, mode) => { if (!path || path === '/' || downloadBusy || downloadPicker || downloadConflicts) return; const name = path.slice(path.lastIndexOf('/') + 1); void startDownload([{ name, type: 'directory', remotePath: path }], mode); };
   const chooseDownloadDestination = destinationDir => { const pending = downloadPicker; if (!pending) return; setDownloadPicker(null); if (downloadLockRef.current) return; downloadLockRef.current = true; setDownloadBusy(true); void (async () => { try { await queueDownloadItems(pending.items, String(destinationDir)); } finally { downloadLockRef.current = false; if (mountedRef.current) setDownloadBusy(false); } })(); };
-  const cancelDownloadDestination = () => { setDownloadPicker(null); setTimeout(() => downloadButtonRef.current?.focus(), 0); notify(t("已取消下载：未加入队列，未创建任何下载文件、文件夹或目标目录。"), ''); };
+  const cancelDownloadDestination = () => { setDownloadPicker(null); focusTransferAction(downloadButtonRef); notify(t("已取消下载：未加入队列，未创建任何下载文件、文件夹或目标目录。"), ''); };
   const chooseDownloadConflict = policy => { const pending = downloadConflicts; setDownloadConflicts(null); if (!pending || downloadLockRef.current) return; downloadLockRef.current = true; setDownloadBusy(true); void (async () => { try { await enqueueDownloadItems(pending.items, pending.destinationDir, policy); } finally { downloadLockRef.current = false; if (mountedRef.current) setDownloadBusy(false); } })(); };
-  const cancelDownloadConflict = () => { setDownloadConflicts(null); notify(t("已取消下载：未覆盖、合并或跳过任何本机目标，未加入队列，也未创建下载文件或文件夹。"), ''); setTimeout(() => downloadButtonRef.current?.focus(), 0); };
+  const cancelDownloadConflict = () => { setDownloadConflicts(null); notify(t("已取消下载：未覆盖、合并或跳过任何本机目标，未加入队列，也未创建下载文件或文件夹。"), ''); focusTransferAction(downloadButtonRef); };
   const currentDir = () => { const now = controller.getSnapshot(); return (now.data && now.data.path) || now.path || '/'; };
   const closeMenu = restoreFocus => { const trigger = menu && menu.trigger; setMenu(null); if (restoreFocus) setTimeout(() => { if (trigger && trigger.isConnected) trigger.focus?.(); }, 0); };
   const uploadUnavailable = () => Boolean(uploadRunRef.current || ['reading', 'checking', 'staging', 'uploading'].includes(busy) || downloadBusy || downloadPicker || downloadConflicts || loading || !snapshot.data || snapshot.disconnected || conflictRequest || entryDialog || deleteJob);
@@ -1609,7 +1626,12 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
     if (entry && !selectedBefore.includes(entry.name)) controller.clickEntry(entry);
     const selected = controller.selectedEntries(); const uploadBlocked = uploadUnavailable(); const uploadReason = uploadBlocked ? uploadUnavailableReason() : '';
     const link = externalEditorLinkSelection(selected, currentDir());
-    const items = [...createActions(), { id: 'paste', label: t("粘贴"), disabled: uploadBlocked, ...(uploadBlocked ? { reason: uploadReason, title: t("粘贴（不可用：{0}）", uploadReason) } : {}) }];
+    const items = createActions();
+    // The selection toolbar replaces Upload and New; keep both available from More.
+    if (!entry && selected.length) items.push(
+      { id: 'upload-files', label: t("上传文件…"), disabled: uploadBlocked, reason: uploadReason },
+      { id: 'upload-folder', label: t("上传文件夹…"), disabled: uploadBlocked, reason: uploadReason });
+    items.push({ id: 'paste', label: t("粘贴"), disabled: uploadBlocked, reason: uploadReason });
     if (selected.length > 0) {
       const reason = externalEditorOpenBlockReason(selected);
       const editorReason = reason || (editor.busy ? t("另有外部编辑操作正在进行，请稍后再试") : '');
@@ -1617,7 +1639,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
     }
     if (link) items.push({ id: 'external-edit-target', label: t("编辑链接目标：{0}", link.linkTarget), disabled: Boolean(editor.busy), title: t("用外部编辑器打开并回传到链接目标「{0}」，不替换链接本身", link.linkTarget) });
     if (selected.length === 1) items.push({ id: 'rename', label: t("重命名") });
-    if (selected.length > 0) { const valid = selected.every(entry => entry && entry.broken !== true && (!entry.type || entry.type === 'file' || entry.type === 'directory')); const invalidReason = valid ? '' : t("仅可下载未失效的普通文件或文件夹，所选项目包含失效链接或其他类型"); const downloadBlocked = valid ? {} : { disabled: true, reason: invalidReason, title: t("下载（不可用：{0}）", invalidReason) }; items.push({ id: 'download', label: t("下载"), ...downloadBlocked }, { id: 'download-to', label: t("下载到…"), ...downloadBlocked }, { id: 'delete', label: t("删除"), danger: true }); }
+    if (selected.length > 0) { const valid = canDownloadSelection(selected); const invalidReason = valid ? '' : t("仅可下载未失效的普通文件或文件夹，所选项目包含失效链接或其他类型"); const downloadBlocked = valid ? {} : { disabled: true, reason: invalidReason, title: t("下载（不可用：{0}）", invalidReason) }; items.push({ id: 'download', label: t("下载"), ...downloadBlocked }, { id: 'download-to', label: t("下载到…"), ...downloadBlocked }, { id: 'delete', label: t("删除"), danger: true }); }
     const rect = !entry && event.currentTarget.getBoundingClientRect();
     setMenu({ key: ++menuSeqRef.current, kind: 'table', x: rect ? rect.left : event.clientX, y: rect ? rect.bottom : event.clientY, items, link, trigger: event.currentTarget });
   };
@@ -1688,6 +1710,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
   const onTableKeyDown = event => {
     if (event.defaultPrevented || menu || entryDialog || deleteJob) return; const target = event.target;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+    if (event.key === 'Escape' && selectedEntries.length) { event.preventDefault(); event.stopPropagation(); clearSelection(); return; }
     if (event.key === 'F2') { if (selectedEntries.length === 1) { event.preventDefault(); openRenameForEntry(selectedEntries[0]); } return; }
     if ((event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey) || (event.key === 'Backspace' && event.metaKey && !event.ctrlKey && !event.altKey)) { if (selectedEntries.length > 0) { event.preventDefault(); requestTableDelete(selectedEntries, currentDir()); } }
   };
@@ -1745,26 +1768,32 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
         : h('button', { ref: searchButtonRef, type: 'button', className: 'sd-btn ghost xd-icon-action xd-files-search-toggle', 'aria-label': t("搜索当前目录文件名"), title: t("筛选当前目录文件名"), onClick: () => controller.openSearch() }, fileGlyph(h, 'search'))),
       h('input', { ref: fileRef, type: 'file', multiple: true, className: 'xd-file-input', 'aria-label': t("选择要上传的本机文件"), style: { display: 'none' }, onChange: event => uploadFiles(event.target.files) }),
       h('input', { ref: folderRef, type: 'file', multiple: true, className: 'xd-folder-input', 'aria-label': t("选择要上传的本机文件夹"), webkitdirectory: '', directory: '', style: { display: 'none' }, onChange: event => uploadFiles(event.target.files) }),
-      h('div', { className: 'xd-file-actions' },
-        h('div', { className: 'xd-files-transfers', role: 'group', 'aria-label': t("上传") },
-          h('button', { ref: uploadButtonRef, type: 'button', className: 'sd-btn xd-files-upload', onClick: chooseUploadFiles,
-            onContextMenu: openUploadMenu, disabled: uploadUnavailable(), 'aria-busy': Boolean(busy), 'aria-label': uploadButtonLabel,
-            title: t("先只读检查同名冲突，确认后以原始文件流写入私有暂存，再提交传输队列；右键可选择上传文件或文件夹及粘贴") },
-          fileGlyph(h, 'upload'), h('span', null, busy ? uploadButtonLabel : t("上传"))),
-          iconButton('folder', t("上传文件夹…"), chooseUploadFolder, { disabled: uploadUnavailable(), className: 'sd-btn ghost xd-icon-action xd-files-upload-folder',
-            title: t("上传文件夹…") + ' · ' + t("选择本机文件夹：递归保留多级目录与空目录，不跟随目录外内容") })),
-        h('button', { type: 'button', className: 'sd-btn xd-files-create', 'aria-haspopup': 'menu', disabled: !ready, onClick: openCreateMenu,
-          'aria-label': t("新建"), title: t("新建") }, fileGlyph(h, 'create'), h('span', null, t("新建"))),
-        h('div', { className: 'xd-selection-actions' },
+      h('div', { className: 'xd-file-actions', 'data-mode': selectedEntries.length ? 'selection' : 'directory' },
+        !selectedEntries.length ? h('div', { className: 'xd-directory-actions' },
+          h('div', { className: 'xd-files-transfers', role: 'group', 'aria-label': t("上传") },
+            h('button', { ref: uploadButtonRef, type: 'button', className: 'sd-btn xd-files-upload', onClick: chooseUploadFiles,
+              onContextMenu: openUploadMenu, disabled: uploadUnavailable(), 'aria-busy': Boolean(busy), 'aria-label': uploadButtonLabel,
+              title: t("先只读检查同名冲突，确认后以原始文件流写入私有暂存，再提交传输队列；右键可选择上传文件或文件夹及粘贴") },
+            fileGlyph(h, 'upload'), h('span', null, busy ? uploadButtonLabel : t("上传"))),
+            iconButton('folder', t("上传文件夹…"), chooseUploadFolder, { disabled: uploadUnavailable(), className: 'sd-btn ghost xd-icon-action xd-files-upload-folder',
+              title: t("上传文件夹…") + ' · ' + t("选择本机文件夹：递归保留多级目录与空目录，不跟随目录外内容") })),
+          h('button', { type: 'button', className: 'sd-btn xd-files-create', 'aria-haspopup': 'menu', disabled: !ready, onClick: openCreateMenu,
+            'aria-label': t("新建"), title: t("新建") }, fileGlyph(h, 'create'), h('span', null, t("新建"))),
+        ) : h('div', { className: 'xd-selection-actions' },
+          h('div', { className: 'xd-selection-info' },
+            iconButton('close', t("清除选择"), clearSelection, { title: t("清除选择") + ' (Esc)', className: 'sd-btn ghost xd-icon-action xd-files-clear-selection' }),
+            h('span', { role: 'status', 'aria-atomic': true }, t("已选 {0} 项", selectedEntries.length))),
           selectedEntry && !externalEditorOpenBlockReason(selectedEntries) ? h('button', { type: 'button', className: 'sd-btn ghost xd-files-edit',
             title: editorHint, 'aria-label': t("外部编辑"), disabled: !ready || Boolean(editor.busy), onClick: () => openExternalEditor(selectedEntry) },
             fileGlyph(h, 'edit'), h('span', null, t("外部编辑"))) : null,
-          h('div', { className: 'xd-files-transfers', role: 'group', 'aria-label': t("下载") },
-            iconButton('download', downloadBusy ? t("检查下载目标…") : t("下载所选"), () => downloadSelected('standard'), {
-              ref: downloadButtonRef, disabled: !canDownload || uploadUnavailable(), title: t("下载所选的普通文件或文件夹（文件夹含子项与空目录）。有同名冲突时先确认，不修改未确认的本机目标") }),
-            iconButton('save', t("下载到…"), () => downloadSelected('choose'), { ref: downloadToButtonRef, disabled: !canDownload || uploadUnavailable(),
-              className: 'sd-btn ghost xd-icon-action xd-files-download-to', title: t("下载到…") + ' · ' + t("右键另存：选择本机目标目录后检查冲突并加入下载队列；取消不会创建任何内容") })),
-          iconButton('more', t("更多文件操作"), event => openTableMenu(event, null), { 'aria-haspopup': 'menu', disabled: !ready })))),
+          canDownload ? h('div', { className: 'xd-files-transfers', role: 'group', 'aria-label': t("下载") },
+            h('button', { type: 'button', ref: downloadButtonRef, className: 'sd-btn ghost xd-files-download',
+              'aria-label': downloadBusy ? t("检查下载目标…") : t("下载所选"), disabled: uploadUnavailable(), onClick: () => downloadSelected('standard'),
+              title: t("下载所选的普通文件或文件夹（文件夹含子项与空目录）。有同名冲突时先确认，不修改未确认的本机目标") },
+              fileGlyph(h, 'download'), h('span', null, t("下载"))),
+            iconButton('save', t("下载到…"), () => downloadSelected('choose'), { disabled: uploadUnavailable(),
+              className: 'sd-btn ghost xd-icon-action xd-files-download-to', title: t("下载到…") + ' · ' + t("右键另存：选择本机目标目录后检查冲突并加入下载队列；取消不会创建任何内容") })) : null),
+        iconButton('more', t("更多文件操作"), event => openTableMenu(event, null), { ref: moreButtonRef, 'aria-haspopup': 'menu', disabled: !ready }))),
     h('div', { className: 'xd-files-main' },
       treeVisible ? h(DirectoryTree, { h, controller, snapshot, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }) : null,
       h('section', { className: 'xd-files-pane' + (dragTarget !== null && dragTarget === currentDir() ? ' xd-drop-target' : ''), 'data-drop-target': dragTarget !== null && dragTarget === currentDir() ? 'true' : undefined, tabIndex: -1, 'aria-label': t("当前会话文件"), onContextMenu: openCurrentDirMenu, onDragOver: event => acceptDrag(event, currentDir()), onDragLeave: event => leaveDrag(event, currentDir()), onDrop: event => dropUpload(event, null) },
@@ -1803,13 +1832,12 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
             h('td', { className: 'xd-file-size' }, entry.type === 'directory' || broken ? '—' : fmtBytes(entry.size)), h('td', { className: 'xd-file-type' }, fileTypeLabel(entry, snapshot.locale)), h('td', { className: 'xd-file-mtime' + (highlighted ? ' xd-mtime-updated' : ''), 'aria-label': highlighted ? t("{0}，本次外部编辑已同步", formatFileMtime(entry.mtime)) : undefined, title: entry.mtime ? String(entry.mtime) : undefined }, formatFileMtime(entry.mtime)), h('td', { className: 'xd-file-perms' }, entry.permissions || '—')); })))) : null,
         h('div', { className: 'xd-files-current' },
           h('span', { className: 'xd-dim', 'aria-live': 'polite' }, countText),
-          selectedEntries.length ? h('span', null, t("已选 {0} 项", selectedEntries.length)) : null,
           h('strong', null, 'SFTP'),
           h('code', { 'aria-label': t("当前远端目录"), title: snapshot.path || undefined }, snapshot.path || t("等待远端解析…"))),
         h('details', { className: 'xd-hint xd-files-help' },
           h('summary', null, t("文件操作与快捷键")),
           h('div', null, t("双击或按 Enter 进入目录。点列头排序，搜索只筛选当前目录。")),
-          h('div', null, t("Ctrl/⌘ 多选，Shift 连选。右键文件或目录树可新建、重命名、删除。")),
+          h('div', null, t("Ctrl/⌘ 多选，Shift 连选，Esc 清除选择。右键文件或目录树可新建、重命名、删除。")),
           h('div', null, t("F2 重命名，Delete（macOS ⌘⌫）删除。根目录不可改名或删除。")),
           h('div', null, t("外部编辑同步后，修改时间会变色，刷新或离开目录后恢复。到「传输」查看记录、结束编辑或管理副本。"))))),
     menu ? h(FileContextMenu, { h, R, menu, onClose: closeMenu, onAction: handleMenuAction }) : null,

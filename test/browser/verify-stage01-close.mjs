@@ -288,9 +288,9 @@ try {
   await page.locator("[data-testid=workspace-grid]").waitFor({ timeout: 20000 })
 
   const quick = name => page.locator(".sd-quick [role=option][data-kind=host]", { hasText: name })
-  const tabRole = page.locator(".sd-session-connect [role=tab]")
-  const activeTab = page.locator(".sd-session-connect [role=tab][aria-selected=true]")
-  const closeButton = name => page.locator(".sd-session-connect .sd-tab-close[aria-label=\"关闭会话标签 " + name + "\"]")
+  const tabRole = page.locator(".sd-top .qh-tabs [role=tab]")
+  const activeTab = page.locator(".sd-top .qh-tabs [role=tab][aria-selected=true]")
+  const closeButton = name => page.locator(".sd-top .qh-tabs .sd-tab-close[aria-label=\"关闭会话标签 " + name + "\"]")
   await until(async () => (await quick(HOST_A).count()) === 1 && (await quick(HOST_B).count()) === 1, "both saved fixture hosts appear in quick connect")
 
   const termLines = async () => (await page.locator(".xd-term .xd-term-line").allInnerTexts()).map(line => line.replace(/\u00a0/g, " ").trim())
@@ -353,7 +353,7 @@ try {
   await until(async () => {
     const sessions = (await getJson("/sessions")).sessions
     if (sessions.length !== 1 || (await tabRole.count()) !== 1) return false
-    return (await activeTab.innerText()).includes("已连接")
+    return (await activeTab.getAttribute("aria-label")).includes("已连接")
   }, "host A connected and its tab selected", 400, 100)
   await page.locator(".xd-term .xd-term-screen").waitFor({ state: "visible", timeout: 25000 })
   await until(async () => (await termLines()).some(line => line.includes("tester@tester-box")), "host A shell prompt renders", 250, 100)
@@ -366,7 +366,7 @@ try {
   await until(async () => {
     const sessions = (await getJson("/sessions")).sessions
     if (sessions.length !== 2 || (await tabRole.count()) !== 2) return false
-    const selected = await activeTab.innerText()
+    const selected = await activeTab.getAttribute("aria-label")
     return selected.includes(HOST_B) && selected.includes("已连接")
   }, "host B connected and selected", 400, 100)
   assert.equal(await page.getByRole("alertdialog", { name: "首次连接：核对主机指纹" }).count(), 0, "host B on the already trusted address:port must not prompt for the host key again")
@@ -526,7 +526,7 @@ try {
   console.log("SETUP transfers (not a PASS): 5 uploads via production API (A1,B1,A2,B2,A3); A1/B1 running with real SFTP WRITE held, A2/B2/A3 queued under global concurrency 2; A has 3 pending (1 running + 2 queued), B has 2 pending (1 running + 1 queued)")
 
   // Make A the active tab before opening the close dialog for A.
-  await page.locator(".sd-session-connect [role=tab]", { hasText: HOST_A }).click()
+  await page.locator(".sd-top .qh-tabs [role=tab]", { hasText: HOST_A }).click()
   await until(async () => (await activeTab.innerText()).includes(HOST_A), "host A tab becomes active", 100, 80)
   await page.locator(".xd-term .xd-term-screen").waitFor({ state: "visible", timeout: 15000 })
 

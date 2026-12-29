@@ -16,6 +16,8 @@ import QUIET from './quiet.css'
 import INSTRUMENTS from './quiet-instruments.css'
 import QUIET_TOOLS from './quiet-tools.css'
 import WELCOME_STYLE from './welcome.css'
+import PALETTE_STYLE from './palette.css'
+import { CommandPalette } from './palette.js'
 import { Welcome } from './welcome.js'
 import FILE_BROWSER from './file-browser.css'
 import { FILE_ICON_STYLE } from './file-icons.js'
@@ -23,10 +25,10 @@ import { invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBr
 
 const ToolsPane = Tools.ToolsPane
 window.__ShellDockExt = Object.freeze({
-  brandIcon, SETTINGS, DEFAULT_SETTINGS, i18n, Welcome,
+  brandIcon, SETTINGS, DEFAULT_SETTINGS, i18n, Welcome, CommandPalette,
   EditorProgramPicker,
   MonitorPanel, TerminalPanel, ToolsPane, StoragePanel,
-  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE].join('\n'),
+  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE].join('\n'),
   invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
   formatBytes: Tools.formatBytes, formatRate: Tools.formatRate, normalizeTransfer: Tools.normalizeTransfer,
   joinRemote: Tools.joinRemote, parentRemote: Tools.parentRemote, arrayBufferToBase64: Tools.arrayBufferToBase64,

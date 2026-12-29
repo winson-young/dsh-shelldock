@@ -1,16 +1,42 @@
-/* The monitor can move between columns. Size it against its own body, not the viewport. */
-.sd-root .xd-monitor {
-  container: sd-monitor / size;
-  gap: 0; overflow: auto; min-width: 0;
+/* The status bar allocates a shrinking slot, never a second row. */
+.sd-root .xd-monitor-summary {
+  container: monitor-summary / inline-size; flex: 0 1 110px; min-width: 28px; max-width: 100%;
 }
+.sd-root:lang(en) .xd-monitor-summary { flex-basis: 150px; }
+.sd-root .xd-monitor-summary[data-live=true] { flex-basis: 390px; }
+.sd-root .xd-monitor-summary[data-compact=true] { flex-basis: 190px; }
+.sd-root[data-theme] .xd-monitor-trigger {
+  display: inline-flex; align-items: center; gap: 9px; max-width: 100%; height: 22px; margin: 0; padding: 0 6px;
+  border: 0; border-radius: 4px; background: transparent; color: var(--sd-muted); overflow: hidden;
+  font-size: 12px; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: middle;
+}
+.sd-root .xd-monitor-trigger svg { flex: none; }
+.sd-root .xd-monitor-summary[data-live=true] .xd-monitor-trigger svg { color: var(--sd-accent); }
+.sd-root .xd-monitor-trigger b { font-weight: 500; color: var(--sd-text); }
+.sd-root .xd-monitor-rates { white-space: pre; }
+.sd-root .xd-monitor-trigger span { overflow: hidden; text-overflow: ellipsis; }
+.sd-root[data-theme] .xd-monitor-trigger[data-error=true] { color: var(--sd-warn); }
+.sd-root[data-theme] .xd-monitor-trigger:is(:hover,[aria-expanded=true]) { color: var(--sd-accent); background: var(--sd-hover); }
+.sd-root[data-theme] .xd-monitor-trigger:focus-visible { outline-offset: -2px; }
+@container monitor-summary (max-width: 365px) { .sd-root .xd-monitor-rates { display: none; } }
+@container monitor-summary (max-width: 192px) { .sd-root .xd-monitor-mem { display: none; } }
+@container monitor-summary (max-width: 102px) { .sd-root .xd-monitor-trigger span { display: none; } }
+
+.sd-root[data-theme] .xd-monitor {
+  display: flex; flex-direction: column; gap: 10px; position: fixed; inset: auto; z-index: 90;
+  height: auto; margin: 0; padding: 10px 14px 12px; overflow: auto; overscroll-behavior: contain;
+  color: var(--sd-text); background: var(--sd-panel); border: 1px solid var(--sd-border); border-radius: 10px;
+  box-shadow: 0 10px 36px #0003; font-size: 13px; line-height: 1.5; text-align: start;
+}
+.sd-root .xd-monitor > * { flex: none; min-width: 0; }
+.sd-root .xd-monitor-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.sd-root .xd-monitor .xd-placeholder { min-height: 0; padding: 0; text-align: start; align-items: start; }
 .sd-root[data-theme] .xd-monitor .xd-metrics {
-  flex: 1 0 auto; height: auto; min-height: 32px; overflow: visible;
-  grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) auto;
-  gap: 3px 12px; align-content: stretch;
+  height: auto; overflow: visible; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 10px;
 }
 .sd-root[data-theme] .xd-monitor .sd-metric {
   display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
-  grid-template-rows: auto minmax(0, 1fr); gap: 0 4px;
+  grid-template-rows: auto 48px; gap: 0 4px;
   margin: 0; padding: 0; min-height: 0; overflow: hidden;
   border: 0; background: none; box-shadow: none; border-radius: 0;
   color: var(--sd-accent);
@@ -18,7 +44,7 @@
 .sd-root .xd-monitor .sd-metric::before { display: none; }
 .sd-root[data-theme] .xd-monitor .xd-mem-metric { color: var(--sd-accent2); }
 .sd-root[data-theme] .xd-monitor .sd-metric-label {
-  margin: 0; color: var(--sd-muted); font-family: inherit; font-size: 11px; line-height: 16px; letter-spacing: 0;
+  margin: 0; color: var(--sd-muted); font-family: inherit; font-size: 12px; line-height: 16px; letter-spacing: 0;
 }
 .sd-root[data-theme] .xd-monitor .sd-metric .sd-metric-value {
   font: 600 13px/16px Consolas, monospace; letter-spacing: 0; color: inherit;
@@ -37,45 +63,17 @@
 }
 .sd-root[data-theme] .xd-monitor .xd-net-metric { display: block; grid-column: 1 / -1; }
 .sd-root[data-theme] .xd-monitor .xd-net-metric .xd-netvalue {
-  display: flex; justify-content: space-between; gap: 4px; white-space: nowrap;
+  display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; white-space: nowrap;
   color: var(--sd-text); font-size: 12px; font-weight: 400; line-height: 16px;
 }
 .sd-root .xd-netvalue span::first-letter { color: var(--sd-accent); }
 .sd-root .xd-netvalue span:first-child::first-letter { color: var(--sd-accent2); }
-.sd-root .xd-monitor-footer {
-  display: flex; flex: none; align-items: center; justify-content: space-between; gap: 4px; margin-top: 4px;
-}
 .sd-root[data-theme] .xd-monitor .xd-monitor-id {
-  flex: 1; min-width: 0; font-size: 11px; color: var(--sd-muted);
+  white-space: normal; overflow-wrap: anywhere; color: var(--sd-muted); font-size: 12px;
 }
-.sd-root[data-theme] .xd-monitor .xd-monitor-id[data-error="true"] { color: var(--sd-warn); }
-.sd-root .xd-monitor .xd-monitor-jumps { flex: none; flex-wrap: nowrap; gap: 2px; margin: 0; }
-.sd-root[data-theme] .xd-monitor .xd-monitor-jumps .sd-btn.ghost {
-  flex: none; justify-content: center; white-space: nowrap;
-  height: 22px; min-height: 0; padding: 0 5px; font-size: 11px; line-height: 1;
-  border: 0; border-radius: 4px; background: none; color: var(--sd-accent); box-shadow: none;
-}
-.sd-root[data-theme] .xd-monitor .xd-monitor-jumps .sd-btn.ghost:is(:hover, :focus-visible) {
-  background: var(--sd-panel2); color: var(--sd-text);
-}
-@container sd-monitor (min-height: 150px) {
-  .sd-root[data-theme] .xd-monitor .xd-metrics {
-    grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)) auto;
-    gap: clamp(5px, 4cqh, 16px);
-  }
-  .sd-root[data-theme] .xd-monitor .sd-metric-label { font-size: 12px; }
-  .sd-root[data-theme] .xd-monitor .sd-metric .sd-metric-value:not(.xd-netvalue) { font-size: 14px; }
-  .sd-root[data-theme] .xd-monitor .xd-net-metric { border-top: 1px solid var(--sd-border); padding-top: 7px; }
-}
-@container sd-monitor (max-height: 85px) {
-  .sd-root[data-theme] .xd-monitor .xd-metrics { gap: 0 10px; }
-  .sd-root[data-theme] .xd-monitor .sd-metric .sd-metric-value { font-size: 11px; line-height: 15px; }
-  .sd-root .xd-monitor-footer { margin: 0; }
-}
-@container sd-monitor (max-height: 66px) {
-  .sd-root .xd-trace { display: none; }
-  .sd-root[data-theme] .xd-monitor .sd-metric { grid-template-rows: 1fr; }
-}
+.sd-root[data-theme] .xd-monitor .xd-monitor-id[data-error=true] { color: var(--sd-warn); }
+.sd-root .xd-monitor .xd-monitor-jumps { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; margin: 0; padding-top: 10px; border-top: 1px solid var(--sd-border); }
+.sd-root[data-theme] .xd-monitor .xd-monitor-jumps .sd-btn.ghost { min-height: 28px; padding: 3px 10px; font-size: 12px; }
 
 /* Five actions must fit even when a split reaches its 120px minimum. */
 .sd-root .sd-pane { container: sd-pane / inline-size; }

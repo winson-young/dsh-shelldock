@@ -18,11 +18,9 @@ const RESTORE_LOCK = 'restore.lock'
 const DB_SIDECARS = [DB_FILE, DB_FILE + '-wal', DB_FILE + '-shm']
 const PROTECTED_STATES = ['pending', 'conflict', 'failed_rollback']
 const ARCHIVE_STATES = new Set(['pending', 'synced', 'conflict', 'failed_rollback'])
-const TOOL_MIN_WIDTH = Object.freeze({ files: 420, transfers: 360, tunnels: 340, processes: 320, network: 300, commands: 280 })
-export const LAYOUT_SLOTS = Object.freeze(['lt', 'lb', 'rt', 'rb', 'bottom'])
-export const LAYOUT_BLOCK_SLOTS = Object.freeze({ monitor: Object.freeze(['lt', 'lb', 'rt', 'rb']), sessions: Object.freeze(['lt', 'lb', 'rt', 'rb']), tools: Object.freeze(['bottom', 'rt', 'rb']) })
-export const DEFAULT_LAYOUT_SLOTS = Object.freeze({ monitor: 'lb', sessions: 'lt', tools: 'rt' })
-export const DEFAULT_LAYOUT = Object.freeze({ leftWidth: 280, rightWidth: 560, monitorHeight: 190, terminalHeight: 380, activeTool: 'files', slots: DEFAULT_LAYOUT_SLOTS, toolsCollapsed: false, toolsSavedHeight: 300, toolsDockWidth: null, dockHidden: false })
+const LAYOUT_TOOLS = Object.freeze(['files', 'transfers', 'processes', 'network', 'commands'])
+const LAYOUT_BOUNDS = { leftWidth: [180, 360], dockWidth: [280, 640], terminalHeight: [180, 1600] }
+export const DEFAULT_LAYOUT = Object.freeze({ leftWidth: 224, dockWidth: 380, terminalHeight: 360, activeTool: 'files', dockHidden: false, leftHidden: false })
 
 export class ShellDockStorageError extends Error { constructor(code, message, options) { super(message, options); this.name = 'ShellDockStorageError'; this.code = code } }
 export class SchemaTooNewError extends ShellDockStorageError { constructor(version) { super('SCHEMA_TOO_NEW', `shelldock.db 的 schema 版本 ${version} 高于本程序支持的 ${SCHEMA_VERSION}；已只读拒绝，不会改写`) ; this.found = version } }
@@ -114,22 +112,14 @@ CREATE INDEX workspace_backup_parts_hash ON workspace_backup_parts(hash);
 
 export function validateLayout(input) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new ShellDockStorageError('INVALID_LAYOUT', '布局必须是对象')
-  const bounds = { leftWidth: [240, 420], rightWidth: [280, 960], monitorHeight: [110, 640], terminalHeight: [300, 1600], toolsSavedHeight: [300, 1600], toolsDockWidth: [280, 960] }
-  const extras = ['activeTool', 'slots', 'toolsCollapsed', 'dockHidden']
-  if (Object.keys(input).some(key => !extras.includes(key) && !Object.hasOwn(bounds, key))) throw new ShellDockStorageError('INVALID_LAYOUT', '布局包含未知字段')
+  if (Object.keys(input).some(key => !Object.hasOwn(DEFAULT_LAYOUT, key))) throw new ShellDockStorageError('INVALID_LAYOUT', '布局包含未知字段')
   const out = { ...DEFAULT_LAYOUT, ...input }
-  for (const [key, [min, max]] of Object.entries(bounds)) {
-    if (key === 'toolsDockWidth' && out[key] === null) continue // adaptive until manually resized
+  for (const [key, [min, max]] of Object.entries(LAYOUT_BOUNDS)) {
     if (!Number.isInteger(out[key]) || out[key] < min || out[key] > max) throw new ShellDockStorageError('INVALID_LAYOUT', `${key} 必须在 ${min}..${max} 之间`)
   }
-  if (!Object.hasOwn(TOOL_MIN_WIDTH, out.activeTool)) throw new ShellDockStorageError('INVALID_LAYOUT', 'activeTool 必须是六个工具页之一')
-  if (typeof out.toolsCollapsed !== 'boolean' || typeof out.dockHidden !== 'boolean') throw new ShellDockStorageError('INVALID_LAYOUT', 'toolsCollapsed 与 dockHidden 必须是布尔值')
-  if (out.slots === null || typeof out.slots !== 'object' || Array.isArray(out.slots)) throw new ShellDockStorageError('INVALID_LAYOUT', 'slots 必须是对象')
-  const blocks = ['monitor', 'sessions', 'tools']
-  if (Object.keys(out.slots).some(key => !blocks.includes(key)) || blocks.some(block => !Object.hasOwn(out.slots, block))) throw new ShellDockStorageError('INVALID_LAYOUT', 'slots 必须且只能包含 monitor、sessions、tools')
-  const used = new Set()
-  for (const block of blocks) { const slot = out.slots[block]; if (!LAYOUT_BLOCK_SLOTS[block].includes(slot)) throw new ShellDockStorageError('INVALID_LAYOUT', `${block} 不能放到 ${String(slot)}；该位置不在允许的落位中`); if (used.has(slot)) throw new ShellDockStorageError('INVALID_LAYOUT', `落位 ${slot} 已被占用，一个位置只能放一个区块`); used.add(slot) }
-  return { leftWidth: out.leftWidth, rightWidth: out.rightWidth, monitorHeight: out.monitorHeight, terminalHeight: out.terminalHeight, activeTool: out.activeTool, slots: { monitor: out.slots.monitor, sessions: out.slots.sessions, tools: out.slots.tools }, toolsCollapsed: out.toolsCollapsed, toolsSavedHeight: out.toolsSavedHeight, toolsDockWidth: out.toolsDockWidth, dockHidden: out.dockHidden }
+  if (!LAYOUT_TOOLS.includes(out.activeTool)) throw new ShellDockStorageError('INVALID_LAYOUT', 'activeTool 必须是有效工具页')
+  if (typeof out.leftHidden !== 'boolean' || typeof out.dockHidden !== 'boolean') throw new ShellDockStorageError('INVALID_LAYOUT', 'leftHidden 与 dockHidden 必须是布尔值')
+  return out
 }
 
 function assertCurrentSchema(db) {
@@ -191,6 +181,17 @@ export class ShellDockStore {
     this.db.exec('PRAGMA journal_mode = WAL')
     if (existed) { const check = this.db.prepare('PRAGMA quick_check').all(); if (check.length !== 1 || check[0].quick_check !== 'ok') throw new Error('SQLite quick_check failed: ' + JSON.stringify(check)) }
     else this._initialize()
+    // Persist the fallback before backup validation sees an obsolete layout.
+    if (existed) {
+      const layout = this.layoutSnapshot()
+      if (layout.warnings.length) {
+        try { this.saveLayout(DEFAULT_LAYOUT, layout.revision) } catch (error) {
+          // A second window may already have reset or replaced this revision.
+          // A failed write must not quarantine an otherwise healthy database.
+          if (error.code !== 'REVISION_CONFLICT') throw new ShellDockStorageError('LAYOUT_RESET_FAILED', '无法重置无效布局', { cause: error })
+        }
+      }
+    }
     const savedQuota = this.meta('storage_quota'); if (savedQuota) { try { this.quota = normalizeQuota(JSON.parse(savedQuota), this.quota) } catch {} }
     for (const suffix of DB_SIDECARS) secureFile(path.join(dir, suffix))
     this.ready = true
@@ -265,7 +266,7 @@ export class ShellDockStore {
       value = validateLayout(JSON.parse(row.value_json))
     } catch {
       value = validateLayout(DEFAULT_LAYOUT)
-      warnings.push('布局存档损坏，已回退默认四区尺寸')
+      warnings.push('布局存档无效，已回退默认布局')
     }
     return { value, revision: row.revision, warnings }
   }
@@ -752,4 +753,4 @@ export function verifyBackupFile(file) {
   } catch (error) { return { ok: false, reason: String(error.message || error) } } finally { try { db?.close() } catch {} }
 }
 
-export const SHELLDOCK_STORAGE_INFO = Object.freeze({ dbFile: DB_FILE, schemaVersion: SCHEMA_VERSION, chunkSize: CHUNK_SIZE, toolMinWidth: TOOL_MIN_WIDTH })
+export const SHELLDOCK_STORAGE_INFO = Object.freeze({ dbFile: DB_FILE, schemaVersion: SCHEMA_VERSION, chunkSize: CHUNK_SIZE, tools: LAYOUT_TOOLS })

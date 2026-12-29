@@ -34,7 +34,7 @@ try {
   const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1500, height: 1000 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
   const boot = async () => { await page.goto(base); await page.evaluate(() => window.__harness.start()); await until(async () => await page.locator('[data-testid=open-shelldock]').count() === 1, 'open button'); await page.locator('[data-testid=open-shelldock]').click(); await page.locator('[data-testid=workspace-grid]').waitFor(); };
   await boot(); let bootData = await get('/bootstrap'); assert.equal(bootData.credentials.available, false, 'harness must genuinely lack a credential service');
-  await page.locator('.sd-quick-head button').filter({ hasText: '新建连接' }).click(); let dialog = page.getByRole('dialog', { name: '新建连接' }); await dialog.waitFor();
+  await page.locator('.sd-quick-head').getByRole('button', { name: '新建连接', exact: true }).click(); let dialog = page.getByRole('dialog', { name: '新建连接' }); await dialog.waitFor();
   await page.locator('#sd-host-name').fill('One-time Lab'); await page.locator('#sd-host-address').fill('127.0.0.1'); await page.locator('#sd-host-port').fill(String(sshPort)); await page.locator('#sd-host-username').fill('alice');
   await dialog.getByRole('tab', { name: /认证/ }).click();
   assert.ok((await dialog.innerText()).includes('DSH 凭据服务当前不可用，不能保存密码或口令；仍可用于本次连接，不会降级为明文或写入 SQLite'));
@@ -46,7 +46,7 @@ try {
   assert.ok(credentialServiceLookups > 0, 'catalog probes consulted the unavailable provider without fabricating one'); assert.deepEqual(stats.accepted, ['password']);
   console.log('PASS AUTH-02 unavailable credential service is explicit; remembered disabled, metadata has no credential and a one-time password connects once over real SSH');
   const backup = store.backup(); const filesAndBackup = [...bytesUnder(dataDir), store.readBackup(backup.id).data]; assert.ok(!filesAndBackup.some(buf => buf.includes(Buffer.from(password, 'utf8'))), 'one-time password must not enter SQLite, WAL/SHM or backup'); assert.ok(!JSON.stringify(saved).includes(password));
-  await page.locator('.sd-session-connect [role=tab]').dblclick(); await until(async () => (await get('/sessions')).sessions.length === 0 && (await page.locator('.sd-session-connect [role=tab]').count()) === 0, 'one-time session disconnected');
+  await page.locator('.qh-tabs .sd-tab-close').click(); await until(async () => (await get('/sessions')).sessions.length === 0 && (await page.locator('.qh-tabs [role=tab]').count()) === 0, 'one-time session disconnected');
   await boot(); const quickHost = page.locator('.sd-quick [role=option][data-kind=host]').filter({ hasText: 'One-time Lab' }); await until(async () => (await quickHost.count()) === 1, 'reopened ShellDock shows the host'); await quickHost.dblclick();
   const login = page.getByRole('dialog', { name: '输入 SSH 密码' }); await login.waitFor(); assert.ok((await login.innerText()).includes('DSH 凭据服务不可用，本次只用于当前连接，不会保存到任何本地文件')); const loginRemember = login.locator('input[type=checkbox]'); assert.equal(await loginRemember.isDisabled(), true); assert.equal(await loginRemember.isChecked(), false);
   await login.locator('input[type=password]').fill(password); await login.getByRole('button', { name: '登录', exact: true }).click(); await login.waitFor({ state: 'detached' }); await until(async () => (await get('/sessions')).sessions.length === 1 && stats.accepted.length === 2, 'reload requires and accepts re-entered password');

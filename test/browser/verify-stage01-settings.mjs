@@ -476,7 +476,7 @@ async function typeInTerminal(command, expectedLine) {
 const settingsDialog = () => current.page.getByRole('dialog', { name: '选项中心' })
 async function openSettings(group = 'general') {
   const page = current.page
-  if ((await settingsDialog().count()) === 0) await page.getByRole('button', { name: /选项中心/ }).first().click()
+  if ((await settingsDialog().count()) === 0) await page.getByRole('button', { name: '选项中心', exact: true }).click()
   const dialog = settingsDialog()
   await dialog.waitFor({ state: 'visible', timeout: 5000 })
   if (group) await dialog.locator('#sd-tab-' + group).click()
@@ -606,16 +606,14 @@ try {
 
   const cssState = () => current.page.evaluate(() => {
     const root = document.querySelector('.sd-root')
-    const btn = root.querySelector('.sd-btn')
-    const zone = root.querySelector('.sd-zone')
+    const btn = root.querySelector('.sd-top .sd-actions .sd-iconbtn')
+    const zone = root.querySelector('.qh-grid .sd-zone.sd-terminal')
     const overlay = root.querySelector('.sd-overlay')
     const bs = getComputedStyle(btn)
-    const zs = getComputedStyle(zone)
     return {
       reduce: root.getAttribute('data-reduce-motion'), grid: root.getAttribute('data-grid'),
       durations: bs.transitionDuration.split(',').map(v => parseFloat(v)),
       overlayAnimation: overlay ? getComputedStyle(overlay).animationName : null,
-      zoneBorder: zs.borderTopColor, zoneBack: zs.backgroundColor, zoneImage: zs.backgroundImage,
       zoneHeadBorder: getComputedStyle(zone.querySelector('.sd-zone-head')).borderBottomColor,
     }
   })
@@ -625,9 +623,9 @@ try {
   await dialog.locator('#sd-tab-general').click()
   let css = await cssState()
   assert.equal(css.reduce, 'false'); assert.equal(css.grid, 'true')
-  assert.ok(css.durations.every(v => v > 0.1), 'default buttons have transition: ' + css.durations)
+  assert.ok(css.durations.some(v => v > 0), 'default buttons have transition: ' + css.durations)
   assert.equal(css.overlayAnimation, 'sd-fade')
-  assert.ok(alpha(css.zoneBorder) > 0.1 && css.zoneImage.includes('gradient'), 'default zones show borders and gradient')
+  assert.ok(alpha(css.zoneHeadBorder) > 0.1, 'grid draws the terminal header separator')
   assert.equal(await dialog.locator('[id="sd-control-general.reduceMotion"]').isChecked(), false)
   await dialog.locator('[id="sd-control-general.reduceMotion"]').setChecked(true)
   await saveDialog(dialog)
@@ -640,16 +638,15 @@ try {
   await closeSettings()
   console.log('PASS general.reduceMotion: true persisted; same session immediately sets data-reduce-motion=true, transition durations ' + JSON.stringify(css.durations) + ', overlay animation=none')
 
-  // layout.showGrid: borders/backgrounds disappear in the same page; SQLite/API value agrees.
+  // In the flat workspace, showGrid controls separator visibility, not panel gradients.
   await saveOne('layout', 'layout.showGrid', false)
   css = await cssState()
-  assert.equal(css.grid, 'false'); assert.equal(alpha(css.zoneBorder), 0)
-  assert.equal(alpha(css.zoneBack), 0); assert.equal(css.zoneImage, 'none')
-  assert.equal(alpha(css.zoneHeadBorder) < 0.12, true)
+  assert.equal(css.grid, 'false')
+  assert.ok(alpha(css.zoneHeadBorder) < 0.12)
   assert.equal((await bootstrap()).values['layout.showGrid'], false)
   assert.equal((await openTerminals()).length, 1, 'immediate appearance changes do not rebuild terminals')
   assert.equal((await openTerminals())[0].terminalId, t1.terminalId)
-  console.log('PASS layout.showGrid=false: same session computed zone border alpha=' + alpha(css.zoneBorder) + ', background-image=' + css.zoneImage + '; SQLite-backed value false; terminal kept')
+  console.log('PASS layout.showGrid=false: header divider alpha=' + alpha(css.zoneHeadBorder) + '; SQLite-backed value false; terminal kept')
 
   // layout.confirmCloseWindow: real registered beforeunload handler both ways while the SSH session is active.
   const wouldPrompt = () => page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented })
@@ -734,7 +731,7 @@ try {
   console.log('PASS terminal.copyOnSelect: default false wrote nothing; true copied exact terminal selection ' + JSON.stringify(copied) + ' on real mouseup; false stopped immediately; same terminal id')
 
   // transfer.confirmOverwrite: the real custom conflict decision dialog on same-name SFTP upload. Cancel keeps remote bytes; overwrite and off both write bytes.
-  await page.locator('#sd-tool-tab-files').click()
+  if (await page.locator('#sd-tool-tab-files').getAttribute('aria-pressed') !== 'true') await page.locator('#sd-tool-tab-files').click()
   const filesPane = page.locator('#sd-tool-pane .xd-tool.xd-files')
   await filesPane.waitFor({ state: 'visible', timeout: 10000 })
   await until(async () => (await filesPane.locator('table').innerText()).includes('notes.txt'), 'remote file listing loaded')
@@ -957,7 +954,7 @@ try {
 
   // layout.autoSelectNewTab default true: next new connection takes selection automatically and creates its terminal immediately.
   const tabInfo = () => page.locator('.sd-session-tab').evaluateAll(nodes => nodes.map(node => ({
-    selected: node.getAttribute('data-selected'), text: node.querySelector('button[role=tab]').innerText.trim(), ariaSelected: node.querySelector('button[role=tab]').getAttribute('aria-selected'),
+    selected: node.getAttribute('data-selected'), text: node.querySelector('button[role=tab]').getAttribute('aria-label'), ariaSelected: node.querySelector('button[role=tab]').getAttribute('aria-selected'),
     unread: Boolean(node.querySelector('.sd-unread')), unreadLabel: node.querySelector('.sd-unread')?.getAttribute('aria-label') || '',
   })))
   let tabs = await tabInfo(); assert.equal(tabs.length, 1); assert.equal(tabs[0].selected, 'true')
@@ -996,7 +993,7 @@ try {
   }, 'background connection T4 completes with unread marker while selection stays on T3')
   tabs = await tabInfo()
   assert.equal(tabs[1].selected, 'true'); assert.equal(tabs[2].selected, 'false'); assert.equal(tabs[2].ariaSelected, 'false')
-  assert.ok(tabs[2].text.endsWith('●') && tabs[2].text.includes('后台已连接'))
+  assert.ok(tabs[2].text.includes('未读') && tabs[2].text.includes('后台已连接'))
   assert.ok(tabs[2].unreadLabel.includes('后台新标签') && tabs[2].unreadLabel.includes('已完成连接'))
   assert.equal((await getJson('/sessions')).sessions.length, connectedBeforeBackground + 1, '/sessions catalog includes only live connected sessions and gained the background one')
   assert.equal(current.runtime.observedClients.length, observedClientsBeforeBackground + 1)
@@ -1131,8 +1128,8 @@ try {
   // Old effects stay in force both in SQLite/API and in the live page while the failed draft says otherwise.
   const cssWhileFailed = await cssState()
   assert.equal(cssWhileFailed.grid, 'false'); assert.equal(cssWhileFailed.reduce, 'true')
-  assert.equal(alpha(cssWhileFailed.zoneBorder), 0, 'old showGrid=false style remains applied; failed draft showGrid=true is not live')
-  assert.equal(cssWhileFailed.zoneImage, 'none'); assert.ok(cssWhileFailed.durations.every(v => v === 0), 'old reduceMotion=true style remains applied')
+  assert.ok(alpha(cssWhileFailed.zoneHeadBorder) < 0.12, 'failed draft cannot show header grid')
+  assert.ok(cssWhileFailed.durations.every(v => v === 0), 'old reduceMotion=true style remains applied')
   assert.deepEqual((await openTerminals()).map(t => t.terminalId), liveTerminalIdsBeforeFailure, 'failed settings save does not reconnect/rebuild terminals')
   assert.equal(await page.locator('.xd-term-screen').getAttribute('data-cursor-shape'), 'underline')
   assert.equal(current.errors.length, requestErrorsBefore, 'failed save produces no uncaught page error')
@@ -1156,10 +1153,10 @@ try {
   assert.deepEqual(afterRecovery.values, expectedAfterRecovery, 'retry commits only intended changed values; every other valid preference preserved')
   const cssAfterRecovery = await cssState()
   assert.equal(cssAfterRecovery.grid, 'true'); assert.equal(cssAfterRecovery.reduce, 'true')
-  assert.ok(alpha(cssAfterRecovery.zoneBorder) > 0.1 && cssAfterRecovery.zoneImage.includes('gradient'), 'showGrid=true becomes immediately effective after retry')
+  assert.ok(alpha(cssAfterRecovery.zoneHeadBorder) > 0.1, 'showGrid=true becomes immediately effective after retry')
   assert.ok(cssAfterRecovery.durations.every(v => v === 0), 'unrelated reduceMotion=true still effective')
   assert.deepEqual((await openTerminals()).map(t => t.terminalId), liveTerminalIdsBeforeFailure)
-  console.log('PASS SET-01/2 lock released -> same draft retried: POST 200, revision ' + revisionBeforeFailure + '->' + afterRecovery.revision + ', confirmOverwrite=false->true and showGrid=false->true committed, all other 20 settings preserved; both immediate effects (border/gradient restored, reduceMotion still no transitions) live without rebuild')
+  console.log('PASS SET-01/2 lock released -> same draft retried: POST 200, revision ' + revisionBeforeFailure + '->' + afterRecovery.revision + ', confirmOverwrite=false->true and showGrid=false->true committed, all other 20 settings preserved; both immediate effects (header separator restored, reduceMotion still no transitions) live without rebuild')
 
   // Stop the runtime and damage persisted rows using native SQLite directly.
   assert.deepEqual(current.errors, [], 'original browser page had no uncaught errors')
@@ -1222,7 +1219,7 @@ try {
   await closeSettings()
   const cssRecovered = await cssState()
   assert.equal(cssRecovered.grid, 'true'); assert.equal(cssRecovered.reduce, 'true')
-  assert.ok(cssRecovered.durations.every(v => v === 0) && alpha(cssRecovered.zoneBorder) > 0.1, 'valid surviving preferences still drive CSS')
+  assert.ok(cssRecovered.durations.every(v => v === 0) && alpha(cssRecovered.zoneHeadBorder) > 0.1, 'valid surviving preferences still drive CSS')
 
   // A new connection after reopen uses the safe defaults for damaged connection-scoped rows and frozen valid values for others.
   await connectThroughUi()
@@ -1284,7 +1281,7 @@ try {
   const dismiss = notice.getByRole('button', { name: '关闭并不再提示这些未知设置' })
   await dismiss.press('Enter')
   await notice.waitFor({ state: 'hidden' })
-  assert.equal(await unknownPage.locator('.sd-top button:focus').innerText(), '选项中心')
+  assert.equal(await unknownPage.locator('.sd-top button:focus').getAttribute('aria-label'), '选项中心')
   assert.ok((await unknownPage.locator('.sd-recovery-banner').innerText()).includes('monitor.refreshMs'))
   await unknownPage.close()
   const reopened = await launchPage(current.context)

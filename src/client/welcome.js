@@ -3,6 +3,7 @@ import { getLanguage, t } from './i18n.js'
 
 const icons = {
   add: 'M12 4v16M4 12h16',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
   download: 'M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5',
   server: 'M3 4h18v6H3zM3 14h18v6H3zM6 7h1M6 17h1',
   next: 'M9 6l6 6-6 6',
@@ -43,10 +44,10 @@ function harbor(h) {
       h('circle', { r: 3.5, fill: 'var(--sd-bg)' })))
 }
 
-function recentServer(h, host, onConnect, endpoint) {
+function serverRow(h, host, onConnect, endpoint) {
   const date = new Date(host.lastConnectAt)
   const locale = getLanguage()
-  const stamp = Number.isFinite(date.getTime()) ? date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) : ''
+  const stamp = host.lastConnectAt && Number.isFinite(date.getTime()) ? date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) : ''
   return h('li', { key: host.id },
     h('button', { type: 'button', className: 'sd-welcome-server', onClick: () => onConnect(host),
       title: t('连接到 {0}', host.name) },
@@ -58,24 +59,31 @@ function recentServer(h, host, onConnect, endpoint) {
       icon(h, 'next', 15)))
 }
 
-export function Welcome({ h, hosts = [], onNew, onImport, onManager, onConnect, onWorkbench, endpoint }) {
-  const recent = hosts.filter(host => host.lastConnectAt && !host.deletedAt).slice(0, 3)
-  return h('section', { className: 'sd-welcome', 'aria-label': t('欢迎回到远港') },
+export function Welcome({ h, hosts = [], onNew, onImport, onManager, onConnect, onWorkbench, onSearch, endpoint }) {
+  const saved = hosts.filter(host => !host.deletedAt)
+  const recent = saved.filter(host => host.lastConnectAt)
+    .sort((a, b) => b.lastConnectAt.localeCompare(a.lastConnectAt))
+  const first = !saved.length
+  const title = first ? t('欢迎来到远港') : t('欢迎回到远港')
+  const manager = h('button', { type: 'button', className: 'sd-welcome-link', onClick: () => onManager() }, t('全部服务器'), icon(h, 'arrow', 16))
+  const search = h('button', { type: 'button', className: first ? 'sd-welcome-link' : 'sd-welcome-search', onClick: () => onSearch(),
+    'aria-haspopup': 'dialog' }, icon(h, 'search', first ? 16 : 18), first ? t('命令面板') : t('搜索服务器、会话或操作'))
+  const actions = h('div', { className: 'sd-welcome-actions' },
+    h('button', { type: 'button', onClick: () => onNew() }, icon(h, 'add', 18), t('新建连接')),
+    h('button', { type: 'button', onClick: () => onImport() }, icon(h, 'download', 17), t('导入连接')))
+  return h('section', { className: 'sd-welcome', 'data-first': String(first), 'aria-label': title },
     harbor(h),
     h('div', { className: 'sd-welcome-scroll' },
       h('div', { className: 'sd-welcome-copy' },
         h('div', { className: 'sd-welcome-line' },
           h('span', { className: 'sd-welcome-kicker', lang: 'en' }, 'QUIET HARBOR'),
           h('button', { type: 'button', className: 'sd-welcome-link', onClick: () => onWorkbench() }, icon(h, 'workspace', 16), t('进入工作台'))),
-        h('h2', null, t('欢迎回到远港')),
-        h('p', null, t('选择最近的服务器，或建立新的 SSH 连接。')),
-        h('div', { className: 'sd-welcome-actions' },
-          h('button', { type: 'button', onClick: () => onNew() }, icon(h, 'add', 20), t('新建连接')),
-          h('button', { type: 'button', onClick: () => onImport() }, icon(h, 'download'), t('导入连接'))),
+        h('h2', null, title),
+        first && h('p', null, t('新建 SSH 连接，或导入已有配置。')),
+        first ? actions : search,
         h('div', { className: 'sd-welcome-line' },
-          h('h3', null, t('最近连接')),
-          h('button', { type: 'button', className: 'sd-welcome-link', onClick: () => onManager() }, t('全部服务器'), icon(h, 'arrow', 16))),
-        recent.length ? h('ul', null, recent.map(host => recentServer(h, host, onConnect, endpoint)))
-          : h('div', { className: 'sd-welcome-empty' }, t('成功连接后，服务器会显示在这里。')),
-        h('div', { className: 'sd-welcome-hint' }, icon(h, 'lock', 15), t('首次连接时，请核对服务器指纹。')))))
+          first ? search : h('h3', null, recent.length ? t('最近连接') : t('已保存的服务器')), manager),
+        !first && h('ul', null, (recent.length ? recent : saved).slice(0, 3).map(host => serverRow(h, host, onConnect, endpoint))),
+        !first && actions,
+        first && h('div', { className: 'sd-welcome-hint' }, icon(h, 'lock', 15), t('首次连接时，请核对服务器指纹。')))))
 }

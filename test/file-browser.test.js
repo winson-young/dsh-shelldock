@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { openFreshSftp } from '../src/host/directory-channel.js'
 import { createMonitorService } from '../src/host/monitor.js'
-import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage, FILE_SORT_COLUMNS, fileTypeLabel, normalizeFileLocale, compareRemoteEntries, sortRemoteEntries, remoteNameMatches, filterRemoteEntries, nextFileSort, externalEditorOpenBlockReason, externalEditorLinkSelection, externalEditorConflictActions, externalEditorConfirmation, externalEditorMessage, externalEditorStateLabel, externalEditorActionNotice, externalEditorActionKind, externalEditorOpenFailure, externalEditorRetryOutcome, externalEditorSessionActions, showEditorInFiles, editorVisitBaseline, editorTimeHighlights } from '../src/client/file-browser.js'
+import { getLanguage, setLanguage, t } from '../src/client/i18n.js'
+import { resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createFileBrowserController, getFileBrowserController, invalidateFileBrowser, fileBrowserErrorMessage, FILE_SORT_COLUMNS, fileTypeLabel, normalizeFileLocale, compareRemoteEntries, sortRemoteEntries, remoteNameMatches, filterRemoteEntries, nextFileSort, canDownloadSelection, externalEditorOpenBlockReason, externalEditorLinkSelection, externalEditorConflictActions, externalEditorConfirmation, externalEditorMessage, externalEditorStateLabel, externalEditorActionNotice, externalEditorActionKind, externalEditorOpenFailure, externalEditorRetryOutcome, externalEditorSessionActions, showEditorInFiles, editorVisitBaseline, editorTimeHighlights } from '../src/client/file-browser.js'
 import { handleRemoteApi } from '../src/host/api-remote.js'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
@@ -395,6 +396,34 @@ async function filteredController(clock = fakeTimers()) {
   await controller.ensureLoaded()
   return { controller, entries, clock }
 }
+
+test('FILE-02 toolbar: only offer actions for the active selection, in either language', async () => {
+  const entries = [entry('draft.txt'), entry('docs', 'directory'), entry('link', 'symlink'), { ...entry('bad'), broken: true }]
+  const controller = createFileBrowserController({ api: async () => ({ ok: true, path: '/srv', entries }), sessionId: 'actions', locale: 'zh' })
+  await controller.ensureLoaded()
+  assert.equal(canDownloadSelection(controller.selectedEntries()), false)
+  controller.clickEntry(entries[0])
+  assert.equal(canDownloadSelection(controller.selectedEntries()), true)
+  assert.equal(externalEditorOpenBlockReason(controller.selectedEntries()), '')
+  controller.clickEntry(entries[1], { toggle: true })
+  assert.equal(canDownloadSelection(controller.selectedEntries()), true)
+  assert.ok(externalEditorOpenBlockReason(controller.selectedEntries()))
+  controller.clickEntry(entries[2], { toggle: true })
+  assert.equal(canDownloadSelection(controller.selectedEntries()), false)
+  controller.clickEntry(entries[3])
+  assert.equal(canDownloadSelection(controller.selectedEntries()), false)
+  controller.selectNames([], controller.getSnapshot().activeName)
+  assert.deepEqual(controller.selectedEntries(), [])
+  assert.equal(controller.getSnapshot().activeName, 'bad')
+  const original = getLanguage()
+  try {
+    for (const [language, clear, count] of [['zh-CN', '清除选择', '已选 2 项'], ['en', 'Clear selection', 'Selected: 2']]) {
+      setLanguage(language)
+      assert.equal(t('清除选择'), clear)
+      assert.equal(t('已选 {0} 项', 2), count)
+    }
+  } finally { setLanguage(original); controller.dispose() }
+})
 
 test('FILE-02 controller: column toggles reorder visible rows, search debounces 250ms, cancels stale input and closes without resurrecting hidden selections', async () => {
   const { controller, entries, clock } = await filteredController(); const snap = () => controller.getSnapshot()

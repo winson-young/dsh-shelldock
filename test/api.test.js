@@ -87,12 +87,12 @@ test('settings API validates HTTP input and preserves CAS against a second tab',
 
 test('layout API commits valid geometry and rejects stale or out-of-range changes', async t => {
   const { base } = await setup(t)
-  const layout = { ...DEFAULT_LAYOUT, leftWidth: 333 }
+  const layout = { ...DEFAULT_LAYOUT, leftWidth: 333, dockWidth: 513, leftHidden: true, activeTool: 'transfers' }
   const saved = await json(await post(base, '/layout', { layout, baseRevision: 0 }))
   assert.equal(saved.status, 200)
   assert.deepEqual(saved.data.layout.value, layout)
   assert.equal(saved.data.layout.revision, 1)
-  const stale = await json(await post(base, '/layout', { layout: { ...layout, leftWidth: 400 }, baseRevision: 0 }))
+  const stale = await json(await post(base, '/layout', { layout: { ...layout, leftWidth: 350 }, baseRevision: 0 }))
   assert.equal(stale.status, 409)
   assert.equal(stale.data.error.code, 'REVISION_CONFLICT')
   assert.equal((await json(await post(base, '/layout', { layout: null, baseRevision: 1 }))).status, 400)

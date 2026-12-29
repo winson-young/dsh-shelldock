@@ -9,8 +9,7 @@ const kinds = { 文件夹: 'folder', 文件: 'file', 符号链接: 'symbolic lin
 const fields = {
   n: /[0-9]{1,16}/, name: /.{1,120}/, path: /.{1,4096}?/, raw: /.*/,
   proxy: /HTTP|SOCKS5/, endpoint: /[^\s\/@]{1,255}:[0-9]{1,5}/, auth: /privateKey|password/,
-  dimension: /leftWidth|rightWidth|monitorHeight|terminalHeight|toolsSavedHeight|toolsDockWidth/,
-  block: /monitor|sessions|tools/, slot: /lt|lb|rt|rb|bottom/,
+  dimension: /leftWidth|dockWidth|terminalHeight/,
   action: new RegExp(Object.keys(actions).join('|')), kind: new RegExp(Object.keys(kinds).join('|')),
   reason: /.{1,256}/, cleanup: /.{1,128}/, message: /.+/
 }

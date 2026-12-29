@@ -2,11 +2,14 @@
 /* The tool can be much narrower and shorter than the host window. */
 .sd-root .xd-files.xd-tool { height:100%; min-height:0; padding:0; gap:0; overflow-x:hidden; overflow-y:auto; container:files / inline-size; color:var(--sd-text); }
 .xd-files .xd-files-toolbar { flex:none; padding:12px 14px; gap:10px; }
-.xd-files :is(.xd-files-navigation, .xd-file-actions, .xd-files-transfers, .xd-selection-actions) { display:flex; align-items:center; gap:3px; min-width:0; max-width:100%; }
-.xd-files :is(.xd-files-navigation, .xd-file-actions) { flex:1 0 100%; flex-wrap:wrap; }
-.xd-files .xd-file-actions { gap:6px; }
+.xd-files :is(.xd-files-navigation, .xd-file-actions, .xd-files-transfers, .xd-directory-actions, .xd-selection-actions, .xd-selection-info) { display:flex; align-items:center; gap:3px; min-width:0; max-width:100%; }
+.xd-files .xd-files-navigation { flex:1 0 100%; flex-wrap:wrap; }
+.xd-files .xd-file-actions { flex:1 0 100%; gap:6px; }
 .xd-files .xd-files-transfers { flex:none; }
-.xd-files .xd-selection-actions { flex-wrap:wrap; justify-content:flex-end; gap:inherit; margin-inline-start:auto; }
+.xd-files :is(.xd-directory-actions,.xd-selection-actions) { flex:1 1 auto; gap:inherit; flex-wrap:wrap; }
+.xd-files .xd-selection-info { margin-inline-end:auto; color:var(--sd-accent); font-size:12px; font-weight:600; white-space:nowrap; }
+.xd-files .xd-files-toolbar .sd-btn.xd-files-clear-selection { color:inherit; }
+.xd-files .xd-file-actions[data-mode=selection] { background:var(--sd-selected); border-radius:7px; }
 .xd-files .xd-files-toolbar .sd-btn { display:inline-flex; flex:none; align-items:center; justify-content:center; gap:7px; min-height:32px; max-width:100%; padding:4px 10px; border-radius:7px; white-space:nowrap; font-size:13px; }
 .xd-files .xd-files-toolbar .sd-btn svg { flex:none; }
 .xd-files .xd-files-toolbar .sd-btn span { white-space:normal; overflow-wrap:anywhere; }
@@ -14,6 +17,7 @@
 .xd-files .xd-files-toolbar :is(.xd-icon-action:hover:not(:disabled), .xd-files-tree[aria-expanded=true], .xd-files-edit) { color:var(--sd-accent); }
 .xd-files .xd-files-toolbar .xd-files-edit { font-weight:650; }
 .xd-files .xd-files-toolbar :is(.xd-files-upload, .xd-files-create) { background:var(--sd-panel2); border:1px solid var(--sd-border); color:var(--sd-text); }
+.xd-files .xd-files-toolbar .xd-files-upload[aria-busy=true] { flex:0 1 auto; min-width:0; }
 .xd-files .xd-files-toolbar :is(.xd-files-upload, .xd-files-create):hover:not(:disabled) { border-color:var(--sd-accent); }
 .xd-files .xd-files-toolbar :focus-visible { outline:2px solid var(--sd-accent); outline-offset:1px; }
 .xd-files :is(.xd-pathform, .sd-address) { display:flex; position:relative; align-items:center; gap:2px; flex:1 1 136px; min-width:115px; max-width:100%; }
@@ -49,11 +53,20 @@
 .xd-files .xd-files-error { display:block; flex:none; margin:0; }
 .xd-files .xd-files-error > * + * { margin-top:3px; }
 .xd-files .xd-files-state { display:grid; place-items:center; flex:1 1 auto; min-height:100px; padding:16px; border:1px dashed var(--sd-border); border-radius:9px; color:var(--sd-muted); text-align:center; background:var(--sd-panel); }
-.xd-files .xd-files-tablewrap { flex:1 1 auto; min-height:80px; border:0; border-radius:0; background:transparent; }
+.xd-files .xd-files-tablewrap { container: file-list / inline-size; flex:1 1 auto; min-height:80px; border:0; border-radius:0; background:transparent; }
 .sd-root .xd-files .xd-files-table { border-collapse:separate; border-spacing:0 1px; font-size:12px; color:var(--sd-muted); }
 .sd-root .xd-files .xd-files-table td { height:38px; padding:4px 7px; border:0; white-space:nowrap; }
 .sd-root .xd-files .xd-files-table td:first-child { width:100%; min-width:136px; padding-left:15px; white-space:normal; overflow-wrap:anywhere; }
 .sd-root .xd-files .xd-files-table td:last-child { padding-right:14px; }
+@container file-list (max-width: 455px) {
+  .sd-root .xd-files .xd-files-table td:first-child { min-width:108px; padding-left:9px; }
+  .sd-root .xd-files .xd-files-table td:last-child { padding-right:7px; }
+  .sd-root .xd-files .xd-files-table td:not(:first-child), .sd-root .xd-files .xd-files-table th button { padding-inline:4px; }
+  .sd-root .xd-files .xd-files-table td:nth-child(4) { white-space:normal; min-width:76px; }
+}
+@container file-list (max-width: 330px) {
+  .sd-root .xd-files .xd-files-table :is(th,td):nth-child(3) { display:none; }
+}
 .sd-root .xd-files .xd-files-table .xd-filename { color:var(--sd-text); font-size:13px; overflow-wrap:anywhere; }
 .sd-root .xd-files .xd-files-table tbody tr:hover td { background:var(--sd-panel2); }
 .sd-root .xd-files .xd-files-table tr[aria-selected=true] td { background:color-mix(in srgb, var(--sd-accent) 13%, transparent); }
@@ -134,16 +147,18 @@
   .xd-files .xd-files-navigation { gap:1px; }
   .xd-files .xd-files-navigation :is(.sd-address, .xd-pathform) { flex-basis:115px; }
   .xd-files .xd-files-toolbar :is(.xd-icon-action, .sd-address-edit) { width:27px; }
-  .xd-files .xd-files-toolbar .sd-btn:is(.xd-files-upload, .xd-files-create) { width:27px; padding:0; }
-  .xd-files .xd-files-toolbar :is(.xd-files-upload, .xd-files-create) span { display:none; }
+  .xd-files .xd-files-toolbar .sd-btn.xd-files-download { width:27px; padding:0; }
+  .xd-files .xd-files-toolbar .xd-files-download span { display:none; }
   .xd-files .xd-files-toolbar .xd-files-edit { gap:4px; }
+}
+@container files (max-width:360px) {
+  .xd-files .xd-files-toolbar .sd-btn.xd-files-edit { width:27px; padding:0; }
+  .xd-files .xd-files-toolbar .xd-files-edit span { display:none; }
 }
 @container files (max-width:340px) {
   .xd-files .xd-files-navigation :is(.sd-address,.xd-pathform) { order:1; flex-basis:100%; }
   .xd-files .xd-files-navigation .xd-file-search { order:2; }
   .xd-files .xd-files-up { margin-inline-end:auto; }
-  .xd-files .xd-files-toolbar .sd-btn.xd-files-edit { width:27px; padding:0; }
-  .xd-files .xd-files-toolbar .xd-files-edit span { display:none; }
 }
 @media (max-width:620px) {
   .xd-files .xd-file-dialog .sd-dialog-head { padding:12px 14px; }
@@ -243,7 +258,9 @@
 .xd-files .xd-editor-panel { flex:0 1 auto; min-height:64px; max-height:min(38%,280px); display:flex; flex-direction:column; gap:6px; overflow-x:hidden; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
 .xd-transfers .xd-editor-history { display:flex; flex-direction:column; gap:4px; min-height:96px; flex:0 1 auto; max-height:45%; }
 .xd-transfers .xd-editor-history .xd-editor-panel { max-height:none; min-height:0; }
-.xd-files .xd-editor-scope-note { flex:none; color:var(--sd-muted); font-size:11px; line-height:1.6; overflow-wrap:anywhere; }
+.xd-files .xd-editor-overview { flex:none; display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; padding:2px 8px; font-size:12px; color:var(--sd-text); }
+.xd-files .xd-editor-conflicts { color:var(--sd-danger); font-weight:600; }
+.xd-files .xd-editor-scope-note { min-width:0; margin-inline-start:auto; color:var(--sd-muted); font-size:11px; line-height:1.6; overflow-wrap:anywhere; }
 .xd-files .xd-editor-session { flex:none; border:1px solid var(--sd-border); border-radius:8px; padding:7px 9px; background:var(--sd-panel); display:flex; flex-direction:column; gap:4px; }
 /* Low windows: keep a usable work area and let the workbench itself scroll past wrapped tools/footer. Otherwise flex shrinking can erase both the table and session panel. */
 @media (max-height:640px) {

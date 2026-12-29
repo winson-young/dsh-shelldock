@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { openShellDockStore, resolveDataDir, restoreLatestValidBackup, verifyBackupFile, DB_FILE, SCHEMA_VERSION, DEFAULT_LAYOUT } from '../src/host/storage.js'
+import { openShellDockStore, resolveDataDir, restoreLatestValidBackup, verifyBackupFile, DB_FILE, SCHEMA_VERSION, DEFAULT_LAYOUT, validateLayout } from '../src/host/storage.js'
 
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex')
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-storage-'))
@@ -18,13 +18,60 @@ test('default store is isolated under DSH home; an explicit data directory is us
   assert.equal(resolveDataDir({ DSH_HOME: home, SHELLDOCK_DATA_DIR: custom }), custom)
 })
 
-test('Quiet Harbor preserves saved slots, dock visibility and revisions across restarts', () => {
+test('layout accepts only current tools, panel dimensions and visibility flags', () => {
+  assert.deepEqual(validateLayout({}), { leftWidth: 224, dockWidth: 380, terminalHeight: 360, activeTool: 'files', dockHidden: false, leftHidden: false })
+  for (const activeTool of ['files', 'transfers', 'processes', 'network', 'commands']) {
+    assert.deepEqual(validateLayout({ activeTool }), { ...DEFAULT_LAYOUT, activeTool })
+  }
+  for (const [key, min, max] of [['leftWidth', 180, 360], ['dockWidth', 280, 640], ['terminalHeight', 180, 1600]]) {
+    for (const value of [min, max]) assert.equal(validateLayout({ [key]: value })[key], value)
+    for (const bad of [min - 1, max + 1, min + 0.5, null, String(min)]) assert.throws(() => validateLayout({ [key]: bad }), { code: 'INVALID_LAYOUT' })
+  }
+  for (const bad of [{ leftHidden: 0 }, { dockHidden: 'true' }, { activeTool: 'tunnels' }, { activeTool: ['files'] }, { toolsCollapsed: true }, { slots: {} }, { rightWidth: 400 }]) {
+    assert.throws(() => validateLayout(bad), { code: 'INVALID_LAYOUT' })
+  }
+})
+
+test('unsupported layout is reset once on reopen without changing other data or breaking backups', () => {
+  const dir = temp()
+  let store
+  try {
+    store = openShellDockStore({ dataDir: dir })
+    const settings = store.saveSettings({ 'layout.showGrid': false }, 0)
+    store.db.prepare('UPDATE layout SET value_json=?,revision=5 WHERE id=1').run(JSON.stringify({ leftWidth: 330, rightWidth: 590, slots: {} }))
+    store.close()
+    store = openShellDockStore({ dataDir: dir })
+    assert.deepEqual(store.layoutSnapshot(), { revision: 6, value: DEFAULT_LAYOUT, warnings: [] })
+    assert.deepEqual(store.settingsSnapshot().values, settings.values)
+    assert.equal(verifyBackupFile(store.backup().file).ok, true)
+    store.close()
+    store = openShellDockStore({ dataDir: dir })
+    assert.equal(store.layoutSnapshot().revision, 6)
+  } finally { store?.close(); fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('a refused layout reset does not quarantine the rest of the store', () => {
+  const dir = temp()
+  let store
+  try {
+    store = openShellDockStore({ dataDir: dir })
+    store.db.prepare('UPDATE layout SET value_json=? WHERE id=1').run(JSON.stringify({ slots: {} }))
+    store.db.exec("CREATE TRIGGER deny_reset BEFORE UPDATE ON layout BEGIN SELECT RAISE(ABORT, 'read only'); END")
+    store.close()
+    store = null
+    assert.throws(() => openShellDockStore({ dataDir: dir }), { code: 'LAYOUT_RESET_FAILED' })
+    assert.equal(fs.existsSync(path.join(dir, DB_FILE)), true)
+    assert.equal(fs.existsSync(path.join(dir, 'quarantine')), false)
+  } finally { store?.close(); fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('Quiet Harbor preserves saved panel dimensions, visibility and revisions across restarts', () => {
   const dir = temp()
   let store
   try {
     store = openShellDockStore({ dataDir: dir })
     store.saveSettings({ 'layout.showGrid': false }, 0)
-    const layout = { ...DEFAULT_LAYOUT, dockHidden: true, leftWidth: 376, slots: { monitor: 'lt', sessions: 'lb', tools: 'bottom' } }
+    const layout = { ...DEFAULT_LAYOUT, dockHidden: true, leftHidden: true, leftWidth: 317, dockWidth: 400, terminalHeight: 630 }
     store.saveLayout(layout, 0)
     store.close()
     store = openShellDockStore({ dataDir: dir })

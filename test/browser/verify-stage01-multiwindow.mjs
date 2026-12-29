@@ -4,7 +4,7 @@
 // and the production API/services run unmodified. Nothing here touches the network beyond 127.0.0.1.
 //
 // Scope:
-//   WS-02.AC3  left-bottom "本窗口会话标签" count/tab list is per window: A connecting fixture-A, B connecting fixture-B
+//   WS-02.AC3  top-bar "本窗口会话标签" count/tab list is per window: A connecting fixture-A, B connecting fixture-B
 //              and then the SAME fixture-A host must not add or drop tabs in the other window, even after the other
 //              window's catalog SSE event triggers a refresh. A's EventSource receipt + /sessions refetch are recorded.
 //   WS-02.AC2  selected session tab and selected quick-connect row keep a computed accent (background/border/shadow)
@@ -141,29 +141,24 @@ function startSshFixture(name) {
 async function sessionUI(page) {
   return page.evaluate(() => {
     const norm = value => String(value == null ? "" : value).split("\n").join(" ").split("\r").join(" ").split("\t").join(" ").split(" ").filter(Boolean).join(" ").trim()
-    const root = document.querySelector(".sd-session-connect")
+    const root = document.querySelector(".qh-tabs")
     if (!root) return null
-    // The Zone renders header, .sd-session-top and .sd-body.sd-session-connect as siblings inside .sd-zone.
-    const zone = root.closest(".sd-zone") || root.parentElement || root
-    const countEl = zone.querySelector(".sd-session-top > span[aria-live]")
     const labelEl = root.querySelector('[role="tablist"]')
     const tabs = [...root.querySelectorAll('[role="tablist"][aria-label="本窗口会话标签"] [role="tab"]')].map(tab => {
       const outer = tab.closest(".sd-session-tab")
       return {
-        text: norm(tab.textContent),
+        text: norm(tab.getAttribute("aria-label")),
         ariaSelected: tab.getAttribute("aria-selected"),
         outerAriaSelected: outer ? outer.getAttribute("aria-selected") : null,
         outerDataSelected: outer ? outer.getAttribute("data-selected") : null,
       }
     })
-    const top = document.querySelector(".sd-top")
-    const actions = top ? top.querySelector(".sd-actions") : null
+
     return {
       labelText: norm(labelEl ? labelEl.getAttribute("aria-label") : ""),
-      countText: norm(countEl ? countEl.textContent : ""),
+      sessionCount: root.querySelectorAll('.sd-session-tab:not([data-tab-status="empty"])').length,
       tabs,
-      emptyText: norm(root.querySelector(".sd-session-empty") ? root.querySelector(".sd-session-empty").textContent : ""),
-      topActionsText: norm(actions ? actions.textContent : ""),
+
     }
   })
 }
@@ -171,7 +166,7 @@ async function sessionUI(page) {
 async function tabVisuals(page) {
   return page.evaluate(() => {
     const norm = value => String(value == null ? "" : value).split("\n").join(" ").split("\r").join(" ").split("\t").join(" ").split(" ").filter(Boolean).join(" ").trim()
-    const list = document.querySelector('.sd-session-connect [role="tablist"][aria-label="本窗口会话标签"]')
+    const list = document.querySelector('.qh-tabs [role="tablist"][aria-label="本窗口会话标签"]')
     if (!list) return []
     const style = el => {
       const cs = getComputedStyle(el)
@@ -304,7 +299,7 @@ try {
   const executablePath = [process.env.SHELLDOCK_BROWSER_PATH, "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome", "/usr/bin/chromium"].filter(Boolean).find(candidate => existsSync(candidate))
   if (!executablePath) throw new Error("Chrome/Chromium not found")
   browser = await chromium.launch({ executablePath, headless: true })
-  const context = await browser.newContext({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1500, height: 1000 } })
+  const context = await browser.newContext({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1660, height: 1000 } })
   const pages = { A: await context.newPage(), B: await context.newPage() }
   const net = {
     A: { sessionsRequests: [], sessionsResponses: [], catalogRequests: [] },
@@ -394,11 +389,11 @@ try {
   const uiB0 = await sessionUI(pageB)
   const live1 = await getJson("/sessions")
   const aSessionId = live1.sessions[0] && live1.sessions[0].sessionId
-  console.log("EVIDENCE step1: A=" + JSON.stringify(uiA1) + " B=" + JSON.stringify({ countText: uiB0.countText, tabs: uiB0.tabs }) + " serverSessions=" + JSON.stringify(live1.sessions.map(s => s.sessionId || s)))
+  console.log("EVIDENCE step1: A=" + JSON.stringify(uiA1) + " B=" + JSON.stringify({ sessionCount: uiB0.sessionCount, tabs: uiB0.tabs }) + " serverSessions=" + JSON.stringify(live1.sessions.map(s => s.sessionId || s)))
   check(sessionA0.trustShown === true, "A connecting fixture-A goes through the real host-key trust prompt", "trustDialogShown=true")
-  check(uiA1.labelText === "本窗口会话标签", "WS-02.AC3 A left-bottom tab list is named 本窗口会话标签", JSON.stringify(uiA1.labelText))
-  check(uiA1.countText === "会话 (1)" && uiA1.tabs.length === 1 && uiA1.tabs[0].text.includes("fixture-A") && uiA1.tabs[0].ariaSelected === "true" && uiA1.tabs[0].text.includes("已连接"), "WS-02.AC3 A left-bottom count and list reflect its own single connected session (会话 (1))", JSON.stringify({ count: uiA1.countText, tabs: uiA1.tabs }))
-  check(uiB0.countText === "会话 (0)" && uiB0.tabs.length === 1 && uiB0.tabs[0].ariaSelected === "true" && uiB0.tabs[0].text.includes("快速连接（空白）") && !uiB0.tabs[0].text.includes("fixture-A") && uiB0.emptyText === "", "WS-02.AC3 B still shows 会话 (0) with just its selected blank tab while only A is connected", JSON.stringify({ count: uiB0.countText, tabs: uiB0.tabs, empty: uiB0.emptyText }))
+  check(uiA1.labelText === "本窗口会话标签", "WS-02.AC3 A top-bar tab list is named 本窗口会话标签", JSON.stringify(uiA1.labelText))
+  check(uiA1.sessionCount === 1 && uiA1.tabs.length === 1 && uiA1.tabs[0].text.includes("fixture-A") && uiA1.tabs[0].ariaSelected === "true" && uiA1.tabs[0].text.includes("已连接"), "WS-02.AC3 A top-bar count and list reflect its own single connected session (1 live tab)", JSON.stringify({ count: uiA1.sessionCount, tabs: uiA1.tabs }))
+  check(uiB0.sessionCount === 0 && uiB0.tabs.length === 1 && uiB0.tabs[0].ariaSelected === "true" && uiB0.tabs[0].text.includes("快速连接（空白）") && !uiB0.tabs[0].text.includes("fixture-A"), "WS-02.AC3 B still shows 0 live tabs with just its selected blank tab while only A is connected", JSON.stringify({ count: uiB0.sessionCount, tabs: uiB0.tabs }))
   check(live1.sessions.length === 1, "shared backend /sessions has exactly 1 live session after A connects fixture-A", JSON.stringify({ count: live1.sessions.length, sessionId: aSessionId }))
   const aSelectedTabText1 = uiA1.tabs[0].text
 
@@ -410,16 +405,16 @@ try {
   const uiB1 = await sessionUI(pageB)
   const live2 = await getJson("/sessions")
   check(live2.sessions.length === 2, "shared backend /sessions has 2 live sessions after B connects fixture-B", JSON.stringify({ count: live2.sessions.length, sessionIds: live2.sessions.map(s => s.sessionId) }))
-  check(uiB1.countText === "会话 (1)" && uiB1.tabs.length === 1 && uiB1.tabs[0].text.includes("fixture-B") && uiB1.tabs[0].ariaSelected === "true" && !uiB1.tabs[0].text.includes("fixture-A"), "WS-02.AC3 B counts only its own new fixture-B session (会话 (1)), not A's session in the shared store", JSON.stringify({ count: uiB1.countText, tabs: uiB1.tabs }))
+  check(uiB1.sessionCount === 1 && uiB1.tabs.length === 1 && uiB1.tabs[0].text.includes("fixture-B") && uiB1.tabs[0].ariaSelected === "true" && !uiB1.tabs[0].text.includes("fixture-A"), "WS-02.AC3 B counts only its own new fixture-B session (1 live tab), not A's session in the shared store", JSON.stringify({ count: uiB1.sessionCount, tabs: uiB1.tabs }))
   // A must receive the catalog SSE caused by B and complete a /sessions refresh while the shared backend holds 2 sessions.
   const prop1 = await waitAPropagation(tB1, "B connecting fixture-B")
   await sleep(900)
   const uiA2 = await sessionUI(pageA)
   const live3 = await getJson("/sessions")
-  console.log("EVIDENCE step2: B connect started t=" + tB1 + "; A catalog SSE t=" + prop1.event.t + " (+" + (prop1.event.t - tB1) + "ms); A /sessions response t=" + prop1.response.t + " (+" + (prop1.response.t - prop1.event.t) + "ms after SSE); serverSessions=" + live3.sessions.length + "; A=" + JSON.stringify({ count: uiA2.countText, tabs: uiA2.tabs }))
+  console.log("EVIDENCE step2: B connect started t=" + tB1 + "; A catalog SSE t=" + prop1.event.t + " (+" + (prop1.event.t - tB1) + "ms); A /sessions response t=" + prop1.response.t + " (+" + (prop1.response.t - prop1.event.t) + "ms after SSE); serverSessions=" + live3.sessions.length + "; A=" + JSON.stringify({ count: uiA2.sessionCount, tabs: uiA2.tabs }))
   check(prop1.event.t >= tB1 && prop1.response.t >= prop1.event.t, "A actually received the cross-window catalog SSE and re-fetched /sessions while /sessions held 2 sessions", "evidence catalog@" + prop1.event.t + " /sessionsResponse@" + prop1.response.t)
   check(live3.sessions.length === 2 && live3.sessions.some(s => s.sessionId === aSessionId), "shared /sessions still has both sessions (A's session alive) after A's refresh", JSON.stringify({ count: live3.sessions.length, sessionIds: live3.sessions.map(s => s.sessionId) }))
-  check(uiA2.countText === "会话 (1)", "WS-02.AC3 A left-bottom count stays 会话 (1) after B connects fixture-B and A refreshes from global /sessions", JSON.stringify({ before: uiA1.countText, after: uiA2.countText, serverSessions: live3.sessions.length }))
+  check(uiA2.sessionCount === 1, "WS-02.AC3 A top-bar count stays 1 live tab after B connects fixture-B and A refreshes from global /sessions", JSON.stringify({ before: uiA1.sessionCount, after: uiA2.sessionCount, serverSessions: live3.sessions.length }))
   check(uiA2.tabs.length === 1 && uiA2.tabs[0].text === aSelectedTabText1 && uiA2.tabs[0].ariaSelected === "true" && !uiA2.tabs.some(t => t.text.includes("fixture-B")), "WS-02.AC3 A tab list keeps only its fixture-A tab (no fixture-B tab added, no tab dropped, selection unchanged)", JSON.stringify({ before: uiA1.tabs, after: uiA2.tabs }))
   check(uiA2.tabs[0] && uiA2.tabs[0].text.includes("已连接"), "WS-02.AC3 A's own session tab stays connected after the other window's catalog/session update", JSON.stringify(uiA2.tabs))
 
@@ -435,15 +430,15 @@ try {
   const uiB2 = await sessionUI(pageB)
   const live4 = await getJson("/sessions")
   check(live4.sessions.length === 3, "shared backend /sessions has 3 live sessions after B also connects the same fixture-A host", JSON.stringify({ count: live4.sessions.length, sessionIds: live4.sessions.map(s => s.sessionId) }))
-  check(uiB2.countText === "会话 (2)" && uiB2.tabs.length === 2 && uiB2.tabs.filter(t => t.ariaSelected === "true").length === 1 && uiB2.tabs.some(t => t.text.includes("fixture-A")) && uiB2.tabs.some(t => t.text.includes("fixture-B")), "WS-02.AC3 B now counts its own two tabs (会话 (2)), including the same fixture-A host as A", JSON.stringify({ count: uiB2.countText, tabs: uiB2.tabs }))
+  check(uiB2.sessionCount === 2 && uiB2.tabs.length === 2 && uiB2.tabs.filter(t => t.ariaSelected === "true").length === 1 && uiB2.tabs.some(t => t.text.includes("fixture-A")) && uiB2.tabs.some(t => t.text.includes("fixture-B")), "WS-02.AC3 B now counts its own two tabs (2 live tabs), including the same fixture-A host as A", JSON.stringify({ count: uiB2.sessionCount, tabs: uiB2.tabs }))
   const prop2 = await waitAPropagation(tB2, "B connecting the same fixture-A host")
   await sleep(900)
   const uiA3 = await sessionUI(pageA)
   const live5 = await getJson("/sessions")
-  console.log("EVIDENCE step3: B second connect started t=" + tB2 + "; A catalog SSE t=" + prop2.event.t + " (+" + (prop2.event.t - tB2) + "ms); A /sessions response t=" + prop2.response.t + "; serverSessions=" + live5.sessions.length + "; A=" + JSON.stringify({ count: uiA3.countText, tabs: uiA3.tabs }) + "; B=" + JSON.stringify({ count: uiB2.countText, tabs: uiB2.tabs }))
+  console.log("EVIDENCE step3: B second connect started t=" + tB2 + "; A catalog SSE t=" + prop2.event.t + " (+" + (prop2.event.t - tB2) + "ms); A /sessions response t=" + prop2.response.t + "; serverSessions=" + live5.sessions.length + "; A=" + JSON.stringify({ count: uiA3.sessionCount, tabs: uiA3.tabs }) + "; B=" + JSON.stringify({ count: uiB2.sessionCount, tabs: uiB2.tabs }))
   check(prop2.event.t >= tB2 && prop2.response.t >= prop2.event.t, "A received another catalog SSE and re-fetched /sessions after B opened the same fixture-A host", "catalog@" + prop2.event.t + " /sessionsResponse@" + prop2.response.t)
   check(live5.sessions.length === 3 && live5.sessions.some(s => s.sessionId === aSessionId), "shared /sessions has 3 sessions and still includes A's original session", JSON.stringify({ count: live5.sessions.length, sessionIds: live5.sessions.map(s => s.sessionId) }))
-  check(uiA3.countText === "会话 (1)" && uiA3.tabs.length === 1 && uiA3.tabs[0].text === aSelectedTabText1 && uiA3.tabs[0].ariaSelected === "true", "WS-02.AC3 A still counts only its own fixture-A tab (会话 (1)) while B has two tabs and the backend has 3 sessions", JSON.stringify({ before: uiA1.countText, after: uiA3.countText, aTabs: uiA3.tabs, bCount: uiB2.countText, bTabs: uiB2.tabs.map(t => t.text) }))
+  check(uiA3.sessionCount === 1 && uiA3.tabs.length === 1 && uiA3.tabs[0].text === aSelectedTabText1 && uiA3.tabs[0].ariaSelected === "true", "WS-02.AC3 A still counts only its own fixture-A tab (1 live tab) while B has two tabs and the backend has 3 sessions", JSON.stringify({ before: uiA1.sessionCount, after: uiA3.sessionCount, aTabs: uiA3.tabs, bCount: uiB2.sessionCount, bTabs: uiB2.tabs.map(t => t.text) }))
   check(uiA3.tabs[0] && uiA3.tabs[0].text.includes("已连接") && !uiA3.tabs.some(t => t.text.includes("fixture-B")), "WS-02.AC3 A did not lose its own connected tab or absorb B's tabs after the same-host cross-window update", JSON.stringify(uiA3.tabs))
 
   // ======================= WS-02.AC2: selected state vs focus (run on B which has 2 connected tabs) =======================
@@ -522,6 +517,7 @@ try {
   // ======================= WS-01.AC2: main-panel round-trip (chat -> ShellDock) via the harness panel API =======================
   try {
     // Make the persisted layout non-default so "layout preserved" is meaningful: activate the commands tool tab.
+    await pageB.locator('.qh-grid[data-mode="wide"]').waitFor()
     await pageB.locator("#sd-tool-tab-commands").click()
     await until(async () => {
       const boot = await getJson("/bootstrap")
@@ -531,21 +527,15 @@ try {
     const readPanelState = () => pageB.evaluate(() => {
       const grid = document.querySelector('[data-testid="workspace-grid"]')
       const gs = grid ? getComputedStyle(grid) : null
-      const leftCol = document.querySelector('.sd-left')
-      const rightCol = document.querySelector('.sd-right')
-      const ls = leftCol ? getComputedStyle(leftCol) : null
-      const rs = rightCol ? getComputedStyle(rightCol) : null
-      const tabs = [...document.querySelectorAll(".sd-tabs [role=tab]")]
-      const active = tabs.find(t => t.getAttribute("aria-selected") === "true")
+      const widthOf = selector => document.querySelector(selector)?.getBoundingClientRect().width ?? null
+      const active = document.querySelector('.qh-rail [data-tool][aria-pressed="true"]')
       let stored = null
       try { stored = window.localStorage.getItem("shelldock.activePanel.v1") } catch {}
       return {
         gridCols: gs ? gs.gridTemplateColumns : null,
-        // Explicitly-not-persisted, content-driven: .sd-grid declares no grid-template-rows, so the implicit row
-        // tracks the tallest zone's min-content (an open xterm / populated pane). Recorded as evidence only.
-        gridRows: gs ? gs.gridTemplateRows : null,
-        monitorHeightVar: ls ? ls.getPropertyValue("--sd-monitor-height").trim() : null,
-        terminalHeightVar: rs ? rs.getPropertyValue("--sd-terminal-height").trim() : null,
+        mode: grid?.dataset.mode,
+        leftWidth: widthOf(".qh-catalog"),
+        dockWidth: widthOf(".sd-zone-tools"),
         activeTool: active ? active.getAttribute("data-tool") : null,
         selectedTabId: active ? active.id : null,
         rootCount: document.querySelectorAll(".sd-root").length,
@@ -575,12 +565,15 @@ try {
     const afterLayoutValue = afterBoot && afterBoot.layout ? afterBoot.layout.value : null
     const beforeTabTexts = beforeUI ? beforeUI.tabs.map(t => t.text) : []
     const afterTabTexts = afterUI ? afterUI.tabs.map(t => t.text) : []
-    console.log("EVIDENCE panel round-trip: beforeUI=" + JSON.stringify({ count: beforeUI && beforeUI.countText, tabs: beforeUI && beforeUI.tabs }) + " afterUI=" + JSON.stringify({ count: afterUI && afterUI.countText, tabs: afterUI && afterUI.tabs }) + " beforeLayout=" + JSON.stringify(beforePanel) + " afterLayout=" + JSON.stringify(afterPanel) + " beforeLayoutValue=" + JSON.stringify(beforeLayoutValue) + " afterLayoutValue=" + JSON.stringify(afterLayoutValue) + " beforeServer=" + beforeServer.sessions.length + " afterServer=" + afterServer.sessions.length)
-    const layoutPreserved = Boolean(beforeLayoutValue && afterLayoutValue) && JSON.stringify(beforeLayoutValue) === JSON.stringify(afterLayoutValue) && afterPanel.activeTool === "commands" && afterPanel.gridCols === beforePanel.gridCols && afterPanel.monitorHeightVar === beforePanel.monitorHeightVar && afterPanel.terminalHeightVar === beforePanel.terminalHeightVar && afterPanel.monitorHeightVar && afterPanel.terminalHeightVar
-    check(layoutPreserved, "WS-01.AC2 persisted layout (active tool, leftWidth/rightWidth/monitorHeight/terminalHeight) and computed grid columns / zone height variables survive switching to chat and back to ShellDock", JSON.stringify({ before: { layout: beforeLayoutValue, activeTool: beforePanel.activeTool, cols: beforePanel.gridCols, monitorHeight: beforePanel.monitorHeightVar, terminalHeight: beforePanel.terminalHeightVar, contentDrivenRowTrack: beforePanel.gridRows }, after: { layout: afterLayoutValue, activeTool: afterPanel.activeTool, cols: afterPanel.gridCols, monitorHeight: afterPanel.monitorHeightVar, terminalHeight: afterPanel.terminalHeightVar, contentDrivenRowTrack: afterPanel.gridRows } }))
+    console.log("EVIDENCE panel round-trip: beforeUI=" + JSON.stringify({ count: beforeUI && beforeUI.sessionCount, tabs: beforeUI && beforeUI.tabs }) + " afterUI=" + JSON.stringify({ count: afterUI && afterUI.sessionCount, tabs: afterUI && afterUI.tabs }) + " beforeLayout=" + JSON.stringify(beforePanel) + " afterLayout=" + JSON.stringify(afterPanel) + " beforeLayoutValue=" + JSON.stringify(beforeLayoutValue) + " afterLayoutValue=" + JSON.stringify(afterLayoutValue) + " beforeServer=" + beforeServer.sessions.length + " afterServer=" + afterServer.sessions.length)
+    const layoutPreserved = Boolean(beforeLayoutValue && afterLayoutValue) && JSON.stringify(beforeLayoutValue) === JSON.stringify(afterLayoutValue)
+      && afterPanel.activeTool === "commands" && afterPanel.mode === "wide" && afterPanel.gridCols === beforePanel.gridCols
+      && afterPanel.leftWidth === beforePanel.leftWidth && afterPanel.dockWidth === beforePanel.dockWidth
+      && afterPanel.leftWidth === afterLayoutValue.leftWidth && afterPanel.dockWidth === afterLayoutValue.dockWidth
+    check(layoutPreserved, "WS-01.AC2 active tool, grid columns and both sidebar widths survive switching to chat and back", JSON.stringify({ beforePanel, afterPanel, beforeLayoutValue, afterLayoutValue }))
     check(afterServer.sessions.length === beforeServer.sessions.length && afterServer.sessions.length === 3, "WS-01.AC2 server-side SSH sessions are still connected after the panel round-trip", JSON.stringify({ before: beforeServer.sessions.length, duringChat: duringChatServer.sessions.length, after: afterServer.sessions.length }))
-    const tabsPreserved = Boolean(afterUI) && afterUI.tabs.length === beforeTabTexts.length && JSON.stringify(afterTabTexts) === JSON.stringify(beforeTabTexts) && afterUI.countText === beforeUI.countText
-    check(tabsPreserved, "WS-01.AC2 session tabs and left-bottom count are preserved across the chat -> ShellDock round-trip", "before=" + JSON.stringify({ count: beforeUI && beforeUI.countText, tabs: beforeTabTexts }) + " after=" + JSON.stringify({ count: afterUI && afterUI.countText, tabs: afterTabTexts }) + " (tabs are React component state of the unmounted Workbench in the current implementation; server sessions remain connected)")
+    const tabsPreserved = Boolean(afterUI) && afterUI.tabs.length === beforeTabTexts.length && JSON.stringify(afterTabTexts) === JSON.stringify(beforeTabTexts) && afterUI.sessionCount === beforeUI.sessionCount
+    check(tabsPreserved, "WS-01.AC2 session tabs and top-bar count are preserved across the chat -> ShellDock round-trip", "before=" + JSON.stringify({ count: beforeUI && beforeUI.sessionCount, tabs: beforeTabTexts }) + " after=" + JSON.stringify({ count: afterUI && afterUI.sessionCount, tabs: afterTabTexts }) + " (tabs are React component state of the unmounted Workbench in the current implementation; server sessions remain connected)")
     const beforeSelected = beforeUI ? beforeUI.tabs.find(t => t.ariaSelected === "true") : null
     const afterSelected = afterUI ? afterUI.tabs.find(t => t.ariaSelected === "true") : null
     check(Boolean(beforeSelected && afterSelected && afterSelected.text === beforeSelected.text), "WS-01.AC2 active session tab selection is preserved across the chat -> ShellDock round-trip", "beforeSelected=" + JSON.stringify(beforeSelected ? beforeSelected.text : null) + " afterSelected=" + JSON.stringify(afterSelected ? afterSelected.text : null) + " afterTabCount=" + (afterUI ? afterUI.tabs.length : "null"))

@@ -33,8 +33,11 @@ const executablePath = [process.env.SHELLDOCK_BROWSER_PATH,'C:/Program Files/Goo
 const browser = await chromium.launch({ executablePath, headless:true }); const errors = [];
 try {
   const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport:{ width:960, height:740 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
-  await page.goto(base); await page.evaluate(() => window.__harness.start()); await until(async () => await page.locator('[data-testid=open-shelldock]').count() === 1,'open button'); await page.locator('[data-testid=open-shelldock]').click(); await page.getByTestId('workspace-grid').waitFor(); await page.locator('.sd-quick').waitFor();
-  const quick = page.locator('.sd-quick'); await quick.locator('.sd-quick-head button').filter({ hasText:'连接管理器' }).click(); const manager = page.getByRole('dialog',{ name:'连接管理器' }); await manager.waitFor();
+  await page.goto(base); await page.evaluate(() => window.__harness.start()); await until(async () => await page.locator('[data-testid=open-shelldock]').count() === 1,'open button'); await page.locator('[data-testid=open-shelldock]').click(); await page.getByTestId('workspace-grid').waitFor(); const catalog = page.locator('.qh-catalog[data-drawer=true]');
+  await catalog.waitFor({ state: 'attached' });
+  await page.getByRole('button', { name: '显示服务器', exact: true }).click();
+  await catalog.waitFor();
+  const quick = page.locator('.sd-quick'); await quick.locator('.qh-servers-foot').getByRole('button', { name: '连接管理器', exact: true }).click(); const manager = page.getByRole('dialog',{ name:'连接管理器' }); await manager.waitFor();
   const toolbar = manager.getByRole('toolbar',{ name:'连接管理器工具栏' }); const search = manager.getByRole('searchbox',{ name:'搜索管理器连接' });
   await toolbar.getByRole('button',{ name:'全部展开', exact:true }).click();
   const hostRows = () => manager.locator('tbody tr[data-kind=host]:not([data-deleted=true])'); await until(async () => await hostRows().count() === 30,'all hosts rendered');

@@ -46,13 +46,13 @@ try {
   const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1500, height: 1000 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
   const boot = async () => { await page.goto(base); await page.evaluate(() => window.__harness.start()); await until(async () => await page.locator('[data-testid=open-shelldock]').count() === 1, 'open button'); await page.locator('[data-testid=open-shelldock]').click(); await page.locator('[data-testid=workspace-grid]').waitFor(); };
   const quickHost = name => page.locator('.sd-quick [role=option][data-kind=host]').filter({ hasText: name });
-  const alert = page.getByRole('alert'); const tabs = page.locator('.sd-session-connect [role=tab]');
+  const alert = page.getByRole('alert'); const tabs = page.locator('.qh-tabs [role=tab]');
   const loginDialogs = page.getByRole('dialog', { name: /输入私钥口令|输入 SSH 密码/ });
   const expectFailure = async (text, label, count) => {
     await until(async () => { await alert.waitFor({ state: 'visible', timeout: 500 }); return (await alert.innerText()).includes(text); }, label);
     assert.equal((await get('/sessions')).sessions.length, 0, label + ': no session');
     assert.equal(await tabs.count(), count, label + ': one retained tab per attempt');
-    assert.deepEqual(await tabs.locator('.sd-state-label').allInnerTexts(), Array(count).fill('连接失败'));
+    assert.deepEqual(await tabs.evaluateAll(rows => rows.map(row => row.getAttribute('aria-label').split(' · ').at(-1))), Array(count).fill('连接失败'));
     assert.equal(await tabs.last().getAttribute('aria-selected'), 'true');
     assert.ok((await tabs.last().getAttribute('title')).includes(text));
     assert.equal(await loginDialogs.count(), 0, label + ': no misleading retry prompt');
@@ -61,9 +61,9 @@ try {
   };
   await boot(); await until(async () => await quickHost('Rotating Key').count() === 1, 'rotating-key host visible');
   await quickHost('Rotating Key').dblclick(); const fingerprint = page.getByRole('alertdialog', { name: '首次连接：核对主机指纹' }); await fingerprint.waitFor(); assert.equal(stats.attempts.length, 0); await fingerprint.getByRole('button', { name: '核对无误，信任并连接', exact: true }).click();
-  await until(async () => (await get('/sessions')).sessions.length === 1 && stats.accepted === 1, 'original key signs in after explicit trust'); assert.ok((await tabs.innerText()).includes('已连接')); assert.equal(stats.attempts.some(item => ['password', 'keyboard-interactive'].includes(item.method)), false); assert.equal((await get('/known-hosts')).knownHosts.length, 1);
+  await until(async () => (await get('/sessions')).sessions.length === 1 && stats.accepted === 1, 'original key signs in after explicit trust'); assert.ok((await tabs.getAttribute('aria-label')).endsWith(' · 已连接')); assert.equal(stats.attempts.some(item => ['password', 'keyboard-interactive'].includes(item.method)), false); assert.equal((await get('/known-hosts')).knownHosts.length, 1);
   console.log('PASS AUTH-03 baseline: the authorized OpenSSH private key connects through real SSH after TOFU, with no password fallback');
-  await tabs.dblclick(); await until(async () => (await get('/sessions')).sessions.length === 0 && await tabs.count() === 0, 'baseline session disconnected');
+  await page.locator('.qh-tabs .sd-tab-close').click(); await until(async () => (await get('/sessions')).sessions.length === 0 && await tabs.count() === 0, 'baseline session disconnected');
   const beforeMissing = { attempts: stats.attempts.length, revision: (await get('/catalog')).hosts[0].revision }; await unlink(keyPath);
   await quickHost('Rotating Key').dblclick(); await expectFailure('找不到私钥文件', 'deleted private key rejects explicitly', 1); assert.equal(stats.attempts.length, beforeMissing.attempts, 'missing key is rejected locally before any server attempt'); assert.doesNotMatch(await alert.innerText(), /请重新输入|口令不正确|认证失败/); assert.equal((await get('/catalog')).hosts[0].revision, beforeMissing.revision);
   console.log('PASS AUTH-03 deleted private key: explicit missing-file error, zero server attempts, no passphrase prompt or fallback identity');
@@ -73,7 +73,7 @@ try {
   const beforeInvalid = stats.attempts.length; await writeFile(keyPath, 'this is not a private key file', { mode: 0o600 });
   await quickHost('Rotating Key').dblclick(); await expectFailure('私钥无法解析', 'malformed replacement key rejected locally', 3); assert.equal(stats.attempts.length, beforeInvalid); assert.equal((await get('/catalog')).hosts.find(host => host.id === sshHost.id).privateKeyPath, keyPath);
   console.log('PASS AUTH-03 malformed private key: local parse failure is distinct and explicit, with no connection attempt or silent fallback');
-  await writeFile(keyPath, keyA.private, { mode: 0o600 }); await quickHost('Rotating Key').dblclick(); await until(async () => (await get('/sessions')).sessions.length === 1 && stats.accepted === 2, 'restored authorized key reconnects'); await until(async () => await alert.count() === 0, 'successful connection supersedes the earlier error toast'); assert.equal(await loginDialogs.count(), 0); assert.equal(await page.getByRole('alertdialog').count(), 0); assert.equal(records.size, 0); assert.equal((await get('/sessions')).sessions.length, 1); assert.deepEqual(await tabs.locator('.sd-state-label').allInnerTexts(), ['连接失败', '连接失败', '连接失败', '已连接']);
+  await writeFile(keyPath, keyA.private, { mode: 0o600 }); await quickHost('Rotating Key').dblclick(); await until(async () => (await get('/sessions')).sessions.length === 1 && stats.accepted === 2, 'restored authorized key reconnects'); await until(async () => await alert.count() === 0, 'successful connection supersedes the earlier error toast'); assert.equal(await loginDialogs.count(), 0); assert.equal(await page.getByRole('alertdialog').count(), 0); assert.equal(records.size, 0); assert.equal((await get('/sessions')).sessions.length, 1); assert.deepEqual(await tabs.evaluateAll(rows => rows.map(row => row.getAttribute('aria-label').split(' · ').at(-1))), ['连接失败', '连接失败', '连接失败', '已连接']);
   console.log('PASS AUTH-03 restoring the authorized file permits a fresh real SSH session without cached secrets or a trust-again prompt');
   assert.deepEqual(errors, []); console.log('BROWSER_STAGE02_KEY_ROTATION_OK (real Chrome, SQLite, HTTP, local ssh2 server, explicit host-contract emulation)');
 } finally { await browser.close(); api.dispose?.(); const closing = new Promise(resolve => server.close(resolve)); server.closeAllConnections?.(); await closing; await service.dispose(); for (const client of stats.clients) { client.end?.(); client.destroy?.(); } sshServer.close(); sshServer.closeAllConnections?.(); await new Promise(resolve => setImmediate(resolve)); store.close(); await rm(dataDir, { recursive: true, force: true }); await rm(keyDir, { recursive: true, force: true }); }

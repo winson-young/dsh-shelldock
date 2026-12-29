@@ -82,7 +82,7 @@ test('dismissal remembers only existing unknown keys, never real recovery warnin
   const keys = ['custom.flag', 'custom.option', 'general.unknown', 'terminal.unknown']
   const { warnings } = sanitizePersistedSettings(Object.fromEntries(keys.map(key => [key, true])))
   const t = browserSettings(storage).__test
-  const fallback = '布局存档损坏，已回退默认四区尺寸'
+  const fallback = '布局存档无效，已回退默认布局'
   const mixed = t.normalizeBootstrap({ settings: { values: {}, warnings }, layout: { value: {}, warnings: [fallback] } })
   assert.deepEqual([...t.recoveryNotices(mixed.warnings, new Set(keys)).important].map(w => w.message), [fallback])
   const initial = t.recoveryNotices([...warnings, warnings[0]], t.readDismissedSettings())
@@ -122,28 +122,10 @@ test('browser table matches canonical settings and pure policies behave predicta
   assert.equal(t.evaluateClose('tab', { 'layout.confirmCloseSession': true }, [{ id: 'a', status: 'disconnected' }], { targetId: 'a' }).ask, false)
   assert.equal(t.evaluateClose('exit', { 'layout.confirmCloseWindow': true }, [{ id: 'a', status: 'connected' }]).ask, true)
   assert.equal(t.evaluateClose('window', { 'layout.confirmCloseWindow': true }, [{ id: 'a', status: 'connected' }], { trayAvailable: true, hideToTray: true }).behavior, 'hide-to-tray')
-  const g = t.solveGeometry(900, { ...t.DEFAULT_LAYOUT, leftWidth: 380, rightWidth: 760 })
-  assert.equal(g.stacked, false)
-  assert.equal(g.leftWidth, 380)
-  assert.equal(g.leftWidth + g.rightWidth, 884) // two column gaps (6) + separator (10) are real grid overhead
-  assert.equal(g.leftWidth + g.rightWidth + 16, 900)
-  const ph = t.solvePanelHeights(883, { ...t.DEFAULT_LAYOUT, monitorHeight: 640, terminalHeight: 1600 })
-  assert.equal(ph.monitorMax, 640)
-  assert.equal(ph.terminalMax, 567)
-  assert.equal(ph.terminalHeight, 567)
-  assert.equal(ph.toolsMinHeight, 300)
-  assert.equal(ph.terminalHeight + ph.toolsMinHeight + 16, 883)
-  const tight = t.solvePanelHeights(760, { ...t.DEFAULT_LAYOUT, monitorHeight: 700, terminalHeight: 500 })
-  assert.equal(tight.monitorMax, 604)
-  assert.equal(tight.monitorHeight, 604)
-  assert.equal(tight.terminalMax, 444)
-  assert.equal(tight.terminalHeight, 444)
-  assert.equal(t.solveGeometry(500, { ...t.DEFAULT_LAYOUT, activeTool: 'files' }).stacked, true)
-  assert.equal(t.normalizeLayoutWidths({ ...t.DEFAULT_LAYOUT, activeTool: 'files', rightWidth: 300 }).rightWidth, 420)
-  assert.equal(t.normalizeLayoutWidths({ ...t.DEFAULT_LAYOUT, activeTool: 'network', rightWidth: 4000 }).rightWidth, 960)
-  assert.equal(t.normalizeLayoutWidths({ ...t.DEFAULT_LAYOUT, activeTool: 'tunnels', rightWidth: 10 }).rightWidth, 340)
-  const normalized = t.normalizeBootstrap({ settings: { values: { 'layout.showGrid': false } }, layout: { value: { ...t.DEFAULT_LAYOUT, rightWidth: 300 } } })
-  assert.equal(normalized.layout.value.rightWidth, 420)
+  const saved = { leftWidth: 245, dockWidth: 517, terminalHeight: 700, activeTool: 'commands', leftHidden: true, dockHidden: false }
+  assert.deepEqual({ ...t.sanitizeLayout(saved) }, saved)
+  const normalized = t.normalizeBootstrap({ settings: { values: { 'layout.showGrid': false } }, layout: { value: saved, revision: 4 } })
+  assert.deepEqual({ ...normalized.layout.value }, saved)
+  assert.equal(normalized.layout.revision, 4)
   assert.equal(normalized.settings.values['layout.showGrid'], false)
-  assert.equal(normalized.layout.value.activeTool, 'files')
 })
