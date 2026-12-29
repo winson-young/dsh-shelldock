@@ -4,7 +4,7 @@
 
 ## 范围基线
 
-旅程第五站列 LINK-01–07，每项 3 条原始 AC，共 7 项 / 21 条。LINK-08（二进制、大文件与编码换行）仍归后续 Stage 07，不在本阶段。
+旅程第五站列 LINK-01–07，每项 3 条原始 AC，共 7 项 / 21 条。LINK-08（二进制、大文件与编码换行）现归[新版 Stage 09](roadmap.md)，不在本阶段。
 
 | 批次 | 原始范围 | 当前状态 |
 | --- | --- | --- |
@@ -62,4 +62,4 @@ LINK-01 实现落点：[local-files.js](../src/host/local-files.js) 的 `listLoc
 
 区分等待落盘、收到保存、上传和远端确认。最后一个标签结束监视时保留受管副本；异常退出后再次交接时核对实际内容。明确清除才删除本地副本。详见 [LINK-07 验收](stage05-link07-acceptance.md)。
 
-Stage 05 修订范围至此已交付。原始 LINK-01 不回填，LINK-08 仍归 Stage 07；未作最终 DSH Desktop 成品签收。
+Stage 05 修订范围至此已交付。原始 LINK-01 不回填，LINK-08 现归[新版 Stage 09](roadmap.md)；未作最终 DSH Desktop 成品签收。

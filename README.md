@@ -35,7 +35,7 @@
 2. 保存后双击主机，或选中后按 <kbd>Enter</kbd>。首次连接时，先通过可信渠道核对服务器指纹，匹配后再信任。
 3. 在终端输入 `whoami` 或 `pwd` 确认用户和目录。要再连一台，点 **＋ 空白标签**，原会话会保留。
 
-终端里 <kbd>Tab</kbd> 用于 Shell 补全，<kbd>F6</kbd> 将焦点移到命令输入框。重连会启动新的 Shell，不会恢复之前运行的命令。
+终端里 <kbd>Tab</kbd> 用于 Shell 补全，<kbd>F6</kbd> 将焦点移到命令输入框。重连会为各分屏启动新的 Shell，保留主屏回滚历史，不会恢复之前运行的命令或备用屏画面。
 
 ## 切换语言和外观
 
@@ -97,6 +97,20 @@ npm run build:client
 **测试版存档**：默认数据目录为 `~/.dsh/data/shelldock/store`。设置 `DSH_HOME` 可更改 DSH 根目录；`SHELLDOCK_DATA_DIR` 可直接指定远港的数据目录。此版本只打开和恢复 schema 4 的存档，不迁移之前的测试数据。若自定义目录中已有旧库，请改用空目录并完全重启 DSH。服务器列表仍可单独导入。
 
 ---
+
+## 产品路线
+
+[开发旅程 · 交互预演](docs/shelldock-journey.html#stage-07) · [阶段与需求对照](docs/roadmap.md) · [发布门槛](docs/release-gates.md)
+
+[Stage 06](docs/stage06-status.md) 已有分屏、重连历史、中英文和明暗主题。下一批 [07.1](docs/stage07-plan.md) 先做焦点分屏查找、日志阅读和全屏复核。
+
+| 目标版本 | 计划范围（非已交付） |
+| --- | --- |
+| V1.0 · 专业 SSH 工作台 | 07–10：终端效率、服务器管理、文件与命令、故障排查 |
+| V1.5 · 智能 SSH 工作台 | 11–13：经确认的 AI 协作、高级连接与隧道、工作空间 |
+| V2.0 · 跨设备与个性化 | 14–15：迁移与可选同步、主题与扩展 |
+
+**不做内置编辑器。** [第九站](docs/shelldock-journey.html#stage-09)将分开“查看”和“编辑”：查看只读，不监听、不回传；编辑使用宿主电脑的外部编辑器，继续走现有的受管副本、冲突确认和备份流程。当前版本可用入口见[外部编辑](#外部编辑)。
 
 [实现与验证记录](docs/implementation.md) · [开发旅程](docs/shelldock-journey.html) · [需求清单](docs/requirements/feature-inventory.md) · [验收标准](docs/requirements/acceptance.md)
 
