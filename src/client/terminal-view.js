@@ -1,12 +1,18 @@
 /** Interactive SSH terminal panel: POST input + SSE output, reuses a lightweight VT emulator bundled by ext.js. */
 import { createEmulator, encodeKey } from './terminal-core.js';
+import { hostMessage, t } from './i18n.js';
 
 const ANSI_COLORS = { black: '#1b222a', red: '#ff6b6b', green: '#7ee787', yellow: '#f2cc60', blue: '#79c0ff', magenta: '#d2a8ff', cyan: '#56d4dd', white: '#d7e3ea' };
-function cssColor(value, fallback) { if (!value) return fallback; return ANSI_COLORS[value] || value; }
+// Only the eight named ANSI colors follow the palette. Explicit RGB and indexed
+// colors from the emulator must survive a theme switch and history replay intact.
+function cssColor(value, role) {
+  if (!value || !ANSI_COLORS[value]) return value;
+  return `var(--xd-${role}-${value}, ${ANSI_COLORS[value]})`;
+}
 function spanStyle(span) {
   const style = {};
-  let fg = cssColor(span.fg, null); let bg = cssColor(span.bg, null);
-  if (span.inverse) { const nextFg = bg || '#06131c'; const nextBg = fg || '#cfe3ec'; fg = nextFg; bg = nextBg; }
+  let fg = cssColor(span.fg, 'fg'); let bg = cssColor(span.bg, 'bg');
+  if (span.inverse) [fg, bg] = [bg || 'var(--xd-bg, #06131c)', fg || 'var(--xd-fg, #cfe3ec)'];
   if (fg) style.color = fg;
   if (bg) style.backgroundColor = bg;
   if (span.bold) style.fontWeight = 600;
@@ -97,6 +103,22 @@ export function applyTerminalOutput(cache, channel, output) {
   if (!output.replay && responses.length) return responses.join('');
 }
 
+// A closed channel can outlive its pane. Resolve UI messages when rendering,
+// not when the event arrives, so changing the language needs no new stream.
+function terminalMessage(error) {
+  switch (error?.kind) {
+    case 'channel-open-failed': return error.detail ? hostMessage(error.detail) : t("无法打开新的终端分屏，SSH 服务器拒绝了通道。");
+    case 'disconnected': return t("SSH 连接已断开。");
+    case 'ended': return t("终端会话已结束。");
+    case 'render-failed': return t("终端渲染失败：{0}", error.detail);
+    case 'exited': return t("远程 Shell 已退出。");
+    case 'interrupted': return t("终端事件流已中断。");
+    case 'reconnecting': return t("终端输出流重连中…");
+    case 'open-failed': return t("打开交互式终端失败：{0}", error.detail);
+    default: return error;
+  }
+}
+
 export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, onShellExit, onCwd, screenCache, paneId = 'primary', commandIdSuffix = '', onTerminalReady }) {
   const sessionId = activeSession?.sessionId;
   const connected = Boolean(sessionId && activeSession.status === 'connected');
@@ -154,11 +176,11 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         // Keep the pane and the original shells; only this new channel failed.
         channel.openFailed = true;
         setOpenFailed(true);
-        finish((data && data.message) || '无法打开新的终端分屏，SSH 服务器拒绝了通道。');
-      } else finish(reason === 'connection-lost' || reason === 'keepalive-timeout' ? 'SSH 连接已断开。' : '终端会话已结束。');
+        finish({ kind: 'channel-open-failed', detail: data?.message });
+      } else finish({ kind: reason === 'connection-lost' || reason === 'keepalive-timeout' ? 'disconnected' : 'ended' });
     };
     const requestFailed = err => {
-      if (['TERMINAL_CLOSED', 'TERMINAL_NOT_FOUND', 'NOT_CONNECTED'].includes(err?.code)) finish('终端会话已结束。');
+      if (['TERMINAL_CLOSED', 'TERMINAL_NOT_FOUND', 'NOT_CONNECTED'].includes(err?.code)) finish({ kind: 'ended' });
       else setError(err?.message || String(err));
     };
     const init = async () => {
@@ -168,7 +190,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
           ? await api('/terminal/snapshot?id=' + encodeURIComponent(channel.terminalId))
           : (await channel.pending).terminal;
         if (!current()) return;
-        if (term.sessionId !== sessionId) return finish('终端会话已结束。');
+        if (term.sessionId !== sessionId) return finish({ kind: 'ended' });
         if (term.state !== 'open') return closeWithReason(term.reason || 'closed', { message: term.message });
         const id = term.terminalId;
         channel.terminalId = id;
@@ -214,14 +236,14 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
               setStatus('open'); setError(''); scheduleFit();
             }
             if (response) writer.current?.(response);
-          } catch (err) { finish('终端渲染失败：' + (err?.message || err)); }
+          } catch (err) { finish({ kind: 'render-failed', detail: err?.message || String(err) }); }
         });
         source.addEventListener('exit', event => {
           if (!current()) return;
           exited = true; writer.current = null;
           let code; try { code = JSON.parse(event.data).code; } catch {}
-          notify?.('远程 Shell 已退出' + (code == null ? '' : '（退出码 ' + code + '）'), 'info');
-          setStatus('closed'); setError('远程 Shell 已退出。');
+          notify?.(code == null ? t("远程 Shell 已退出") : t("远程 Shell 已退出（退出码 {0}）", code), 'info');
+          setStatus('closed'); setError({ kind: 'exited' });
           try { onShellExitRef.current?.({ terminalId: id, code }); } catch {}
         });
         source.addEventListener('closed', event => {
@@ -231,10 +253,10 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         source.addEventListener('error', () => {
           if (!current()) return;
           writer.current = null;
-          if (source.readyState === EventSource.CLOSED || exited) return finish('终端事件流已中断。');
-          setStatus('reconnecting'); setError('终端输出流重连中…');
+          if (source.readyState === EventSource.CLOSED || exited) return finish({ kind: 'interrupted' });
+          setStatus('reconnecting'); setError({ kind: 'reconnecting' });
         });
-      } catch (err) { finish('打开交互式终端失败：' + (err?.message || String(err))); }
+      } catch (err) { finish({ kind: 'open-failed', detail: err?.message || String(err) }); }
     };
     init();
     // The tab still owns its shell; only tear down this pane's subscriptions.
@@ -256,8 +278,8 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const copySelection = async () => {
     const selection = selectedText();
     if (!selection) return;
-    try { await navigator.clipboard.writeText(selection); notify?.('已复制终端选中的文本', 'info'); }
-    catch { notify?.('复制失败：浏览器未授予剪贴板权限', 'error'); }
+    try { await navigator.clipboard.writeText(selection); notify?.(t("已复制终端选中的文本"), 'info'); }
+    catch { notify?.(t("复制失败：浏览器未授予剪贴板权限"), 'error'); }
   };
   const pasteClipboard = async () => {
     const send = writer.current;
@@ -265,7 +287,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     try {
       const text = await navigator.clipboard.readText();
       if (writer.current === send) sendInput(text, true);
-    } catch { notify?.('粘贴失败：浏览器未授予剪贴板读取权限，请使用 Ctrl+V', 'error'); }
+    } catch { notify?.(t("粘贴失败：浏览器未授予剪贴板读取权限，请使用 Ctrl+V"), 'error'); }
   };
 
   const onKeyDown = event => {
@@ -332,18 +354,18 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const sessionStatus = activeSession?.status;
   const commandId = 'sd-command-input' + (secondary ? '-secondary' : '') + (commandIdSuffix ? '-' + commandIdSuffix : '');
   const commandBar = show => show ? h('form', { className: 'sd-command-bar xd-term-command', onSubmit: submitCommand },
-    h('label', { htmlFor: commandId, className: 'sd-command-prompt', 'aria-label': '命令输入提示符' }, '❯'),
-    h('input', { ref: commandRef, id: commandId, className: 'sd-command-input', type: 'text', placeholder: active ? '输入命令，Enter 发送' : '连接后可发送；可先准备命令', 'aria-label': '命令输入', title: active ? 'Enter 发送命令；点击终端直接交互' : '终端未连接，可先准备命令；连接后再发送', value: draft, onChange: event => setDraft(event.target.value), readOnly: !active, autoComplete: 'off', spellCheck: false }),
-    h('button', { type: 'submit', className: 'sd-btn', disabled: !active || !draft }, '发送')) : null;
+    h('label', { htmlFor: commandId, className: 'sd-command-prompt', 'aria-label': t("命令输入提示符") }, '❯'),
+    h('input', { ref: commandRef, id: commandId, className: 'sd-command-input', type: 'text', placeholder: active ? t("输入命令，Enter 发送") : t("连接后可发送；可先准备命令"), 'aria-label': t("命令输入"), title: active ? t("Enter 发送命令；点击终端直接交互") : t("终端未连接，可先准备命令；连接后再发送"), value: draft, onChange: event => setDraft(event.target.value), readOnly: !active, autoComplete: 'off', spellCheck: false }),
+    h('button', { type: 'submit', className: 'sd-btn', disabled: !active || !draft }, t("发送"))) : null;
   if (!activeSession || sessionStatus === 'empty') {
     return h('div', { className: 'xd-term xd-term-idle' },
-      h('div', { className: 'sd-screen', role: 'log', 'aria-label': '终端状态', tabIndex: 0 },
-        h('div', { className: 'sd-screen-hint' }, h('span', { className: 'sd-screen-prompt' }, 'shelldock:~$ '), '请在左下快速连接选择主机。')),
+      h('div', { className: 'sd-screen', role: 'log', 'aria-label': t("终端状态"), tabIndex: 0 },
+        h('div', { className: 'sd-screen-hint' }, h('span', { className: 'sd-screen-prompt' }, 'shelldock:~$ '), t("请在“会话与连接”中选择主机。"))),
       commandBar(Boolean(commandInsert?.text) && commandEnabled));
   }
   const retry = connected ? (openFailed ? false : status === 'closed' || status === 'reconnecting') : ['failed', 'disconnected'].includes(sessionStatus);
-  const message = connected ? error : sessionStatus === 'failed' ? '连接失败：' + (activeSession.error || '请检查主机设置。')
-    : sessionStatus === 'disconnected' ? 'SSH 连接已断开。' : '正在验证主机并建立 SSH 会话…';
+  const message = connected ? terminalMessage(error) : sessionStatus === 'failed' ? t("连接失败：{0}", hostMessage(activeSession.rawError) || activeSession.error || t("请检查主机设置。"))
+    : sessionStatus === 'disconnected' ? t("SSH 连接已断开。") : t("正在验证主机并建立 SSH 会话…");
   const cursorShape = cache.channel?.cursorShape || 'block';
   // Never show a previous shell's prompt as the input target of a new one.
   const visible = active && cache.screen !== cache.channel?.emulator ? null : frame;
@@ -351,18 +373,18 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const inView = cursor && cursor.y < visible.rows;
   const position = inView ? { left: cursor.x + 'ch', top: 'calc(' + cursor.y + ' * var(--xd-line-height))' } : undefined;
   return h('div', { className: 'xd-term' },
-    hasScreen ? h('div', { className: 'xd-term-screen sd-screen', ref: screenRef, role: 'log', 'aria-label': '交互式终端输出', 'data-cursor-shape': cursorShape, tabIndex: active ? -1 : 0, onKeyDown, onMouseUp, onContextMenu, onClick: focusInput, style: { cursor: 'text', userSelect: 'text' } },
+    hasScreen ? h('div', { className: 'xd-term-screen sd-screen', ref: screenRef, role: 'log', 'aria-label': t("交互式终端输出"), 'data-cursor-shape': cursorShape, 'data-follow-appearance': settings?.['terminal.followAppearance'] === true, tabIndex: active ? -1 : 0, onKeyDown, onMouseUp, onContextMenu, onClick: focusInput, style: { cursor: 'text', userSelect: 'text' } },
       h('div', { className: 'xd-term-lines', ref: gridRef, style: active ? undefined : { overflow: 'auto', overscrollBehavior: 'contain' } },
         h('span', { className: 'xd-term-probe', ref: probeRef, 'aria-hidden': true }),
         visible ? visible.lines.map((line, i) => h('div', { key: i, className: 'xd-term-line' }, renderSpans(h, line.spans)))
-          : h('div', { className: 'xd-term-wait' }, active ? '正在等待远端 Shell 输出…' : retry ? '终端未打开。' : '正在打开交互式终端…'),
+          : h('div', { className: 'xd-term-wait' }, active ? t("正在等待远端 Shell 输出…") : retry ? t("终端未打开。") : t("正在打开交互式终端…")),
         active && h('div', { className: 'xd-term-anchor', style: position },
           inView && cursor.visible ? h('span', { className: 'xd-term-cursor', 'aria-hidden': true }) : null,
-          h('textarea', { ref: inputRef, className: 'xd-term-capture', 'aria-label': '终端键盘输入，焦点在此处输入命令；按 F6 离开终端，下一项为命令输入框', title: '终端键盘捕获 · F6 移至命令输入框', autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, onPaste, onCompositionEnd: event => sendInput(event.data), onChange: () => {}, rows: 1 }))))
+          h('textarea', { ref: inputRef, className: 'xd-term-capture', 'aria-label': t("终端键盘输入，焦点在此处输入命令；按 F6 离开终端，下一项为命令输入框"), title: t("终端键盘捕获 · F6 移至命令输入框"), autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, onPaste, onCompositionEnd: event => sendInput(event.data), onChange: () => {}, rows: 1 }))))
       : h('div', { className: 'sd-screen' }, h('div', { className: 'xd-term-placeholder' }, h('div', { className: 'xd-term-title' }, activeSession.title), !retry && message)),
     message && (hasScreen || retry || openFailed) ? h('div', { className: 'xd-term-status', role: 'status' },
       h('span', null, message),
-      retry && onReconnect && activeSession.hostId ? h('button', { type: 'button', className: 'sd-btn', onClick: () => onReconnect(activeSession) }, '重新连接') : null,
-      openFailed && connected ? h('button', { type: 'button', className: 'sd-btn', 'data-action': 'retry-pane', onClick: () => { setOpenFailed(false); setError(''); setStatus('connecting'); paint(); setRetryNonce(n => n + 1); } }, '重试打开分屏') : null) : null,
+      retry && onReconnect && activeSession.hostId ? h('button', { type: 'button', className: 'sd-btn', onClick: () => onReconnect(activeSession) }, t("重新连接")) : null,
+      openFailed && connected ? h('button', { type: 'button', className: 'sd-btn', 'data-action': 'retry-pane', onClick: () => { setOpenFailed(false); setError(''); setStatus('connecting'); paint(); setRetryNonce(n => n + 1); } }, t("重试打开分屏")) : null) : null,
     commandBar((active || Boolean(commandInsert?.text)) && commandEnabled));
 }

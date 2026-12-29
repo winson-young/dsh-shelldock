@@ -35,7 +35,7 @@ const data = [
 const cell = value => /[",\n\r]/.test(value) ? '"' + value.replaceAll('"','""') + '"' : value; const csv = [headers, ...data].map(row => row.map(cell).join(',')).join('\r\n');
 const browser = await chromium.launch({ executablePath, headless:true }); const errors = []; let page; const importResponses = [];
 try {
-  page = await browser.newPage({ viewport:{ width:1500, height:950 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
+  page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport:{ width:1500, height:950 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
   page.on('response', response => { if (response.url().includes('/shelldock/api/imports/')) importResponses.push(response.text().then(text => ({ url:response.url(), status:response.status(), text }))); });
   await page.goto(base); await page.evaluate(() => window.__harness.start()); await page.locator('[data-testid=open-shelldock]').click(); await page.getByTestId('workspace-grid').waitFor(); const quick = page.locator('.sd-quick'); await quick.waitFor();
   const manager = page.getByRole('dialog',{ name:'连接管理器' }); const dialog = page.getByRole('dialog',{ name:'导入连接' }); const before = await get('/catalog?includeDeleted=1'); const chosen = () => dialog.locator('input[type=file]');

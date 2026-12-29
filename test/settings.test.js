@@ -4,9 +4,9 @@ import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
 import { SETTINGS, SETTINGS_GROUPS, DEFAULT_SETTINGS, validateSettingsPatch, sanitizePersistedSettings, SettingsValidationError } from '../src/shared/settings.js'
 
-test('settings inventory: only Stage 01/02 scoped groups and canonical items are exposed', () => {
+test('settings inventory: Stage 01–06 groups and canonical items are exposed', () => {
   assert.deepEqual(SETTINGS_GROUPS.map(g => g.id), ['general', 'layout', 'terminal', 'transfer', 'monitor'])
-  assert.equal(SETTINGS.length, 19)
+  assert.equal(SETTINGS.length, 22)
   assert.equal(SETTINGS_GROUPS.length, 5)
   assert.equal(DEFAULT_SETTINGS['editor.program'], '')
   assert.equal(DEFAULT_SETTINGS['editor.arguments'], '{file}')
@@ -32,10 +32,10 @@ test('settings inventory: only Stage 01/02 scoped groups and canonical items are
   assert.throws(() => validateSettingsPatch({ 'transfer.downloadDirectory': 'x'.repeat(1025) }), e => e.code === 'INVALID_VALUE')
   assert.throws(() => validateSettingsPatch({ 'transfer.downloadDirectory': 'a\0b' }), e => e.code === 'INVALID_VALUE')
   assert.equal(validateSettingsPatch({ 'transfer.downloadDirectory': 'D:/镜像/下载' })['transfer.downloadDirectory'], 'D:/镜像/下载')
-  for (const key of ['general.language','terminal.linkOpen','sync.conflictPolicy','sync.wifiOnly']) assert.equal(Object.hasOwn(DEFAULT_SETTINGS,key), false)
+  for (const key of ['general.unsupportedLocale','terminal.linkOpen','sync.conflictPolicy','sync.wifiOnly']) assert.equal(Object.hasOwn(DEFAULT_SETTINGS,key), false)
   assert.equal(SETTINGS.find(item => item.key === 'terminal.rightClickPaste').apply, 'immediate')
   assert.deepEqual({ ...SETTINGS.find(item => item.key === 'general.addressBarStyle'), choices: [...SETTINGS.find(item => item.key === 'general.addressBarStyle').choices] }, { key: 'general.addressBarStyle', group: 'general', label: '地址栏样式', defaultValue: 'path', type: 'enum', choices: ['path', 'breadcrumb'], apply: 'immediate' })
-  assert.equal(Object.keys(DEFAULT_SETTINGS).length, 19)
+  assert.equal(Object.keys(DEFAULT_SETTINGS).length, 22)
   assert.ok(Object.isFrozen(DEFAULT_SETTINGS))
   for (const item of SETTINGS) assert.ok(SETTINGS_GROUPS.some(g => g.id === item.group))
 })
@@ -56,13 +56,13 @@ test('patch validation is atomic and rejects unknown keys and bad types', () => 
 })
 
 test('persisted settings recover each bad value independently with warnings', () => {
-  const { value, warnings } = sanitizePersistedSettings({ ...DEFAULT_SETTINGS, 'terminal.cursorStyle': 'broken', 'monitor.refreshMs': 999, 'layout.showGrid': false, 'alien.key': 3, 'general.language': 'zh-CN' })
+  const { value, warnings } = sanitizePersistedSettings({ ...DEFAULT_SETTINGS, 'terminal.cursorStyle': 'broken', 'monitor.refreshMs': 999, 'layout.showGrid': false, 'alien.key': 3, 'general.unsupportedLocale': 'zh-CN' })
   assert.equal(value['terminal.cursorStyle'], 'block')
-  assert.equal(Object.hasOwn(value,'general.language'), false)
+  assert.equal(Object.hasOwn(value,'general.unsupportedLocale'), false)
   assert.equal(value['monitor.refreshMs'], 2000)
   assert.equal(value['layout.showGrid'], false)
   assert.ok(warnings.length >= 4)
-  assert.ok(warnings.some(w => w.code === 'UNKNOWN_SETTING' && w.key === 'general.language'))
+  assert.ok(warnings.some(w => w.code === 'UNKNOWN_SETTING' && w.key === 'general.unsupportedLocale'))
   assert.deepEqual(sanitizePersistedSettings(null).value, DEFAULT_SETTINGS)
 })
 
@@ -79,7 +79,7 @@ function browserSettings(localStorage) {
 test('dismissal remembers only existing unknown keys, never real recovery warnings', () => {
   const entries = new Map()
   const storage = { getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value) }
-  const keys = ['general.language', 'sync.conflictPolicy', 'sync.wifiOnly', 'terminal.linkOpen']
+  const keys = ['general.unsupportedLocale', 'sync.conflictPolicy', 'sync.wifiOnly', 'terminal.linkOpen']
   const { warnings } = sanitizePersistedSettings(Object.fromEntries(keys.map(key => [key, true])))
   const t = browserSettings(storage).__test
   const fallback = '布局存档损坏，已回退默认四区尺寸'

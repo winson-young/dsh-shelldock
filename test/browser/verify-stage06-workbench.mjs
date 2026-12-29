@@ -25,7 +25,7 @@ const browser = await chromium.launch({ executablePath, headless: true });
 const errors = []; let passed = 0; const ok = message => { passed += 1; console.log('PASS ' + message); };
 const slotsEqual = (a, b) => a.monitor === b.monitor && a.sessions === b.sessions && a.tools === b.tools;
 try {
-  const page = await browser.newPage({ viewport: { width: 1360, height: 1100 } });
+  const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1360, height: 1100 } });
   page.on('pageerror', error => errors.push(error.stack || String(error)));
   const boot = async () => { await page.goto(base); await page.evaluate(() => window.__harness.start()); await page.locator('[data-testid=open-shelldock]').click(); await page.locator('[data-testid=workspace-grid]').waitFor({ timeout: 5000 }); };
   const rect = async selector => page.locator(selector).first().evaluate(el => { const b = el.getBoundingClientRect(); return { top: b.top, left: b.left, right: b.right, bottom: b.bottom, width: b.width, height: b.height }; });

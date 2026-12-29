@@ -23,7 +23,7 @@ if (!executablePath) throw new Error('未找到 Chrome/Chromium；请用 SHELLDO
 const browser = await chromium.launch({ executablePath, headless: true });
 const errors = [];
 try {
-  const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
+  const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1360, height: 900 } });
   page.on('pageerror', error => errors.push(error.stack || String(error)));
   const boot = async () => { await page.goto(base); await page.evaluate(() => window.__harness.start()); };
   await boot();
@@ -46,14 +46,14 @@ try {
   console.log('PASS six tool tabs and SQLite persistence of selection');
   await page.getByRole('button', { name: '选项中心', exact: true }).click();
   const dialog = page.getByRole('dialog'); await dialog.waitFor();
-  const groups = ['通用', '布局与关闭', '终端', '传输', '网络监控']; const counts = [2, 4, 5, 7, 1]; const seen = [];
+  const groups = ['通用', '布局与关闭', '终端', '传输', '网络监控']; const counts = [4, 4, 6, 7, 1]; const seen = [];
   for (let i = 0; i < groups.length; i++) {
     const tab = page.locator('.sd-nav [role=tab]').filter({ hasText: groups[i] });
     await tab.click(); assert.equal(await tab.getAttribute('aria-selected'), 'true');
     await until(async () => (await page.locator('.sd-setting').count()) === counts[i], groups[i] + ' control count');
     for (const id of await page.locator('.sd-setting input, .sd-setting select').evaluateAll(nodes => nodes.map(node => node.id))) seen.push(id);
   }
-  assert.equal(new Set(seen).size, 19, 'all 19 settings rendered at most once per group');
+  assert.equal(new Set(seen).size, 22, 'all 22 settings rendered at most once per group');
   await page.locator('.sd-nav [role=tab]').filter({ hasText: '通用' }).click();
   const reduce = page.getByRole('switch', { name: '减少动效' }); assert.equal(await reduce.isChecked(), false); await reduce.click();
   await page.getByRole('button', { name: '应用并保存' }).click();
@@ -61,7 +61,7 @@ try {
   await until(async () => await page.locator('.sd-root').getAttribute('data-reduce-motion') === 'true', 'motion applied');
   assert.ok((await page.locator('.sd-modal-message').innerText()).includes('已保存并提交'));
   await page.getByRole('button', { name: '关闭选项中心' }).click(); await dialog.waitFor({ state: 'detached' });
-  console.log('PASS 5 groups / 19 controls, immediate setting persisted and reflected in DOM');
+  console.log('PASS 5 groups / 22 controls, immediate setting persisted and reflected in DOM');
   const columns = page.getByRole('separator', { name: '调整左右栏宽度', exact: true });
   await columns.focus(); await page.keyboard.press('ArrowRight');
   let saved = await until(async () => { const value = await get('/bootstrap'); return value.layout.revision >= 2 && value.layout.value; }, 'layout keyboard commit');

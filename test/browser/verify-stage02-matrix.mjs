@@ -32,7 +32,7 @@ for (let i=0;i<24;i++) await mkHost('Filler ' + String(i).padStart(2,'0'),{ fold
 const executablePath = [process.env.SHELLDOCK_BROWSER_PATH,'C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/google-chrome','/usr/bin/chromium'].filter(Boolean).find(candidate => existsSync(candidate)); if (!executablePath) throw new Error('未找到 Chrome/Chromium');
 const browser = await chromium.launch({ executablePath, headless:true }); const errors = [];
 try {
-  const page = await browser.newPage({ viewport:{ width:960, height:740 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
+  const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport:{ width:960, height:740 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
   await page.goto(base); await page.evaluate(() => window.__harness.start()); await until(async () => await page.locator('[data-testid=open-shelldock]').count() === 1,'open button'); await page.locator('[data-testid=open-shelldock]').click(); await page.getByTestId('workspace-grid').waitFor(); await page.locator('.sd-quick').waitFor();
   const quick = page.locator('.sd-quick'); await quick.locator('.sd-quick-head button').filter({ hasText:'连接管理器' }).click(); const manager = page.getByRole('dialog',{ name:'连接管理器' }); await manager.waitFor();
   const toolbar = manager.getByRole('toolbar',{ name:'连接管理器工具栏' }); const search = manager.getByRole('searchbox',{ name:'搜索管理器连接' });

@@ -22,7 +22,7 @@ const executablePath = [process.env.SHELLDOCK_BROWSER_PATH,'C:/Program Files/Goo
 const secret = 'vault-only-concurrency-secret-7!'; const original = await service.saveHost({ name:'Original', address:'127.0.0.1', port:22, username:'alice', note:'seed-note', folderId:null, authType:'password', credential:{ mode:'set', value:secret, remember:true } });
 const browser = await chromium.launch({ executablePath, headless:true }); const errors = []; let page;
 try {
-  page = await browser.newPage({ viewport:{ width:1500, height:950 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
+  page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport:{ width:1500, height:950 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
   await page.goto(base); await page.evaluate(() => window.__harness.start()); await page.locator('[data-testid=open-shelldock]').click(); await page.getByTestId('workspace-grid').waitFor(); await page.locator('.sd-quick').waitFor();
   const manager = page.getByRole('dialog',{ name:'连接管理器' }); const quick = page.locator('.sd-quick'); const row = name => manager.locator('tbody tr[data-kind=host]').filter({ hasText:name });
   await quick.locator('.sd-quick-head button').filter({ hasText:'连接管理器' }).click(); await manager.waitFor(); await row('Original').getByRole('button',{ name:'Original', exact:true }).focus(); await page.keyboard.press('F2');

@@ -304,7 +304,7 @@ try {
   const executablePath = [process.env.SHELLDOCK_BROWSER_PATH, "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome", "/usr/bin/chromium"].filter(Boolean).find(candidate => existsSync(candidate))
   if (!executablePath) throw new Error("Chrome/Chromium not found")
   browser = await chromium.launch({ executablePath, headless: true })
-  const context = await browser.newContext({ viewport: { width: 1500, height: 1000 } })
+  const context = await browser.newContext({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1500, height: 1000 } })
   const pages = { A: await context.newPage(), B: await context.newPage() }
   const net = {
     A: { sessionsRequests: [], sessionsResponses: [], catalogRequests: [] },

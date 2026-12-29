@@ -29,7 +29,7 @@ const executablePath = [process.env.SHELLDOCK_BROWSER_PATH, 'C:/Program Files/Go
 const browser = await chromium.launch({ executablePath, headless: true }); const errors = [];
 const boot = async target => { await target.goto(base); await target.evaluate(() => window.__harness.start()); await until(async () => await target.locator('[data-testid=open-shelldock]').count() === 1, 'open button'); await target.locator('[data-testid=open-shelldock]').click(); await target.locator('[data-testid=workspace-grid]').waitFor(); };
 try {
-  const context = await browser.newContext({ viewport:{ width:1500, height:1000 } }); const page = await context.newPage(); page.on('pageerror', error => errors.push(error.stack || String(error)));
+  const context = await browser.newContext({ locale: 'zh-CN', colorScheme: 'dark', viewport:{ width:1500, height:1000 } }); const page = await context.newPage(); page.on('pageerror', error => errors.push(error.stack || String(error)));
   const terminal = { encoding:'gb18030', term:'vt100', backspace:'ascii', keepaliveSeconds:0 };
   const created = await post('/hosts/save', { name:'Regression Host', address:'127.0.0.1', port:sshPort, username:'alice', note:'audit', folderId:null, authType:'password', credential:{ mode:'none' }, options:{ terminal } }); assert.equal(created.host.options.terminal.encoding, 'gb18030');
   await boot(page); const quick = page.locator('.sd-quick'); await quick.waitFor(); let hostRow = quick.locator('[role=option][data-kind=host]'); await hostRow.waitFor();

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
 const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
-function loadClient() { let registration; const window = { __ModuleLoader__: { load(entry) { registration = entry } } }; vm.runInNewContext(source, { window }); const React = { createElement() {}, useState() {}, useEffect() {}, useRef() {}, useMemo() {}, useCallback() {} }; return registration.factory(() => React).__test }
+function loadClient(language = 'zh-CN') { let registration; const window = { navigator: { language }, __ModuleLoader__: { load(entry) { registration = entry } } }; vm.runInNewContext(source, { window }); const React = { createElement() {}, useState() {}, useEffect() {}, useRef() {}, useMemo() {}, useCallback() {} }; return registration.factory(() => React).__test }
 const ids = value => [...value.map(host => host.id)]
 const stamp = n => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString()
 const host = (id, overrides = {}) => ({ id, name: 'Host ' + id, address: '127.0.0.1', port: 22, username: 'alice', note: '', createdAt: stamp(0), sortOrder: 0, lastConnectAt: null, ...overrides })
@@ -40,4 +40,11 @@ test('SES-01/03: temporary label survives reconnection without renaming the orig
     assert.equal(tabLabel({ ...tab, status }), '本次名称')
   }
   assert.equal(tabLabel({ title: tab.title }), '原主机')
+})
+test('SET-02: built client resolves other system locales to English before mounting', () => {
+  const { tabPresentation, tabLabel } = loadClient('de-DE')
+  assert.equal(tabPresentation({ status: 'connecting' }).label, 'Connecting')
+  assert.equal(tabLabel({ status: 'empty' }), 'Quick connect')
+  assert.equal(tabLabel({ status: 'connected', title: '快速连接' }), '快速连接')
+  assert.equal(tabLabel({ customName: '会话 {1}' }), '会话 {1}')
 })

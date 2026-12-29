@@ -40,7 +40,7 @@ test('API health and bootstrap expose the stored defaults with no-store headers'
   assert.equal(boot.status, 200)
   assert.equal(boot.data.ok, true)
   assert.equal(boot.data.settings.revision, 0)
-  assert.equal(Object.keys(boot.data.settings.values).length, 19)
+  assert.equal(Object.keys(boot.data.settings.values).length, 22)
   assert.equal(boot.data.settings.values['editor.program'], '')
   assert.equal(boot.data.settings.values['editor.arguments'], '{file}')
   assert.equal(boot.data.settings.values['editor.debounceMs'], 500)

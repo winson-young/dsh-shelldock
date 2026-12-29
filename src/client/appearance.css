@@ -1,0 +1,278 @@
+/* The original Tideglass sheet is the dark theme. Resolve native controls here too,
+   independently of the host page and the OS setting. */
+.sd-root[data-theme="dark"] { color-scheme: dark; }
+.sd-root[data-theme="light"] {
+  color-scheme: light;
+  --sd-bg: #eef5f8;
+  --sd-panel: #fff;
+  --sd-panel2: #f1f7fa;
+  --sd-border: #c2d4db;
+  --sd-control-border: #788f9b;
+  --sd-field: #fff;
+  --sd-text: #172f3c;
+  --sd-muted: #455e6b;
+  --sd-accent: #00685e;
+  --sd-accent2: #145c87;
+  --sd-file-violet: #67449e;
+  --sd-focus: #005dba;
+  --sd-hover: #e7f4f4;
+  --sd-selected: #d3f1eb;
+  --sd-danger: #a1223b;
+  --sd-danger-bg: #fff0f2;
+  --sd-danger-border: #d98a98;
+  --sd-warn: #805000;
+  --sd-warn-bg: #fff6e3;
+  --sd-warn-border: #d9ac5b;
+  --sd-shadow: 0 14px 36px -10px rgb(29 65 85 / 24%), 0 2px 6px rgb(29 65 85 / 8%);
+  background:
+    radial-gradient(ellipse 60% 55% at 8% -12%, #c7eee6, transparent 72%),
+    radial-gradient(ellipse 45% 50% at 97% 1%, #dce9fc, transparent 75%), var(--sd-bg);
+  background-attachment: local;
+  color: var(--sd-text);
+}
+.sd-root[data-theme="light"]::before {
+  background-image: linear-gradient(#2168760a 1px, transparent 1px), linear-gradient(90deg, #2168760a 1px, transparent 1px);
+}
+.sd-root[data-theme="light"]::after { background: radial-gradient(closest-side, #8de4d33d, transparent 75%); }
+.sd-root[data-theme="light"] :not(:where(.xd-term, .xd-term *, .sd-screen, .sd-screen *))::selection { color: #fff; background: var(--sd-accent2); }
+.sd-root[data-theme="light"], .sd-root[data-theme="light"] :not(:where(.xd-term, .xd-term *, .sd-screen, .sd-screen *)) {
+  scrollbar-color: #819aa6 transparent;
+}
+
+/* Never tween through low-contrast intermediate text/background pairs when switching in either direction. */
+.sd-root[data-theme] :is(.sd-btn, .sd-iconbtn, .sd-row, .sd-tab, .sd-dot, .sd-input, .sd-select, .sd-textarea,
+  .sd-zone, .sd-nav button, .sd-setting select, .sd-switch, .sd-editor-tabs button, .sd-menu button, .xd-filename),
+.sd-root[data-theme] .sd-switch::before { transition-property: transform; }
+
+/* Masthead, panels and separators. Keep the grid-off canvas transparent. */
+.sd-root[data-theme="light"] .sd-title { color: var(--sd-text); text-shadow: none; }
+.sd-root[data-theme="light"] .sd-sub { color: var(--sd-accent); }
+.sd-root[data-theme="light"] .sd-foot { color: var(--sd-muted); border-color: var(--sd-border); }
+.sd-root[data-theme="light"] :is(.sd-badge, .sd-pill, .sd-zone-actions .sd-pill, .sd-apply-tag, .sd-pane-count) {
+  color: var(--sd-muted); background: var(--sd-panel2); border-color: var(--sd-border); box-shadow: none;
+}
+.sd-root[data-theme="light"] :is(.sd-foot .sd-pill, .sd-saved-pill, .sd-pane-count) { color: var(--sd-accent); background: var(--sd-hover); }
+.sd-root[data-theme="light"] .sd-dot:not(.ok, .warn) { background: var(--sd-muted); }
+.sd-root[data-theme="light"]:not([data-grid="false"]) .sd-zone {
+  background: linear-gradient(155deg, #fff, #fafdfe); border-color: var(--sd-border);
+  box-shadow: 0 8px 24px -14px rgb(33 80 99 / 24%), inset 0 1px #fff;
+}
+.sd-root[data-theme="light"]:not([data-grid="false"]) .sd-zone:hover { border-color: #8fb8bc; }
+.sd-root[data-theme="light"][data-grid="false"] .sd-zone.sd-terminal { background: transparent; border-color: transparent; box-shadow: none; }
+.sd-root[data-theme="light"] .sd-zone::before { background: linear-gradient(90deg, transparent, #61c6b8, #84bde2, transparent); }
+.sd-root[data-theme="light"] :is(.sd-zone-head, .sd-pane-head, .sd-dialog-head, .sd-modal-head) {
+  color: var(--sd-text); background: linear-gradient(105deg, #edf9f7, #f4f8fc); border-color: var(--sd-border);
+}
+.sd-root[data-theme="light"] .sd-zone-title { color: var(--sd-text); }
+.sd-root[data-theme="light"] .sd-zone-title > svg { color: var(--sd-accent); background: var(--sd-selected); filter: none; box-shadow: none; }
+.sd-root[data-theme="light"] :is(.sd-split, .sd-vsplit)::before,
+.sd-root[data-theme="light"] .sd-pane-divider { background: #9ab6bf; box-shadow: none; }
+.sd-root[data-theme="light"] :is(.sd-split, .sd-vsplit):is(:hover, :focus-visible, [data-dragging="true"])::before,
+.sd-root[data-theme="light"] .sd-pane-divider:is(:hover, :focus-visible, [data-dragging="true"]) { background: var(--sd-focus); }
+.sd-root[data-theme="light"] .sd-dock-strip { background: var(--sd-panel2); border-color: var(--sd-control-border); }
+.sd-root[data-theme="light"] .sd-dock-strip:focus-visible { background: var(--sd-hover); box-shadow: none; }
+.sd-root[data-theme="light"] .sd-dock-strip-text { color: var(--sd-accent); }
+.sd-root[data-theme="light"] .sd-zone.sd-drop-target::after { color: #fff; background: var(--sd-accent); border-color: var(--sd-accent); }
+
+/* Controls. The original toolbar and quick-connect buttons have their own state selectors. */
+.sd-root[data-theme="light"] :is(.sd-btn, .sd-btn.ghost, .sd-session-top .sd-btn, .xd-monitor-jumps button, .sd-editor-tabs button):not(:where(.xd-term *)),
+.sd-root[data-theme="light"] :is(.sd-top .sd-actions, .sd-session-connect .sd-quick-head) > .sd-btn {
+  color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-border);
+  box-shadow: 0 1px 2px #244b5e0d; text-shadow: none;
+}
+.sd-root[data-theme="light"] :is(.sd-btn, .sd-iconbtn, .sd-editor-tabs button, .sd-dock-strip):hover:not(:disabled, .primary, .danger, [aria-selected="true"], :where(.xd-term *)),
+.sd-root[data-theme="light"] :is(.sd-top .sd-actions, .sd-session-connect .sd-quick-head) > .sd-btn:is(:hover, [aria-expanded="true"]):not(:disabled, .primary, .danger) {
+  color: var(--sd-accent); background: var(--sd-hover); border-color: var(--sd-accent); box-shadow: none;
+}
+.sd-root[data-theme="light"] :is(.sd-btn.primary, .sd-session-connect .sd-quick-head .sd-btn.primary):not(:where(.xd-term *)) {
+  color: #fff; background: linear-gradient(120deg, #00776b, #006779); border-color: #00635e; box-shadow: 0 2px 5px #00685e22;
+}
+.sd-root[data-theme="light"] :is(.sd-btn.primary, .sd-session-connect .sd-quick-head .sd-btn.primary):not(:where(.xd-term *)):hover:not(:disabled) {
+  color: #fff; background: #00584f; border-color: #004b43; box-shadow: none;
+}
+.sd-root[data-theme="light"] .sd-btn.danger { color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); }
+.sd-root[data-theme="light"] .sd-btn.danger:hover:not(:disabled) { color: #fff; background: var(--sd-danger); border-color: var(--sd-danger); box-shadow: none; }
+.sd-root[data-theme="light"] .sd-iconbtn { color: var(--sd-muted); }
+.sd-root[data-theme="light"] :is(.sd-input, .sd-select, .sd-textarea, .sd-setting select, .sd-integer-control input, .sd-setting .sd-string-setting, .sd-slot-field select) {
+  background: var(--sd-field); border-color: var(--sd-control-border); color: var(--sd-text); box-shadow: none;
+}
+.sd-root[data-theme="light"] :is(.sd-select, .sd-setting select) { color-scheme: light; }
+.sd-root[data-theme="light"] select option { background: var(--sd-field); color: var(--sd-text); }
+.sd-root[data-theme="light"] :is(.sd-input, .sd-textarea, .sd-setting input)::placeholder { color: var(--sd-muted); opacity: 1; }
+.sd-root[data-theme="light"] :is(.sd-input, .sd-select, .sd-textarea, .sd-setting select):hover:not(:disabled) { border-color: var(--sd-accent); }
+.sd-root[data-theme="light"] :is(.sd-input, .sd-select, .sd-textarea, .sd-setting select, .sd-integer-control input, .sd-string-setting):focus {
+  background: var(--sd-field); border-color: var(--sd-focus); box-shadow: 0 0 0 3px #005dba18;
+}
+.sd-root[data-theme="light"] :is(.sd-field, .sd-setting) :is(input, textarea, select)[aria-invalid="true"] {
+  border-color: var(--sd-danger); outline-color: var(--sd-danger); box-shadow: 0 0 0 2px #a1223b22;
+}
+.sd-root[data-theme="light"] :is(input[type="checkbox"], input[type="radio"], .sd-layout-field input[type="range"], progress) { accent-color: var(--sd-accent); }
+.sd-root[data-theme="light"] .sd-switch:not(:checked) { background: #e2ebef; border-color: var(--sd-control-border); box-shadow: none; }
+.sd-root[data-theme="light"] .sd-switch:not(:checked)::before { background: var(--sd-muted); box-shadow: none; }
+.sd-root[data-theme="light"] .sd-switch:checked { background: var(--sd-accent); border-color: var(--sd-accent); box-shadow: none; }
+
+/* Live instruments, quick-connect and session status. */
+.sd-root[data-theme="light"] .xd-monitor .sd-metric { background: var(--sd-panel2); border-color: var(--sd-border); }
+.sd-root[data-theme="light"] .xd-monitor :is(.sd-metric-label, .sd-metric-value small, .xd-monitor-id) { color: var(--sd-muted); }
+.sd-root[data-theme="light"] .xd-monitor .sd-metric-value { color: var(--sd-accent); text-shadow: none; }
+.sd-root[data-theme="light"] .xd-monitor .xd-mem-metric .sd-metric-value { color: var(--sd-file-violet); text-shadow: none; }
+.sd-root[data-theme="light"] .xd-monitor .sd-metric-value.xd-netvalue { color: var(--sd-warn); }
+.sd-root[data-theme="light"] .sd-session-top { color: var(--sd-muted); background: var(--sd-panel2); border-color: var(--sd-border); }
+.sd-root[data-theme="light"] .sd-session-top > span[aria-live] { color: var(--sd-accent2); background: var(--sd-panel); border-color: var(--sd-border); }
+.sd-root[data-theme="light"] .sd-session-connect .sd-empty > svg { color: var(--sd-accent); filter: none; }
+.sd-root[data-theme="light"] :is(.sd-empty strong, .sd-row[data-kind="folder"], .sd-quick-list .sd-row[data-kind="host"] > .sd-row-main) { color: var(--sd-text); }
+.sd-root[data-theme="light"] :is(.sd-session-connect .sd-empty > span, .sd-quick-label, .sd-quick-list .sd-row[data-kind="host"] > .sd-row-meta) { color: var(--sd-muted); }
+.sd-root[data-theme="light"] .sd-row > [aria-hidden] { color: var(--sd-accent); }
+.sd-root[data-theme="light"] .sd-row[data-kind="folder"] > [aria-hidden] { color: var(--sd-warn); text-shadow: none; }
+.sd-root[data-theme="light"] :is(.sd-row, .sd-tabs-list .sd-session-tab):hover { color: var(--sd-text); background: var(--sd-hover); border-color: var(--sd-border); }
+.sd-root[data-theme="light"] :is(.sd-row[data-selected="true"], .sd-tabs-list .sd-session-tab.sd-tab-selected, .sd-nav button[aria-selected="true"]) {
+  color: var(--sd-text); background: var(--sd-selected); border-color: var(--sd-accent); box-shadow: inset 3px 0 var(--sd-accent);
+}
+.sd-root[data-theme="light"] .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-main { color: var(--sd-accent); }
+.sd-root[data-theme="light"] .sd-tabs-list .sd-state-dot { background: var(--sd-muted); box-shadow: none; }
+.sd-root[data-theme="light"] .sd-tabs-list .sd-state-empty { background: transparent; border-color: var(--sd-muted); }
+.sd-root[data-theme="light"] .sd-tabs-list .sd-state-connected { background: var(--sd-accent); }
+.sd-root[data-theme="light"] .sd-tabs-list .sd-state-connecting { background: var(--sd-warn); }
+.sd-root[data-theme="light"] .sd-tabs-list .sd-state-failed { background: var(--sd-danger); }
+.sd-root[data-theme="light"] .sd-tab-status-connected .sd-state-label { color: var(--sd-accent); }
+.sd-root[data-theme="light"] .sd-tab-status-connecting .sd-state-label { color: var(--sd-warn); }
+.sd-root[data-theme="light"] .sd-tab-status-failed .sd-state-label { color: var(--sd-danger); }
+.sd-root[data-theme="light"] .sd-tab-status-disconnected .sd-state-label { color: var(--sd-muted); }
+
+/* Pane chrome only. Do not tint a non-focused terminal by blending it with the light workspace. */
+.sd-root[data-theme="light"] .sd-pane-workspace:has(.xd-term-screen[data-follow-appearance="false"]) { background: #061118; }
+.sd-root[data-theme="light"] .sd-pane { background: var(--sd-panel); }
+.sd-root[data-theme="light"] .sd-pane[data-focused="true"] { box-shadow: inset 0 0 0 2px var(--sd-focus); }
+.sd-root[data-theme="light"] .sd-pane[data-focused="false"] { box-shadow: inset 0 0 0 1px var(--sd-border); }
+.sd-root[data-theme="light"] .sd-pane[data-focused="true"] .sd-pane-head { background: var(--sd-selected); box-shadow: inset 0 2px var(--sd-focus); }
+.sd-root[data-theme="light"] :is(.sd-pane-label, .sd-pane-drag-handle, .sd-pane-head button) { color: var(--sd-text); }
+.sd-root[data-theme="light"] .sd-pane-head :is(button, .sd-pane-drag-handle):hover:not(:disabled) { background: var(--sd-panel); color: var(--sd-accent); border-color: var(--sd-accent); }
+.sd-root[data-theme="light"] .sd-pane-drop { color: var(--sd-accent2); background: #e8f4ffeb; border-color: var(--sd-focus); text-shadow: none; }
+.sd-root[data-theme="light"] :is(.sd-pane-drag-preview, .sd-fullscreen-hint) { color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-control-border); box-shadow: var(--sd-shadow); }
+
+/* Tools, tables and navigation. */
+.sd-root[data-theme="light"] :is(.sd-tabs-row, .sd-tabs-row .sd-tabs, .sd-tabs) { background: var(--sd-panel2); border-color: var(--sd-border); }
+.sd-root[data-theme="light"] :is(.sd-tab, .sd-nav button, .xd-tool.xd-placeholder p, .xd-dim, .xd-hint, .xd-result-head) { color: var(--sd-muted); }
+.sd-root[data-theme="light"] :is(.sd-tab, .sd-nav button):hover { color: var(--sd-text); background: var(--sd-hover); }
+.sd-root[data-theme="light"] :is(.sd-tab, .sd-editor-tabs button)[aria-selected="true"],
+.sd-root[data-theme="light"] .sd-btn.sd-preset[aria-pressed="true"]:not(:disabled) {
+  background: var(--sd-selected); color: var(--sd-accent); border-color: var(--sd-accent); box-shadow: none;
+}
+.sd-root[data-theme="light"] .sd-tab[aria-selected="true"]::after { background: var(--sd-accent); box-shadow: none; }
+.sd-root[data-theme="light"] :is(.xd-tool, .xd-tool.xd-placeholder strong, .xd-output, .sd-name-cell button) { color: var(--sd-text); }
+.sd-root[data-theme="light"] :is(.xd-tool.xd-placeholder, .xd-quickcmd, .xd-result, .sd-fp, .sd-import-file, .sd-import-summary) {
+  background: var(--sd-panel2); color: var(--sd-text); border-color: var(--sd-border); box-shadow: none;
+}
+.sd-root[data-theme="light"] .xd-tool.xd-placeholder::before { color: var(--sd-accent); background: var(--sd-selected); text-shadow: none; box-shadow: none; }
+.sd-root[data-theme="light"] :is(.xd-tablewrap, .sd-storage-body > .xd-tool.xd-storage) { color: var(--sd-text); background: var(--sd-panel); }
+.sd-root[data-theme="light"] :is(.sd-table, .sd-import-table, .xd-table) th { color: var(--sd-muted); background: #e8f1f5; border-color: var(--sd-border); }
+.sd-root[data-theme="light"] .sd-table th .sd-th-btn { color: var(--sd-text); }
+.sd-root[data-theme="light"] :is(.sd-table, .sd-import-table, .xd-table) td { border-color: #d7e4ea; }
+.sd-root[data-theme="light"] :is(.sd-table, .xd-table) tbody tr:hover td { background: var(--sd-hover); }
+.sd-root[data-theme="light"] :is(.sd-table, .xd-table) tbody tr:is([data-selected="true"], [aria-selected="true"], .xd-selected) td { background: var(--sd-selected); }
+.sd-root[data-theme="light"] :is(.sd-table, .xd-table) tbody tr:is([data-selected="true"], [aria-selected="true"], .xd-selected) td:first-child { box-shadow: inset 3px 0 var(--sd-accent); }
+.sd-root[data-theme="light"] .sd-table tbody tr[data-kind="folder"] td { color: var(--sd-warn); }
+.sd-root[data-theme="light"] .sd-col-resizer::after { background: var(--sd-border); }
+.sd-root[data-theme="light"] .sd-col-resizer:hover::after { background: var(--sd-accent); }
+
+/* Modal surfaces, settings, connection editor, layout panel and menus. */
+.sd-root[data-theme="light"] :is(.sd-overlay, .sd-overlay2) { background: rgb(27 52 68 / 35%); }
+.sd-root[data-theme="light"] :is(.sd-modal, .sd-dialog, .sd-layout-pop, .sd-key-help, .sd-menu, .sd-tab-menu, .xd-context-menu, .sd-crumb-menu) {
+  background: var(--sd-panel); color: var(--sd-text); border-color: var(--sd-border); box-shadow: var(--sd-shadow);
+}
+.sd-root[data-theme="light"] .sd-floating { box-shadow: var(--sd-shadow); }
+.sd-root[data-theme="light"] .sd-dialog-head > div:first-child::before { background: var(--sd-accent); box-shadow: none; }
+.sd-root[data-theme="light"] :is(.sd-modal-foot, .sd-dialog-foot, .sd-nav, .sd-manager-toolbar, .sd-tree-pane) { background: var(--sd-panel2); border-color: var(--sd-border); }
+.sd-root[data-theme="light"] :is(.sd-modal-title, .sd-confirm-body, .sd-pane-title, .sd-setting-label, .sd-layout-caption, .sd-field,
+  .sd-program-status[data-program-mode="custom"], .sd-menu button) { color: var(--sd-text); }
+.sd-root[data-theme="light"] :is(.sd-modal-message, .sd-pane-sub, .sd-setting-desc, .sd-manager-toolbar label, .sd-field small, .sd-program-status,
+  .sd-layout-field, .sd-menu-caption) { color: var(--sd-muted); }
+.sd-root[data-theme="light"] .sd-setting { border-color: var(--sd-border); }
+.sd-root[data-theme="light"] .sd-setting-desc code, .sd-root[data-theme="light"] .sd-nav button span { opacity: 1 !important; }
+.sd-root[data-theme="light"] .sd-layout-actions { color: var(--sd-muted) !important; }
+.sd-root[data-theme="light"] :is(.sd-confirm-count, .sd-layout-field output, .sd-ok-text, .sd-modal-message.ok, .sd-import-status.ready) { color: var(--sd-accent); text-shadow: none; }
+.sd-root[data-theme="light"] .sd-menu hr { border-color: var(--sd-border); }
+.sd-root[data-theme="light"] .sd-menu-sep { background: var(--sd-border); }
+.sd-root[data-theme="light"] .sd-panel-menu button[aria-current="true"]::after { color: var(--sd-accent); border-color: var(--sd-accent); }
+.sd-root[data-theme="light"] :is(.sd-menu, .sd-tab-menu) button:is(:hover, :focus-visible):not(:disabled) { color: var(--sd-accent); background: var(--sd-hover); outline-color: var(--sd-focus); }
+
+/* Files and editing. Selection should not erase broken-link or conflict status. */
+.sd-root[data-theme="light"] .xd-files :is(.sd-crumb, .sd-crumb-overflow, .xd-tree-name, .xd-sort-button, .xd-files-nomatch strong,
+  .xd-dir-head, .xd-dialog-desc, .xd-dialog-field, .xd-editor-name, .xd-editor-message, .xd-editor-version) { color: var(--sd-text); }
+.sd-root[data-theme="light"] .xd-files :is(.sd-crumb, .sd-crumb-overflow, .sd-address-edit, .xd-tree-name, .xd-sort-button):hover,
+.sd-root[data-theme="light"] .xd-files :is(.sd-crumb-menu [role="menuitem"], .xd-context-item):is(:hover, :focus-visible):not([aria-disabled="true"]) {
+  background: var(--sd-hover); color: var(--sd-accent); border-color: var(--sd-accent); outline-color: var(--sd-focus);
+}
+.sd-root[data-theme="light"] .xd-files :is(.sd-crumb.current, .xd-tree-row.current) { background: var(--sd-selected); color: var(--sd-accent); border-color: var(--sd-accent); }
+.sd-root[data-theme="light"] .xd-files :is(.xd-tree-row.current .xd-tree-name, .xd-files-current code, .xd-sort-button.active, .xd-files-nomatch code, .xd-editor-backup) { color: var(--sd-accent); }
+.sd-root[data-theme="light"] .xd-files :is(.xd-file-type, .xd-files-nomatch, .xd-dialog-hint, .xd-delete-progress span, .xd-editor-path, .xd-editor-details, .xd-editor-version code) { color: var(--sd-muted); }
+.sd-root[data-theme="light"] .xd-files :is(.xd-dir-head, .xd-tree-status, .xd-editor-diff) { border-color: var(--sd-border); }
+.sd-root[data-theme="light"] :is(.xd-dir-pane, .xd-files-state, .xd-dialog-targets, .xd-directory-list, .xd-conflict-list li, .xd-editor-session) {
+  background: var(--sd-panel2); color: var(--sd-text); border-color: var(--sd-border);
+}
+.sd-root[data-theme="light"] :is(.xd-directory-entry, .xd-conflict-path, .xd-conflict-dialog .xd-dialog-desc) { color: var(--sd-text); }
+.sd-root[data-theme="light"] :is(.xd-directory-file, .xd-directory-empty, .xd-conflict-kinds, .xd-conflict-impact, .xd-conflict-matrix) { color: var(--sd-muted); }
+.sd-root[data-theme="light"] :is(.xd-directory-current, .xd-conflict-summary, .xd-editor-details summary, .xd-filename) { color: var(--sd-accent2); }
+.sd-root[data-theme="light"] .xd-directory-entry:is(:hover, :focus-visible):not(:disabled) { background: var(--sd-hover); border-color: var(--sd-accent); }
+.sd-root[data-theme="light"] .xd-files .xd-files-table tr[aria-selected="true"] .xd-filename { color: var(--sd-accent); }
+.sd-root[data-theme="light"] .xd-files .xd-files-table tr[data-broken="true"] .xd-filename { color: var(--sd-danger); }
+.sd-root[data-theme="light"] .xd-files .xd-context-item.danger:is(:hover, :focus-visible):not([aria-disabled="true"]) { color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); }
+.sd-root[data-theme="light"] .xd-files .xd-context-item[aria-disabled="true"] { color: var(--sd-muted); background: var(--sd-panel2); border-color: transparent; opacity: 1; }
+.sd-root[data-theme="light"] .xd-files.xd-upload-dragging { outline-color: var(--sd-accent); }
+.sd-root[data-theme="light"] .xd-files :is(.xd-tree-row, .xd-files-pane).xd-drop-target { background: var(--sd-selected); box-shadow: inset 0 0 0 2px var(--sd-accent); color: var(--sd-text); }
+.sd-root[data-theme="light"] .xd-files .xd-upload-progress-bar { accent-color: var(--sd-accent); }
+.sd-root[data-theme="light"] .xd-files .xd-editor-diff [data-side="local"] { color: var(--sd-accent); background: var(--sd-selected); }
+.sd-root[data-theme="light"] .xd-files .xd-editor-diff [data-side="remote"] { color: var(--sd-danger); background: var(--sd-danger-bg); }
+.sd-root[data-theme="light"] .xd-conflict-list li[data-conflict-action="replace"] { border-left-color: var(--sd-warn); }
+.sd-root[data-theme="light"] .xd-conflict-list li[data-conflict-action="merge"] { border-left-color: var(--sd-accent); }
+
+/* Notice and badge semantics shared by imports, transfers, the external editor and confirmations. */
+.sd-root[data-theme="light"] :is(.sd-toast, .xd-conflict-badge, .xd-conflict-badge-merge, .xd-transfer-notice, .xd-delete-notice,
+  .xd-upload-progress, .xd-delete-progress, .xd-editor-mark, .xd-editor-state, .xd-editor-uploaded .xd-editor-state) {
+  background: var(--sd-hover); color: var(--sd-accent); border-color: #7cb4ac;
+}
+.sd-root[data-theme="light"] :is(.xd-transfer-notice, .xd-delete-notice) { border-left-color: var(--sd-accent); }
+.sd-root[data-theme="light"] :is(.sd-warn, .sd-banner, .sd-apply-tag.deferred, .sd-import-warnings, .sd-row[data-kind="folder"] .sd-row-meta,
+  .xd-conflict-badge-replace, .xd-transfer-notice[data-transfer-status="cancelled"], .xd-delete-notice[data-delete-status="cancelled"],
+  .xd-upload-progress:is([data-upload-phase="committing"], [data-upload-phase="cancelling"]),
+  .xd-editor-session[data-cleanup-pending] .xd-editor-state, .xd-editor-mark:is([data-editor-sync-state="uploaded"], [data-editor-sync-state="offline"], [data-editor-sync-state="queued"], [data-editor-sync-state="uploading"], [data-local-missing]),
+  :is(.xd-editor-offline, .xd-editor-queued, .xd-editor-uploading, .xd-editor-session[data-local-missing]) .xd-editor-state) {
+  color: var(--sd-warn); background: var(--sd-warn-bg); border-color: var(--sd-warn-border); box-shadow: none;
+}
+.sd-root[data-theme="light"] :is(.sd-banner.error, .sd-toast.error, .xd-conflict-badge-mismatch, .xd-conflict-list li[data-conflict-action="mismatch"],
+  .xd-transfer-notice:is([data-transfer-status="failed"], [data-transfer-status="uncertain"], [data-transfer-status="error"]),
+  .xd-delete-notice:is([data-delete-status="failed"], [data-delete-status="uncertain"]), .xd-editor-session:is(.xd-editor-conflict, .xd-editor-error),
+  .xd-editor-mark:is([data-editor-sync-state="conflict"], [data-editor-sync-state="error"]),
+  :is(.xd-editor-conflict, .xd-editor-error, .xd-editor-ended) .xd-editor-state) {
+  color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); box-shadow: none;
+}
+.sd-root[data-theme="light"] :is(.sd-banner, .xd-delete-notice-text, .xd-transfer-notice-text, .xd-delete-progress, .xd-upload-progress-head) strong { color: inherit; }
+.sd-root[data-theme="light"] :is(.sd-toast, .sd-toast.error) { box-shadow: var(--sd-shadow); }
+.sd-root[data-theme="light"] :is(.sd-import-status.existing, .sd-import-status.duplicate, .xd-dialog-symlink, .xd-editor-blocked, .xd-transfer-cancel-pending, .xd-transfer-skipped) { color: var(--sd-warn); }
+.sd-root[data-theme="light"] :is(.sd-error-text, .sd-modal-message.error, .sd-import-status.invalid, .sd-import-reason.invalid, .xd-error-inline, .xd-dialog-error,
+  .xd-dialog-danger, .xd-context-item.danger, .xd-transfer-failed-count, .xd-transfer-failures, .xd-upload-failures, .xd-upload-failure-code) { color: var(--sd-danger); }
+
+/* Original hover declarations remove outlines from these keyboard targets. */
+.sd-root[data-theme] :is(.xd-monitor-jumps button, .sd-dock-strip, .xd-directory-entry, .sd-tab-menu button, .xd-files .xd-context-item, .sd-crumb-menu [role="menuitem"]):focus-visible {
+  outline: 2px solid var(--sd-focus); outline-offset: -2px;
+}
+
+/* Two labels are generated by the original sheet rather than rendered by the client. */
+.sd-root[lang="en"] .sd-zone.sd-drop-target::after { content: "Swap / move here"; }
+.sd-root[lang="en"] .sd-panel-menu button[aria-current="true"]::after { content: "Current"; }
+.sd-root[lang="en"] :is(.sd-session-top, .sd-statusline, .sd-setting-control) { flex-wrap: wrap; }
+.sd-root[lang="en"] .sd-quick-head > .sd-btn { flex: 1 1 40%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.sd-root[lang="en"] :is(.sd-zone-actions, .sd-tab-tools, .sd-setting select, .sd-slot-field select) { min-width: 0; max-width: 100%; }
+.sd-root[lang="en"] .sd-zone-actions { flex-shrink: 1; }
+.sd-root[lang="en"] .sd-tab-tools { max-width: 66%; overflow-x: auto; }
+.sd-root[lang="en"] .sd-tab-action { flex: none; }
+.sd-root[lang="en"] :is(.sd-panel-menu button, .sd-tab-menu button, .sd-menu button, .xd-context-item) { white-space: normal; overflow-wrap: anywhere; }
+.sd-root[lang="en"] :is(.sd-menu, .sd-tab-menu, .xd-context-menu) { max-height: calc(100dvh - 12px); overflow-y: auto; }
+.sd-root[lang="en"] :is(.sd-layout-field, .sd-apply-tag) { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.sd-root[lang="en"] .sd-dock-strip-text { letter-spacing: .04em; }
+@media (max-width: 640px) {
+  .sd-root[lang="en"] :is(.sd-top .sd-actions, .sd-statusline, .sd-manager-toolbar, .sd-program-places) { min-width: 0; max-width: 100%; }
+  .sd-root[lang="en"] :is(.sd-actions, .sd-layout-actions, .xd-toolbar, .sd-manager-toolbar) .sd-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .sd-root[lang="en"] .sd-nav button { flex: none; }
+  .sd-root[lang="en"] .sd-badge { height: auto; min-height: 28px; white-space: normal; overflow-wrap: anywhere; }
+}

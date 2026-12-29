@@ -3,8 +3,10 @@
  * Files are never read here: only names, directory structure and declared sizes are collected.
  * Directory traversal follows all readEntries pages (Chromium stops at 100 children per call).
  */
+import { t } from './i18n.js'
+
 const MIME_EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg', 'application/pdf': 'pdf' }
-const errorText = error => String((error && error.message) || error || '未知错误')
+const errorText = error => String((error && error.message) || error || t("未知错误"))
 
 export function createUploadSource() {
   return { manifest: [], files: [], roots: [], directories: [], seen: new Set(), totalBytes: 0 }
@@ -27,8 +29,8 @@ export function ensureSourceDirectory(ctx, value) {
 }
 
 export function addSourceFile(ctx, path, file) {
-  if (!path || ctx.seen.has(path)) { const error = new Error('所选内容包含重复的上传路径「' + path + '」；未发送任何内容。'); error.code = 'SOURCE_DUPLICATE_PATH'; throw error }
-  if (!file || typeof file.size !== 'number' || !Number.isFinite(file.size) || file.size < 0 || typeof file.stream !== 'function') { const error = new Error('无法读取「' + path + '」的文件信息；未发送任何内容。'); error.code = 'SOURCE_INVALID_FILE'; throw error }
+  if (!path || ctx.seen.has(path)) { const error = new Error(t("所选内容包含重复的上传路径「{0}」；未发送任何内容。", path)); error.code = 'SOURCE_DUPLICATE_PATH'; throw error }
+  if (!file || typeof file.size !== 'number' || !Number.isFinite(file.size) || file.size < 0 || typeof file.stream !== 'function') { const error = new Error(t("无法读取「{0}」的文件信息；未发送任何内容。", path)); error.code = 'SOURCE_INVALID_FILE'; throw error }
   const slash = path.lastIndexOf('/')
   if (slash > 0) ensureSourceDirectory(ctx, path.slice(0, slash))
   ctx.seen.add(path)
@@ -65,14 +67,14 @@ export async function collectDirectoryHandle(handle) {
       try {
         for await (const child of current.values()) await walk(child, path)
       } catch (cause) {
-        const error = new Error('无法完整读取所选文件夹「' + path + '」：' + errorText(cause) + '；未发送任何内容。'); error.code = 'SOURCE_READ_FAILED'; error.cause = cause; throw error
+        const error = new Error(t("无法完整读取所选文件夹「{0}」：{1}；未发送任何内容。", path, errorText(cause))); error.code = 'SOURCE_READ_FAILED'; error.cause = cause; throw error
       }
     } else if (current.kind === 'file') {
       try { addSourceFile(ctx, path, await current.getFile()) }
-      catch (cause) { if (cause.code === 'SOURCE_DUPLICATE_PATH' || cause.code === 'SOURCE_INVALID_FILE') throw cause; const error = new Error('无法读取所选文件「' + path + '」：' + errorText(cause) + '；未发送任何内容。'); error.code = 'SOURCE_READ_FAILED'; error.cause = cause; throw error }
+      catch (cause) { if (cause.code === 'SOURCE_DUPLICATE_PATH' || cause.code === 'SOURCE_INVALID_FILE') throw cause; const error = new Error(t("无法读取所选文件「{0}」：{1}；未发送任何内容。", path, errorText(cause))); error.code = 'SOURCE_READ_FAILED'; error.cause = cause; throw error }
     }
   }
-  if (!handle || handle.kind !== 'directory') { const error = new Error('所选文件夹入口无效；未发送任何内容。'); error.code = 'SOURCE_INVALID_DIRECTORY'; throw error }
+  if (!handle || handle.kind !== 'directory') { const error = new Error(t("所选文件夹入口无效；未发送任何内容。")); error.code = 'SOURCE_INVALID_DIRECTORY'; throw error }
   await walk(handle, '')
   return finishUploadSource(ctx, 'directory-handle')
 }
@@ -98,13 +100,13 @@ async function collectEntriesInto(ctx, roots) {
           for (const child of children) await walk(child, path)
         }
       } catch (cause) {
-        const error = new Error('无法完整读取所选文件夹「' + path + '」：' + errorText(cause) + '；未发送任何内容。'); error.code = 'SOURCE_READ_FAILED'; error.cause = cause; throw error
+        const error = new Error(t("无法完整读取所选文件夹「{0}」：{1}；未发送任何内容。", path, errorText(cause))); error.code = 'SOURCE_READ_FAILED'; error.cause = cause; throw error
       }
     } else if (entry.isFile) {
       try { addSourceFile(ctx, path, await readFileEntry(entry)) }
-      catch (cause) { if (cause.code === 'SOURCE_DUPLICATE_PATH' || cause.code === 'SOURCE_INVALID_FILE') throw cause; const error = new Error('无法读取所选文件「' + path + '」：' + errorText(cause) + '；未发送任何内容。'); error.code = 'SOURCE_READ_FAILED'; error.cause = cause; throw error }
+      catch (cause) { if (cause.code === 'SOURCE_DUPLICATE_PATH' || cause.code === 'SOURCE_INVALID_FILE') throw cause; const error = new Error(t("无法读取所选文件「{0}」：{1}；未发送任何内容。", path, errorText(cause))); error.code = 'SOURCE_READ_FAILED'; error.cause = cause; throw error }
     } else {
-      const error = new Error('所选内容中的「' + path + '」既不是文件也不是文件夹；未发送任何内容。'); error.code = 'SOURCE_UNSUPPORTED_ENTRY'; throw error
+      const error = new Error(t("所选内容中的「{0}」既不是文件也不是文件夹；未发送任何内容。", path)); error.code = 'SOURCE_UNSUPPORTED_ENTRY'; throw error
     }
   }
   for (const root of roots || []) await walk(root, '')
@@ -150,13 +152,13 @@ export async function collectClipboardItems(items) {
     binary += 1
     let blob
     try { blob = await item.getType(type) }
-    catch (cause) { const error = new Error('浏览器无法读取剪贴板中的文件内容：' + errorText(cause)); error.code = 'CLIPBOARD_READ_FAILED'; throw error }
+    catch (cause) { const error = new Error(t("浏览器无法读取剪贴板中的文件内容：{0}", errorText(cause))); error.code = 'CLIPBOARD_READ_FAILED'; throw error }
     if (!blob || typeof blob.size !== 'number') continue
     if (blob instanceof File || blob.name) { files.push(blob); continue }
     const subtype = type.split('/')[1] || 'bin'
     const extension = MIME_EXTENSIONS[type] || subtype.replace(/[^a-z0-9.+-]/gi, '') || 'bin'
     files.push(new File([blob], '剪贴板文件-' + binary + '.' + extension, { type }))
   }
-  if (!files.length) { const error = new Error('浏览器没有提供可上传的文件。请先在文件资源管理器中复制文件，再回到此目录粘贴；纯文本不会作为文件上传。'); error.code = 'CLIPBOARD_NO_FILES'; throw error }
+  if (!files.length) { const error = new Error(t("浏览器没有提供可上传的文件。请先在文件资源管理器中复制文件，再回到此目录粘贴；纯文本不会作为文件上传。")); error.code = 'CLIPBOARD_NO_FILES'; throw error }
   return collectSelectedFiles(files)
 }

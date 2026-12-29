@@ -314,7 +314,7 @@ try {
   const executablePath = [process.env.SHELLDOCK_BROWSER_PATH, "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome", "/usr/bin/chromium"].filter(Boolean).find(candidate => existsSync(candidate))
   if (!executablePath) throw new Error("Chrome/Chromium not found")
   browser = await chromium.launch({ executablePath, headless: true })
-  const context = await browser.newContext({ viewport: { width: 1500, height: 1000 }, acceptDownloads: true })
+  const context = await browser.newContext({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1500, height: 1000 }, acceptDownloads: true })
   const page = await context.newPage()
   page.on("pageerror", error => errors.push(error.stack || String(error)))
   const network = { disconnect: [], hostCancel: [], transferCancel: [], hostConnect: [] }

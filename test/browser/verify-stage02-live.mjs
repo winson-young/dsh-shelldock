@@ -27,8 +27,8 @@ const quickHosts = page => page.evaluate(() => [...document.querySelectorAll('.s
 const managerText = page => page.evaluate(() => document.querySelector('[role=dialog][aria-label="连接管理器"]')?.textContent || '');
 const hostBody = { address:'192.0.2.31', port:22, username:'operator', folderId:null, authType:'password', credential:{ mode:'none' }, options:{} };
 try {
-  const quick = await bootPage(await browser.newContext({ viewport:{ width:1500, height:1000 } }), 'quick');
-  const manager = await bootPage(await browser.newContext({ viewport:{ width:1500, height:1000 } }), 'manager');
+  const quick = await bootPage(await browser.newContext({ locale: 'zh-CN', colorScheme: 'dark', viewport:{ width:1500, height:1000 } }), 'quick');
+  const manager = await bootPage(await browser.newContext({ locale: 'zh-CN', colorScheme: 'dark', viewport:{ width:1500, height:1000 } }), 'manager');
   const managerDialog = manager.getByRole('dialog', { name:'连接管理器' });
   await until(async () => (await quickHosts(quick)).length === 0 && catalogReads.length === 2, 'initial empty catalog and both initial syncs complete'); await new Promise(resolve => setTimeout(resolve, 200));
   await manager.getByRole('button', { name:'连接管理器', exact:true }).click(); await managerDialog.waitFor(); await managerDialog.getByText('0 台主机 · 0 个文件夹').waitFor();

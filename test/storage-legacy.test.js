@@ -121,7 +121,7 @@ test('legacy directory import applies settings/layout/hosts, stores redacted dra
     const snap = store.settingsSnapshot()
     assert.equal(snap.values['layout.showGrid'], false)
     assert.equal(snap.values['terminal.copyOnSelect'], true)
-    assert.equal(Object.hasOwn(snap.values, 'general.language'), false)
+    assert.equal(snap.values['general.language'], 'system')
     assert.equal(snap.values['terminal.cursorStyle'], 'block')
     assert.equal(snap.revision, 1)
     assert.deepEqual(store.layoutSnapshot().value, { ...DEFAULT_LAYOUT, ...LAYOUT_VALUE, slots: { ...DEFAULT_LAYOUT.slots, tools: 'bottom' }, toolsDockWidth: 460 })

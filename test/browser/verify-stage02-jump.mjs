@@ -40,7 +40,7 @@ const inner = (await post('/hosts/save',draft('Inner Jump','inner.jump.test',220
 const executablePath = [process.env.SHELLDOCK_BROWSER_PATH,'C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/google-chrome','/usr/bin/chromium'].filter(Boolean).find(candidate => existsSync(candidate)); if (!executablePath) throw new Error('未找到 Chrome/Chromium');
 const browser = await chromium.launch({ executablePath, headless:true }); const errors = []; let page;
 try {
-  page = await browser.newPage({ viewport:{ width:1600, height:1000 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
+  page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport:{ width:1600, height:1000 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
   await page.goto(base); await page.evaluate(() => window.__harness.start()); await page.locator('[data-testid=open-shelldock]').click(); await page.getByTestId('workspace-grid').waitFor(); const quick = page.locator('.sd-quick'); await quick.locator('[role=option][data-kind=host]').first().waitFor();
   await quick.locator('.sd-quick-head button').filter({ hasText:'新建连接' }).click(); let dialog = page.getByRole('dialog',{ name:'新建连接' }); await dialog.waitFor();
   await page.locator('#sd-host-name').fill('Edge Gateway'); await page.locator('#sd-host-address').fill('edge.internal.test'); await page.locator('#sd-host-port').fill('2203'); await page.locator('#sd-host-username').fill('edge-user'); await page.locator('#sd-host-note').fill('通过两级跳板');

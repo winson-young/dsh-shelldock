@@ -218,7 +218,7 @@ try {
   const executablePath = [process.env.SHELLDOCK_BROWSER_PATH, "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome", "/usr/bin/chromium"].filter(Boolean).find(candidate => existsSync(candidate))
   if (!executablePath) throw new Error("Chrome/Chromium not found")
   browser = await chromium.launch({ executablePath, headless: true })
-  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } })
+  const context = await browser.newContext({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1600, height: 1000 } })
   const page = await context.newPage()
   page.on("pageerror", error => pageErrors.push(error.stack || String(error)))
   await page.goto(base)
@@ -304,6 +304,46 @@ try {
   await until(async () => (await screenText(paneEls.first())).includes("tester@tester-box"), "first prompt renders")
   assert.equal(await tabRows.count(), 1)
   assert.equal(await page.title(), HOST_NAME + " · 远港", "document title names the active session")
+
+  // SET-02 / SET-03: change display preferences without replacing the open shell.
+  {
+    const before = (await openTerminals()).map(t => t.terminalId)
+    const screen = screenOf(paneEls.first())
+    const original = await screen.elementHandle()
+    const dark = await screen.evaluate(el => getComputedStyle(el).backgroundImage)
+    const draft = page.locator(".xd-term-command input").first()
+    await draft.fill("原样保留 {0} $&")
+    await openSettings()
+    const applyDisplay = async (language, appearance, follow, expectedLang, expectedTheme) => {
+      await page.locator("#sd-tab-general").click()
+      await page.locator('[id="sd-control-general.language"]').selectOption(language)
+      await page.locator('[id="sd-control-general.appearance"]').selectOption(appearance)
+      await page.locator("#sd-tab-terminal").click()
+      await page.locator('[id="sd-control-terminal.followAppearance"]').setChecked(follow)
+      await page.locator(".sd-modal-actions .primary").click()
+      await until(async () => page.evaluate(([lang, theme, follow]) => {
+        const root = document.querySelector(".sd-root")
+        return root.lang === lang && root.dataset.theme === theme &&
+          document.querySelector(".xd-term-screen")?.dataset.followAppearance === String(follow) &&
+          !!document.querySelector(".sd-modal-message.ok")
+      }, [expectedLang, expectedTheme, follow]), "display settings applied")
+      assert.ok(await original.evaluate(el => el.isConnected), "same live terminal element")
+      assert.deepEqual((await openTerminals()).map(t => t.terminalId), before)
+      assert.equal(await draft.inputValue(), "原样保留 {0} $&")
+    }
+    await applyDisplay("en", "light", false, "en", "light")
+    assert.equal(await screen.getAttribute("aria-label"), "Interactive terminal output")
+    assert.equal(await screen.evaluate(el => getComputedStyle(el).backgroundImage), dark)
+    await applyDisplay("en", "light", true, "en", "light")
+    assert.equal(await screen.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(247, 251, 252)")
+    await applyDisplay("zh-CN", "dark", true, "zh-CN", "dark")
+    assert.equal(await screen.evaluate(el => getComputedStyle(el).backgroundImage), dark)
+    await applyDisplay("system", "system", false, "zh-CN", "dark")
+    await page.getByRole("button", { name: "关闭选项中心" }).click()
+    await draft.fill("")
+    await original.dispose()
+    console.log("PASS SET-02/03 live language, appearance, terminal palette and draft")
+  }
 
   // ---------------- SES-04: rename / restore / search / title ----------------
   console.log("CHECK SES-04 rename and restore")

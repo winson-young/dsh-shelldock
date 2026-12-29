@@ -32,7 +32,7 @@ const orderBy = list => list.map(x => x.id); const beforeRootHosts = orderBy((aw
 const executablePath = [process.env.SHELLDOCK_BROWSER_PATH,'C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/google-chrome','/usr/bin/chromium'].filter(Boolean).find(candidate => existsSync(candidate)); if (!executablePath) throw new Error('未找到 Chrome/Chromium');
 const browser = await chromium.launch({ executablePath, headless:true }); const errors = [];
 try {
-  const page = await browser.newPage({ viewport:{ width:1600, height:1000 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
+  const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport:{ width:1600, height:1000 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
   const boot = async () => { await page.goto(base); await page.evaluate(() => window.__harness.start()); await until(async () => await page.locator('[data-testid=open-shelldock]').count() === 1,'open button'); await page.locator('[data-testid=open-shelldock]').click(); await page.getByTestId('workspace-grid').waitFor(); await page.locator('.sd-quick').waitFor() };
   const dropSessions = async () => { for (const session of (await get('/sessions')).sessions) await post('/hosts/disconnect',{ sessionId:session.sessionId }) };
   const quick = page.locator('.sd-quick'); const quickHosts = () => quick.locator('[role=option][data-kind=host]'); const tabs = page.locator('.sd-session-connect [role=tab]');

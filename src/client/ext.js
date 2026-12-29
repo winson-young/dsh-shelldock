@@ -1,4 +1,8 @@
 /** Browser extension entry: bundled to an IIFE and prepended to the hand-written DSH client module by scripts/build-client.mjs. */
+import { SETTINGS, DEFAULT_SETTINGS } from '../shared/settings.js'
+import * as i18n from './i18n.js'
+import APPEARANCE from './appearance.css'
+import TERMINAL_THEME from './terminal-theme.css'
 import { createEmulator, encodeKey } from './terminal-core.js'
 import * as Tools from './tools.js'
 import { EditorProgramPicker } from './program-picker.js'
@@ -14,9 +18,9 @@ import { invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBr
 
 const ToolsPane = Tools.ToolsPane
 window.__ShellDockExt = Object.freeze({
-  brandIcon,
+  brandIcon, SETTINGS, DEFAULT_SETTINGS, i18n,
   EditorProgramPicker,
-  MonitorPanel, TerminalPanel, ToolsPane, StoragePanel, STYLE: STYLE + '\n' + POLISH + '\n' + FILE_BROWSER + '\n' + FILE_ICON_STYLE, invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
+  MonitorPanel, TerminalPanel, ToolsPane, StoragePanel, STYLE: STYLE + '\n' + POLISH + '\n' + FILE_BROWSER + '\n' + FILE_ICON_STYLE + '\n' + APPEARANCE + '\n' + TERMINAL_THEME, invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
   formatBytes: Tools.formatBytes, formatRate: Tools.formatRate, normalizeTransfer: Tools.normalizeTransfer,
   joinRemote: Tools.joinRemote, parentRemote: Tools.parentRemote, arrayBufferToBase64: Tools.arrayBufferToBase64,
 })

@@ -1,4 +1,4 @@
-/** Canonical ShellDock preferences. The browser copy in client.js is tested against this table. */
+/** Canonical ShellDock preferences. Shared by the SQLite store and browser bundle. */
 export const SETTINGS_GROUPS = Object.freeze([
   { id: 'general', title: '通用' },
   { id: 'layout', title: '布局与关闭' },
@@ -10,6 +10,8 @@ export const SETTINGS_GROUPS = Object.freeze([
 const rows = [
   ['general.reduceMotion', 'general', '减少动效', false, 'boolean', 'immediate'],
   ['general.addressBarStyle', 'general', '地址栏样式', 'path', ['path', 'breadcrumb'], 'immediate'],
+  ['general.language', 'general', '界面语言', 'system', ['system', 'en', 'zh-CN'], 'immediate'],
+  ['general.appearance', 'general', '外观', 'system', ['system', 'light', 'dark'], 'immediate'],
   ['layout.autoSelectNewTab', 'layout', '新会话自动选中标签', true, 'boolean', 'immediate'],
   ['layout.confirmCloseWindow', 'layout', '关闭主窗口前确认活动会话', true, 'boolean', 'immediate'],
   ['layout.confirmCloseSession', 'layout', '关闭 SSH 会话标签前确认', false, 'boolean', 'immediate'],
@@ -19,6 +21,7 @@ const rows = [
   ['terminal.copyOnSelect', 'terminal', '选中即复制', false, 'boolean', 'immediate'],
   ['terminal.rightClickPaste', 'terminal', '右键粘贴', true, 'boolean', 'immediate'],
   ['terminal.keepaliveSeconds', 'terminal', '保活间隔（秒）', 30, ['integer', 0, 3600], 'next-connection'],
+  ['terminal.followAppearance', 'terminal', '配色跟随界面外观', false, 'boolean', 'immediate'],
   ['transfer.confirmOverwrite', 'transfer', '覆盖前确认', true, 'boolean', 'immediate'],
   ['transfer.concurrent', 'transfer', '并发传输数', 2, ['enum-number', [1, 2, 3, 4]], 'immediate'],
   ['transfer.downloadDirectory', 'transfer', '默认下载目录', '', 'string', 'immediate'],

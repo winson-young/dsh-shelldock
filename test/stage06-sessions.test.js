@@ -14,7 +14,7 @@ const CR = String.fromCharCode(13); const LF = String.fromCharCode(10); const CS
 function browserModule() {
   const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
   let registration
-  const window = { localStorage: undefined, __ModuleLoader__: { load(entry) { registration = entry } } }
+  const window = { navigator: { language: 'zh-CN' }, localStorage: undefined, __ModuleLoader__: { load(entry) { registration = entry } } }
   vm.runInNewContext(source, { window })
   const React = { createElement() {}, useState() {}, useEffect() {}, useRef() {}, useMemo() {}, useCallback() {} }
   return registration.factory(() => React)

@@ -28,7 +28,7 @@ const keep = await folder('Keep Folder'); const archived = await folder('Archive
 const executablePath = [process.env.SHELLDOCK_BROWSER_PATH,'C:/Program Files/Google/Chrome/Application/chrome.exe','/usr/bin/google-chrome','/usr/bin/chromium'].filter(Boolean).find(candidate => existsSync(candidate)); if (!executablePath) throw new Error('未找到 Chrome/Chromium');
 const browser = await chromium.launch({ executablePath, headless:true }); const errors = []; let page;
 try {
-  const context = await browser.newContext({ viewport:{ width:1500, height:1000 } }); page = await context.newPage(); page.on('pageerror', error => errors.push(error.stack || String(error)));
+  const context = await browser.newContext({ locale: 'zh-CN', colorScheme: 'dark', viewport:{ width:1500, height:1000 } }); page = await context.newPage(); page.on('pageerror', error => errors.push(error.stack || String(error)));
   const boot = async () => { await page.goto(base); await page.evaluate(() => window.__harness.start()); await until(async () => await page.locator('[data-testid=open-shelldock]').count() === 1,'open button'); await page.locator('[data-testid=open-shelldock]').click(); await page.getByTestId('workspace-grid').waitFor(); await page.locator('.sd-quick').waitFor() };
   await boot(); const quick = page.locator('.sd-quick'); const quickHost = id => quick.locator(`[role=option][data-kind=host][data-id="${id}"]`);
   const folderRow = quick.locator(`[role=option][data-kind=folder][data-id="${ops.id}"]`); await folderRow.waitFor(); await folderRow.dblclick(); await until(async () => await folderRow.getAttribute('aria-expanded') === 'true','Ops expanded');

@@ -29,7 +29,7 @@ try {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const base = 'http://127.0.0.1:' + server.address().port
   browser = await chromium.launch({ executablePath, headless: true })
-  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, locale: 'zh-CN' })
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, locale: 'zh-CN', colorScheme: 'dark' })
   const errors = []
   page.on('pageerror', error => errors.push(String(error)))
   page.on('console', message => { if (message.type() === 'error' && !message.text().includes('Failed to load resource')) errors.push('console: ' + message.text()) })
@@ -87,7 +87,7 @@ try {
   check(desktop.pane.width >= 600 && desktop.info.width >= 240 && desktop.desc.width >= 240 && desktop.desc.height < 70, 'Settings text column is readable at desktop width', 'pane=' + desktop.pane.width + ' desc=' + JSON.stringify([desktop.desc.width, desktop.desc.height]))
   check(desktop.message.width >= 80 && desktop.message.height < 70 && desktop.footer.top >= desktop.main.bottom - 1 && desktop.footer.width >= 800, 'Settings status and actions occupy a full-width footer below main', JSON.stringify({ message: desktop.message.rect, footer: desktop.footer.rect, mainBottom: desktop.main.bottom }))
   await page.locator('#sd-tab-general').focus()
-  const expected = [[2, 'general'], [4, 'layout'], [5, 'terminal'], [6, 'transfer'], [1, 'monitor']]
+  const expected = [[4, 'general'], [4, 'layout'], [6, 'terminal'], [7, 'transfer'], [1, 'monitor']]
   for (const [count, id] of expected) { const m = await readSettings(); check(m.controls === count && m.selectedTab === 'sd-tab-' + id, 'Settings keyboard view ' + id + ' renders ' + count + ' real control(s)', 'active=' + m.activeId) ; await page.keyboard.press('ArrowDown') }
   check((await readSettings()).activeId === 'sd-tab-general', 'Settings tablist arrow navigation wraps to first group', (await readSettings()).activeId)
   await page.keyboard.press('Escape'); await page.locator('.sd-modal').waitFor({ state: 'detached' })

@@ -31,7 +31,7 @@ const bytesUnder = directory => fs.readdirSync(directory, { withFileTypes: true 
 const executablePath = [process.env.SHELLDOCK_BROWSER_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean).find(candidate => existsSync(candidate)); if (!executablePath) throw new Error('未找到 Chrome/Chromium');
 const browser = await chromium.launch({ executablePath, headless: true }); const errors = [];
 try {
-  const page = await browser.newPage({ viewport: { width: 1500, height: 1000 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
+  const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark', viewport: { width: 1500, height: 1000 } }); page.on('pageerror', error => errors.push(error.stack || String(error)));
   const boot = async () => { await page.goto(base); await page.evaluate(() => window.__harness.start()); await until(async () => await page.locator('[data-testid=open-shelldock]').count() === 1, 'open button'); await page.locator('[data-testid=open-shelldock]').click(); await page.locator('[data-testid=workspace-grid]').waitFor(); };
   await boot(); let bootData = await get('/bootstrap'); assert.equal(bootData.credentials.available, false, 'harness must genuinely lack a credential service');
   await page.locator('.sd-quick-head button').filter({ hasText: '新建连接' }).click(); let dialog = page.getByRole('dialog', { name: '新建连接' }); await dialog.waitFor();

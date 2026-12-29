@@ -1,0 +1,81 @@
+/* A split pane can be narrower than a translated prompt or retry action. */
+.sd-root .xd-term :is(.xd-term-wait, .xd-term-placeholder, .sd-screen-hint, .xd-term-status .sd-btn) {
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+}
+
+/* Terminal chrome follows the workbench, independently of the VT palette. */
+.sd-root[data-theme="light"] .xd-term :is(.xd-term-status, .xd-term-command, .sd-screen:not(.xd-term-screen)) ::selection {
+  color: #fff; background-color: var(--sd-accent2);
+}
+.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen) {
+  color: var(--sd-muted);
+  background: radial-gradient(ellipse at top left, #ddf4ef, transparent 65%), var(--sd-panel2);
+}
+.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen)::before {
+  background-image: linear-gradient(#00685e10 1px, transparent 1px), linear-gradient(90deg, #00685e10 1px, transparent 1px);
+}
+.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen)::after {
+  border-color: #00685e26;
+  box-shadow: 0 0 0 28px #00685e08, 0 0 0 58px #145c8706, inset 0 0 44px #00685e0d;
+}
+.sd-root[data-theme="light"] .xd-term :is(.xd-term-placeholder, .sd-screen-hint) { color: var(--sd-muted); }
+.sd-root[data-theme="light"] .xd-term .xd-term-title { color: var(--sd-text); }
+.sd-root[data-theme="light"] .xd-term .sd-screen-prompt {
+  color: var(--sd-accent); background: var(--sd-selected); border-color: var(--sd-border); text-shadow: none;
+}
+.sd-root[data-theme="light"] .xd-term-status {
+  color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); box-shadow: inset 2px 0 0 var(--sd-danger);
+}
+.sd-root[data-theme="light"] .xd-term-status .sd-btn {
+  color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-control-border); box-shadow: none; text-shadow: none;
+}
+.sd-root[data-theme="light"] .xd-term-status .sd-btn:hover:not(:disabled) {
+  color: var(--sd-accent); background: var(--sd-hover); border-color: var(--sd-accent); box-shadow: none;
+}
+.sd-root[data-theme="light"] .xd-term-command { background: var(--sd-panel2); border-color: var(--sd-border); }
+.sd-root[data-theme="light"] .xd-term-command .sd-command-prompt { color: var(--sd-accent); }
+.sd-root[data-theme="light"] .xd-term-command .sd-command-input {
+  color: var(--sd-text); background: var(--sd-field); border-color: var(--sd-control-border); box-shadow: none;
+}
+.sd-root[data-theme="light"] .xd-term-command .sd-command-input::placeholder { color: var(--sd-muted); }
+.sd-root[data-theme="light"] .xd-term-command .sd-command-input:is(:hover, :focus) { border-color: var(--sd-accent); }
+.sd-root[data-theme="light"] .xd-term-command .sd-btn {
+  color: #fff; background: var(--sd-accent); border-color: var(--sd-accent); box-shadow: none; text-shadow: none;
+}
+.sd-root[data-theme="light"] .xd-term-command .sd-btn:hover:not(:disabled) { color: #fff; background: #00554e; border-color: #00554e; }
+.sd-root[data-theme="light"] .xd-term-command .sd-btn:disabled {
+  opacity: 1; background: var(--sd-bg); border-color: var(--sd-border); color: var(--sd-muted); box-shadow: none;
+}
+
+/* Keep focus, selection and cursor local to the output, even in a light workbench.
+   The default dark screen and the original ANSI fallback values stay unchanged. */
+.sd-root .xd-term-screen[data-follow-appearance] { color-scheme: dark; --sd-focus: #86f9e5; }
+.sd-root .xd-term-screen[data-follow-appearance]::selection,
+.sd-root .xd-term-screen[data-follow-appearance] ::selection {
+  color: var(--xd-selection-fg, #f5fffc); background-color: var(--xd-selection-bg, rgba(100, 240, 207, .27));
+}
+.sd-root .xd-term-screen .xd-term-cursor { background: var(--xd-cursor, #7ef4dc); }
+.sd-root .xd-term-screen[data-cursor-shape="block"] .xd-term-cursor { background: var(--xd-cursor-block, rgba(126, 244, 220, .68)); }
+
+/* Switch the live screen (including history and inverse video) without touching
+   emulator cells. Named backgrounds use light tints under the dark foreground. */
+.sd-root[data-theme="light"] .xd-term-screen[data-follow-appearance="true"] {
+  --sd-focus: #005dba;
+  --xd-fg: #172f3c;
+  --xd-bg: #f7fbfc;
+  --xd-selection-fg: #fff;
+  --xd-selection-bg: #135f83;
+  --xd-cursor: #00685e;
+  --xd-cursor-block: rgba(0, 104, 94, .68);
+  --xd-fg-black: #111821;   --xd-bg-black: #d2e1ea;
+  --xd-fg-red: #a1223b;     --xd-bg-red: #ffdde1;
+  --xd-fg-green: #086536;   --xd-bg-green: #cef3d9;
+  --xd-fg-yellow: #805000;  --xd-bg-yellow: #fff1bf;
+  --xd-fg-blue: #0b529c;    --xd-bg-blue: #d9ebff;
+  --xd-fg-magenta: #812892; --xd-bg-magenta: #f4ddff;
+  --xd-fg-cyan: #006467;    --xd-bg-cyan: #c9f2f4;
+  --xd-fg-white: #4b5d6b;   --xd-bg-white: #fff;
+  color-scheme: light;
+  color: var(--xd-fg); background: var(--xd-bg); scrollbar-color: #78979f transparent;
+}
+.sd-root[data-theme="light"] .xd-term-screen[data-follow-appearance="true"] .xd-term-wait { color: var(--sd-muted); }
