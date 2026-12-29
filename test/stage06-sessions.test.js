@@ -39,6 +39,9 @@ test('Quiet Harbor: execution is restricted to the exact previewed pane and chan
   assert.throws(() => t.checkedCommandTargets(list, selected.concat(selected)))
   assert.throws(() => t.checkedCommandTargets([one], selected))
   assert.throws(() => t.checkedCommandTargets([{ ...two, activePaneId:'primary' }], selected))
+  for (const change of [{ environment:'Production' }, { address:'other' }, { username:'guest' }, { customName:'new' }]) {
+    assert.throws(() => t.checkedCommandTargets([{ ...two, ...change }], selected))
+  }
   two.paneCaches.other.channel.terminalId = 'replacement'
   assert.throws(() => t.checkedCommandTargets(list, selected))
 })
@@ -251,4 +254,30 @@ test('SES-10: 宿主拒绝新终端通道时只关闭该终端并返回明确原
     for (const socket of sockets) { try { socket.end() } catch {} }
     await Promise.race([new Promise(resolve => server.close(() => resolve())), delay(1000)])
   }
+})
+
+test('TERM-03: release only the fullscreen acquired in this window, including late requests', async () => {
+  const makeDocument = () => {
+    const doc = { fullscreenElement: null, exits: 0,
+      documentElement: { requestFullscreen() { doc.fullscreenElement = this } },
+      exitFullscreen() { this.exits++; this.fullscreenElement = null },
+    }
+    return doc
+  }
+  const first = makeDocument(), second = makeDocument()
+  const a = t.browserFullscreen(first), b = t.browserFullscreen(second)
+  first.fullscreenElement = first.documentElement
+  await a.enter(); await b.enter(); await a.exit()
+  assert.equal(first.exits, 0)
+  assert.equal(second.fullscreenElement, second.documentElement)
+  await b.exit(); assert.equal(second.exits, 1)
+  let resolve
+  second.documentElement.requestFullscreen = () => new Promise(done => { resolve = done })
+  const pending = b.enter()
+  await b.exit()
+  second.fullscreenElement = second.documentElement; resolve(); await pending
+  assert.equal(second.exits, 2)
+  second.documentElement.requestFullscreen = async () => { throw Error("not allowed") }
+  await b.enter(); second.fullscreenElement = second.documentElement; await b.exit()
+  assert.equal(second.exits, 2)
 })

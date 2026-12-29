@@ -573,7 +573,40 @@ export class ShellDockStore {
     return { id, fileName: rec.file_name, deletedFile: true, reclaimedBlobs }
   }
   readBackup(id) { this.assertOpen(); const rec = this.db.prepare('SELECT * FROM backup_records WHERE id=?').get(id); if (!rec) throw new ShellDockStorageError('BACKUP_NOT_FOUND', '备份不存在'); const rows = this.db.prepare('SELECT hash,size_bytes FROM backup_parts WHERE backup_id=? ORDER BY seq').all(id); return { ...rec, data: this._readChunks(rows, rec.size_bytes, rec.whole_sha256) } }
-  listBackups() { this.assertOpen(); return this.db.prepare('SELECT id,file_name AS fileName,whole_sha256 AS sha256,size_bytes AS size,schema_version AS schemaVersion,created_at AS createdAt FROM backup_records ORDER BY created_at DESC').all().map(r => ({ ...r, verified: (() => { const f = path.join(this.dir, 'backups', r.fileName); if (!fs.existsSync(f)) return false; const v = this.verifyFile(f); return v.ok && v.sha256 === r.sha256 })(), file: path.join(this.dir, 'backups', r.fileName) })) }
+  // A restored database only remembers backups made *before* its own snapshot.
+  // Include other physical snapshots for inspection, never for pruning by record id.
+  _untrackedBackups(registered) {
+    const dir = path.join(this.dir, 'backups')
+    if (!fs.existsSync(dir)) return []
+    const rows = []
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fileName = entry.name
+      if (!entry.isFile() || !/^shelldock-.*[.]sqlite$/.test(fileName) || registered.has(fileName)) continue
+      const file = path.join(dir, fileName)
+      const stat = fs.statSync(file)
+      const check = this.verifyFile(file)
+      rows.push({ id: 'untracked:' + sha256(fileName), fileName, file, registered: false,
+        createdAt: stat.mtime.toISOString(), size: stat.size, sha256: check.sha256 ?? null,
+        schemaVersion: check.schemaVersion ?? null, verified: check.ok,
+        issue: check.ok ? null : check.code || 'BACKUP_INVALID' })
+    }
+    return rows
+  }
+  listBackups({ includeUntracked = false } = {}) {
+    this.assertOpen()
+    const records = this.db.prepare(`SELECT id,file_name AS fileName,whole_sha256 AS sha256,size_bytes AS size,
+      schema_version AS schemaVersion,created_at AS createdAt FROM backup_records ORDER BY created_at DESC,rowid DESC`).all()
+    const rows = records.map(record => {
+      const file = path.join(this.dir, 'backups', record.fileName)
+      const check = fs.existsSync(file) ? this.verifyFile(file) : { ok: false, code: 'BACKUP_NOT_FOUND' }
+      const issue = !check.ok ? check.code || 'BACKUP_INVALID'
+        : check.sha256 !== record.sha256 || check.size !== record.size ? 'BACKUP_HASH_MISMATCH' : null
+      return { ...record, file, verified: !issue, issue, registered: true }
+    })
+    if (!includeUntracked) return rows
+    return rows.concat(this._untrackedBackups(new Set(records.map(row => row.fileName))))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }
   /** Re-hash every blob and every archive / backup revision part (and optionally backup files on disk). Read-only. */
   verifyIntegrity(options = {}) {
     this.assertOpen()
@@ -623,6 +656,16 @@ export class ShellDockStore {
         checked.backupFiles++; const file = path.join(backupsDir, rec.file_name)
         if (!fs.existsSync(file)) errors.push({ scope: 'backup-file', id: rec.id, fileName: rec.file_name, reason: '备份文件缺失' })
         else { const v = verifyBackupFile(file); if (!v.ok) errors.push({ scope: 'backup-file', id: rec.id, fileName: rec.file_name, reason: v.reason }); else if (v.sha256 !== rec.whole_sha256) errors.push({ scope: 'backup-file', id: rec.id, fileName: rec.file_name, reason: '备份文件 SHA-256 与记录不符' }) }
+      }
+    }
+    // The default result describes the live store. A full on-disk scan also checks
+    // physical snapshots outside this database's historical registry.
+    if (options.verifyBackupFiles === true) {
+      const names = this.db.prepare('SELECT file_name FROM backup_records').all()
+      const extra = this._untrackedBackups(new Set(names.map(row => row.file_name)))
+      checked.untrackedBackups = extra.length
+      for (const row of extra) if (!row.verified) {
+        errors.push({ scope: 'untracked-backup', id: row.id, fileName: row.fileName, reason: row.issue })
       }
     }
     return { ok: errors.length === 0, errors, checked }
@@ -685,11 +728,21 @@ export function restoreLatestValidBackup(options = {}) {
     const expectedSha256 = options.expectedSha256 ?? null; let chosen = null; const rejected = []
     for (const c of candidates) {
       const v = verifyBackupFile(c.file);
-      if (!v.ok) { rejected.push({ file: c.n, reason: v.reason || 'schema incompatible' }); continue }
-      if (expectedSha256 && String(expectedSha256).toLowerCase() !== v.sha256) { rejected.push({ file: c.n, reason: 'sha256 与预期不一致' }); continue }
+      if (!v.ok) { rejected.push({ file: c.n, code: v.code || 'BACKUP_INVALID', reason: v.reason || 'schema incompatible' }); continue }
+      if (expectedSha256 && String(expectedSha256).toLowerCase() !== v.sha256) { rejected.push({ file: c.n, code: 'BACKUP_HASH_MISMATCH', reason: 'sha256 与预期不一致' }); continue }
       chosen = { ...c, ...v }; break
     }
-    if (!chosen) { const detail = { rejected, expectedSha256 }; if (expectedSha256) throw Object.assign(new ShellDockStorageError('BACKUP_HASH_MISMATCH', '备份哈希与预期不一致或候选校验失败；主库未改动'), { rejected, expectedSha256 }); throw Object.assign(new ShellDockStorageError('NO_VALID_BACKUP', '没有校验通过的兼容备份；主库未改动' + (rejected.length ? `（${rejected.length} 份候选被拒绝）` : '')), { rejected }) }
+    if (!chosen) {
+      if (expectedSha256 && rejected.some(item => item.code === 'BACKUP_HASH_MISMATCH')) {
+        throw Object.assign(new ShellDockStorageError('BACKUP_HASH_MISMATCH', '备份哈希与预期不一致；主库未改动'), { rejected, expectedSha256 })
+      }
+      if (expectedSha256 && rejected.length === 1) {
+        const incompatible = rejected[0].code === 'BACKUP_INCOMPATIBLE'
+        throw Object.assign(new ShellDockStorageError(incompatible ? 'BACKUP_INCOMPATIBLE' : 'BACKUP_INVALID',
+          incompatible ? '备份版本不兼容；主库未改动' : '备份损坏或不可读；主库未改动'), { rejected })
+      }
+      throw Object.assign(new ShellDockStorageError('NO_VALID_BACKUP', '没有校验通过的兼容备份；主库未改动'), { rejected })
+    }
     const rand = crypto.randomBytes(4).toString('hex'); temp = path.join(dir, `${DB_FILE}.restore-${process.pid}-${rand}`)
     try { fs.copyFileSync(chosen.file, temp); secureFile(temp) } catch (error) { try { fs.rmSync(temp, { force: true }) } catch {} temp = null; throw new ShellDockStorageError('RESTORE_WRITE_FAILED', '无法写入恢复临时副本（权限或磁盘空间不足）：' + String(error?.message || error), { cause: error }) }
     const copyCheck = verifyBackupFile(temp); if (!copyCheck.ok || copyCheck.sha256 !== chosen.sha256) { try { fs.rmSync(temp, { force: true }) } catch {} temp = null; throw new ShellDockStorageError('RESTORE_COPY_INVALID', '恢复临时副本校验失败；主库未改动') }
@@ -703,7 +756,8 @@ export function restoreLatestValidBackup(options = {}) {
     if (options.fault === 'restore-commit' || options.fault === 'after-swap') { try { fs.rmSync(main, { force: true }) } catch {} const failed = rollback(); throw Object.assign(new ShellDockStorageError('RESTORE_FAILED', '已注入恢复提交故障；旧主库已回滚保持不变' + (failed.length ? '（部分回滚失败：' + JSON.stringify(failed) + '）' : '')), { rolledBack: failed.length === 0, rollbackFailed: failed }) }
     ignoreCode(() => fs.rmSync(marker, { force: true }), ['ENOENT']); secureFile(main)
     let bytes = chosen.size; try { bytes = fs.statSync(main).size } catch {}
-    return { restoredFrom: chosen.n, sha256: chosen.sha256, schemaVersion: chosen.schemaVersion, bytes, previousQuarantine: haveOld ? quarantine : null, rolledBack: false }
+    const warnings = rejected.length ? [{ code: 'RESTORE_FALLBACK_OLDER', skipped: rejected }] : []
+    return { restoredFrom: chosen.n, sha256: chosen.sha256, schemaVersion: chosen.schemaVersion, bytes, previousQuarantine: haveOld ? quarantine : null, rolledBack: false, warnings }
   } finally {
     if (temp) { try { fs.rmSync(temp, { force: true }) } catch {} }
     if (lockFd !== undefined) { try { fs.closeSync(lockFd) } catch {}; try { const cur = JSON.parse(fs.readFileSync(lockPath, 'utf8')); if (cur && cur.token === token) fs.rmSync(lockPath, { force: true }) } catch {} }
@@ -712,7 +766,7 @@ export function restoreLatestValidBackup(options = {}) {
 export function verifyBackupFile(file) {
   let db; try {
     db = new DatabaseSync(file, { readOnly: true }); const rows = db.prepare('PRAGMA integrity_check').all(); if (rows.length !== 1 || rows[0].integrity_check !== 'ok') return { ok: false, reason: 'integrity_check failed' }; const schemaVersion = Number(db.prepare('PRAGMA user_version').get().user_version)
-    if (schemaVersion !== SCHEMA_VERSION) return { ok: false, reason: `schema ${schemaVersion} 与当前支持 ${SCHEMA_VERSION} 不兼容` }
+    if (schemaVersion !== SCHEMA_VERSION) return { ok: false, code: 'BACKUP_INCOMPATIBLE', schemaVersion, reason: `schema ${schemaVersion} 与当前支持 ${SCHEMA_VERSION} 不兼容` }
     const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row => row.name))
     const required = [
       'meta', 'settings', 'layout', 'blobs', 'archives', 'archive_revisions', 'archive_parts', 'backup_records', 'backup_parts',

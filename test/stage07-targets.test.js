@@ -1,0 +1,112 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { ToolsPane } from '../src/client/tools.js'
+
+const first = { sessionId: 'a', paneId: 'primary', terminalId: 'p1', label: 'API', detail: '测试 · dev@api.test · 分屏 1' }
+const second = { sessionId: 'b', paneId: 'other', terminalId: 'p2', label: 'API', detail: '生产 · ops@api.test · 分屏 2' }
+
+// Exercise the real preview handlers without a DOM, a live shell or shared window state.
+function commands() {
+  let index
+  const slots = [], calls = []
+  const R = {
+    useState(initial) {
+      const i = index++
+      if (!(i in slots)) slots[i] = typeof initial === 'function' ? initial() : initial
+      return [slots[i], next => { slots[i] = typeof next === 'function' ? next(slots[i]) : next }]
+    },
+    useRef(initial) { return slots[index++] ??= { current: initial } },
+    useLayoutEffect() {},
+  }
+  function render(commandTargets, overrides = {}) {
+    index = 0
+    const controls = {}
+    const h = (type, props, ...children) => {
+      if (typeof type === 'function') return type(props)
+      for (const name of props?.className?.split(' ') || []) (controls[name] ??= []).push(props)
+      if (type === 'input' && props.type === 'checkbox') (controls.checks ??= []).push(props)
+      return { type, props, children }
+    }
+    ToolsPane({
+      h, R, tool: { id: 'commands' }, activeSession: { status: 'connected', sessionId: first.sessionId, execEnabled: true },
+      commandTargets, paneCount: 2, paneKey: first.paneId, terminalId: first.terminalId,
+      onRunAll: async (_command, targets) => { calls.push(targets); return { results: [] } },
+      api: async (_route, { body }) => { calls.push(body); return {} }, ...overrides,
+    })
+    return { open: controls['xd-command-all'][0], run: controls['xd-command-run'][0],
+      confirm: controls['xd-command-confirm']?.[0], cancel: controls['xd-command-cancel']?.[0], checks: controls.checks }
+  }
+  return { render, calls }
+}
+
+test('selected targets cannot silently shrink or change identity before confirmation', () => {
+  for (const change of [null, { sessionId: 'reconnected' }, { paneId: 'primary' }, { terminalId: 'new' },
+    { blocked: true }, { detail: '测试 · dev@api.test · 分屏 2' }, { label: 'renamed' }]) {
+    const { render, calls } = commands()
+    render([first, second]).open.onClick()
+    assert.equal(render([first, second]).confirm.disabled, false)
+    const current = render(change ? [first, { ...second, ...change }] : [first])
+    assert.equal(current.confirm.disabled, true, JSON.stringify(change))
+    current.confirm.onClick()
+    assert.deepEqual(calls, [])
+  }
+})
+
+test('two independent command panes: a late session never joins a preview and cancel sends nothing', () => {
+  const left = commands(), right = commands()
+  left.render([first, second]).open.onClick()
+  right.render([second]).open.onClick()
+  const preview = left.render([first, second])
+  assert.equal(preview.checks.length, 2)
+  preview.checks[1].onChange()
+  const chosen = left.render([{ ...second, sessionId: 'new' }, first])
+  assert.equal(chosen.confirm.disabled, false)
+  chosen.confirm.onClick()
+  chosen.confirm.onClick()
+  right.render([second]).cancel.onClick()
+  assert.deepEqual(left.calls, [[first]])
+  assert.deepEqual(right.calls, [])
+})
+
+test('two same-name hosts receive one confirmed batch in preview order, not live tab order', () => {
+  const { render, calls } = commands()
+  render([first, second]).open.onClick()
+  const { confirm } = render([second, first])
+  confirm.onClick()
+  confirm.onClick()
+  assert.deepEqual(calls, [[first, second]])
+})
+
+test('an ambiguous duplicate session in the preview cannot dispatch twice', () => {
+  const { render, calls } = commands()
+  render([first, first]).open.onClick()
+  const { confirm } = render([first])
+  assert.equal(confirm.disabled, true)
+  confirm.onClick()
+  assert.deepEqual(calls, [])
+})
+
+test('an initially unavailable pane cannot join a batch when it becomes ready', () => {
+  const { render, calls } = commands()
+  render([first, { ...second, blocked: true }]).open.onClick()
+  const preview = render([first, second])
+  assert.equal(preview.checks[1].disabled, true)
+  assert.equal(preview.confirm.disabled, false)
+  preview.confirm.onClick()
+  assert.deepEqual(calls, [[first]])
+})
+
+test('single command uses only the active split, never another session or a fallback channel', () => {
+  for (const change of [{ terminalId: null }, { terminalId: second.terminalId }, { paneKey: second.paneId }]) {
+    const { render, calls } = commands()
+    const { run } = render([first, second], change)
+    assert.equal(run.disabled, true)
+    run.onClick()
+    assert.deepEqual(calls, [])
+  }
+  const { render, calls } = commands()
+  render([first, second]).run.onClick()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].sessionId, first.sessionId)
+  assert.equal(calls[0].terminalId, first.terminalId)
+})

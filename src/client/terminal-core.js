@@ -200,6 +200,9 @@ class TerminalEmulator {
     this._title = '';
     this._cwd = '';
     this._scrollback = [];
+    this._historyHead = 0;
+    this._unread = 0;
+    this._reading = false;
     this._scrollOffset = 0;
     this._alternate = false;
     this._cursorVisible = true;
@@ -257,7 +260,7 @@ class TerminalEmulator {
     // keep the cursor line. A full-screen application redraws its own grid.
     if (screen === this._main && screen.cursor.y >= newRows) {
       const count = screen.cursor.y - newRows + 1;
-      for (const row of lines.splice(0, count)) this._pushScrollbackRow(row);
+      for (const row of lines.splice(0, count)) this._pushScrollbackRow(row, false);
       screen.cursor.y -= count;
       if (screen.saved) screen.saved.cursor.y = Math.max(0, screen.saved.cursor.y - count);
     }
@@ -629,7 +632,7 @@ class TerminalEmulator {
     const s = this._screen;
     const cols = this._cols;
     if (mode === 3) {
-      if (!this._alternate) { this._scrollback = []; this._scrollOffset = 0; }
+      if (!this._alternate) { this._scrollback = []; this.scrollToBottom(); }
       return;
     }
     if (mode === 0) {
@@ -738,13 +741,20 @@ class TerminalEmulator {
 
   // ---- scrolling and scrollback ----------------------------------------
 
-  _pushScrollbackRow(row) {
+  _pushScrollbackRow(row, output = true) {
     const limit = this._scrollbackLimit;
     if (limit <= 0) return;
+    this._historyHead++;
     this._scrollback.push(row);
     if (this._scrollback.length > limit) this._scrollback.splice(0, this._scrollback.length - limit);
     // Even at capacity, one new row moves the viewport one row farther from live.
-    if (this._scrollOffset > 0) this._scrollOffset = Math.min(this._scrollback.length, this._scrollOffset + 1);
+    if (this._reading) {
+      if (output) this._unread++;
+      const state = this._alternate ? this._savedMain : null;
+      const offset = Math.min(this._scrollback.length, (state ? state.scrollOffset : this._scrollOffset) + 1);
+      if (state) state.scrollOffset = offset;
+      else this._scrollOffset = offset;
+    }
   }
 
   _scrollUp(top, bottom, n) {
@@ -777,7 +787,10 @@ class TerminalEmulator {
   _index() {
     const s = this._screen;
     if (s.cursor.y === s.scrollBottom) this._scrollUp(s.scrollTop, s.scrollBottom, 1);
-    else if (s.cursor.y < this._rows - 1) s.cursor.y++;
+    else if (s.cursor.y < this._rows - 1) {
+      if (!this._alternate && this._reading && this._scrollOffset) this._unread++;
+      s.cursor.y++;
+    }
   }
 
   _reverseIndex() {
@@ -793,10 +806,42 @@ class TerminalEmulator {
     if (!Number.isFinite(n)) return this._scrollOffset;
     const next = this._scrollOffset + Math.trunc(n);
     this._scrollOffset = Math.max(0, Math.min(this._scrollback.length, next));
+    this._reading = this._scrollOffset > 0;
+    if (!this._reading) this._unread = 0;
     return this._scrollOffset;
   }
 
-  scrollToBottom() { this._scrollOffset = 0; }
+  // Monotonic row numbers keep the selected match attached to the same output
+  // even after the scrollback ring has reached its limit.
+  get firstVisibleRow() { return this._alternate ? 0 : this._historyHead - this._scrollOffset; }
+  get unreadLines() { return this._alternate ? 0 : this._unread; }
+
+  forEachSearchRow(visit) {
+    const text = row => this._rowToText(row);
+    if (!this._alternate) {
+      const base = this._historyHead - this._scrollback.length;
+      for (let i = 0; i < this._scrollback.length; i++) {
+        const row = this._scrollback[i];
+        visit(row, text, true, base + i);
+      }
+    }
+    const live = this._alternate ? 0 : this._historyHead;
+    this._screen.lines.forEach((row, i) => visit(row, text, false, live + i));
+  }
+
+  revealRow(number) {
+    if (this._alternate) return;
+    const y = number - this.firstVisibleRow;
+    if (y < 0 || y >= this._rows) this.scroll(Math.floor(this._rows / 2) - y);
+    // The top of a live screen can be a search target too. Pin it on the
+    // next incoming line, even when the current offset is still zero.
+    this._reading = true;
+  }
+
+  scrollToBottom() {
+    this._scrollOffset = 0;
+    if (!this._alternate) { this._reading = false; this._unread = 0; }
+  }
 
   // ---- characters ------------------------------------------------------
 
@@ -1154,6 +1199,8 @@ class TerminalEmulator {
     const onScreen = Math.min(this._rows - 1, rows.length);
     const older = rows.slice(0, rows.length - onScreen);
     this._scrollback = older.slice(Math.max(0, older.length - limit));
+    this._historyHead = this._scrollback.length;
+    this._reading = false; this._unread = 0;
     this._scrollOffset = 0;
     this._alternate = false;
     this._screen = this._main;

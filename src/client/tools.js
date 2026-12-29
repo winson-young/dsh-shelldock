@@ -224,16 +224,24 @@ function commandResult({ cmd, response, sessions }) {
 
 function CommandPreview({ h, R, cmd, targets, commandTargets, onCancel, onConfirm }) {
   const ref = R.useRef(null);
-  const [selected, setSelected] = R.useState(() => new Set(targets.map(target => target.sessionId)));
+  const [selected, setSelected] = R.useState(() => new Set(targets.filter(target => !target.blocked).map(target => target.sessionId)));
   R.useLayoutEffect(() => {
     const dialog = ref.current;
     dialog.showModal();
     dialog.querySelector('.xd-command-cancel').focus();
     return () => dialog.close();
   }, []);
-  // Only the previewed session/pane pairs can be selected; never include newcomers implicitly.
-  const available = target => !target.blocked && commandTargets.some(item => item.sessionId === target.sessionId && item.paneId === target.paneId && item.terminalId === target.terminalId && !item.blocked);
-  const chosen = targets.filter(target => selected.has(target.sessionId) && available(target));
+  // Keep the selected snapshot intact. Silently dropping a stale target would
+  // turn the confirmed operation into a different, partial batch.
+  const live = new Map(commandTargets.map(item => [item.sessionId, item]));
+  const available = target => {
+    const item = live.get(target.sessionId);
+    return !target.blocked && item && !item.blocked && item.paneId === target.paneId &&
+      item.terminalId === target.terminalId && item.label === target.label && item.detail === target.detail;
+  };
+  const chosen = targets.filter(target => selected.has(target.sessionId));
+  const stale = chosen.length !== selected.size || chosen.some(target => !available(target));
+  const canConfirm = !stale && chosen.length > 0;
   const toggle = id => setSelected(previous => {
     const next = new Set(previous);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -248,19 +256,21 @@ function CommandPreview({ h, R, cmd, targets, commandTargets, onCancel, onConfir
     h('div', { className: 'xd-command-targets', role: 'group', 'aria-label': t('目标会话') }, targets.map(target => {
       const valid = available(target);
       return h('label', { key: target.sessionId },
-        h('input', { type: 'checkbox', checked: valid && selected.has(target.sessionId), disabled: !valid, onChange: () => toggle(target.sessionId) }),
+        h('input', { type: 'checkbox', checked: selected.has(target.sessionId), disabled: !valid, onChange: () => toggle(target.sessionId) }),
         h('span', null, h('strong', null, target.label), target.detail ? h('small', null, target.detail) : null,
           valid ? null : h('small', { className: 'xd-command-stale' }, target.blocked ? t('分屏尚未就绪，请稍后重新预览') : t('会话或分屏已变更，请重新预览'))));
     })),
-    h('footer', null, h('span', { role: 'status' }, t('已选 {0} / {1}', chosen.length, targets.length)),
+    h('footer', null, h('span', { role: 'status' }, stale ? t('执行目标已变化，请重新选择会话。') : t('已选 {0} / {1}', chosen.length, targets.length)),
       h('button', { type: 'button', className: 'sd-btn ghost xd-command-cancel', onClick: onCancel }, t('取消')),
-      h('button', { type: 'button', className: 'sd-btn primary xd-command-confirm', disabled: !chosen.length, onClick: () => onConfirm(cmd, chosen) }, t('确认执行'))));
+      h('button', { type: 'button', className: 'sd-btn primary xd-command-confirm', disabled: !canConfirm, onClick: () => { if (canConfirm) onConfirm(cmd, chosen); } }, t('确认执行'))));
 }
 
-function CommandsTool({ h, R, api, sessionId, onInsert, terminalId = null, onRunAll = null, commandTargets = [], paneCount = 1 }) {
+function CommandsTool({ h, R, api, sessionId, onInsert, terminalId = null, onRunAll = null, commandTargets = [], paneCount = 1, paneKey = 'primary' }) {
   const [commands, setCommands] = R.useState(loadCommands); const [name, setName] = R.useState(''); const [command, setCommand] = R.useState(''); const [lastRun, setResult] = R.useState(null); const [busy, setBusy] = R.useState(''); const [error, setError] = R.useState('');
   const [preview, setPreview] = R.useState(null);
   const runLock = R.useRef(false);
+  const splitReady = paneCount <= 1 || (terminalId && commandTargets.some(target => !target.blocked &&
+    target.sessionId === sessionId && target.paneId === paneKey && target.terminalId === terminalId));
   const persist = next => { setCommands(next); try { window.localStorage.setItem(COMMANDS_KEY, JSON.stringify(next)); } catch {} };
   const add = event => { event.preventDefault(); const n = name.trim(), c = command.trim(); if (!n || !c) return; persist([...commands, { name: n, command: c }]); setName(''); setCommand(''); };
   const run = async (cmd, chosen) => {
@@ -273,8 +283,8 @@ function CommandsTool({ h, R, api, sessionId, onInsert, terminalId = null, onRun
         setResult({ cmd, sessions: out.results });
       } else {
         const body = { sessionId, command: cmd.command };
-        if (paneCount > 1 && !terminalId) throw new Error(t('分屏尚未就绪，请稍后重新预览'));
-        if (paneCount > 1 && terminalId) body.terminalId = terminalId;
+        if (!splitReady) throw new Error(t('分屏尚未就绪，请稍后重新预览'));
+        if (paneCount > 1) body.terminalId = terminalId;
         const response = await api('/commands/run', { method: 'POST', body });
         setResult({ cmd, response });
       }
@@ -289,7 +299,7 @@ function CommandsTool({ h, R, api, sessionId, onInsert, terminalId = null, onRun
         h('code', { className: 'xd-quickcmd' }, cmd.command),
         h('div', { className: 'xd-quick-actions' },
           h('button', { type: 'button', className: 'sd-btn ghost xd-command-insert', 'data-command-insert': cmd.name, disabled: typeof onInsert !== 'function', title: t('放入命令输入框，不会自动发送'), onClick: () => onInsert?.(cmd.command) }, t('仅填入')),
-          h('button', { type: 'button', className: 'sd-btn xd-command-run', disabled: (paneCount > 1 && !terminalId) || !sessionId || Boolean(busy), onClick: () => run(cmd), title: cmd.command, 'aria-label': t('运行 {0}', commandName(cmd)) }, busy === cmd.command ? t('执行中…') : t('运行')),
+          h('button', { type: 'button', className: 'sd-btn xd-command-run', disabled: !splitReady || !sessionId || Boolean(busy), onClick: () => run(cmd), title: cmd.command, 'aria-label': t('运行 {0}', commandName(cmd)) }, busy === cmd.command ? t('执行中…') : t('运行')),
           h('button', { type: 'button', className: 'sd-btn ghost xd-command-all', 'data-command-all': cmd.name, disabled: typeof onRunAll !== 'function' || Boolean(busy) || !commandTargets.length,
             title: commandTargets.length ? t('预览命令并选择执行会话') : t('没有可执行命令的会话'), onClick: () => setPreview({ cmd, targets: commandTargets }) }, t('全部会话') + '…'),
           h('button', { type: 'button', className: 'sd-iconbtn', 'aria-label': t('删除快捷命令 {0}', commandName(cmd)), onClick: () => persist(commands.filter((_, i) => i !== index)) }, '×'))))),

@@ -1752,6 +1752,16 @@
 
   // src/client/en-terminal.js
   var en_terminal_default = {
+    "\u67E5\u627E\u7EC8\u7AEF\u8F93\u51FA": "Find in terminal",
+    "\u533A\u5206\u5927\u5C0F\u5199": "Match case",
+    "\u5168\u8BCD\u5339\u914D": "Match whole words",
+    "\u5168\u8BCD": "Word",
+    "\u66F4\u65E9\u7684\u5339\u914D (Enter / F3)": "Earlier match (Enter / F3)",
+    "\u66F4\u65B0\u7684\u5339\u914D (Shift+Enter / Shift+F3)": "Later match (Shift+Enter / Shift+F3)",
+    "\u5B8C\u6210\u67E5\u627E (Esc)": "Done (Esc)",
+    "\u56DE\u5230\u5E95\u90E8": "Back to bottom",
+    "{0} \u884C\u65B0\u8F93\u51FA": "{0} new lines",
+    "Ctrl+Shift+F\uFF08Mac\uFF1A\u2318F\uFF09\u67E5\u627E\u7EC8\u7AEF\u8F93\u51FA\uFF1BEnter / F3 \u5411\u524D\u67E5\u627E\u66F4\u65E9\u8F93\u51FA\uFF0C\u52A0 Shift \u53CD\u5411\uFF0CEsc \u5173\u95ED\u3002": "Ctrl+Shift+F (Mac: \u2318F) finds terminal output. Enter / F3 goes earlier, Shift reverses, Esc closes.",
     "\u5173\u95ED\u76D1\u63A7\u8BE6\u60C5": "Close monitoring details",
     "\u6B63\u5728\u91C7\u6837\u2026": "Sampling\u2026",
     "\u76D1\u63A7\u5DF2\u505C\u7528": "Monitor disabled",
@@ -2696,7 +2706,7 @@
   var appearance_default = '/* The original Tideglass sheet is the dark theme. Resolve native controls here too,\n   independently of the host page and the OS setting. */\n.sd-root[data-theme="dark"] { color-scheme: dark; }\n.sd-root[data-theme="light"] {\n  color-scheme: light;\n  --sd-bg: #eef5f8;\n  --sd-panel: #fff;\n  --sd-panel2: #f1f7fa;\n  --sd-border: #c2d4db;\n  --sd-control-border: #788f9b;\n  --sd-field: #fff;\n  --sd-text: #172f3c;\n  --sd-muted: #455e6b;\n  --sd-accent: #00685e;\n  --sd-accent2: #145c87;\n  --sd-file-violet: #67449e;\n  --sd-focus: #005dba;\n  --sd-hover: #e7f4f4;\n  --sd-selected: #d3f1eb;\n  --sd-danger: #a1223b;\n  --sd-danger-bg: #fff0f2;\n  --sd-danger-border: #d98a98;\n  --sd-warn: #805000;\n  --sd-warn-bg: #fff6e3;\n  --sd-warn-border: #d9ac5b;\n  --sd-shadow: 0 14px 36px -10px rgb(29 65 85 / 24%), 0 2px 6px rgb(29 65 85 / 8%);\n  background:\n    radial-gradient(ellipse 60% 55% at 8% -12%, #c7eee6, transparent 72%),\n    radial-gradient(ellipse 45% 50% at 97% 1%, #dce9fc, transparent 75%), var(--sd-bg);\n  background-attachment: local;\n  color: var(--sd-text);\n}\n.sd-root[data-theme="light"]::before {\n  background-image: linear-gradient(#2168760a 1px, transparent 1px), linear-gradient(90deg, #2168760a 1px, transparent 1px);\n}\n.sd-root[data-theme="light"]::after { background: radial-gradient(closest-side, #8de4d33d, transparent 75%); }\n.sd-root[data-theme="light"] :not(:where(.xd-term, .xd-term *, .sd-screen, .sd-screen *))::selection { color: #fff; background: var(--sd-accent2); }\n.sd-root[data-theme="light"], .sd-root[data-theme="light"] :not(:where(.xd-term, .xd-term *, .sd-screen, .sd-screen *)) {\n  scrollbar-color: #819aa6 transparent;\n}\n\n/* Never tween through low-contrast intermediate text/background pairs when switching in either direction. */\n.sd-root[data-theme] :is(.sd-btn, .sd-iconbtn, .sd-row, .sd-tab, .sd-dot, .sd-input, .sd-select, .sd-textarea,\n  .sd-zone, .sd-nav button, .sd-setting select, .sd-switch, .sd-editor-tabs button, .sd-menu button, .xd-filename),\n.sd-root[data-theme] .sd-switch::before { transition-property: transform; }\n\n/* Masthead, panels and separators. Keep the grid-off canvas transparent. */\n.sd-root[data-theme="light"] .sd-title { color: var(--sd-text); text-shadow: none; }\n.sd-root[data-theme="light"] .sd-sub { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-foot { color: var(--sd-muted); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] :is(.sd-badge, .sd-pill, .sd-zone-actions .sd-pill, .sd-apply-tag, .sd-pane-count) {\n  color: var(--sd-muted); background: var(--sd-panel2); border-color: var(--sd-border); box-shadow: none;\n}\n.sd-root[data-theme="light"] :is(.sd-foot .sd-pill, .sd-saved-pill, .sd-pane-count) { color: var(--sd-accent); background: var(--sd-hover); }\n.sd-root[data-theme="light"] .sd-dot:not(.ok, .warn) { background: var(--sd-muted); }\n.sd-root[data-theme="light"]:not([data-grid="false"]) .sd-zone {\n  background: linear-gradient(155deg, #fff, #fafdfe); border-color: var(--sd-border);\n  box-shadow: 0 8px 24px -14px rgb(33 80 99 / 24%), inset 0 1px #fff;\n}\n.sd-root[data-theme="light"]:not([data-grid="false"]) .sd-zone:hover { border-color: #8fb8bc; }\n.sd-root[data-theme="light"][data-grid="false"] .sd-zone.sd-terminal { background: transparent; border-color: transparent; box-shadow: none; }\n.sd-root[data-theme="light"] .sd-zone::before { background: linear-gradient(90deg, transparent, #61c6b8, #84bde2, transparent); }\n.sd-root[data-theme="light"] :is(.sd-zone-head, .sd-pane-head, .sd-dialog-head, .sd-modal-head) {\n  color: var(--sd-text); background: linear-gradient(105deg, #edf9f7, #f4f8fc); border-color: var(--sd-border);\n}\n.sd-root[data-theme="light"] .sd-zone-title { color: var(--sd-text); }\n.sd-root[data-theme="light"] .sd-zone-title > svg { color: var(--sd-accent); background: var(--sd-selected); filter: none; box-shadow: none; }\n.sd-root[data-theme="light"] :is(.sd-split, .sd-vsplit)::before,\n.sd-root[data-theme="light"] .sd-pane-divider { background: #9ab6bf; box-shadow: none; }\n.sd-root[data-theme="light"] :is(.sd-split, .sd-vsplit):is(:hover, :focus-visible, [data-dragging="true"])::before,\n.sd-root[data-theme="light"] .sd-pane-divider:is(:hover, :focus-visible, [data-dragging="true"]) { background: var(--sd-focus); }\n.sd-root[data-theme="light"] .sd-dock-strip { background: var(--sd-panel2); border-color: var(--sd-control-border); }\n.sd-root[data-theme="light"] .sd-dock-strip:focus-visible { background: var(--sd-hover); box-shadow: none; }\n.sd-root[data-theme="light"] .sd-dock-strip-text { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-zone.sd-drop-target::after { color: #fff; background: var(--sd-accent); border-color: var(--sd-accent); }\n\n/* Controls. The original toolbar and quick-connect buttons have their own state selectors. */\n.sd-root[data-theme="light"] :is(.sd-btn, .sd-btn.ghost, .sd-session-top .sd-btn, .xd-monitor-jumps button, .sd-editor-tabs button):not(:where(.xd-term *)),\n.sd-root[data-theme="light"] :is(.sd-top .sd-actions, .sd-session-connect .sd-quick-head) > .sd-btn {\n  color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-border);\n  box-shadow: 0 1px 2px #244b5e0d; text-shadow: none;\n}\n.sd-root[data-theme="light"] :is(.sd-btn, .sd-iconbtn, .sd-editor-tabs button, .sd-dock-strip):hover:not(:disabled, .primary, .danger, [aria-selected="true"], :where(.xd-term *)),\n.sd-root[data-theme="light"] :is(.sd-top .sd-actions, .sd-session-connect .sd-quick-head) > .sd-btn:is(:hover, [aria-expanded="true"]):not(:disabled, .primary, .danger) {\n  color: var(--sd-accent); background: var(--sd-hover); border-color: var(--sd-accent); box-shadow: none;\n}\n.sd-root[data-theme="light"] :is(.sd-btn.primary, .sd-session-connect .sd-quick-head .sd-btn.primary):not(:where(.xd-term *)) {\n  color: #fff; background: linear-gradient(120deg, #00776b, #006779); border-color: #00635e; box-shadow: 0 2px 5px #00685e22;\n}\n.sd-root[data-theme="light"] :is(.sd-btn.primary, .sd-session-connect .sd-quick-head .sd-btn.primary):not(:where(.xd-term *)):hover:not(:disabled) {\n  color: #fff; background: #00584f; border-color: #004b43; box-shadow: none;\n}\n.sd-root[data-theme="light"] .sd-btn.danger { color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); }\n.sd-root[data-theme="light"] .sd-btn.danger:hover:not(:disabled) { color: #fff; background: var(--sd-danger); border-color: var(--sd-danger); box-shadow: none; }\n.sd-root[data-theme="light"] .sd-iconbtn { color: var(--sd-muted); }\n.sd-root[data-theme="light"] :is(.sd-input, .sd-select, .sd-textarea, .sd-setting select, .sd-integer-control input, .sd-setting .sd-string-setting, .sd-slot-field select) {\n  background: var(--sd-field); border-color: var(--sd-control-border); color: var(--sd-text); box-shadow: none;\n}\n.sd-root[data-theme="light"] :is(.sd-select, .sd-setting select) { color-scheme: light; }\n.sd-root[data-theme="light"] select option { background: var(--sd-field); color: var(--sd-text); }\n.sd-root[data-theme="light"] :is(.sd-input, .sd-textarea, .sd-setting input)::placeholder { color: var(--sd-muted); opacity: 1; }\n.sd-root[data-theme="light"] :is(.sd-input, .sd-select, .sd-textarea, .sd-setting select):hover:not(:disabled) { border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] :is(.sd-input, .sd-select, .sd-textarea, .sd-setting select, .sd-integer-control input, .sd-string-setting):focus {\n  background: var(--sd-field); border-color: var(--sd-focus); box-shadow: 0 0 0 3px #005dba18;\n}\n.sd-root[data-theme="light"] :is(.sd-field, .sd-setting) :is(input, textarea, select)[aria-invalid="true"] {\n  border-color: var(--sd-danger); outline-color: var(--sd-danger); box-shadow: 0 0 0 2px #a1223b22;\n}\n.sd-root[data-theme="light"] :is(input[type="checkbox"], input[type="radio"], .sd-layout-field input[type="range"], progress) { accent-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-switch:not(:checked) { background: #e2ebef; border-color: var(--sd-control-border); box-shadow: none; }\n.sd-root[data-theme="light"] .sd-switch:not(:checked)::before { background: var(--sd-muted); box-shadow: none; }\n.sd-root[data-theme="light"] .sd-switch:checked { background: var(--sd-accent); border-color: var(--sd-accent); box-shadow: none; }\n\n/* Live instruments, quick-connect and session status. */\n.sd-root[data-theme="light"] .xd-monitor .sd-metric { background: var(--sd-panel2); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .xd-monitor :is(.sd-metric-label, .sd-metric-value small, .xd-monitor-id) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .xd-monitor .sd-metric-value { color: var(--sd-accent); text-shadow: none; }\n.sd-root[data-theme="light"] .xd-monitor .xd-mem-metric .sd-metric-value { color: var(--sd-file-violet); text-shadow: none; }\n.sd-root[data-theme="light"] .xd-monitor .sd-metric-value.xd-netvalue { color: var(--sd-warn); }\n.sd-root[data-theme="light"] .sd-session-top { color: var(--sd-muted); background: var(--sd-panel2); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-session-top > span[aria-live] { color: var(--sd-accent2); background: var(--sd-panel); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-session-connect .sd-empty > svg { color: var(--sd-accent); filter: none; }\n.sd-root[data-theme="light"] :is(.sd-empty strong, .sd-row[data-kind="folder"], .sd-quick-list .sd-row[data-kind="host"] > .sd-row-main) { color: var(--sd-text); }\n.sd-root[data-theme="light"] :is(.sd-session-connect .sd-empty > span, .sd-quick-label, .sd-quick-list .sd-row[data-kind="host"] > .sd-row-meta) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .sd-row > [aria-hidden] { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-row[data-kind="folder"] > [aria-hidden] { color: var(--sd-warn); text-shadow: none; }\n.sd-root[data-theme="light"] :is(.sd-row, .sd-tabs-list .sd-session-tab):hover { color: var(--sd-text); background: var(--sd-hover); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] :is(.sd-row[data-selected="true"], .sd-tabs-list .sd-session-tab.sd-tab-selected, .sd-nav button[aria-selected="true"]) {\n  color: var(--sd-text); background: var(--sd-selected); border-color: var(--sd-accent); box-shadow: inset 3px 0 var(--sd-accent);\n}\n.sd-root[data-theme="light"] .sd-quick-list .sd-row[data-kind="host"][data-selected="true"] > .sd-row-main { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-tabs-list .sd-state-dot { background: var(--sd-muted); box-shadow: none; }\n.sd-root[data-theme="light"] .sd-tabs-list .sd-state-empty { background: transparent; border-color: var(--sd-muted); }\n.sd-root[data-theme="light"] .sd-tabs-list .sd-state-connected { background: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-tabs-list .sd-state-connecting { background: var(--sd-warn); }\n.sd-root[data-theme="light"] .sd-tabs-list .sd-state-failed { background: var(--sd-danger); }\n.sd-root[data-theme="light"] .sd-tab-status-connected .sd-state-label { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-tab-status-connecting .sd-state-label { color: var(--sd-warn); }\n.sd-root[data-theme="light"] .sd-tab-status-failed .sd-state-label { color: var(--sd-danger); }\n.sd-root[data-theme="light"] .sd-tab-status-disconnected .sd-state-label { color: var(--sd-muted); }\n\n/* Pane chrome only. Do not tint a non-focused terminal by blending it with the light workspace. */\n.sd-root[data-theme="light"] .sd-pane-workspace:has(.xd-term-screen[data-follow-appearance="false"]) { background: #061118; }\n.sd-root[data-theme="light"] .sd-pane { background: var(--sd-panel); }\n.sd-root[data-theme="light"] .sd-pane[data-focused="true"] { box-shadow: inset 0 0 0 2px var(--sd-focus); }\n.sd-root[data-theme="light"] .sd-pane[data-focused="false"] { box-shadow: inset 0 0 0 1px var(--sd-border); }\n.sd-root[data-theme="light"] .sd-pane[data-focused="true"] .sd-pane-head { background: var(--sd-selected); box-shadow: inset 0 2px var(--sd-focus); }\n.sd-root[data-theme="light"] :is(.sd-pane-label, .sd-pane-drag-handle, .sd-pane-head button) { color: var(--sd-text); }\n.sd-root[data-theme="light"] .sd-pane-head :is(button, .sd-pane-drag-handle):hover:not(:disabled) { background: var(--sd-panel); color: var(--sd-accent); border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-pane-drop { color: var(--sd-accent2); background: #e8f4ffeb; border-color: var(--sd-focus); text-shadow: none; }\n.sd-root[data-theme="light"] :is(.sd-pane-drag-preview, .sd-fullscreen-hint) { color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-control-border); box-shadow: var(--sd-shadow); }\n\n/* Tools, tables and navigation. */\n.sd-root[data-theme="light"] :is(.sd-tabs-row, .sd-tabs-row .sd-tabs, .sd-tabs) { background: var(--sd-panel2); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] :is(.sd-tab, .sd-nav button, .xd-tool.xd-placeholder p, .xd-dim, .xd-hint, .xd-result-head) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] :is(.sd-tab, .sd-nav button):hover { color: var(--sd-text); background: var(--sd-hover); }\n.sd-root[data-theme="light"] :is(.sd-tab, .sd-editor-tabs button)[aria-selected="true"],\n.sd-root[data-theme="light"] .sd-btn.sd-preset[aria-pressed="true"]:not(:disabled) {\n  background: var(--sd-selected); color: var(--sd-accent); border-color: var(--sd-accent); box-shadow: none;\n}\n.sd-root[data-theme="light"] .sd-tab[aria-selected="true"]::after { background: var(--sd-accent); box-shadow: none; }\n.sd-root[data-theme="light"] :is(.xd-tool, .xd-tool.xd-placeholder strong, .xd-output, .sd-name-cell button) { color: var(--sd-text); }\n.sd-root[data-theme="light"] :is(.xd-tool.xd-placeholder, .xd-quickcmd, .xd-result, .sd-fp, .sd-import-file, .sd-import-summary) {\n  background: var(--sd-panel2); color: var(--sd-text); border-color: var(--sd-border); box-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-tool.xd-placeholder::before { color: var(--sd-accent); background: var(--sd-selected); text-shadow: none; box-shadow: none; }\n.sd-root[data-theme="light"] :is(.xd-tablewrap, .sd-storage-body > .xd-tool.xd-storage) { color: var(--sd-text); background: var(--sd-panel); }\n.sd-root[data-theme="light"] :is(.sd-table, .sd-import-table, .xd-table) th { color: var(--sd-muted); background: #e8f1f5; border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-table th .sd-th-btn { color: var(--sd-text); }\n.sd-root[data-theme="light"] :is(.sd-table, .sd-import-table, .xd-table) td { border-color: #d7e4ea; }\n.sd-root[data-theme="light"] :is(.sd-table, .xd-table) tbody tr:hover td { background: var(--sd-hover); }\n.sd-root[data-theme="light"] :is(.sd-table, .xd-table) tbody tr:is([data-selected="true"], [aria-selected="true"], .xd-selected) td { background: var(--sd-selected); }\n.sd-root[data-theme="light"] :is(.sd-table, .xd-table) tbody tr:is([data-selected="true"], [aria-selected="true"], .xd-selected) td:first-child { box-shadow: inset 3px 0 var(--sd-accent); }\n.sd-root[data-theme="light"] .sd-table tbody tr[data-kind="folder"] td { color: var(--sd-warn); }\n.sd-root[data-theme="light"] .sd-col-resizer::after { background: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-col-resizer:hover::after { background: var(--sd-accent); }\n\n/* Modal surfaces, settings, connection editor, layout panel and menus. */\n.sd-root[data-theme="light"] :is(.sd-overlay, .sd-overlay2) { background: rgb(27 52 68 / 35%); }\n.sd-root[data-theme="light"] :is(.sd-modal, .sd-dialog, .sd-layout-pop, .sd-key-help, .sd-menu, .sd-tab-menu, .xd-context-menu, .sd-crumb-menu) {\n  background: var(--sd-panel); color: var(--sd-text); border-color: var(--sd-border); box-shadow: var(--sd-shadow);\n}\n.sd-root[data-theme="light"] .sd-floating { box-shadow: var(--sd-shadow); }\n.sd-root[data-theme="light"] .sd-dialog-head > div:first-child::before { background: var(--sd-accent); box-shadow: none; }\n.sd-root[data-theme="light"] :is(.sd-modal-foot, .sd-dialog-foot, .sd-nav, .sd-manager-toolbar, .sd-tree-pane) { background: var(--sd-panel2); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] :is(.sd-modal-title, .sd-confirm-body, .sd-pane-title, .sd-setting-label, .sd-layout-caption, .sd-field,\n  .sd-program-status[data-program-mode="custom"], .sd-menu button) { color: var(--sd-text); }\n.sd-root[data-theme="light"] :is(.sd-modal-message, .sd-pane-sub, .sd-setting-desc, .sd-manager-toolbar label, .sd-field small, .sd-program-status,\n  .sd-layout-field, .sd-menu-caption) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .sd-setting { border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-setting-desc code, .sd-root[data-theme="light"] .sd-nav button span { opacity: 1 !important; }\n.sd-root[data-theme="light"] .sd-layout-actions { color: var(--sd-muted) !important; }\n.sd-root[data-theme="light"] :is(.sd-confirm-count, .sd-layout-field output, .sd-ok-text, .sd-modal-message.ok, .sd-import-status.ready) { color: var(--sd-accent); text-shadow: none; }\n.sd-root[data-theme="light"] .sd-menu hr { border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-menu-sep { background: var(--sd-border); }\n.sd-root[data-theme="light"] .sd-panel-menu button[aria-current="true"]::after { color: var(--sd-accent); border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] :is(.sd-menu, .sd-tab-menu) button:is(:hover, :focus-visible):not(:disabled) { color: var(--sd-accent); background: var(--sd-hover); outline-color: var(--sd-focus); }\n\n/* Files and editing. Selection should not erase broken-link or conflict status. */\n.sd-root[data-theme="light"] .xd-files :is(.sd-crumb, .sd-crumb-overflow, .xd-tree-name, .xd-sort-button, .xd-files-nomatch strong,\n  .xd-dir-head, .xd-dialog-desc, .xd-dialog-field, .xd-editor-name, .xd-editor-message, .xd-editor-version) { color: var(--sd-text); }\n.sd-root[data-theme="light"] .xd-files :is(.sd-crumb, .sd-crumb-overflow, .sd-address-edit, .xd-tree-name, .xd-sort-button):hover,\n.sd-root[data-theme="light"] .xd-files :is(.sd-crumb-menu [role="menuitem"], .xd-context-item):is(:hover, :focus-visible):not([aria-disabled="true"]) {\n  background: var(--sd-hover); color: var(--sd-accent); border-color: var(--sd-accent); outline-color: var(--sd-focus);\n}\n.sd-root[data-theme="light"] .xd-files :is(.sd-crumb.current, .xd-tree-row.current) { background: var(--sd-selected); color: var(--sd-accent); border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-files :is(.xd-tree-row.current .xd-tree-name, .xd-files-current code, .xd-sort-button.active, .xd-files-nomatch code, .xd-editor-backup) { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-files :is(.xd-file-type, .xd-files-nomatch, .xd-dialog-hint, .xd-delete-progress span, .xd-editor-path, .xd-editor-details, .xd-editor-version code) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .xd-files :is(.xd-dir-head, .xd-tree-status, .xd-editor-diff) { border-color: var(--sd-border); }\n.sd-root[data-theme="light"] :is(.xd-dir-pane, .xd-files-state, .xd-dialog-targets, .xd-directory-list, .xd-conflict-list li, .xd-editor-session) {\n  background: var(--sd-panel2); color: var(--sd-text); border-color: var(--sd-border);\n}\n.sd-root[data-theme="light"] :is(.xd-directory-entry, .xd-conflict-path, .xd-conflict-dialog .xd-dialog-desc) { color: var(--sd-text); }\n.sd-root[data-theme="light"] :is(.xd-directory-file, .xd-directory-empty, .xd-conflict-kinds, .xd-conflict-impact, .xd-conflict-matrix) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] :is(.xd-directory-current, .xd-conflict-summary, .xd-editor-details summary, .xd-filename) { color: var(--sd-accent2); }\n.sd-root[data-theme="light"] .xd-directory-entry:is(:hover, :focus-visible):not(:disabled) { background: var(--sd-hover); border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-files .xd-files-table tr[aria-selected="true"] .xd-filename { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-files .xd-files-table tr[data-broken="true"] .xd-filename { color: var(--sd-danger); }\n.sd-root[data-theme="light"] .xd-files .xd-context-item.danger:is(:hover, :focus-visible):not([aria-disabled="true"]) { color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); }\n.sd-root[data-theme="light"] .xd-files .xd-context-item[aria-disabled="true"] { color: var(--sd-muted); background: var(--sd-panel2); border-color: transparent; opacity: 1; }\n.sd-root[data-theme="light"] .xd-files.xd-upload-dragging { outline-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-files :is(.xd-tree-row, .xd-files-pane).xd-drop-target { background: var(--sd-selected); box-shadow: inset 0 0 0 2px var(--sd-accent); color: var(--sd-text); }\n.sd-root[data-theme="light"] .xd-files .xd-upload-progress-bar { accent-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-files .xd-editor-diff [data-side="local"] { color: var(--sd-accent); background: var(--sd-selected); }\n.sd-root[data-theme="light"] .xd-files .xd-editor-diff [data-side="remote"] { color: var(--sd-danger); background: var(--sd-danger-bg); }\n.sd-root[data-theme="light"] .xd-conflict-list li[data-conflict-action="replace"] { border-left-color: var(--sd-warn); }\n.sd-root[data-theme="light"] .xd-conflict-list li[data-conflict-action="merge"] { border-left-color: var(--sd-accent); }\n\n/* Notice and badge semantics shared by imports, transfers, the external editor and confirmations. */\n.sd-root[data-theme="light"] :is(.sd-toast, .xd-conflict-badge, .xd-conflict-badge-merge, .xd-transfer-notice, .xd-delete-notice,\n  .xd-upload-progress, .xd-delete-progress, .xd-editor-mark, .xd-editor-state, .xd-editor-uploaded .xd-editor-state) {\n  background: var(--sd-hover); color: var(--sd-accent); border-color: #7cb4ac;\n}\n.sd-root[data-theme="light"] :is(.xd-transfer-notice, .xd-delete-notice) { border-left-color: var(--sd-accent); }\n.sd-root[data-theme="light"] :is(.sd-warn, .sd-banner, .sd-apply-tag.deferred, .sd-import-warnings, .sd-row[data-kind="folder"] .sd-row-meta,\n  .xd-conflict-badge-replace, .xd-transfer-notice[data-transfer-status="cancelled"], .xd-delete-notice[data-delete-status="cancelled"],\n  .xd-upload-progress:is([data-upload-phase="committing"], [data-upload-phase="cancelling"]),\n  .xd-editor-session[data-cleanup-pending] .xd-editor-state, .xd-editor-mark:is([data-editor-sync-state="uploaded"], [data-editor-sync-state="offline"], [data-editor-sync-state="queued"], [data-editor-sync-state="uploading"], [data-local-missing]),\n  :is(.xd-editor-offline, .xd-editor-queued, .xd-editor-uploading, .xd-editor-session[data-local-missing]) .xd-editor-state) {\n  color: var(--sd-warn); background: var(--sd-warn-bg); border-color: var(--sd-warn-border); box-shadow: none;\n}\n.sd-root[data-theme="light"] :is(.sd-banner.error, .sd-toast.error, .xd-conflict-badge-mismatch, .xd-conflict-list li[data-conflict-action="mismatch"],\n  .xd-transfer-notice:is([data-transfer-status="failed"], [data-transfer-status="uncertain"], [data-transfer-status="error"]),\n  .xd-delete-notice:is([data-delete-status="failed"], [data-delete-status="uncertain"]), .xd-editor-session:is(.xd-editor-conflict, .xd-editor-error),\n  .xd-editor-mark:is([data-editor-sync-state="conflict"], [data-editor-sync-state="error"]),\n  :is(.xd-editor-conflict, .xd-editor-error, .xd-editor-ended) .xd-editor-state) {\n  color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); box-shadow: none;\n}\n.sd-root[data-theme="light"] :is(.sd-banner, .xd-delete-notice-text, .xd-transfer-notice-text, .xd-delete-progress, .xd-upload-progress-head) strong { color: inherit; }\n.sd-root[data-theme="light"] :is(.sd-toast, .sd-toast.error) { box-shadow: var(--sd-shadow); }\n.sd-root[data-theme="light"] :is(.sd-import-status.existing, .sd-import-status.duplicate, .xd-dialog-symlink, .xd-editor-blocked, .xd-transfer-cancel-pending, .xd-transfer-skipped) { color: var(--sd-warn); }\n.sd-root[data-theme="light"] :is(.sd-error-text, .sd-modal-message.error, .sd-import-status.invalid, .sd-import-reason.invalid, .xd-error-inline, .xd-dialog-error,\n  .xd-dialog-danger, .xd-context-item.danger, .xd-transfer-failed-count, .xd-transfer-failures, .xd-upload-failures, .xd-upload-failure-code) { color: var(--sd-danger); }\n\n/* Original hover declarations remove outlines from these keyboard targets. */\n.sd-root[data-theme] :is(.xd-monitor-jumps button, .sd-dock-strip, .xd-directory-entry, .sd-tab-menu button, .xd-files .xd-context-item, .sd-crumb-menu [role="menuitem"]):focus-visible {\n  outline: 2px solid var(--sd-focus); outline-offset: -2px;\n}\n\n/* Two labels are generated by the original sheet rather than rendered by the client. */\n.sd-root[lang="en"] .sd-zone.sd-drop-target::after { content: "Swap / move here"; }\n.sd-root[lang="en"] .sd-panel-menu button[aria-current="true"]::after { content: "Current"; }\n.sd-root[lang="en"] :is(.sd-session-top, .sd-statusline, .sd-setting-control) { flex-wrap: wrap; }\n.sd-root[lang="en"] .sd-quick-head > .sd-btn { flex: 1 1 40%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }\n.sd-root[lang="en"] :is(.sd-zone-actions, .sd-tab-tools, .sd-setting select, .sd-slot-field select) { min-width: 0; max-width: 100%; }\n.sd-root[lang="en"] .sd-zone-actions { flex-shrink: 1; }\n.sd-root[lang="en"] .sd-tab-tools { max-width: 66%; overflow-x: auto; }\n.sd-root[lang="en"] .sd-tab-action { flex: none; }\n.sd-root[lang="en"] :is(.sd-panel-menu button, .sd-tab-menu button, .sd-menu button, .xd-context-item) { white-space: normal; overflow-wrap: anywhere; }\n.sd-root[lang="en"] :is(.sd-menu, .sd-tab-menu, .xd-context-menu) { max-height: calc(100dvh - 12px); overflow-y: auto; }\n.sd-root[lang="en"] :is(.sd-layout-field, .sd-apply-tag) { min-width: 0; overflow-wrap: anywhere; white-space: normal; }\n.sd-root[lang="en"] .sd-dock-strip-text { letter-spacing: .04em; }\n@media (max-width: 640px) {\n  .sd-root[lang="en"] :is(.sd-top .sd-actions, .sd-statusline, .sd-manager-toolbar, .sd-program-places) { min-width: 0; max-width: 100%; }\n  .sd-root[lang="en"] :is(.sd-actions, .sd-layout-actions, .xd-toolbar, .sd-manager-toolbar) .sd-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }\n  .sd-root[lang="en"] .sd-nav button { flex: none; }\n  .sd-root[lang="en"] .sd-badge { height: auto; min-height: 28px; white-space: normal; overflow-wrap: anywhere; }\n}\n';
 
   // src/client/terminal-theme.css
-  var terminal_theme_default = '/* A split pane can be narrower than a translated prompt or retry action. */\n.sd-root .xd-term :is(.xd-term-wait, .xd-term-placeholder, .sd-screen-hint, .xd-term-status .sd-btn) {\n  max-width: 100%; white-space: normal; overflow-wrap: anywhere;\n}\n\n/* Terminal chrome follows the workbench, independently of the VT palette. */\n.sd-root[data-theme="light"] .xd-term :is(.xd-term-status, .xd-term-command, .sd-screen:not(.xd-term-screen)) ::selection {\n  color: #fff; background-color: var(--sd-accent2);\n}\n.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen) {\n  color: var(--sd-muted);\n  background: radial-gradient(ellipse at top left, #ddf4ef, transparent 65%), var(--sd-panel2);\n}\n.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen)::before {\n  background-image: linear-gradient(#00685e10 1px, transparent 1px), linear-gradient(90deg, #00685e10 1px, transparent 1px);\n}\n.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen)::after {\n  border-color: #00685e26;\n  box-shadow: 0 0 0 28px #00685e08, 0 0 0 58px #145c8706, inset 0 0 44px #00685e0d;\n}\n.sd-root[data-theme="light"] .xd-term :is(.xd-term-placeholder, .sd-screen-hint) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .xd-term .xd-term-title { color: var(--sd-text); }\n.sd-root[data-theme="light"] .xd-term .sd-screen-prompt {\n  color: var(--sd-accent); background: var(--sd-selected); border-color: var(--sd-border); text-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-status {\n  color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); box-shadow: inset 2px 0 0 var(--sd-danger);\n}\n.sd-root[data-theme="light"] .xd-term-status .sd-btn {\n  color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-control-border); box-shadow: none; text-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-status .sd-btn:hover:not(:disabled) {\n  color: var(--sd-accent); background: var(--sd-hover); border-color: var(--sd-accent); box-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-command { background: var(--sd-panel2); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .xd-term-command .sd-command-prompt { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-term-command .sd-command-input {\n  color: var(--sd-text); background: var(--sd-field); border-color: var(--sd-control-border); box-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-command .sd-command-input::placeholder { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .xd-term-command .sd-command-input:is(:hover, :focus) { border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-term-command .sd-btn {\n  color: #fff; background: var(--sd-accent); border-color: var(--sd-accent); box-shadow: none; text-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-command .sd-btn:hover:not(:disabled) { color: #fff; background: #00554e; border-color: #00554e; }\n.sd-root[data-theme="light"] .xd-term-command .sd-btn:disabled {\n  opacity: 1; background: var(--sd-bg); border-color: var(--sd-border); color: var(--sd-muted); box-shadow: none;\n}\n\n/* Keep focus, selection and cursor local to the output, even in a light workbench.\n   The default dark screen and the original ANSI fallback values stay unchanged. */\n.sd-root .xd-term-screen[data-follow-appearance] { color-scheme: dark; --sd-focus: #86f9e5; }\n.sd-root .xd-term-screen[data-follow-appearance]::selection,\n.sd-root .xd-term-screen[data-follow-appearance] ::selection {\n  color: var(--xd-selection-fg, #f5fffc); background-color: var(--xd-selection-bg, rgba(100, 240, 207, .27));\n}\n.sd-root .xd-term-screen .xd-term-cursor { background: var(--xd-cursor, #7ef4dc); }\n.sd-root .xd-term-screen[data-cursor-shape="block"] .xd-term-cursor { background: var(--xd-cursor-block, rgba(126, 244, 220, .68)); }\n\n/* Switch the live screen (including history and inverse video) without touching\n   emulator cells. Named backgrounds use light tints under the dark foreground. */\n.sd-root[data-theme="light"] .xd-term-screen[data-follow-appearance="true"] {\n  --sd-focus: #005dba;\n  --xd-fg: #172f3c;\n  --xd-bg: #f7fbfc;\n  --xd-selection-fg: #fff;\n  --xd-selection-bg: #135f83;\n  --xd-cursor: #00685e;\n  --xd-cursor-block: rgba(0, 104, 94, .68);\n  --xd-fg-black: #111821;   --xd-bg-black: #d2e1ea;\n  --xd-fg-red: #a1223b;     --xd-bg-red: #ffdde1;\n  --xd-fg-green: #086536;   --xd-bg-green: #cef3d9;\n  --xd-fg-yellow: #805000;  --xd-bg-yellow: #fff1bf;\n  --xd-fg-blue: #0b529c;    --xd-bg-blue: #d9ebff;\n  --xd-fg-magenta: #812892; --xd-bg-magenta: #f4ddff;\n  --xd-fg-cyan: #006467;    --xd-bg-cyan: #c9f2f4;\n  --xd-fg-white: #4b5d6b;   --xd-bg-white: #fff;\n  color-scheme: light;\n  color: var(--xd-fg); background: var(--xd-bg); scrollbar-color: #78979f transparent;\n}\n.sd-root[data-theme="light"] .xd-term-screen[data-follow-appearance="true"] .xd-term-wait { color: var(--sd-muted); }\n';
+  var terminal_theme_default = '/* A split pane can be narrower than a translated prompt or retry action. */\n.sd-root .xd-term :is(.xd-term-wait, .xd-term-placeholder, .sd-screen-hint, .xd-term-status .sd-btn) {\n  max-width: 100%; white-space: normal; overflow-wrap: anywhere;\n}\n\n/* Terminal chrome follows the workbench, independently of the VT palette. */\n.sd-root[data-theme="light"] .xd-term :is(.xd-term-status, .xd-term-command, .sd-screen:not(.xd-term-screen)) ::selection {\n  color: #fff; background-color: var(--sd-accent2);\n}\n.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen) {\n  color: var(--sd-muted);\n  background: radial-gradient(ellipse at top left, #ddf4ef, transparent 65%), var(--sd-panel2);\n}\n.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen)::before {\n  background-image: linear-gradient(#00685e10 1px, transparent 1px), linear-gradient(90deg, #00685e10 1px, transparent 1px);\n}\n.sd-root[data-theme="light"] .xd-term .sd-screen:not(.xd-term-screen)::after {\n  border-color: #00685e26;\n  box-shadow: 0 0 0 28px #00685e08, 0 0 0 58px #145c8706, inset 0 0 44px #00685e0d;\n}\n.sd-root[data-theme="light"] .xd-term :is(.xd-term-placeholder, .sd-screen-hint) { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .xd-term .xd-term-title { color: var(--sd-text); }\n.sd-root[data-theme="light"] .xd-term .sd-screen-prompt {\n  color: var(--sd-accent); background: var(--sd-selected); border-color: var(--sd-border); text-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-status {\n  color: var(--sd-danger); background: var(--sd-danger-bg); border-color: var(--sd-danger-border); box-shadow: inset 2px 0 0 var(--sd-danger);\n}\n.sd-root[data-theme="light"] .xd-term-status .sd-btn {\n  color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-control-border); box-shadow: none; text-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-status .sd-btn:hover:not(:disabled) {\n  color: var(--sd-accent); background: var(--sd-hover); border-color: var(--sd-accent); box-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-command { background: var(--sd-panel2); border-color: var(--sd-border); }\n.sd-root[data-theme="light"] .xd-term-command .sd-command-prompt { color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-term-command .sd-command-input {\n  color: var(--sd-text); background: var(--sd-field); border-color: var(--sd-control-border); box-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-command .sd-command-input::placeholder { color: var(--sd-muted); }\n.sd-root[data-theme="light"] .xd-term-command .sd-command-input:is(:hover, :focus) { border-color: var(--sd-accent); }\n.sd-root[data-theme="light"] .xd-term-command .sd-btn {\n  color: #fff; background: var(--sd-accent); border-color: var(--sd-accent); box-shadow: none; text-shadow: none;\n}\n.sd-root[data-theme="light"] .xd-term-command .sd-btn:hover:not(:disabled) { color: #fff; background: #00554e; border-color: #00554e; }\n.sd-root[data-theme="light"] .xd-term-command .sd-btn:disabled {\n  opacity: 1; background: var(--sd-bg); border-color: var(--sd-border); color: var(--sd-muted); box-shadow: none;\n}\n\n/* Keep focus, selection and cursor local to the output, even in a light workbench.\n   The default dark screen and the original ANSI fallback values stay unchanged. */\n.sd-root .xd-term-screen[data-follow-appearance] { color-scheme: dark; --sd-focus: #86f9e5; }\n.sd-root .xd-term-screen[data-follow-appearance]::selection,\n.sd-root .xd-term-screen[data-follow-appearance] ::selection {\n  color: var(--xd-selection-fg, #f5fffc); background-color: var(--xd-selection-bg, rgba(100, 240, 207, .27));\n}\n.sd-root .xd-term-screen .xd-term-cursor { background: var(--xd-cursor, #7ef4dc); }\n.sd-root .xd-term-screen[data-cursor-shape="block"] .xd-term-cursor { background: var(--xd-cursor-block, rgba(126, 244, 220, .68)); }\n\n/* Switch the live screen (including history and inverse video) without touching\n   emulator cells. Named backgrounds use light tints under the dark foreground. */\n.sd-root[data-theme="light"] .xd-term-screen[data-follow-appearance="true"] {\n  --sd-focus: #005dba;\n  --xd-fg: #172f3c;\n  --xd-bg: #f7fbfc;\n  --xd-selection-fg: #fff;\n  --xd-selection-bg: #135f83;\n  --xd-cursor: #00685e;\n  --xd-cursor-block: rgba(0, 104, 94, .68);\n  --xd-fg-black: #111821;   --xd-bg-black: #d2e1ea;\n  --xd-fg-red: #a1223b;     --xd-bg-red: #ffdde1;\n  --xd-fg-green: #086536;   --xd-bg-green: #cef3d9;\n  --xd-fg-yellow: #805000;  --xd-bg-yellow: #fff1bf;\n  --xd-fg-blue: #0b529c;    --xd-bg-blue: #d9ebff;\n  --xd-fg-magenta: #812892; --xd-bg-magenta: #f4ddff;\n  --xd-fg-cyan: #006467;    --xd-bg-cyan: #c9f2f4;\n  --xd-fg-white: #4b5d6b;   --xd-bg-white: #fff;\n  color-scheme: light;\n  color: var(--xd-fg); background: var(--xd-bg); scrollbar-color: #78979f transparent;\n}\n.sd-root[data-theme="light"] .xd-term-screen[data-follow-appearance="true"] .xd-term-wait { color: var(--sd-muted); }\n\n/* Pane-local overlay: opening Find must not resize the PTY or reflow history. */\n.sd-root .xd-term { position:relative; min-width:0; }\n.sd-root .xd-find, .sd-root .xd-follow {\n  position:absolute; z-index:4; color:var(--sd-text); background:var(--sd-panel2);\n  border:1px solid var(--sd-border); border-radius:9px; box-shadow:0 5px 20px #0003;\n  font:500 12px/1.3 system-ui,sans-serif; max-width:calc(100% - 12px);\n}\n.sd-root .xd-find { top:6px; right:6px; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:3px; padding:4px; }\n.sd-root .xd-find[data-low] { top:auto; bottom:45px; }\n.sd-root .xd-find input { width:142px; min-width:64px; flex:1 1 95px; border:1px solid var(--sd-border); background:var(--sd-bg); color:inherit; border-radius:5px; padding:4px 6px; font:inherit; }\n.sd-root .xd-find-count { color:var(--sd-muted); font-variant-numeric:tabular-nums; padding:0 4px; white-space:nowrap; }\n.sd-root .xd-find button { font:inherit; min-width:24px; height:25px; padding:0 5px; border:1px solid transparent; color:inherit; background:transparent; border-radius:5px; cursor:pointer; }\n.sd-root .xd-find button:disabled { opacity:.45; cursor:default; }\n.sd-root .xd-find button:hover:not(:disabled), .sd-root .xd-find button[aria-pressed=true], .sd-root .xd-follow:hover { color:var(--sd-accent); border-color:var(--sd-accent); background:var(--sd-panel); }\n.sd-root .xd-find :focus-visible, .sd-root .xd-follow:focus-visible { outline:2px solid var(--sd-focus); outline-offset:1px; }\n.sd-root .xd-follow { right:10px; bottom:46px; cursor:pointer; padding:5px 10px; border-radius:16px; }\n.sd-root .xd-find[data-low] + .xd-follow { bottom:auto; top:6px; }\n.sd-root .xd-term-line [data-hit] { color:#1d2018 !important; background:#ffdc82 !important; opacity:1 !important; }\n.sd-root .xd-term-line [data-hit=current] { color:#062c29 !important; background:#62f1d6 !important; box-shadow:inset 0 -2px #00877d; }\n';
 
   // src/client/terminal-core.js
   var ESC = String.fromCharCode(27);
@@ -2905,6 +2915,9 @@
       this._title = "";
       this._cwd = "";
       this._scrollback = [];
+      this._historyHead = 0;
+      this._unread = 0;
+      this._reading = false;
       this._scrollOffset = 0;
       this._alternate = false;
       this._cursorVisible = true;
@@ -2957,7 +2970,7 @@
       for (let y = 0; y < lines.length; y++) lines[y] = this._adjustRowWidth(lines[y], newCols);
       if (screen === this._main && screen.cursor.y >= newRows) {
         const count = screen.cursor.y - newRows + 1;
-        for (const row of lines.splice(0, count)) this._pushScrollbackRow(row);
+        for (const row of lines.splice(0, count)) this._pushScrollbackRow(row, false);
         screen.cursor.y -= count;
         if (screen.saved) screen.saved.cursor.y = Math.max(0, screen.saved.cursor.y - count);
       }
@@ -3470,7 +3483,7 @@
       if (mode === 3) {
         if (!this._alternate) {
           this._scrollback = [];
-          this._scrollOffset = 0;
+          this.scrollToBottom();
         }
         return;
       }
@@ -3570,12 +3583,19 @@
       }
     }
     // ---- scrolling and scrollback ----------------------------------------
-    _pushScrollbackRow(row) {
+    _pushScrollbackRow(row, output = true) {
       const limit = this._scrollbackLimit;
       if (limit <= 0) return;
+      this._historyHead++;
       this._scrollback.push(row);
       if (this._scrollback.length > limit) this._scrollback.splice(0, this._scrollback.length - limit);
-      if (this._scrollOffset > 0) this._scrollOffset = Math.min(this._scrollback.length, this._scrollOffset + 1);
+      if (this._reading) {
+        if (output) this._unread++;
+        const state = this._alternate ? this._savedMain : null;
+        const offset = Math.min(this._scrollback.length, (state ? state.scrollOffset : this._scrollOffset) + 1);
+        if (state) state.scrollOffset = offset;
+        else this._scrollOffset = offset;
+      }
     }
     _scrollUp(top, bottom, n) {
       const s = this._screen;
@@ -3605,7 +3625,10 @@
     _index() {
       const s = this._screen;
       if (s.cursor.y === s.scrollBottom) this._scrollUp(s.scrollTop, s.scrollBottom, 1);
-      else if (s.cursor.y < this._rows - 1) s.cursor.y++;
+      else if (s.cursor.y < this._rows - 1) {
+        if (!this._alternate && this._reading && this._scrollOffset) this._unread++;
+        s.cursor.y++;
+      }
     }
     _reverseIndex() {
       const s = this._screen;
@@ -3619,10 +3642,42 @@
       if (!Number.isFinite(n)) return this._scrollOffset;
       const next = this._scrollOffset + Math.trunc(n);
       this._scrollOffset = Math.max(0, Math.min(this._scrollback.length, next));
+      this._reading = this._scrollOffset > 0;
+      if (!this._reading) this._unread = 0;
       return this._scrollOffset;
+    }
+    // Monotonic row numbers keep the selected match attached to the same output
+    // even after the scrollback ring has reached its limit.
+    get firstVisibleRow() {
+      return this._alternate ? 0 : this._historyHead - this._scrollOffset;
+    }
+    get unreadLines() {
+      return this._alternate ? 0 : this._unread;
+    }
+    forEachSearchRow(visit) {
+      const text = (row) => this._rowToText(row);
+      if (!this._alternate) {
+        const base = this._historyHead - this._scrollback.length;
+        for (let i = 0; i < this._scrollback.length; i++) {
+          const row = this._scrollback[i];
+          visit(row, text, true, base + i);
+        }
+      }
+      const live = this._alternate ? 0 : this._historyHead;
+      this._screen.lines.forEach((row, i) => visit(row, text, false, live + i));
+    }
+    revealRow(number) {
+      if (this._alternate) return;
+      const y = number - this.firstVisibleRow;
+      if (y < 0 || y >= this._rows) this.scroll(Math.floor(this._rows / 2) - y);
+      this._reading = true;
     }
     scrollToBottom() {
       this._scrollOffset = 0;
+      if (!this._alternate) {
+        this._reading = false;
+        this._unread = 0;
+      }
     }
     // ---- characters ------------------------------------------------------
     _clearForOverwrite(row, x, w) {
@@ -4050,6 +4105,9 @@
       const onScreen = Math.min(this._rows - 1, rows2.length);
       const older = rows2.slice(0, rows2.length - onScreen);
       this._scrollback = older.slice(Math.max(0, older.length - limit));
+      this._historyHead = this._scrollback.length;
+      this._reading = false;
+      this._unread = 0;
       this._scrollOffset = 0;
       this._alternate = false;
       this._screen = this._main;
@@ -6171,7 +6229,7 @@
     );
   }
   function EditorSyncDetails({ h, session }) {
-    const { hostId, generation, baseline, local, previousVersion, lastUpload } = session;
+    const { hostId, generation, baseline, local: local2, previousVersion, lastUpload } = session;
     if (!session.managed || session.cleanup?.removed || session.cleanup?.residual) return null;
     function version(label, data, missing = false) {
       return h(
@@ -6188,7 +6246,7 @@
       { className: "xd-editor-details" },
       h("summary", null, t("\u540C\u6B65\u8BE6\u60C5 \xB7 \u7B2C {0} \u4EE3", generation) + (session.dirty ? t(" \xB7 \u6709\u672A\u540C\u6B65\u4FEE\u6539") : "")),
       h("div", { className: "xd-editor-path" }, t("\u8FDE\u63A5 ID\uFF1A"), hostId, t(" \xB7 \u8FDC\u7AEF\u8DEF\u5F84\uFF1A"), session.remotePath),
-      version(t("\u672C\u5730\u843D\u76D8\u526F\u672C"), local, session.localMissing),
+      version(t("\u672C\u5730\u843D\u76D8\u526F\u672C"), local2, session.localMissing),
       version(t("\u8FDC\u7AEF\u540C\u6B65\u57FA\u7EBF"), baseline),
       previousVersion ? version(t("\u8FDC\u7AEF\u524D\u7248\u5907\u4EFD \xB7 \u7B2C {0} \u4EE3", previousVersion.generation), previousVersion) : null,
       lastUpload?.nonAtomic ? h("div", { className: "xd-editor-blocked" }, t("\u6700\u8FD1\u4E00\u6B21\u56DE\u4F20\u91C7\u7528\u975E\u539F\u5B50\u66FF\u6362\u3002")) : null,
@@ -8271,15 +8329,21 @@
   }
   function CommandPreview({ h, R, cmd, targets, commandTargets, onCancel, onConfirm }) {
     const ref = R.useRef(null);
-    const [selected, setSelected] = R.useState(() => new Set(targets.map((target) => target.sessionId)));
+    const [selected, setSelected] = R.useState(() => new Set(targets.filter((target) => !target.blocked).map((target) => target.sessionId)));
     R.useLayoutEffect(() => {
       const dialog = ref.current;
       dialog.showModal();
       dialog.querySelector(".xd-command-cancel").focus();
       return () => dialog.close();
     }, []);
-    const available = (target) => !target.blocked && commandTargets.some((item) => item.sessionId === target.sessionId && item.paneId === target.paneId && item.terminalId === target.terminalId && !item.blocked);
-    const chosen = targets.filter((target) => selected.has(target.sessionId) && available(target));
+    const live = new Map(commandTargets.map((item) => [item.sessionId, item]));
+    const available = (target) => {
+      const item = live.get(target.sessionId);
+      return !target.blocked && item && !item.blocked && item.paneId === target.paneId && item.terminalId === target.terminalId && item.label === target.label && item.detail === target.detail;
+    };
+    const chosen = targets.filter((target) => selected.has(target.sessionId));
+    const stale = chosen.length !== selected.size || chosen.some((target) => !available(target));
+    const canConfirm = !stale && chosen.length > 0;
     const toggle = (id) => setSelected((previous) => {
       const next = new Set(previous);
       if (next.has(id)) next.delete(id);
@@ -8312,7 +8376,7 @@
         return h(
           "label",
           { key: target.sessionId },
-          h("input", { type: "checkbox", checked: valid && selected.has(target.sessionId), disabled: !valid, onChange: () => toggle(target.sessionId) }),
+          h("input", { type: "checkbox", checked: selected.has(target.sessionId), disabled: !valid, onChange: () => toggle(target.sessionId) }),
           h(
             "span",
             null,
@@ -8325,13 +8389,15 @@
       h(
         "footer",
         null,
-        h("span", { role: "status" }, t("\u5DF2\u9009 {0} / {1}", chosen.length, targets.length)),
+        h("span", { role: "status" }, stale ? t("\u6267\u884C\u76EE\u6807\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u4F1A\u8BDD\u3002") : t("\u5DF2\u9009 {0} / {1}", chosen.length, targets.length)),
         h("button", { type: "button", className: "sd-btn ghost xd-command-cancel", onClick: onCancel }, t("\u53D6\u6D88")),
-        h("button", { type: "button", className: "sd-btn primary xd-command-confirm", disabled: !chosen.length, onClick: () => onConfirm(cmd, chosen) }, t("\u786E\u8BA4\u6267\u884C"))
+        h("button", { type: "button", className: "sd-btn primary xd-command-confirm", disabled: !canConfirm, onClick: () => {
+          if (canConfirm) onConfirm(cmd, chosen);
+        } }, t("\u786E\u8BA4\u6267\u884C"))
       )
     );
   }
-  function CommandsTool({ h, R, api, sessionId, onInsert, terminalId = null, onRunAll = null, commandTargets = [], paneCount = 1 }) {
+  function CommandsTool({ h, R, api, sessionId, onInsert, terminalId = null, onRunAll = null, commandTargets = [], paneCount = 1, paneKey = "primary" }) {
     const [commands, setCommands] = R.useState(loadCommands);
     const [name, setName] = R.useState("");
     const [command, setCommand] = R.useState("");
@@ -8340,6 +8406,7 @@
     const [error, setError] = R.useState("");
     const [preview, setPreview] = R.useState(null);
     const runLock = R.useRef(false);
+    const splitReady = paneCount <= 1 || terminalId && commandTargets.some((target) => !target.blocked && target.sessionId === sessionId && target.paneId === paneKey && target.terminalId === terminalId);
     const persist = (next) => {
       setCommands(next);
       try {
@@ -8369,8 +8436,8 @@
           setResult({ cmd, sessions: out.results });
         } else {
           const body = { sessionId, command: cmd.command };
-          if (paneCount > 1 && !terminalId) throw new Error(t("\u5206\u5C4F\u5C1A\u672A\u5C31\u7EEA\uFF0C\u8BF7\u7A0D\u540E\u91CD\u65B0\u9884\u89C8"));
-          if (paneCount > 1 && terminalId) body.terminalId = terminalId;
+          if (!splitReady) throw new Error(t("\u5206\u5C4F\u5C1A\u672A\u5C31\u7EEA\uFF0C\u8BF7\u7A0D\u540E\u91CD\u65B0\u9884\u89C8"));
+          if (paneCount > 1) body.terminalId = terminalId;
           const response = await api("/commands/run", { method: "POST", body });
           setResult({ cmd, response });
         }
@@ -8394,7 +8461,7 @@
           "div",
           { className: "xd-quick-actions" },
           h("button", { type: "button", className: "sd-btn ghost xd-command-insert", "data-command-insert": cmd.name, disabled: typeof onInsert !== "function", title: t("\u653E\u5165\u547D\u4EE4\u8F93\u5165\u6846\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u53D1\u9001"), onClick: () => onInsert?.(cmd.command) }, t("\u4EC5\u586B\u5165")),
-          h("button", { type: "button", className: "sd-btn xd-command-run", disabled: paneCount > 1 && !terminalId || !sessionId || Boolean(busy), onClick: () => run(cmd), title: cmd.command, "aria-label": t("\u8FD0\u884C {0}", commandName(cmd)) }, busy === cmd.command ? t("\u6267\u884C\u4E2D\u2026") : t("\u8FD0\u884C")),
+          h("button", { type: "button", className: "sd-btn xd-command-run", disabled: !splitReady || !sessionId || Boolean(busy), onClick: () => run(cmd), title: cmd.command, "aria-label": t("\u8FD0\u884C {0}", commandName(cmd)) }, busy === cmd.command ? t("\u6267\u884C\u4E2D\u2026") : t("\u8FD0\u884C")),
           h("button", {
             type: "button",
             className: "sd-btn ghost xd-command-all",
@@ -9002,6 +9069,91 @@
     );
   }
 
+  // src/client/terminal-search.js
+  function matcher({ query, matchCase, whole }) {
+    const literal = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const word = "[\\p{L}\\p{M}\\p{N}_]";
+    const re = new RegExp(whole ? `(?<!${word})${literal}(?!${word})` : literal, matchCase ? "gu" : "giu");
+    return (text) => {
+      const starts = [];
+      let match;
+      while (match = re.exec(text)) starts.push(match.index);
+      return starts;
+    };
+  }
+  function createTerminalSearch() {
+    let key, scan, frozen;
+    return function search(em, find, direction = null) {
+      if (!find.open || !find.query) {
+        if (!em.scrollOffset && !em.alternate) em.scrollToBottom();
+        frozen = key = scan = null;
+        return { total: 0, current: 0, hit: null };
+      }
+      const next = JSON.stringify([find.query, find.matchCase, find.whole]);
+      if (next !== key) {
+        key = next;
+        scan = matcher(find);
+        frozen = /* @__PURE__ */ new WeakMap();
+      }
+      const rows2 = [];
+      let total = 0, selected = -1;
+      const last = find.hit;
+      em.forEachSearchRow((row, text, history, number) => {
+        let starts = history && frozen.get(row);
+        if (!starts) {
+          starts = scan(text(row));
+          if (history) frozen.set(row, starts);
+        }
+        if (!starts.length) return;
+        if (last?.row === number && last.alternate === em.alternate) {
+          const index = starts.indexOf(last.start);
+          if (index >= 0) selected = total + index;
+        }
+        rows2.push({ number, starts, first: total });
+        total += starts.length;
+      });
+      if (!total) {
+        if (!em.scrollOffset && !em.alternate) em.scrollToBottom();
+        return { total, current: 0, hit: null };
+      }
+      if (selected < 0) selected = total - 1;
+      else if (direction) selected = (selected + direction + total) % total;
+      const target = rows2.findLast((row) => row.first <= selected);
+      const hit = { row: target.number, start: target.starts[selected - target.first], alternate: em.alternate };
+      if (direction !== null) em.revealRow(hit.row);
+      const visible = [];
+      const top = em.firstVisibleRow;
+      for (const { number, starts } of rows2) {
+        if (number < top || number >= top + em.rows) continue;
+        visible[number - top] = starts.map((start) => ({ start, end: start + find.query.length, active: number === hit.row && start === hit.start }));
+      }
+      return { total, current: selected + 1, hit, visible };
+    };
+  }
+  function highlightSpans(spans, ranges) {
+    if (!ranges?.length) return spans;
+    const output = [];
+    let offset = 0, index = 0;
+    for (const span of spans) {
+      const end = offset + span.text.length;
+      let pos = offset;
+      while (pos < end) {
+        while (ranges[index]?.end <= pos) index++;
+        const range = ranges[index];
+        const matched = range && range.start < end && range.end > pos && (span.cellWidth || range.start <= pos);
+        const stop = span.cellWidth || !range ? end : Math.min(end, matched ? range.end : range.start);
+        output.push({
+          ...span,
+          text: span.text.slice(pos - offset, stop - offset),
+          highlight: matched ? range.active ? "current" : "match" : void 0
+        });
+        pos = stop;
+      }
+      offset = end;
+    }
+    return output;
+  }
+
   // src/client/terminal-view.js
   var ANSI_COLORS = { black: "#1b222a", red: "#ff6b6b", green: "#7ee787", yellow: "#f2cc60", blue: "#79c0ff", magenta: "#d2a8ff", cyan: "#56d4dd", white: "#d7e3ea" };
   function cssColor(value, role) {
@@ -9031,7 +9183,7 @@
     return spans.map((span, key) => {
       const style = spanStyle(span);
       if (span.cellWidth) style.width = span.cellWidth + "ch";
-      return h("span", { key, style, className: span.cellWidth ? "xd-term-cell" : void 0 }, span.text);
+      return h("span", { key, style, "data-hit": span.highlight, className: span.cellWidth ? "xd-term-cell" : void 0 }, span.text);
     });
   }
   function terminalSize(grid, probe) {
@@ -9110,11 +9262,11 @@
         return error;
     }
   }
-  function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, onShellExit, onCwd, screenCache, paneId = "primary", commandIdSuffix = "", onTerminalReady }) {
+  function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, onShellExit, onCwd, screenCache, paneId = "primary", commandIdSuffix = "", onTerminalReady, onInputReady }) {
     const sessionId = activeSession?.sessionId;
     const connected = Boolean(sessionId && activeSession.status === "connected");
-    const local = R.useRef({});
-    const cache = screenCache || activeSession?.screenCache || local.current;
+    const local2 = R.useRef({});
+    const cache = screenCache || activeSession?.screenCache || local2.current;
     const settingsRef = R.useRef(settings);
     settingsRef.current = settings;
     const [status, setStatus] = R.useState("idle");
@@ -9135,9 +9287,26 @@
     onTerminalReadyRef.current = onTerminalReady;
     const [openFailed, setOpenFailed] = R.useState(false);
     const [retryNonce, setRetryNonce] = R.useState(0);
-    const paint = R.useCallback(() => {
-      setFrame(cache.screen?.snapshot({ fixedCells: true }));
-    }, [cache]);
+    const findRef = R.useRef(null);
+    const focusFind = R.useRef(false);
+    const search = R.useMemo(createTerminalSearch, [cache]);
+    const paint = R.useCallback((direction = null) => {
+      const em = cache.screen;
+      if (!em) {
+        setFrame(null);
+        return;
+      }
+      const find2 = cache.find || (cache.find = { open: false, query: "", matchCase: false, whole: false });
+      const results3 = search(em, find2, direction);
+      find2.hit = results3.hit;
+      setFrame({
+        ...em.snapshot({ fixedCells: true }),
+        results: results3,
+        unread: em.unreadLines,
+        offset: em.scrollOffset,
+        top: em.firstVisibleRow
+      });
+    }, [cache, search]);
     R.useLayoutEffect(() => {
       setError("");
       setDraft("");
@@ -9299,9 +9468,10 @@
     const sendInput = R.useCallback((data, paste = false) => {
       if (!writer.current || !data) return;
       const em = cache.channel.emulator;
-      if (em.scrollOffset) {
+      if (!em.alternate) {
+        const scrolled = em.scrollOffset;
         em.scrollToBottom();
-        paint();
+        if (scrolled) paint();
       }
       writer.current(paste && em.bracketedPasteMode ? "\x1B[200~" + data + "\x1B[201~" : data);
     }, [cache, paint]);
@@ -9372,6 +9542,92 @@
     const hasScreen = Boolean(connected || frame);
     const active = connected && status === "open";
     R.useLayoutEffect(() => {
+      if (active && inputRef.current) onInputReady?.(inputRef.current);
+    }, [active, onInputReady]);
+    const find = cache.find;
+    const changeFind = (patch) => {
+      Object.assign(cache.find, patch, { hit: null });
+      paint(0);
+    };
+    const focusTerminal = () => (inputRef.current || screenRef.current)?.focus({ preventScroll: true });
+    const closeFind = () => {
+      cache.find.open = false;
+      paint();
+      focusTerminal();
+    };
+    const openFind = () => {
+      if (!cache.screen || !cache.find) return;
+      focusFind.current = true;
+      const selected = !cache.find.open && selectedText();
+      if (selected) changeFind({ open: true, query: selected.split(/\r?\n/)[0].slice(0, 512) });
+      else {
+        const reopen = !cache.find.open;
+        cache.find.open = true;
+        paint(reopen ? 0 : null);
+      }
+    };
+    R.useLayoutEffect(() => {
+      cache.controls = { openFind, closeFind, step: paint, active, escape: () => sendInput("\x1B") };
+      if (focusFind.current && findRef.current) {
+        focusFind.current = false;
+        findRef.current.focus({ preventScroll: true });
+        findRef.current.select();
+      }
+      return () => {
+        delete cache.controls;
+      };
+    });
+    R.useLayoutEffect(() => {
+      if (active || !frame?.results?.hit) return;
+      const cell = gridRef.current?.querySelector("[data-hit=current]");
+      cell?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, [active, frame?.results?.hit?.row, frame?.results?.hit?.start]);
+    const returnToLive = () => {
+      cache.screen?.scrollToBottom();
+      paint();
+      focusTerminal();
+    };
+    const findButton = (label, symbol, onClick, options) => h("button", {
+      type: "button",
+      title: label,
+      "aria-label": label,
+      onClick,
+      ...options
+    }, symbol);
+    const results2 = frame?.results;
+    const findBar = find?.open && results2 && h(
+      "div",
+      {
+        className: "xd-find",
+        role: "search",
+        "aria-label": t("\u67E5\u627E\u7EC8\u7AEF\u8F93\u51FA"),
+        "data-low": results2.hit && results2.hit.row >= frame.top && results2.hit.row < frame.top + 3 ? "true" : void 0,
+        onKeyDown: (event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing || event.target !== findRef.current) return;
+          event.preventDefault();
+          event.stopPropagation();
+          paint(event.shiftKey ? 1 : -1);
+        }
+      },
+      h("input", {
+        ref: findRef,
+        type: "text",
+        autoComplete: "off",
+        spellCheck: false,
+        maxLength: 512,
+        placeholder: t("\u67E5\u627E\u7EC8\u7AEF\u8F93\u51FA"),
+        "aria-label": t("\u67E5\u627E\u7EC8\u7AEF\u8F93\u51FA"),
+        value: find.query,
+        onChange: (event) => changeFind({ query: event.target.value })
+      }),
+      h("span", { className: "xd-find-count", role: "status", "aria-live": "polite" }, results2.current + " / " + results2.total),
+      findButton(t("\u533A\u5206\u5927\u5C0F\u5199"), "Aa", () => changeFind({ matchCase: !find.matchCase }), { "aria-pressed": find.matchCase }),
+      findButton(t("\u5168\u8BCD\u5339\u914D"), t("\u5168\u8BCD"), () => changeFind({ whole: !find.whole }), { "aria-pressed": find.whole }),
+      findButton(t("\u66F4\u65E9\u7684\u5339\u914D (Enter / F3)"), "\u2191", () => paint(-1), { disabled: !results2.total }),
+      findButton(t("\u66F4\u65B0\u7684\u5339\u914D (Shift+Enter / Shift+F3)"), "\u2193", () => paint(1), { disabled: !results2.total }),
+      findButton(t("\u5B8C\u6210\u67E5\u627E (Esc)"), "\xD7", closeFind)
+    );
+    R.useLayoutEffect(() => {
       const grid = gridRef.current;
       if (!active && grid) grid.scrollTop = grid.scrollHeight;
     }, [active, hasScreen]);
@@ -9393,14 +9649,13 @@
     R.useEffect(() => {
       if (secondary || !commandEnabled || !commandInsert || !commandInsert.text) return;
       setDraft(commandInsert.text);
+      if (cache.lastInsertNonce === commandInsert.nonce) return;
       const timer = setTimeout(() => {
-        try {
-          commandRef.current?.focus?.({ preventScroll: true });
-        } catch {
-        }
+        cache.lastInsertNonce = commandInsert.nonce;
+        commandRef.current?.focus({ preventScroll: true });
       }, 0);
       return () => clearTimeout(timer);
-    }, [secondary, commandEnabled, commandInsert?.nonce]);
+    }, [cache, secondary, commandEnabled, commandInsert?.nonce]);
     const submitCommand = (event) => {
       event.preventDefault();
       if (!writer.current || !active) return;
@@ -9483,7 +9738,7 @@
           "div",
           { className: "xd-term-lines", ref: gridRef, style: active ? void 0 : { overflow: "auto", overscrollBehavior: "contain" } },
           h("span", { className: "xd-term-probe", ref: probeRef, "aria-hidden": true }),
-          visible ? visible.lines.map((line, i) => h("div", { key: i, className: "xd-term-line" }, renderSpans(h, line.spans))) : h("div", { className: "xd-term-wait" }, active ? t("\u6B63\u5728\u7B49\u5F85\u8FDC\u7AEF Shell \u8F93\u51FA\u2026") : retry ? t("\u7EC8\u7AEF\u672A\u6253\u5F00\u3002") : t("\u6B63\u5728\u6253\u5F00\u4EA4\u4E92\u5F0F\u7EC8\u7AEF\u2026")),
+          visible ? visible.lines.map((line, i) => h("div", { key: i, className: "xd-term-line" }, renderSpans(h, highlightSpans(line.spans, results2?.visible?.[i])))) : h("div", { className: "xd-term-wait" }, active ? t("\u6B63\u5728\u7B49\u5F85\u8FDC\u7AEF Shell \u8F93\u51FA\u2026") : retry ? t("\u7EC8\u7AEF\u672A\u6253\u5F00\u3002") : t("\u6B63\u5728\u6253\u5F00\u4EA4\u4E92\u5F0F\u7EC8\u7AEF\u2026")),
           active && h(
             "div",
             { className: "xd-term-anchor", style: position },
@@ -9506,11 +9761,35 @@
           setRetryNonce((n) => n + 1);
         } }, t("\u91CD\u8BD5\u6253\u5F00\u5206\u5C4F")) : null
       ) : null,
+      hasScreen && findBar,
+      visible?.offset > 0 && h(
+        "button",
+        {
+          type: "button",
+          className: "xd-follow",
+          onClick: returnToLive,
+          "aria-label": t("\u56DE\u5230\u5E95\u90E8"),
+          title: t("\u56DE\u5230\u5E95\u90E8")
+        },
+        "\u2193 ",
+        visible.unread ? t("{0} \u884C\u65B0\u8F93\u51FA", visible.unread) : t("\u56DE\u5230\u5E95\u90E8")
+      ),
       commandBar((active || Boolean(commandInsert?.text)) && commandEnabled)
     );
   }
 
   // src/client/storage-view.js
+  var local = (zh, en) => getLanguage() === "en" ? en : zh;
+  function issueLabel(issue) {
+    if (issue === "BACKUP_INCOMPATIBLE") return local("\u7248\u672C\u4E0D\u517C\u5BB9", "Incompatible version");
+    if (issue === "BACKUP_HASH_MISMATCH") return local("\u6458\u8981\u4E0D\u7B26", "Digest mismatch");
+    if (issue === "BACKUP_NOT_FOUND") return local("\u6587\u4EF6\u7F3A\u5931", "Missing file");
+    if (issue === "BACKUP_INVALID") return local("\u635F\u574F\u6216\u4E0D\u53EF\u8BFB", "Damaged or unreadable");
+    return hostMessage(issue || "") || t("\u6821\u9A8C\u5931\u8D25");
+  }
+  function backupLabel(row) {
+    return [formatTime(row.createdAt), row.fileName, shortHash(row.sha256)].join(" \xB7 ");
+  }
   function errorText4(error) {
     return error?.rawMessage ? hostMessage(error.rawMessage) : error?.message || String(error);
   }
@@ -9675,29 +9954,25 @@
       });
     }
     async function restore(kind) {
-      let body;
-      let label;
-      if (kind === "latest") {
-        body = { latest: true };
-        label = t("\u6700\u65B0\u6709\u6548\u5907\u4EFD");
-      } else {
-        if (!selectedBackupId) {
-          setError({ get message() {
-            return t("\u8BF7\u5148\u9009\u62E9\u8981\u6062\u590D\u7684\u5907\u4EFD");
-          } });
-          return;
-        }
-        body = { backupId: selectedBackupId };
-        label = selectedBackupId;
-      }
-      const ok = await confirmAction(confirmed, t("\u6062\u590D\u5907\u4EFD"), t("\u5C06\u5173\u95ED\u5E76\u91CD\u5F00\u672C\u5730\u5B58\u50A8\uFF0C\u5E76\u4ECE\u300C{0}\u300D\u6062\u590D\u3002\u5907\u4EFD\u521B\u5EFA\u540E\u7684\u672C\u5730\u6570\u636E\u6539\u52A8\u4F1A\u88AB\u56DE\u6EDA\uFF0C\u6062\u590D\u671F\u95F4\u8BF7\u52FF\u64CD\u4F5C\u5176\u4ED6\u9875\u9762\u3002\u786E\u8BA4\u7EE7\u7EED\uFF1F", label));
-      if (!ok) return;
       await act("restore", async () => {
+        const rows2 = kind === "latest" ? (await api("/storage/status")).status.backups : backups;
+        const target = kind === "latest" ? rows2.find((row) => row.verified) : selected;
+        if (!target?.verified) throw new Error(local("\u6CA1\u6709\u6821\u9A8C\u901A\u8FC7\u7684\u5907\u4EFD\uFF0C\u4E3B\u5E93\u672A\u6539\u52A8", "No valid backup. Nothing was restored."));
+        const warnings = [];
+        if (kind === "latest" && rows2[0] !== target) {
+          const rejected = rows2.slice(0, rows2.indexOf(target)).map((row) => row.fileName + " \xB7 " + issueLabel(row.issue));
+          warnings.push(local("\u4EE5\u4E0B\u8F83\u65B0\u7684\u5907\u4EFD\u4E0D\u53EF\u7528\uFF0C\u786E\u8BA4\u540E\u5C06\u6062\u590D\u66F4\u65E9\u7248\u672C\uFF1A", "Newer backups are unavailable. Confirm to use an older version: ") + rejected.join("; "));
+        }
+        if (target.registered === false) warnings.push(local("\u6B64\u6587\u4EF6\u672A\u767B\u8BB0\uFF0C\u4EC5\u6838\u9A8C\u7ED3\u6784\uFF0C\u65F6\u95F4\u4E3A\u6587\u4EF6\u4FEE\u6539\u65F6\u95F4\u3002\u8BF7\u5148\u6838\u5B9E\u6765\u6E90\u3002", "Unregistered file. Only structure verified; time is file modification time. Check the source first."));
+        const label = backupLabel(target);
+        warnings.push(t("\u5C06\u5173\u95ED\u5E76\u91CD\u5F00\u672C\u5730\u5B58\u50A8\uFF0C\u5E76\u4ECE\u300C{0}\u300D\u6062\u590D\u3002\u5907\u4EFD\u521B\u5EFA\u540E\u7684\u672C\u5730\u6570\u636E\u6539\u52A8\u4F1A\u88AB\u56DE\u6EDA\uFF0C\u6062\u590D\u671F\u95F4\u8BF7\u52FF\u64CD\u4F5C\u5176\u4ED6\u9875\u9762\u3002\u786E\u8BA4\u7EE7\u7EED\uFF1F", label));
+        if (!await confirmAction(confirmed, t("\u6062\u590D\u5907\u4EFD"), warnings.join("\n"))) return;
+        const body = { backupId: target.id, expectedSha256: target.sha256 };
         const res = await api("/storage/restore", { method: "POST", body });
         setVerifyReport(null);
         setEnforceReport(null);
         await reload(true);
-        notifyUser(notify, t("\u5DF2\u4ECE\u5907\u4EFD\u6062\u590D\u5E76\u91CD\u5F00\u5B58\u50A8") + (res.restored && res.restored.previousQuarantine ? t("\uFF1B\u539F\u4E3B\u5E93\u5DF2\u9694\u79BB\u4FDD\u7559") : ""), "");
+        notifyUser(notify, t("\u5DF2\u4ECE\u5907\u4EFD\u6062\u590D\u5E76\u91CD\u5F00\u5B58\u50A8") + " \xB7 " + label + (res.restored && res.restored.previousQuarantine ? t("\uFF1B\u539F\u4E3B\u5E93\u5DF2\u9694\u79BB\u4FDD\u7559") : ""), "");
       });
     }
     async function exportAudit() {
@@ -9821,6 +10096,11 @@
       "section",
       { className: "xd-result", key: "backups" },
       h("div", { className: "xd-result-head" }, h("strong", null, t("\u5907\u4EFD\u3001\u6821\u9A8C\u4E0E\u6062\u590D")), h("span", { className: "xd-dim" }, t("{0} \u4EFD\u5907\u4EFD", backups.length))),
+      h("div", { className: "xd-dim" }, local("\u5907\u4EFD\u6587\u4EF6\u5B9E\u9645\u5360\u76D8\uFF1A", "Backup files on disk: ") + formatBytes2(usage.backupFileBytes) + local("\u3002\u76F8\u540C\u4E1A\u52A1\u6570\u636E\u4ECD\u53EF\u80FD\u751F\u6210\u65B0\u5FEB\u7167\u3002", ". Unchanged data can still create a new snapshot.")),
+      backups.some((b) => b.registered === false) ? h("div", { className: "xd-hint" }, local(
+        "\u672A\u767B\u8BB0\u6587\u4EF6\u4EC5\u6838\u9A8C\u7ED3\u6784\uFF0C\u6240\u793A\u4E3A\u6587\u4EF6\u4FEE\u6539\u65F6\u95F4\u3002\u6062\u590D\u65E7\u5E93\u540E\u65B0\u5EFA\u5907\u4EFD\u4F1A\u6539\u53D8\u6700\u65B0\u6062\u590D\u70B9\uFF0C\u8BF7\u6309\u5177\u4F53\u6587\u4EF6\u9009\u62E9\u3002",
+        "Unregistered files show modification time and are only structurally checked. A backup after rollback changes the latest point. Select a specific file."
+      )) : null,
       h(
         "div",
         { className: "xd-toolbar" },
@@ -9834,8 +10114,8 @@
         h(
           "div",
           { className: "xd-storage-actions" },
-          h("button", { type: "button", className: "sd-btn ghost", disabled: disabled || !selected || !restoreInfo.supported, onClick: () => restore("selected") }, t("\u6062\u590D\u6240\u9009\u5907\u4EFD")),
-          h("button", { type: "button", className: "sd-btn danger", disabled: disabled || !restoreInfo.supported || !backups.length, onClick: () => restore("latest") }, t("\u6062\u590D\u6700\u65B0\u6709\u6548\u5907\u4EFD"))
+          h("button", { type: "button", className: "sd-btn ghost", disabled: disabled || !selected?.verified || !restoreInfo.supported, onClick: () => restore("selected") }, t("\u6062\u590D\u6240\u9009\u5907\u4EFD")),
+          h("button", { type: "button", className: "sd-btn danger", disabled: disabled || !restoreInfo.supported || !backups.some((b) => b.verified), onClick: () => restore("latest") }, t("\u6062\u590D\u6700\u65B0\u6709\u6548\u5907\u4EFD"))
         )
       ),
       restoreInfo.supported ? null : h("div", { className: "xd-hint" }, t("\u5F53\u524D\u8FD0\u884C\u65B9\u5F0F\u4E0D\u652F\u6301\u5728\u7EBF\u6062\u590D\uFF08{0}\uFF09\uFF1B\u53EF\u5148\u521B\u5EFA\u5E76\u6821\u9A8C\u5907\u4EFD\uFF0C\u7531\u5BBF\u4E3B\u505C\u6B62\u670D\u52A1\u540E\u624B\u5DE5\u6062\u590D\u3002", hostMessage(restoreInfo.reason || "") || "RESTORE_UNAVAILABLE")),
@@ -9849,7 +10129,12 @@
           h("td", null, h("input", { type: "radio", name: "xd-storage-backup", checked: selectedBackupId === b.id, disabled: busy !== "", onChange: () => setSelectedBackupId(b.id), "aria-label": t("\u9009\u62E9\u5907\u4EFD {0}", b.fileName) })),
           h("td", null, formatTime(b.createdAt)),
           h("td", null, formatBytes2(b.size)),
-          h("td", null, b.verified ? t("\u6709\u6548") : t("\u6821\u9A8C\u5931\u8D25")),
+          h(
+            "td",
+            null,
+            b.registered === false ? local("\u672A\u767B\u8BB0 \xB7 ", "Unregistered \xB7 ") : null,
+            b.verified ? b.registered === false ? local("\u7ED3\u6784\u6709\u6548", "Structure valid") : t("\u6709\u6548") : issueLabel(b.issue)
+          ),
           h("td", null, h("span", { title: b.sha256 || "" }, shortHash(b.sha256))),
           h("td", null, b.fileName || "\u2014")
         )))
@@ -9862,9 +10147,9 @@
           verifyOk ? t("\u901A\u8FC7") : t("\u672A\u901A\u8FC7"),
           verifyReport.result?.fileName ? " \xB7 " + verifyReport.result.fileName : "",
           verifyOk ? "" : " \xB7 " + (hostMessage(verifyReport.result?.reason || "") || t("\u6821\u9A8C\u5931\u8D25")),
-          verifyReport.result?.matchesRecord ? t("\u662F") : t("\u5426")
+          verifyReport.result?.matchesRecord === null ? local("\u672A\u767B\u8BB0", "Unregistered") : verifyReport.result?.matchesRecord ? t("\u662F") : t("\u5426")
         ) : t("\u6574\u4F53\u6821\u9A8C\uFF1A{0}", verifyOk ? t("\u901A\u8FC7") : t("\u672A\u901A\u8FC7\uFF08{0} \u9879\u5F02\u5E38\uFF09", verifyReport.result?.errors?.length || 0)) + (verifyReport.result && verifyReport.result.checked ? " \xB7 " + Object.keys(verifyReport.result.checked).map((k) => k + " " + verifyReport.result.checked[k]).join(" \xB7 ") : ""),
-        !verifyOk && verifyReport.result && Array.isArray(verifyReport.result.errors) && verifyReport.result.errors.length ? h("ul", null, verifyReport.result.errors.map((item, index) => h("li", { key: index }, (item.scope || "?") + (item.fileName ? " \xB7 " + item.fileName : "") + (item.id ? " \xB7 " + String(item.id).slice(0, 24) : "") + t("\uFF1A{0}", hostMessage(item.reason || "") || t("\u6821\u9A8C\u5931\u8D25"))))) : null
+        !verifyOk && verifyReport.result && Array.isArray(verifyReport.result.errors) && verifyReport.result.errors.length ? h("ul", null, verifyReport.result.errors.map((item, index) => h("li", { key: index }, (item.scope || "?") + (item.fileName ? " \xB7 " + item.fileName : "") + (item.id ? " \xB7 " + String(item.id).slice(0, 24) : "") + t("\uFF1A{0}", issueLabel(item.reason))))) : null
       ) : null
     ));
     children.push(h(
@@ -11591,6 +11876,30 @@
         return { ask: false, behavior: "none", targetIds: [] };
       }
       // Local overrides belong to this window, never to the stored wide layout.
+      // One controller per mounted workbench. Never release another owner’s fullscreen.
+      function browserFullscreen(doc) {
+        let owner = null;
+        async function enter() {
+          const element = doc.documentElement;
+          if (doc.fullscreenElement || !element.requestFullscreen || owner) return;
+          const request = owner = { element };
+          try {
+            await element.requestFullscreen();
+            // The user may have toggled back or closed the panel during the request.
+            if (!owner && doc.fullscreenElement === element) await doc.exitFullscreen?.();
+          } catch {
+            if (owner === request) owner = null; // application-only mode remains usable
+          }
+        }
+        async function exit() {
+          const previous = owner;
+          owner = null;
+          if (!previous || previous.element !== doc.fullscreenElement) return;
+          try { await doc.exitFullscreen?.(); } catch {}
+        }
+        return { enter, exit };
+      }
+
       function solveLayout(layout, width, height, view = {}) {
         const mode = width >= 1280 ? 'wide' : width >= 960 ? 'regular' : width >= 640 ? 'compact' : 'single';
         const drawer = width < 960;
@@ -12228,7 +12537,8 @@
         const current = new Map(commandTargetsFor(tabs).map(target => [target.sessionId, target]));
         return chosen.map(item => {
           const live = current.get(item.sessionId);
-          if (!live || live.blocked || live.paneId !== item.paneId || live.terminalId !== item.terminalId) {
+          if (!live || live.blocked || item.blocked || live.paneId !== item.paneId || live.terminalId !== item.terminalId ||
+                live.label !== item.label || live.detail !== item.detail) {
             throw new Error(t('执行目标已变化，请重新选择会话。'));
           }
           current.delete(item.sessionId);
@@ -12329,7 +12639,7 @@
         }
         return best;
       }
-      function PaneWorkspace({ h, R, tab, api, settings, notify, commandInsert, maximize, actions }) {
+      function PaneWorkspace({ h, R, tab, api, settings, notify, commandInsert, onInputReady, maximize, fullscreen, actions }) {
         const layout = normalizePaneLayout(tab.paneLayout, 'primary'); const ids = paneNodeIds(layout);
         const activeId = ids.includes(tab.activePaneId) ? tab.activePaneId : ids[0];
         const label = tabLabel(tab);
@@ -12372,19 +12682,19 @@
         };
         const renderPane = (paneId, grow) => {
           const cache = cacheFor(paneId); const focused = paneId === activeId; const index = ids.indexOf(paneId) + 1; const paneSession = { ...tab, screenCache:cache, paneId };
-          return h('div', { key:paneId, className:'sd-pane' + (ids.length === 1 ? ' sd-pane-single' : '') + (focused ? ' sd-pane-focused' : ''), 'data-pane-id':paneId, 'data-focused':String(focused), 'data-max-hidden': maximize && !focused ? 'true' : undefined, role:'group', 'aria-label':t('分屏 ') + index + ' · ' + label + (focused ? t(' · 焦点') : ''), style:{ flex:grow + ' 1 0%' }, onPointerDownCapture:() => { if (!focused) actions.focusPane(tab.key, paneId); } },
+          return h('div', { key:paneId, className:'sd-pane' + (ids.length === 1 ? ' sd-pane-single' : '') + (focused ? ' sd-pane-focused' : ''), 'data-pane-id':paneId, 'data-focused':String(focused), 'data-max-hidden': maximize && !focused ? 'true' : undefined, role:'group', 'aria-label':t('分屏 ') + index + ' · ' + label + (focused ? t(' · 焦点') : ''), style:{ flex:grow + ' 1 0%' }, onFocusCapture:() => { if (!focused) actions.focusPane(tab.key, paneId); }, onPointerDownCapture:() => { if (!focused) actions.focusPane(tab.key, paneId); } },
             ids.length > 1 && h('div', { className:'sd-pane-head' },
               h('span', { className:'sd-pane-drag-handle', 'data-pane-drag':paneId, title:t('拖动到另一分屏的左/右/上/下方重排'), role:'button', 'aria-label':t('拖动分屏 ') + (index) + t(' 重新排列'), tabIndex:-1, onPointerDown:ev => startMove(ev, paneId) }, '⋮⋮'),
               h('span', { className:'sd-pane-label' }, t('分屏 ') + index + (focused ? t(' · 焦点') : '')),
               h('span', { className:'sd-pane-head-spacer' }),
               h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'split-right', 'aria-label':t('向右拆分分屏'), title:t('向右拆分分屏'), disabled:tab.status !== 'connected' || !tab.sessionId, onClick:() => actions.splitPane(tab.key, paneId, 'row') }, actionIcon('splitRight')),
               h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'split-down', 'aria-label':t('向下拆分分屏'), title:t('向下拆分分屏'), disabled:tab.status !== 'connected' || !tab.sessionId, onClick:() => actions.splitPane(tab.key, paneId, 'col') }, actionIcon('splitDown')),
-              ids.length > 1 ? h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'maximize', 'aria-pressed':Boolean(maximize), 'aria-label':maximize ? t('还原分屏') : t('放大当前分屏'), title:maximize ? t('还原分屏布局') : t('放大当前分屏'), onClick:() => actions.toggleMax(tab.key) }, actionIcon(maximize ? 'restore' : 'maximize')) : null,
+              ids.length > 1 && !fullscreen ? h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'maximize', 'aria-pressed':Boolean(maximize), 'aria-label':maximize ? t('还原分屏') : t('放大当前分屏'), title:maximize ? t('还原分屏布局') : t('放大当前分屏'), onClick:() => actions.toggleMax(tab.key) }, actionIcon(maximize ? 'restore' : 'maximize')) : null,
               ids.length > 1 ? h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'equalize', 'aria-label':t('平均分配所有分屏'), title:t('平均分配所有分屏'), onClick:() => actions.equalize(tab.key) }, actionIcon('equalize')) : null,
               h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'close-pane', 'aria-label':ids.length > 1 ? t('关闭当前分屏') : t('关闭会话'), title:ids.length > 1 ? t('关闭当前分屏') : t('关闭会话'), onClick:() => actions.closePane(tab.key, paneId) }, actionIcon('close'))
             ),
             h('div', { className:'sd-pane-body' },
-              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), onCwd:path => actions.paneCwd(tab.key, paneId, path), onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
+              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), onCwd:path => actions.paneCwd(tab.key, paneId, path), onInputReady:focused ? onInputReady : null, onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
             ),
             drag && drag.target && drag.target.paneId === paneId ? h('div', { className:'sd-pane-drop sd-pane-drop-' + drag.target.side, 'data-pane-drop':drag.target.side, 'aria-hidden':true }, h('span', null, t('放到此处 · ') + t(PANE_DIRECTIONS[drag.target.side]))) : null
           );
@@ -12469,7 +12779,7 @@
           const index = buttons.indexOf(event.target); if (index < 0) return;
           event.preventDefault();
           const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
-          buttons[next].focus(); buttons[next].click();
+          buttons[next].focus(); onSelect(tabs[next], false);
         } }, [tabs.map(tab => {
           const presentation = tabPresentation(tab); const label = tabLabel(tab); const selected = tab.key === activeTab; const dropClass = drop?.key === tab.key ? ' sd-drop-' + drop.edge : '';
           const closeLabel = t('关闭会话标签');
@@ -12635,8 +12945,24 @@
         const persistLayout = useCallback(async () => { if (layoutInFlight.current) return; layoutInFlight.current = true; try { while (true) { const gen = layoutGen.current; const next = layoutRef.current; try { const res = await api("/layout", { method: "POST", body: { layout: next.value, baseRevision: revisionRef.current } }); committedLayout.current = { value: res.layout.value, revision: res.layout.revision }; revisionRef.current = res.layout.revision; if (layoutGen.current === gen) { layoutDirty.current = false; layoutRef.current = committedLayout.current; setLayoutState({ value: res.layout.value, revision: res.layout.revision, warnings: [] }); setSaveState("saved"); break; } } catch (error) { layoutGen.current += 1; layoutDirty.current = false; layoutRef.current = committedLayout.current; setLayoutState(committedLayout.current); setSaveState("error"); await refreshFromStore(); if (!layoutDirty.current) layoutRef.current = committedLayout.current; notify(() => t("布局未保存：") + errorText(error) + t("。已恢复最近一次提交的尺寸。"), "error"); break; } } } finally { layoutInFlight.current = false; } }, [notify, refreshFromStore]);
         const updateLayout = useCallback(nextOrFn => { const value = typeof nextOrFn === "function" ? nextOrFn(layoutRef.current.value) : nextOrFn; const clean = sanitizeLayout(value); layoutGen.current += 1; layoutDirty.current = true; layoutRef.current = { ...layoutRef.current, ...committedLayout.current, value: clean }; setLayoutState(prev => ({ ...prev, value: clean })); setSaveState("saving"); clearTimeout(layoutTimer.current); layoutTimer.current = setTimeout(() => { layoutTimer.current = null; persistLayout(); }, 320); }, [persistLayout]);
         const resetKey = key => updateLayout(prev => ({ ...prev, [key]: DEFAULT_LAYOUT[key] }));
-        const exitBrowserFullscreen = () => { try { if (document.fullscreenElement) { const pending = document.exitFullscreen?.(); pending?.catch?.(() => {}); } } catch {} };
-        const toggleTerminalFullscreen = () => { const next = !terminalFullscreen; setTerminalFullscreen(next); setDrawer(false); setPopover(null); try { if (next) { const pending = document.documentElement.requestFullscreen?.(); pending?.catch?.(() => {}); } else exitBrowserFullscreen(); } catch {} };
+        const systemFullscreen = React.useMemo(() => browserFullscreen(document), []);
+        const exitBrowserFullscreen = systemFullscreen.exit;
+        const toggleTerminalFullscreen = () => {
+          setTerminalFullscreen(!terminalFullscreen); setDrawer(false); setPopover(null);
+          if (terminalFullscreen) exitBrowserFullscreen(); else systemFullscreen.enter();
+        };
+        const focusedScreen = () => {
+          const tab = tabsRef.current.find(item => item.key === activeTabRef.current);
+          if (!tab) return null;
+          if (splitRef.current && rootRef.current?.querySelector('.sd-terminal-split')) {
+            if (document.activeElement?.closest?.('.sd-split-pane:last-child')) {
+              return tabsRef.current.find(item => item.key === splitRef.current)?.screenCache;
+            }
+            return tab.screenCache;
+          }
+          const pane = activePaneOf(tab);
+          return pane === 'primary' ? tab.screenCache : tab.paneCaches?.[pane];
+        };
         const activeKey = activeTab || '__blank__';
         const maximized = !terminalFullscreen && !!maxByTab[activeKey];
         const layout = layoutState.value;
@@ -12654,12 +12980,25 @@
           updateLayout(prev => ({ ...prev, activeTool:id, dockHidden:plan.mode === 'wide' ? false : prev.dockHidden }));
         };
         const toggleLeft = () => plan.drawer ? setDrawer(v => !v) : updateLayout(prev => ({ ...prev, leftHidden:!prev.leftHidden }));
-        const selectTab = tab => { setActiveTab(tab.key); setDrawer(false); if (plan.mode === 'single' || (plan.mode === 'compact' && !plan.showTerminal)) setPeek(false); };
+        const [shellFocus, setShellFocus] = useState(null);
+        const requestShellFocus = useCallback(key => setShellFocus({ key, origin:document.activeElement }), []);
+        const selectTab = (tab, focusShell = true) => {
+          if (focusShell && isActiveSession(tab)) requestShellFocus(tab.key);
+          else setShellFocus(null);
+          setActiveTab(tab.key); setDrawer(false);
+          if (plan.mode === 'single' || (plan.mode === 'compact' && !plan.showTerminal)) setPeek(false);
+        };
         const showPalette = () => { setPopover(null); setDrawer(false); setPalette(true); };
         const toggleMaximize = () => { if (terminalFullscreen) return; const key = activeTabRef.current || "__blank__"; setMaxByTab(prev => ({ ...prev, [key]: !prev[key] })); };
         const insertCommandToTerminal = text => { const clean = String(text ?? "").replace(/[\r\n]+/g, " ").trim(); if (!clean) return; if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); } const key = activeTabRef.current || "no-session"; const insertTab = tabsRef.current.find(tab => tab.key === key); const paneId = insertTab && insertTab.status !== 'empty' ? activePaneOf(insertTab) : 'primary'; setMaxByTab(prev => { if (!prev[key]) return prev; const next = { ...prev }; delete next[key]; return next; }); setCommandInsert({ key, paneId, text: clean, nonce: ++commandNonce.current }); if (!plan.showTerminal) setPeek(false); notify(() => t("已放入命令输入框，尚未发送。"), ""); };
         const resetAllLayout = () => { updateLayout({ ...DEFAULT_LAYOUT }); setMaxByTab({}); setDrawer(false); setPeek(false); setPopover(null); };
-        useEffect(() => { const onFs = () => { if (!document.fullscreenElement) setTerminalFullscreen(false); }; document.addEventListener("fullscreenchange", onFs); return () => document.removeEventListener("fullscreenchange", onFs); }, []);
+        useEffect(() => {
+          const onFs = () => {
+            if (!document.fullscreenElement) { exitBrowserFullscreen(); setTerminalFullscreen(false); }
+          };
+          document.addEventListener('fullscreenchange', onFs);
+          return () => { document.removeEventListener('fullscreenchange', onFs); exitBrowserFullscreen(); };
+        }, []);
         useEffect(() => {
           if (boot.phase !== "ready") return;
           const onKey = event => {
@@ -12670,9 +13009,28 @@
             if (event.key === 'Escape' && drawer && !event.target.matches?.('input[type=search]:not(:placeholder-shown)')) { event.preventDefault(); setDrawer(false); return; }
             const editable = event.target && typeof event.target.closest === "function" && event.target.closest("input,textarea,select,[contenteditable='true']");
             if (welcome) return;
+            const pane = focusedScreen();
+            const controls = pane?.controls;
+            const openFind = !event.altKey && (event.code === 'KeyF' || event.key?.toLowerCase() === 'f') &&
+              ((event.ctrlKey && event.shiftKey && !event.metaKey) || (event.metaKey && !event.shiftKey && !event.ctrlKey));
+            if (controls && openFind) {
+              event.preventDefault(); event.stopPropagation(); controls.openFind(); return;
+            }
+            if (controls && pane.find?.open && (event.key === 'Escape' || event.key === 'F3')) {
+              event.preventDefault(); event.stopPropagation();
+              if (event.key === 'Escape') controls.closeFind(); else controls.step(event.shiftKey ? 1 : -1);
+              return;
+            }
             const fullKey = (event.ctrlKey || event.metaKey) && !event.altKey && (event.code === "Enter" || event.key === "Enter") && (event.shiftKey || (event.metaKey && !event.ctrlKey));
             if (fullKey) { event.preventDefault(); event.stopPropagation(); toggleTerminalFullscreen(); return; }
-            if (terminalFullscreen && event.key === "Escape") { const tab = tabsRef.current.find(item => item.key === activeTabRef.current); if (!tab || tab.status !== "connected") { event.preventDefault(); event.stopPropagation(); setTerminalFullscreen(false); exitBrowserFullscreen(); } return; }
+            if (terminalFullscreen && event.key === 'Escape') {
+              if (!controls?.active) {
+                event.preventDefault(); event.stopPropagation(); toggleTerminalFullscreen();
+              } else if (!event.target.closest?.('.xd-term-screen') && !editable) {
+                event.preventDefault(); event.stopPropagation(); controls.escape();
+              }
+              return;
+            }
             if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && !editable) {
               if (event.code === 'KeyT') { event.preventDefault(); event.stopPropagation(); plan.showTool ? hideTool() : openTool(layout.activeTool); }
               else if (event.code === 'KeyR') { event.preventDefault(); event.stopPropagation(); toggleLeft(); }
@@ -12728,7 +13086,7 @@
         }, [boot.phase]);
         const saveRemembered = useCallback(async (host, secret, remember) => { if (!remember || !secret || !catalogRef.current.credentials.available) return; try { if (host.authType === 'password') await api('/hosts/save', { method:'POST', body:{ id:host.id, baseRevision:host.revision, name:host.name, address:host.address, port:host.port, username:host.username, note:host.note, folderId:host.folderId || null, authType:host.authType, privateKeyPath:null, options:host.options, credential:{ mode:'set', value:secret } } }); else await api('/hosts/passphrase', { method:'POST', body:{ id:host.id, baseRevision:host.revision, passphrase:secret } }); await reloadCatalog(); notify(() => t('已连接；凭据已保存到 DSH 凭据服务。'), ''); } catch (error) { notify(() => t('已连接，但本次凭据未保存：') + errorText(error) + t('。没有降级写入 SQLite 或其它文件。'), 'error'); } }, [notify, reloadCatalog]);
         const runConnect = useCallback(async (host, secret, remember, existingKey = null, forceNewTab = false) => {
-          if (!existingKey && !forceNewTab && typeof host?.id === 'string') { const inFlight = tabsRef.current.find(tab => tab.status === 'connecting' && tab.hostId === host.id); if (inFlight) { if (shouldActivateNewTab(settingsRef.current.values, tabsRef.current)) { activeTabRef.current = inFlight.key; setActiveTab(inFlight.key); } return { connected:false, inflight:true }; } }
+          if (!existingKey && !forceNewTab && typeof host?.id === 'string') { const inFlight = tabsRef.current.find(tab => tab.status === 'connecting' && tab.hostId === host.id); if (inFlight) { if (shouldActivateNewTab(settingsRef.current.values, tabsRef.current)) { requestShellFocus(inFlight.key); setActiveTab(inFlight.key); } return { connected:false, inflight:true }; } }
           const attemptId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/[x]/g, () => Math.floor(Math.random() * 16).toString(16));
           let key = existingKey; let activate = true;
           if (!key) {
@@ -12743,6 +13101,7 @@
           // Keep every pane's cache across a reconnect: each pane exports its old main-screen
           // history and seeds it into its replacement shell once the new session opens.
           // The terminal profile is frozen for the session's panes: splits inherit the first pane, a reconnect picks up the current settings.
+          if (key === activeTabRef.current) requestShellFocus(key);
           const terminalProfile = captureTerminalProfile();
           updateTab(key, { hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', attemptId, sessionId:null, error:null, rawError:null, errorCode:null, reason:null, done:false, terminalProfile });
           try {
@@ -12765,7 +13124,7 @@
             if (error.details?.retryable === true || ['PASSWORD_REQUIRED','PASSPHRASE_REQUIRED','PASSPHRASE_INVALID'].includes(code)) { setLogin({ host, kind:host.authType === 'password' ? 'password' : 'passphrase', get message() { return errorText(error) + t('。请重新输入后重试；不会改用其他身份。'); }, retry:true, remember, existingKey:key }); return { keepOpen:true, message:error.message, rawMessage:error.rawMessage }; }
             managerClose.current = false; setLogin(null); notify(() => t('连接失败：') + errorText(error), 'error'); return { keepOpen:false, message:error.message };
           }
-        }, [notify, reloadCatalog, removeTab, saveRemembered, updateTab]);
+        }, [notify, reloadCatalog, removeTab, requestShellFocus, saveRemembered, updateTab]);
         const startConnect = useCallback(async (host, existingKey = null, forceNewTab = false) => {
           if (!host || host.deletedAt) return;
           setDrawer(false); setPeek(false);
@@ -12856,7 +13215,7 @@
         const handlePaneCwd = useCallback(tabKey => { if (tabKey === activeTabRef.current) setPaneCwdTick(value => value + 1); }, []);
         const handlePaneReady = useCallback(tabKey => { if (tabKey === activeTabRef.current) setPaneCwdTick(value => value + 1); }, []);
         const onRunAllCommands = useCallback(async (command, chosenTargets) => {
-          const targets = checkedCommandTargets(tabsRef.current, chosenTargets);
+          const targets = checkedCommandTargets(tabsRef.current.map(tab => ({ ...tab, environment:envName(marks[tab.hostId]) })), chosenTargets);
           if (!targets.length) return { results:[] };
           const results = await Promise.all(targets.map(async ({ sessionId, label, detail, terminalId }) => {
             const body = { sessionId, command };
@@ -12867,7 +13226,7 @@
             } catch (error) { return { sessionId, label, detail, ok:false, error:error.message || String(error) }; }
           }));
           return { results };
-        }, [api]);
+        }, [api, marks]);
         useEffect(() => { if (boot.phase !== 'ready') return; const onKey = event => { if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey) return; const dir = event.key === 'ArrowLeft' ? 'left' : event.key === 'ArrowRight' ? 'right' : event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down' : null; if (!dir) return; const tab = tabsRef.current.find(item => item.key === activeTabRef.current); if (!tab || tab.status !== 'connected') return; const ids = paneNodeIds(normalizePaneLayout(tab.paneLayout, 'primary')); if (ids.length < 2) return; const rects = []; for (const id of ids) { const el = document.querySelector('[data-pane-id="' + id + '"]'); if (!el) continue; const rect = el.getBoundingClientRect(); if (rect.width > 0 && rect.height > 0) rects.push({ id, left:rect.left, top:rect.top, width:rect.width, height:rect.height }); } const next = nearestPaneInDirection(rects, activePaneOf(tab), dir); if (!next) return; event.preventDefault(); event.stopPropagation(); focusPane(tab.key, next); requestAnimationFrame(() => { const root = document.querySelector('[data-pane-id="' + next + '"]'); const capture = root && root.querySelector('.xd-term-capture'); try { capture && capture.focus({ preventScroll:true }); } catch {} }); }; window.addEventListener('keydown', onKey, true); return () => window.removeEventListener('keydown', onKey, true); }, [boot.phase, focusPane]);
         const paneActions = { splitPane, focusPane, closePane, setRatio:setPaneRatio, equalize:equalizePanes, movePane, toggleMax:togglePaneMax, shellExit:handlePaneShellExit, paneCwd:handlePaneCwd, paneReady:handlePaneReady, reconnect:reconnectTab };
         const closeTab = tab => {
@@ -12896,6 +13255,19 @@
         const activePane = activeSession && activePaneOf(activeSession);
         const screen = activePane === 'primary' ? activeSession?.screenCache : activeSession?.paneCaches?.[activePane];
         const em = screen?.channel?.emulator;
+        // Consume a click only when the selected pane has a writable Shell, not on SSH handshake.
+        const focusPending = shellFocus && shellFocus.key === activeTab && activeSession && isActiveSession(activeSession);
+        React.useLayoutEffect(() => {
+          if (shellFocus && !focusPending) setShellFocus(null);
+        }, [shellFocus, focusPending]);
+        const onInputReady = useCallback(input => {
+          if (!focusPending || shellFocus.key !== activeTabRef.current || (managerOpen && managerClose.current)) return;
+          setShellFocus(null);
+          const current = document.activeElement;
+          if (current !== shellFocus.origin && current !== document.body) return;
+          if (!input?.getClientRects().length || document.querySelector('dialog[open],[aria-modal=true]:not([hidden])')) return;
+          input.focus({ preventScroll:true });
+        }, [focusPending, shellFocus, managerOpen]);
         const settingsReturnRef = useRef(null);
 
         const openSettings = (group = "general", trigger) => { const active = trigger || (document.activeElement && document.activeElement.tagName !== "BODY" ? document.activeElement : null); settingsReturnRef.current = active || settingsButtonRef.current; setSettingsGroup(group); setSettingsOpen(true); };
@@ -12949,11 +13321,12 @@
         const splitReady = target && !splitSession && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) === 1;
         const terminalActions = h(React.Fragment, null,
           envName(mark) && h('span', { className:'qh-env', 'data-env':mark.env }, envName(mark)),
+          activeSession && activeSession.status !== 'empty' && iconButton('search', t('查找终端输出') + ' · Ctrl+Shift+F / ⌘F', () => focusedScreen()?.controls?.openFind(), { 'data-action':'find-terminal', onMouseDown:event => event.preventDefault() }),
           splitReady && iconButton('splitRight', t('向右拆分分屏'), () => splitPane(activeKey, activePane, 'row'), { 'data-pane-action':'split-right' }),
           splitReady && iconButton('splitDown', t('向下拆分分屏'), () => splitPane(activeKey, activePane, 'col'), { 'data-pane-action':'split-down' }),
           iconButton(terminalFullscreen ? 'restore' : 'maximize', terminalFullscreen ? t('退出终端全屏') : t('终端全屏'), toggleTerminalFullscreen));
         const terminalZone = h(Zone, { block:'terminal', title:activeSession ? tabLabel(activeSession) : t('主会话'), subtitle:endpoint(activeSession), ariaLabel:t('中央：终端与命令输入'), icon:actionIcon('commands'), className:'sd-terminal', actions:terminalActions },
-          window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, activeSession: splitSession, settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, settings: tabTerminalSettings(activeSession), notify, commandInsert, maximize: paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
+          window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, onInputReady, settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, activeSession: splitSession, settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, settings: tabTerminalSettings(activeSession), notify, commandInsert, onInputReady, fullscreen:terminalFullscreen, maximize: !terminalFullscreen && paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
         const toolButtons = TOOLS.map(tool => {
           const selected = plan.showTool && activeTool.id === tool.id;
           const badge = tool.id === 'transfers' && taskCount > 0;
@@ -13015,7 +13388,7 @@
                 iconButton('settings', t('选项中心'), event => openSettings('general', event.currentTarget), { ref:settingsButtonRef }),
                 iconButton('more', t('更多操作'), () => setPopover(popover ? null : 'sd-layout-panel'), { 'aria-expanded':!!popover, 'aria-controls':keyboardHelp ? 'sd-keyboard-help' : 'sd-layout-panel' })),
             popover ? h("div", { className: "sd-floating" },
-              keyboardHelp ? h("section", { id: "sd-keyboard-help", className: "sd-key-help", role: "region", "aria-label": t("键盘操作帮助") }, h("h2", null, t("键盘操作")), h("ul", null, h("li", null, t("Tab / Shift+Tab：在当前界面内按顺序移动到下一个或上一个控件，Enter 或空格触发按钮。")), h("li", null, t("在连接搜索框选中主机后按 Enter 发起连接；首次连接核对中按 Tab 到“核对无误，信任并连接”，再按 Enter。")), h("li", null, t("Ctrl+Shift+K 打开命令面板；Alt+Shift+R 切换服务器，Alt+Shift+T 切换工具。")), h("li", null, t("Ctrl+Shift+Enter 切换终端全屏。方向键调整分隔条，双击或按 Enter 恢复默认。")), h("li", null, t("在选项中心或存储管理中按 Esc 关闭；关闭后焦点回到打开它的按钮。终端捕获键盘时，普通 Tab / Shift+Tab 会发送给远端 Shell（补全 / 反向补全）；按 F6 释放键盘捕获，不向远端发送输入，下一次 Tab 可到命令输入和后续控件。")))) : null,
+              keyboardHelp ? h("section", { id: "sd-keyboard-help", className: "sd-key-help", role: "region", "aria-label": t("键盘操作帮助") }, h("h2", null, t("键盘操作")), h("ul", null, h("li", null, t("Tab / Shift+Tab：在当前界面内按顺序移动到下一个或上一个控件，Enter 或空格触发按钮。")), h("li", null, t("在连接搜索框选中主机后按 Enter 发起连接；首次连接核对中按 Tab 到“核对无误，信任并连接”，再按 Enter。")), h("li", null, t("Ctrl+Shift+K 打开命令面板；Alt+Shift+R 切换服务器，Alt+Shift+T 切换工具。")), h("li", null, t("Ctrl+Shift+F（Mac：⌘F）查找终端输出；Enter / F3 向前查找更早输出，加 Shift 反向，Esc 关闭。")), h("li", null, t("Ctrl+Shift+Enter 切换终端全屏。方向键调整分隔条，双击或按 Enter 恢复默认。")), h("li", null, t("在选项中心或存储管理中按 Esc 关闭；关闭后焦点回到打开它的按钮。终端捕获键盘时，普通 Tab / Shift+Tab 会发送给远端 Shell（补全 / 反向补全）；按 F6 释放键盘捕获，不向远端发送输入，下一次 Tab 可到命令输入和后续控件。")))) : null,
               layoutPanel ? layoutControls : null
             ) : null),
             notices.important.length ? h("div", { className: "sd-banner sd-recovery-banner", role: "status" }, notices.important.map(w => hostMessage(w.message)).join("；")) : null,
@@ -13072,7 +13445,7 @@
           return ctx.layout.panelInfo.subscribe(() => { const active = ctx.layout.panelInfo.getSnapshot().activePanelId; if (active === PANEL_ID) { previous = active; try { window.localStorage.setItem("shelldock.activePanel.v1", "1"); } catch {} return; } if (previous === PANEL_ID && active !== PANEL_ID) { try { window.localStorage.removeItem("shelldock.activePanel.v1"); } catch {} } previous = active; });
         }, "shelldock: remember active panel");
       }
-      return { inject: ["slots", "layout"], apply, __test: { PANEL_ID, DEFAULT_SETTINGS, DEFAULT_LAYOUT, SETTINGS_META, TOOLS, clamp, isActiveSession, shouldActivateNewTab, evaluateClose, normalizeBootstrap, recoveryNotices, readDismissedSettings, rememberDismissedSettings, reorderTabs, tabLabel, endpoint, commandTargetsFor, checkedCommandTargets, tabPresentation, quickEntries, hostMatches, searchTokens, sessionSearchMatches, sanitizeLayout, solveLayout, DOCK_STRIP_WIDTH, normalizePaneLayout, paneNodeIds, countPaneLeaves, activePaneOf, splitPaneLayout, removePaneLeaf, updateSplitLayout, equalizePaneLayout, movePaneLayout, paneMinimumExtent, nearestPaneInDirection } };
+      return { inject: ["slots", "layout"], apply, __test: { browserFullscreen, PANEL_ID, DEFAULT_SETTINGS, DEFAULT_LAYOUT, SETTINGS_META, TOOLS, clamp, isActiveSession, shouldActivateNewTab, evaluateClose, normalizeBootstrap, recoveryNotices, readDismissedSettings, rememberDismissedSettings, reorderTabs, tabLabel, endpoint, commandTargetsFor, checkedCommandTargets, tabPresentation, quickEntries, hostMatches, searchTokens, sessionSearchMatches, sanitizeLayout, solveLayout, DOCK_STRIP_WIDTH, normalizePaneLayout, paneNodeIds, countPaneLeaves, activePaneOf, splitPaneLayout, removePaneLeaf, updateSplitLayout, equalizePaneLayout, movePaneLayout, paneMinimumExtent, nearestPaneInDirection } };
     },
   });
 })();

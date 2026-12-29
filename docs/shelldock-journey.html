@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#061118">
-<meta name="description" content="ShellDock 远港 · 2026-12-29。Stage 01–03 约定范围 81/81；04.1–04.7 已按修订范围交付，原始 24/30、EXT-01 独立 6/6。Stage 05 修订范围已交付，原始 18/21、LINK-01R 独立 6/6。Stage 06 已有分屏、重连历史和显示偏好，布局改为 Quiet Harbor 2.0。下一站 07.1 查找与日志阅读。新版 Stage 07–15 采用三版路线；查看只读，编辑只用外部编辑器。全仓 139 项需求，桌面成品签收 0/421。">
+<meta name="description" content="ShellDock 远港 · 2026-12-29。Stage 01–03 约定范围 81/81；04.1–04.7 已按修订范围交付，原始 24/30、EXT-01 独立 6/6。Stage 05 修订范围已交付，原始 18/21、LINK-01R 独立 6/6。Stage 06 已有分屏、重连历史和显示偏好，布局改为 Quiet Harbor 2.0。07.1 已实现分屏查找和日志阅读，下一批 07.2 命令草稿与本机历史。新版 Stage 07–15 采用三版路线；查看只读，编辑只用外部编辑器。全仓 139 项需求，桌面成品签收 0/421。">
 <title>ShellDock 开发旅程 · 15 站航线与交付状态（2026-12-29）</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%2363ead0%22%2F%3E%3Cpath%20d%3D%22M20%207.5v6%22%20stroke%3D%22%2305262d%22%20stroke-width%3D%222.1%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M22%2011.2L30.2%2024.5H22V11.2ZM18%2014.8V24.5H11.4L18%2014.8Z%22%20fill%3D%22%2305262d%22%2F%3E%3Cpath%20d%3D%22M9.4%2027.2h21.2l-2.8%204.6H13.1l-3.7-4.6Z%22%20fill%3D%22%2305262d%22%2F%3E%3C%2Fsvg%3E">
 <style>
@@ -1082,7 +1082,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     <div class="hero-copy">
       <p class="hero-kicker"><span>QUIET HARBOR 2.0</span><span class="sep"></span><span class="cn">远港 · 产品路线</span></p>
       <h1 id="heroTitle">从一行日志，<br>到<span class="hl">一次安全的修改。</span></h1>
-      <p class="hero-lead"><strong>下一站 · 07.1 终端查找。</strong>在多个分屏间追踪问题，找到对应文件。查看只读，修改交给电脑上的外部编辑器。</p>
+      <p class="hero-lead"><strong>07.1 · 分屏查找已实现。</strong>翻阅旧日志时，新输出不打断阅读。下一批 07.2：按主机查历史，按分屏留草稿。</p>
       <div class="journey-links"><a href="#stage-07">演示终端查找 ↓</a><a href="#stage-09">查看与编辑 ↓</a><a href="#delivery">交付明细 ↓</a></div>
     </div>
     <aside class="baseline-card" aria-label="当前交付与验收基线">
@@ -1099,7 +1099,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
       </div>
       <div class="baseline-stats">
         <div><strong>139</strong><span>项功能需求 · 421 条 AC</span></div>
-        <div><strong>433</strong><span>项 Node 测试通过 · 共 434 项，0 失败，1 项平台跳过</span></div>
+        <div><strong>452</strong><span>项 Node 测试通过 · 共 453 项，0 失败，1 项平台跳过</span></div>
         <div><strong>0 / 421</strong><span>真实 desktop 全量成品签收</span></div>
       </div>
     </aside>
@@ -1113,8 +1113,8 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     <div class="route" id="route"></div>
     <div class="route-legend" aria-label="阶段状态图例">
       <span class="lg delivered"><i></i>01–03 约定范围完成</span>
-      <span class="lg progress"><i></i>04–05 按修订范围交付 · 06 部分交付</span>
-      <span class="lg planned"><i></i>07–15 目标预演，非签收记录</span>
+      <span class="lg progress"><i></i>04–05 按修订范围交付 · 06–07 部分交付</span>
+      <span class="lg planned"><i></i>08–15 目标预演，非签收记录</span>
       <span class="lg-note"><a href="roadmap.md">版本与取舍</a>　<a href="release-gates.md">发布门槛</a></span>
     </div>
   </nav>
@@ -1169,7 +1169,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     </div>
   </section>
 
-  <!-- STATUS-DATA — 2026-12-29 · Quiet Harbor 2.0 / 07.1 计划。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
+  <!-- STATUS-DATA — 2026-12-29 · Quiet Harbor 2.0 / 07.1 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
   <section class="snapshot" id="delivery" aria-labelledby="snapshotTitle">
     <div class="snapshot-head">
       <h2 id="snapshotTitle">交付状态一览<small>DELIVERY SNAPSHOT · 源码侧与验收侧分开看</small></h2>
@@ -1187,14 +1187,15 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
           <li><strong>验证：</strong>3c0960e 语法检查通过，Node 433 通过、0 失败、1 跳过。未重跑插件浏览器套件或桌面全量验收。<a href="stage06-status.md">逐项状态与证据</a> · <a href="stage06-plan.md">历次交付</a></li>
         </ul>
       </article>
-      <article class="snap-card pending" aria-labelledby="snapNext">
-        <div class="snap-top"><span class="snap-stage">STAGE 07 · 终端体验与操作效率</span><span class="snap-badge">下一站 · 已规划</span></div>
-        <h3 id="snapNext">07.1 先查找当前分屏的输出，再复核全屏</h3>
+      <article class="snap-card progress" aria-labelledby="snapNext">
+        <div class="snap-top"><span class="snap-stage">STAGE 07 · 终端体验与操作效率</span><span class="snap-badge">07.1 · 已实现</span></div>
+        <h3 id="snapNext">分屏查找和日志阅读已通过回环验证</h3>
         <div class="snap-num"><b>2</b><span>项首批对照 · 6 条 AC，重排后本站 10 项 / 30 条</span></div>
         <ul>
-          <li><strong>TERM-02 · 新增：</strong>查找屏幕和回滚历史，逐屏高亮、计数、循环定位。切换焦点不串结果，关闭时还焦终端，同时补齐 SES-12.AC2 的查找联动。</li>
-          <li><strong>TERM-03 · 复核：</strong>已有终端全屏。重点检查 Vim 与断开状态下的 Esc、系统退出全屏、双窗口独立切换和分屏布局恢复。</li>
-          <li><strong>07.2–07.5：</strong>命令历史与草稿、字体与主题、补全与快捷键、终端兼容性。<a href="stage07-plan.md">分批验收</a> · <a href="release-gates.md">质量门槛</a></li>
+          <li><strong>TERM-02 · 查找：</strong>Ctrl+Shift+F（Mac ⌘F）带入选区，Enter / F3 找更早的命中，加 Shift 反向。两个分屏独立计数，追加 128 行仍停在原处。</li>
+          <li><strong>TERM-03 · 全屏：</strong>已验证双页面应用内全屏、Esc 分流与分屏还原。系统全屏、真实双窗口与 Vim 待验。</li>
+          <li><strong>前置复核：</strong>在线回退须确认具体快照；已选命令目标变化，整批停发。<a href="implementation.md">实测记录</a> · <a href="release-gates.md">发布门槛</a></li>
+          <li><strong>下一批 07.2：</strong>按分屏留草稿、按主机查历史，多行粘贴先预览。<a href="stage07-plan.md">分批验收</a></li>
         </ul>
       </article>
       <article class="snap-card delivered" aria-labelledby="snapLink">
@@ -1542,7 +1543,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
         <h4>运行日志 <small>分屏独立查找　·　Aa　全词</small></h4>
         <div class="duo">
           <div class="pane" data-focus="0 2"><div class="pane-bar"><b>A　timeout</b><small>3 / 27　↑ ↓</small></div>
-            <div data-show="0 1"><pre>14:02:10  GET  /orders<br>14:02:11  <mark>timeout</mark><br>14:02:12  retry  1/3<br>14:02:13  <em>connected</em></pre><span class="chip">↓ 还有 128 行新输出</span></div>
+            <div data-show="0 1"><pre>14:02:10  GET  /orders<br>14:02:11  <mark>timeout</mark><br>14:02:12  retry  1/3<br>14:02:13  <em>connected</em></pre><span class="chip">↓ 128 行新输出</span></div>
             <div data-show="2"><pre>14:05:20  GET  /orders<br>14:05:21  200  OK<br>14:05:22  <em>queue idle</em><br>14:05:23  <em>ready ▍</em></pre><span class="chip">已回到底部 · 跟随输出</span></div>
           </div>
           <div class="pane" data-focus="1"><div class="pane-bar"><b>B　worker</b><small>1 / 4　↑ ↓</small></div><pre>14:02:07  <mark>worker</mark>-02<br>14:02:08  task #42<br>14:02:10  loaded<br>14:02:11  <em>done</em></pre><span class="chip">4 处匹配</span></div>
@@ -2418,7 +2419,7 @@ window.STAGES = [
         "title": "分屏上下文联动",
         "pri": "M2",
         "ac": 3,
-        "state": "部分实现 · 缺分屏查找与计数",
+        "state": "07.1 已补分屏查找与计数",
         "stateClass": "progress"
       },
       {
@@ -2443,18 +2444,18 @@ window.STAGES = [
     "status": "progress",
     "statusLabel": "已有交付 · 布局改版",
     "statusShort": "已有交付",
-    "statusText": "Stage 06 · 原始 13 项 / 39 条 AC。响应式布局替代五落位和四预设；焦点分屏查找待补，不计作 39/39。",
+    "statusText": "Stage 06 · 原始 13 项 / 39 条 AC。响应式布局替代五落位和四预设；分屏查找已在 07.1 补齐，不计作 39/39。",
     "afterLabel": "当前工作台 · Quiet Harbor 2.0",
-    "reqNote": "保留原始标题和条数。状态表示当前实现，不是逐条签收。WS-03–06 按新版布局说明；SES-12.AC2 的查找计数留到 07.1。详见第六站状态表。",
+    "reqNote": "保留原始标题和条数。状态表示当前实现，不是逐条签收。WS-03–06 按新版布局说明；SES-12.AC2 的查找计数已在 07.1 回环验证。详见第六站状态表。",
     "nav": "会话分屏"
   },
   {
     "short": "终端体验与操作效率",
     "headline": "在滚动的日志里找到出错的那一行。",
     "problem": "日志还在刷屏。翻到一半切去另一个分屏，原来的位置和匹配数都不能丢。",
-    "after": "07.1 在当前分屏查找屏幕和回滚历史。向上翻阅时保留阅读位置，点新输出提示再回到底部。",
+    "after": "点击会话标签，光标回到上次使用的分屏，Shell 就绪即可输入。查找覆盖屏幕和回滚历史，上翻时保留阅读位置，点新输出提示回到底部。",
     "gains": [
-      "07.1 逐屏计数、循环定位、大小写与全词；复核全屏退出和焦点。",
+      "07.1 已实现逐屏计数、循环定位、大小写与全词；系统全屏待验。",
       "07.2 历史按主机隔离，默认只填入；多行先预览，远端历史默认关闭。",
       "07.3–07.5 字体配色、快捷键、输入框补全与中文输入、长时间输出测试。"
     ],
@@ -2485,14 +2486,14 @@ window.STAGES = [
         "title": "终端查找",
         "pri": "M2",
         "ac": 3,
-        "state": "07.1 · 新增"
+        "state": "07.1 · 回环已验证"
       },
       {
         "id": "TERM-03",
         "title": "终端全屏模式",
         "pri": "M2",
         "ac": 3,
-        "state": "07.1 · 复核全屏"
+        "state": "07.1 · 应用全屏已验，桌面待验"
       },
       {
         "id": "TERM-04",
@@ -2553,11 +2554,11 @@ window.STAGES = [
     ],
     "itemCount": 10,
     "acCount": 30,
-    "status": "planned",
-    "statusLabel": "下一站 · 07.1",
-    "statusShort": "下一站",
-    "statusText": "全屏和多分屏已有基础。先复核恢复、命令目标与终端稳定性，再补查找。",
-    "afterLabel": "计划中的体验",
+    "status": "progress",
+    "statusLabel": "07.1 已实现 · 下一批 07.2",
+    "statusShort": "进行中",
+    "statusText": "分屏查找与日志阅读已通过隔离验证，桌面全屏待验。下一批做命令草稿和本机历史。",
+    "afterLabel": "当前体验",
     "reqNote": "下列为重新归组的原始编号、优先级与条数，含调整或暂缓项，不代表本阶段承诺或签收。",
     "nav": "终端效率"
   },
@@ -3764,7 +3765,7 @@ window.STAGES = [
   buildRoute();
   updateTourUI();
   const initial = readHash();
-  setStage(initial ?? 6, { fromHash: true }); // 默认展示下一站，保留交付历史与各站直达链接。
+  setStage(initial ?? 6, { fromHash: true }); // 默认展示正在开发的第七站。
 
   // Tiny read-only handle for verification and deep-link testing.
   window.ShellDockJourney = Object.freeze({

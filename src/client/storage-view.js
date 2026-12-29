@@ -8,6 +8,19 @@
 
 import { getLanguage, hostMessage, t } from './i18n.js'
 
+const local = (zh, en) => getLanguage() === 'en' ? en : zh
+function issueLabel(issue) {
+  if (issue === 'BACKUP_INCOMPATIBLE') return local('版本不兼容', 'Incompatible version')
+  if (issue === 'BACKUP_HASH_MISMATCH') return local('摘要不符', 'Digest mismatch')
+  if (issue === 'BACKUP_NOT_FOUND') return local('文件缺失', 'Missing file')
+  if (issue === 'BACKUP_INVALID') return local('损坏或不可读', 'Damaged or unreadable')
+  return hostMessage(issue || '') || t('校验失败')
+}
+
+function backupLabel(row) {
+  return [formatTime(row.createdAt), row.fileName, shortHash(row.sha256)].join(' · ')
+}
+
 function errorText(error) { return error?.rawMessage ? hostMessage(error.rawMessage) : error?.message || String(error) }
 function errorState(error) { return error?.rawMessage ? { rawMessage: error.rawMessage } : errorText(error) }
 function formatBytes(n) {
@@ -155,21 +168,26 @@ export function StoragePanel({ h, R, api, notify, confirmed }) {
   }
 
   async function restore(kind) {
-    let body
-    let label
-    if (kind === 'latest') { body = { latest: true }; label = t('最新有效备份') } else {
-      if (!selectedBackupId) { setError({ get message() { return t('请先选择要恢复的备份') } }); return }
-      body = { backupId: selectedBackupId }
-      label = selectedBackupId
-    }
-    const ok = await confirmAction(confirmed, t('恢复备份'), t('将关闭并重开本地存储，并从「{0}」恢复。备份创建后的本地数据改动会被回滚，恢复期间请勿操作其他页面。确认继续？', label))
-    if (!ok) return
     await act('restore', async () => {
+      // Confirm a concrete point, not a mutable “latest” alias.
+      const rows = kind === 'latest' ? (await api('/storage/status')).status.backups : backups
+      const target = kind === 'latest' ? rows.find(row => row.verified) : selected
+      if (!target?.verified) throw new Error(local('没有校验通过的备份，主库未改动', 'No valid backup. Nothing was restored.'))
+      const warnings = []
+      if (kind === 'latest' && rows[0] !== target) {
+        const rejected = rows.slice(0, rows.indexOf(target)).map(row => row.fileName + ' · ' + issueLabel(row.issue))
+        warnings.push(local('以下较新的备份不可用，确认后将恢复更早版本：', 'Newer backups are unavailable. Confirm to use an older version: ') + rejected.join('; '))
+      }
+      if (target.registered === false) warnings.push(local('此文件未登记，仅核验结构，时间为文件修改时间。请先核实来源。', 'Unregistered file. Only structure verified; time is file modification time. Check the source first.'))
+      const label = backupLabel(target)
+      warnings.push(t('将关闭并重开本地存储，并从「{0}」恢复。备份创建后的本地数据改动会被回滚，恢复期间请勿操作其他页面。确认继续？', label))
+      if (!await confirmAction(confirmed, t('恢复备份'), warnings.join('\n'))) return
+      const body = { backupId: target.id, expectedSha256: target.sha256 }
       const res = await api('/storage/restore', { method: 'POST', body })
       setVerifyReport(null)
       setEnforceReport(null)
       await reload(true)
-      notifyUser(notify, t('已从备份恢复并重开存储') + (res.restored && res.restored.previousQuarantine ? t('；原主库已隔离保留') : ''), '')
+      notifyUser(notify, t('已从备份恢复并重开存储') + ' · ' + label + (res.restored && res.restored.previousQuarantine ? t('；原主库已隔离保留') : ''), '')
     })
   }
 
@@ -265,6 +283,10 @@ export function StoragePanel({ h, R, api, notify, confirmed }) {
   const selected = backups.find(b => b.id === selectedBackupId) || null
   children.push(h('section', { className: 'xd-result', key: 'backups' },
     h('div', { className: 'xd-result-head' }, h('strong', null, t('备份、校验与恢复')), h('span', { className: 'xd-dim' }, t('{0} 份备份', backups.length))),
+    h('div', { className: 'xd-dim' }, local('备份文件实际占盘：', 'Backup files on disk: ') + formatBytes(usage.backupFileBytes) + local('。相同业务数据仍可能生成新快照。', '. Unchanged data can still create a new snapshot.')),
+    backups.some(b => b.registered === false) ? h('div', { className: 'xd-hint' }, local(
+      '未登记文件仅核验结构，所示为文件修改时间。恢复旧库后新建备份会改变最新恢复点，请按具体文件选择。',
+      'Unregistered files show modification time and are only structurally checked. A backup after rollback changes the latest point. Select a specific file.')) : null,
     h('div', { className: 'xd-toolbar' },
       h('div', { className: 'xd-storage-actions' },
         h('button', { type: 'button', className: 'sd-btn primary', disabled: disabled || !capabilities.backups, onClick: createBackup }, t('创建备份')),
@@ -272,8 +294,8 @@ export function StoragePanel({ h, R, api, notify, confirmed }) {
         h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !capabilities.verify, onClick: verifyAll }, t('校验整体完整性')),
       ),
       h('div', { className: 'xd-storage-actions' },
-        h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !selected || !restoreInfo.supported, onClick: () => restore('selected') }, t('恢复所选备份')),
-        h('button', { type: 'button', className: 'sd-btn danger', disabled: disabled || !restoreInfo.supported || !backups.length, onClick: () => restore('latest') }, t('恢复最新有效备份')),
+        h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !selected?.verified || !restoreInfo.supported, onClick: () => restore('selected') }, t('恢复所选备份')),
+        h('button', { type: 'button', className: 'sd-btn danger', disabled: disabled || !restoreInfo.supported || !backups.some(b => b.verified), onClick: () => restore('latest') }, t('恢复最新有效备份')),
       ),
     ),
     restoreInfo.supported ? null : h('div', { className: 'xd-hint' }, t('当前运行方式不支持在线恢复（{0}）；可先创建并校验备份，由宿主停止服务后手工恢复。', hostMessage(restoreInfo.reason || '') || 'RESTORE_UNAVAILABLE')),
@@ -283,7 +305,8 @@ export function StoragePanel({ h, R, api, notify, confirmed }) {
         h('td', null, h('input', { type: 'radio', name: 'xd-storage-backup', checked: selectedBackupId === b.id, disabled: busy !== '', onChange: () => setSelectedBackupId(b.id), 'aria-label': t('选择备份 {0}', b.fileName) })),
         h('td', null, formatTime(b.createdAt)),
         h('td', null, formatBytes(b.size)),
-        h('td', null, b.verified ? t('有效') : t('校验失败')),
+        h('td', null, b.registered === false ? local('未登记 · ', 'Unregistered · ') : null,
+          b.verified ? (b.registered === false ? local('结构有效', 'Structure valid') : t('有效')) : issueLabel(b.issue)),
         h('td', null, h('span', { title: b.sha256 || '' }, shortHash(b.sha256))),
         h('td', null, b.fileName || '—'),
       ))),
@@ -292,9 +315,9 @@ export function StoragePanel({ h, R, api, notify, confirmed }) {
       (verifyReport.target === 'backup'
         ? t('备份校验：{0}{1}{2} · 与备份记录一致：{3}', verifyOk ? t('通过') : t('未通过'),
           verifyReport.result?.fileName ? ' · ' + verifyReport.result.fileName : '', verifyOk ? '' : ' · ' + (hostMessage(verifyReport.result?.reason || '') || t('校验失败')),
-          verifyReport.result?.matchesRecord ? t('是') : t('否'))
+          verifyReport.result?.matchesRecord === null ? local('未登记', 'Unregistered') : verifyReport.result?.matchesRecord ? t('是') : t('否'))
         : t('整体校验：{0}', verifyOk ? t('通过') : t('未通过（{0} 项异常）', verifyReport.result?.errors?.length || 0)) + (verifyReport.result && verifyReport.result.checked ? ' · ' + Object.keys(verifyReport.result.checked).map(k => k + ' ' + verifyReport.result.checked[k]).join(' · ') : '')),
-      !verifyOk && verifyReport.result && Array.isArray(verifyReport.result.errors) && verifyReport.result.errors.length ? h('ul', null, verifyReport.result.errors.map((item, index) => h('li', { key: index }, (item.scope || '?') + (item.fileName ? ' · ' + item.fileName : '') + (item.id ? ' · ' + String(item.id).slice(0, 24) : '') + t('：{0}', hostMessage(item.reason || '') || t('校验失败'))))) : null,
+      !verifyOk && verifyReport.result && Array.isArray(verifyReport.result.errors) && verifyReport.result.errors.length ? h('ul', null, verifyReport.result.errors.map((item, index) => h('li', { key: index }, (item.scope || '?') + (item.fileName ? ' · ' + item.fileName : '') + (item.id ? ' · ' + String(item.id).slice(0, 24) : '') + t('：{0}', issueLabel(item.reason))))) : null,
     ) : null,
   ))
 

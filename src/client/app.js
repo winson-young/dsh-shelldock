@@ -78,6 +78,30 @@
         return { ask: false, behavior: "none", targetIds: [] };
       }
       // Local overrides belong to this window, never to the stored wide layout.
+      // One controller per mounted workbench. Never release another owner’s fullscreen.
+      function browserFullscreen(doc) {
+        let owner = null;
+        async function enter() {
+          const element = doc.documentElement;
+          if (doc.fullscreenElement || !element.requestFullscreen || owner) return;
+          const request = owner = { element };
+          try {
+            await element.requestFullscreen();
+            // The user may have toggled back or closed the panel during the request.
+            if (!owner && doc.fullscreenElement === element) await doc.exitFullscreen?.();
+          } catch {
+            if (owner === request) owner = null; // application-only mode remains usable
+          }
+        }
+        async function exit() {
+          const previous = owner;
+          owner = null;
+          if (!previous || previous.element !== doc.fullscreenElement) return;
+          try { await doc.exitFullscreen?.(); } catch {}
+        }
+        return { enter, exit };
+      }
+
       function solveLayout(layout, width, height, view = {}) {
         const mode = width >= 1280 ? 'wide' : width >= 960 ? 'regular' : width >= 640 ? 'compact' : 'single';
         const drawer = width < 960;
@@ -715,7 +739,8 @@
         const current = new Map(commandTargetsFor(tabs).map(target => [target.sessionId, target]));
         return chosen.map(item => {
           const live = current.get(item.sessionId);
-          if (!live || live.blocked || live.paneId !== item.paneId || live.terminalId !== item.terminalId) {
+          if (!live || live.blocked || item.blocked || live.paneId !== item.paneId || live.terminalId !== item.terminalId ||
+                live.label !== item.label || live.detail !== item.detail) {
             throw new Error(t('执行目标已变化，请重新选择会话。'));
           }
           current.delete(item.sessionId);
@@ -816,7 +841,7 @@
         }
         return best;
       }
-      function PaneWorkspace({ h, R, tab, api, settings, notify, commandInsert, maximize, actions }) {
+      function PaneWorkspace({ h, R, tab, api, settings, notify, commandInsert, onInputReady, maximize, fullscreen, actions }) {
         const layout = normalizePaneLayout(tab.paneLayout, 'primary'); const ids = paneNodeIds(layout);
         const activeId = ids.includes(tab.activePaneId) ? tab.activePaneId : ids[0];
         const label = tabLabel(tab);
@@ -859,19 +884,19 @@
         };
         const renderPane = (paneId, grow) => {
           const cache = cacheFor(paneId); const focused = paneId === activeId; const index = ids.indexOf(paneId) + 1; const paneSession = { ...tab, screenCache:cache, paneId };
-          return h('div', { key:paneId, className:'sd-pane' + (ids.length === 1 ? ' sd-pane-single' : '') + (focused ? ' sd-pane-focused' : ''), 'data-pane-id':paneId, 'data-focused':String(focused), 'data-max-hidden': maximize && !focused ? 'true' : undefined, role:'group', 'aria-label':t('分屏 ') + index + ' · ' + label + (focused ? t(' · 焦点') : ''), style:{ flex:grow + ' 1 0%' }, onPointerDownCapture:() => { if (!focused) actions.focusPane(tab.key, paneId); } },
+          return h('div', { key:paneId, className:'sd-pane' + (ids.length === 1 ? ' sd-pane-single' : '') + (focused ? ' sd-pane-focused' : ''), 'data-pane-id':paneId, 'data-focused':String(focused), 'data-max-hidden': maximize && !focused ? 'true' : undefined, role:'group', 'aria-label':t('分屏 ') + index + ' · ' + label + (focused ? t(' · 焦点') : ''), style:{ flex:grow + ' 1 0%' }, onFocusCapture:() => { if (!focused) actions.focusPane(tab.key, paneId); }, onPointerDownCapture:() => { if (!focused) actions.focusPane(tab.key, paneId); } },
             ids.length > 1 && h('div', { className:'sd-pane-head' },
               h('span', { className:'sd-pane-drag-handle', 'data-pane-drag':paneId, title:t('拖动到另一分屏的左/右/上/下方重排'), role:'button', 'aria-label':t('拖动分屏 ') + (index) + t(' 重新排列'), tabIndex:-1, onPointerDown:ev => startMove(ev, paneId) }, '⋮⋮'),
               h('span', { className:'sd-pane-label' }, t('分屏 ') + index + (focused ? t(' · 焦点') : '')),
               h('span', { className:'sd-pane-head-spacer' }),
               h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'split-right', 'aria-label':t('向右拆分分屏'), title:t('向右拆分分屏'), disabled:tab.status !== 'connected' || !tab.sessionId, onClick:() => actions.splitPane(tab.key, paneId, 'row') }, actionIcon('splitRight')),
               h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'split-down', 'aria-label':t('向下拆分分屏'), title:t('向下拆分分屏'), disabled:tab.status !== 'connected' || !tab.sessionId, onClick:() => actions.splitPane(tab.key, paneId, 'col') }, actionIcon('splitDown')),
-              ids.length > 1 ? h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'maximize', 'aria-pressed':Boolean(maximize), 'aria-label':maximize ? t('还原分屏') : t('放大当前分屏'), title:maximize ? t('还原分屏布局') : t('放大当前分屏'), onClick:() => actions.toggleMax(tab.key) }, actionIcon(maximize ? 'restore' : 'maximize')) : null,
+              ids.length > 1 && !fullscreen ? h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'maximize', 'aria-pressed':Boolean(maximize), 'aria-label':maximize ? t('还原分屏') : t('放大当前分屏'), title:maximize ? t('还原分屏布局') : t('放大当前分屏'), onClick:() => actions.toggleMax(tab.key) }, actionIcon(maximize ? 'restore' : 'maximize')) : null,
               ids.length > 1 ? h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'equalize', 'aria-label':t('平均分配所有分屏'), title:t('平均分配所有分屏'), onClick:() => actions.equalize(tab.key) }, actionIcon('equalize')) : null,
               h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'close-pane', 'aria-label':ids.length > 1 ? t('关闭当前分屏') : t('关闭会话'), title:ids.length > 1 ? t('关闭当前分屏') : t('关闭会话'), onClick:() => actions.closePane(tab.key, paneId) }, actionIcon('close'))
             ),
             h('div', { className:'sd-pane-body' },
-              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), onCwd:path => actions.paneCwd(tab.key, paneId, path), onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
+              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), onCwd:path => actions.paneCwd(tab.key, paneId, path), onInputReady:focused ? onInputReady : null, onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
             ),
             drag && drag.target && drag.target.paneId === paneId ? h('div', { className:'sd-pane-drop sd-pane-drop-' + drag.target.side, 'data-pane-drop':drag.target.side, 'aria-hidden':true }, h('span', null, t('放到此处 · ') + t(PANE_DIRECTIONS[drag.target.side]))) : null
           );
@@ -956,7 +981,7 @@
           const index = buttons.indexOf(event.target); if (index < 0) return;
           event.preventDefault();
           const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
-          buttons[next].focus(); buttons[next].click();
+          buttons[next].focus(); onSelect(tabs[next], false);
         } }, [tabs.map(tab => {
           const presentation = tabPresentation(tab); const label = tabLabel(tab); const selected = tab.key === activeTab; const dropClass = drop?.key === tab.key ? ' sd-drop-' + drop.edge : '';
           const closeLabel = t('关闭会话标签');
@@ -1122,8 +1147,24 @@
         const persistLayout = useCallback(async () => { if (layoutInFlight.current) return; layoutInFlight.current = true; try { while (true) { const gen = layoutGen.current; const next = layoutRef.current; try { const res = await api("/layout", { method: "POST", body: { layout: next.value, baseRevision: revisionRef.current } }); committedLayout.current = { value: res.layout.value, revision: res.layout.revision }; revisionRef.current = res.layout.revision; if (layoutGen.current === gen) { layoutDirty.current = false; layoutRef.current = committedLayout.current; setLayoutState({ value: res.layout.value, revision: res.layout.revision, warnings: [] }); setSaveState("saved"); break; } } catch (error) { layoutGen.current += 1; layoutDirty.current = false; layoutRef.current = committedLayout.current; setLayoutState(committedLayout.current); setSaveState("error"); await refreshFromStore(); if (!layoutDirty.current) layoutRef.current = committedLayout.current; notify(() => t("布局未保存：") + errorText(error) + t("。已恢复最近一次提交的尺寸。"), "error"); break; } } } finally { layoutInFlight.current = false; } }, [notify, refreshFromStore]);
         const updateLayout = useCallback(nextOrFn => { const value = typeof nextOrFn === "function" ? nextOrFn(layoutRef.current.value) : nextOrFn; const clean = sanitizeLayout(value); layoutGen.current += 1; layoutDirty.current = true; layoutRef.current = { ...layoutRef.current, ...committedLayout.current, value: clean }; setLayoutState(prev => ({ ...prev, value: clean })); setSaveState("saving"); clearTimeout(layoutTimer.current); layoutTimer.current = setTimeout(() => { layoutTimer.current = null; persistLayout(); }, 320); }, [persistLayout]);
         const resetKey = key => updateLayout(prev => ({ ...prev, [key]: DEFAULT_LAYOUT[key] }));
-        const exitBrowserFullscreen = () => { try { if (document.fullscreenElement) { const pending = document.exitFullscreen?.(); pending?.catch?.(() => {}); } } catch {} };
-        const toggleTerminalFullscreen = () => { const next = !terminalFullscreen; setTerminalFullscreen(next); setDrawer(false); setPopover(null); try { if (next) { const pending = document.documentElement.requestFullscreen?.(); pending?.catch?.(() => {}); } else exitBrowserFullscreen(); } catch {} };
+        const systemFullscreen = React.useMemo(() => browserFullscreen(document), []);
+        const exitBrowserFullscreen = systemFullscreen.exit;
+        const toggleTerminalFullscreen = () => {
+          setTerminalFullscreen(!terminalFullscreen); setDrawer(false); setPopover(null);
+          if (terminalFullscreen) exitBrowserFullscreen(); else systemFullscreen.enter();
+        };
+        const focusedScreen = () => {
+          const tab = tabsRef.current.find(item => item.key === activeTabRef.current);
+          if (!tab) return null;
+          if (splitRef.current && rootRef.current?.querySelector('.sd-terminal-split')) {
+            if (document.activeElement?.closest?.('.sd-split-pane:last-child')) {
+              return tabsRef.current.find(item => item.key === splitRef.current)?.screenCache;
+            }
+            return tab.screenCache;
+          }
+          const pane = activePaneOf(tab);
+          return pane === 'primary' ? tab.screenCache : tab.paneCaches?.[pane];
+        };
         const activeKey = activeTab || '__blank__';
         const maximized = !terminalFullscreen && !!maxByTab[activeKey];
         const layout = layoutState.value;
@@ -1141,12 +1182,25 @@
           updateLayout(prev => ({ ...prev, activeTool:id, dockHidden:plan.mode === 'wide' ? false : prev.dockHidden }));
         };
         const toggleLeft = () => plan.drawer ? setDrawer(v => !v) : updateLayout(prev => ({ ...prev, leftHidden:!prev.leftHidden }));
-        const selectTab = tab => { setActiveTab(tab.key); setDrawer(false); if (plan.mode === 'single' || (plan.mode === 'compact' && !plan.showTerminal)) setPeek(false); };
+        const [shellFocus, setShellFocus] = useState(null);
+        const requestShellFocus = useCallback(key => setShellFocus({ key, origin:document.activeElement }), []);
+        const selectTab = (tab, focusShell = true) => {
+          if (focusShell && isActiveSession(tab)) requestShellFocus(tab.key);
+          else setShellFocus(null);
+          setActiveTab(tab.key); setDrawer(false);
+          if (plan.mode === 'single' || (plan.mode === 'compact' && !plan.showTerminal)) setPeek(false);
+        };
         const showPalette = () => { setPopover(null); setDrawer(false); setPalette(true); };
         const toggleMaximize = () => { if (terminalFullscreen) return; const key = activeTabRef.current || "__blank__"; setMaxByTab(prev => ({ ...prev, [key]: !prev[key] })); };
         const insertCommandToTerminal = text => { const clean = String(text ?? "").replace(/[\r\n]+/g, " ").trim(); if (!clean) return; if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); } const key = activeTabRef.current || "no-session"; const insertTab = tabsRef.current.find(tab => tab.key === key); const paneId = insertTab && insertTab.status !== 'empty' ? activePaneOf(insertTab) : 'primary'; setMaxByTab(prev => { if (!prev[key]) return prev; const next = { ...prev }; delete next[key]; return next; }); setCommandInsert({ key, paneId, text: clean, nonce: ++commandNonce.current }); if (!plan.showTerminal) setPeek(false); notify(() => t("已放入命令输入框，尚未发送。"), ""); };
         const resetAllLayout = () => { updateLayout({ ...DEFAULT_LAYOUT }); setMaxByTab({}); setDrawer(false); setPeek(false); setPopover(null); };
-        useEffect(() => { const onFs = () => { if (!document.fullscreenElement) setTerminalFullscreen(false); }; document.addEventListener("fullscreenchange", onFs); return () => document.removeEventListener("fullscreenchange", onFs); }, []);
+        useEffect(() => {
+          const onFs = () => {
+            if (!document.fullscreenElement) { exitBrowserFullscreen(); setTerminalFullscreen(false); }
+          };
+          document.addEventListener('fullscreenchange', onFs);
+          return () => { document.removeEventListener('fullscreenchange', onFs); exitBrowserFullscreen(); };
+        }, []);
         useEffect(() => {
           if (boot.phase !== "ready") return;
           const onKey = event => {
@@ -1157,9 +1211,28 @@
             if (event.key === 'Escape' && drawer && !event.target.matches?.('input[type=search]:not(:placeholder-shown)')) { event.preventDefault(); setDrawer(false); return; }
             const editable = event.target && typeof event.target.closest === "function" && event.target.closest("input,textarea,select,[contenteditable='true']");
             if (welcome) return;
+            const pane = focusedScreen();
+            const controls = pane?.controls;
+            const openFind = !event.altKey && (event.code === 'KeyF' || event.key?.toLowerCase() === 'f') &&
+              ((event.ctrlKey && event.shiftKey && !event.metaKey) || (event.metaKey && !event.shiftKey && !event.ctrlKey));
+            if (controls && openFind) {
+              event.preventDefault(); event.stopPropagation(); controls.openFind(); return;
+            }
+            if (controls && pane.find?.open && (event.key === 'Escape' || event.key === 'F3')) {
+              event.preventDefault(); event.stopPropagation();
+              if (event.key === 'Escape') controls.closeFind(); else controls.step(event.shiftKey ? 1 : -1);
+              return;
+            }
             const fullKey = (event.ctrlKey || event.metaKey) && !event.altKey && (event.code === "Enter" || event.key === "Enter") && (event.shiftKey || (event.metaKey && !event.ctrlKey));
             if (fullKey) { event.preventDefault(); event.stopPropagation(); toggleTerminalFullscreen(); return; }
-            if (terminalFullscreen && event.key === "Escape") { const tab = tabsRef.current.find(item => item.key === activeTabRef.current); if (!tab || tab.status !== "connected") { event.preventDefault(); event.stopPropagation(); setTerminalFullscreen(false); exitBrowserFullscreen(); } return; }
+            if (terminalFullscreen && event.key === 'Escape') {
+              if (!controls?.active) {
+                event.preventDefault(); event.stopPropagation(); toggleTerminalFullscreen();
+              } else if (!event.target.closest?.('.xd-term-screen') && !editable) {
+                event.preventDefault(); event.stopPropagation(); controls.escape();
+              }
+              return;
+            }
             if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && !editable) {
               if (event.code === 'KeyT') { event.preventDefault(); event.stopPropagation(); plan.showTool ? hideTool() : openTool(layout.activeTool); }
               else if (event.code === 'KeyR') { event.preventDefault(); event.stopPropagation(); toggleLeft(); }
@@ -1215,7 +1288,7 @@
         }, [boot.phase]);
         const saveRemembered = useCallback(async (host, secret, remember) => { if (!remember || !secret || !catalogRef.current.credentials.available) return; try { if (host.authType === 'password') await api('/hosts/save', { method:'POST', body:{ id:host.id, baseRevision:host.revision, name:host.name, address:host.address, port:host.port, username:host.username, note:host.note, folderId:host.folderId || null, authType:host.authType, privateKeyPath:null, options:host.options, credential:{ mode:'set', value:secret } } }); else await api('/hosts/passphrase', { method:'POST', body:{ id:host.id, baseRevision:host.revision, passphrase:secret } }); await reloadCatalog(); notify(() => t('已连接；凭据已保存到 DSH 凭据服务。'), ''); } catch (error) { notify(() => t('已连接，但本次凭据未保存：') + errorText(error) + t('。没有降级写入 SQLite 或其它文件。'), 'error'); } }, [notify, reloadCatalog]);
         const runConnect = useCallback(async (host, secret, remember, existingKey = null, forceNewTab = false) => {
-          if (!existingKey && !forceNewTab && typeof host?.id === 'string') { const inFlight = tabsRef.current.find(tab => tab.status === 'connecting' && tab.hostId === host.id); if (inFlight) { if (shouldActivateNewTab(settingsRef.current.values, tabsRef.current)) { activeTabRef.current = inFlight.key; setActiveTab(inFlight.key); } return { connected:false, inflight:true }; } }
+          if (!existingKey && !forceNewTab && typeof host?.id === 'string') { const inFlight = tabsRef.current.find(tab => tab.status === 'connecting' && tab.hostId === host.id); if (inFlight) { if (shouldActivateNewTab(settingsRef.current.values, tabsRef.current)) { requestShellFocus(inFlight.key); setActiveTab(inFlight.key); } return { connected:false, inflight:true }; } }
           const attemptId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/[x]/g, () => Math.floor(Math.random() * 16).toString(16));
           let key = existingKey; let activate = true;
           if (!key) {
@@ -1230,6 +1303,7 @@
           // Keep every pane's cache across a reconnect: each pane exports its old main-screen
           // history and seeds it into its replacement shell once the new session opens.
           // The terminal profile is frozen for the session's panes: splits inherit the first pane, a reconnect picks up the current settings.
+          if (key === activeTabRef.current) requestShellFocus(key);
           const terminalProfile = captureTerminalProfile();
           updateTab(key, { hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', attemptId, sessionId:null, error:null, rawError:null, errorCode:null, reason:null, done:false, terminalProfile });
           try {
@@ -1252,7 +1326,7 @@
             if (error.details?.retryable === true || ['PASSWORD_REQUIRED','PASSPHRASE_REQUIRED','PASSPHRASE_INVALID'].includes(code)) { setLogin({ host, kind:host.authType === 'password' ? 'password' : 'passphrase', get message() { return errorText(error) + t('。请重新输入后重试；不会改用其他身份。'); }, retry:true, remember, existingKey:key }); return { keepOpen:true, message:error.message, rawMessage:error.rawMessage }; }
             managerClose.current = false; setLogin(null); notify(() => t('连接失败：') + errorText(error), 'error'); return { keepOpen:false, message:error.message };
           }
-        }, [notify, reloadCatalog, removeTab, saveRemembered, updateTab]);
+        }, [notify, reloadCatalog, removeTab, requestShellFocus, saveRemembered, updateTab]);
         const startConnect = useCallback(async (host, existingKey = null, forceNewTab = false) => {
           if (!host || host.deletedAt) return;
           setDrawer(false); setPeek(false);
@@ -1343,7 +1417,7 @@
         const handlePaneCwd = useCallback(tabKey => { if (tabKey === activeTabRef.current) setPaneCwdTick(value => value + 1); }, []);
         const handlePaneReady = useCallback(tabKey => { if (tabKey === activeTabRef.current) setPaneCwdTick(value => value + 1); }, []);
         const onRunAllCommands = useCallback(async (command, chosenTargets) => {
-          const targets = checkedCommandTargets(tabsRef.current, chosenTargets);
+          const targets = checkedCommandTargets(tabsRef.current.map(tab => ({ ...tab, environment:envName(marks[tab.hostId]) })), chosenTargets);
           if (!targets.length) return { results:[] };
           const results = await Promise.all(targets.map(async ({ sessionId, label, detail, terminalId }) => {
             const body = { sessionId, command };
@@ -1354,7 +1428,7 @@
             } catch (error) { return { sessionId, label, detail, ok:false, error:error.message || String(error) }; }
           }));
           return { results };
-        }, [api]);
+        }, [api, marks]);
         useEffect(() => { if (boot.phase !== 'ready') return; const onKey = event => { if (!event.ctrlKey || !event.altKey || event.shiftKey || event.metaKey) return; const dir = event.key === 'ArrowLeft' ? 'left' : event.key === 'ArrowRight' ? 'right' : event.key === 'ArrowUp' ? 'up' : event.key === 'ArrowDown' ? 'down' : null; if (!dir) return; const tab = tabsRef.current.find(item => item.key === activeTabRef.current); if (!tab || tab.status !== 'connected') return; const ids = paneNodeIds(normalizePaneLayout(tab.paneLayout, 'primary')); if (ids.length < 2) return; const rects = []; for (const id of ids) { const el = document.querySelector('[data-pane-id="' + id + '"]'); if (!el) continue; const rect = el.getBoundingClientRect(); if (rect.width > 0 && rect.height > 0) rects.push({ id, left:rect.left, top:rect.top, width:rect.width, height:rect.height }); } const next = nearestPaneInDirection(rects, activePaneOf(tab), dir); if (!next) return; event.preventDefault(); event.stopPropagation(); focusPane(tab.key, next); requestAnimationFrame(() => { const root = document.querySelector('[data-pane-id="' + next + '"]'); const capture = root && root.querySelector('.xd-term-capture'); try { capture && capture.focus({ preventScroll:true }); } catch {} }); }; window.addEventListener('keydown', onKey, true); return () => window.removeEventListener('keydown', onKey, true); }, [boot.phase, focusPane]);
         const paneActions = { splitPane, focusPane, closePane, setRatio:setPaneRatio, equalize:equalizePanes, movePane, toggleMax:togglePaneMax, shellExit:handlePaneShellExit, paneCwd:handlePaneCwd, paneReady:handlePaneReady, reconnect:reconnectTab };
         const closeTab = tab => {
@@ -1383,6 +1457,19 @@
         const activePane = activeSession && activePaneOf(activeSession);
         const screen = activePane === 'primary' ? activeSession?.screenCache : activeSession?.paneCaches?.[activePane];
         const em = screen?.channel?.emulator;
+        // Consume a click only when the selected pane has a writable Shell, not on SSH handshake.
+        const focusPending = shellFocus && shellFocus.key === activeTab && activeSession && isActiveSession(activeSession);
+        React.useLayoutEffect(() => {
+          if (shellFocus && !focusPending) setShellFocus(null);
+        }, [shellFocus, focusPending]);
+        const onInputReady = useCallback(input => {
+          if (!focusPending || shellFocus.key !== activeTabRef.current || (managerOpen && managerClose.current)) return;
+          setShellFocus(null);
+          const current = document.activeElement;
+          if (current !== shellFocus.origin && current !== document.body) return;
+          if (!input?.getClientRects().length || document.querySelector('dialog[open],[aria-modal=true]:not([hidden])')) return;
+          input.focus({ preventScroll:true });
+        }, [focusPending, shellFocus, managerOpen]);
         const settingsReturnRef = useRef(null);
 
         const openSettings = (group = "general", trigger) => { const active = trigger || (document.activeElement && document.activeElement.tagName !== "BODY" ? document.activeElement : null); settingsReturnRef.current = active || settingsButtonRef.current; setSettingsGroup(group); setSettingsOpen(true); };
@@ -1436,11 +1523,12 @@
         const splitReady = target && !splitSession && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) === 1;
         const terminalActions = h(React.Fragment, null,
           envName(mark) && h('span', { className:'qh-env', 'data-env':mark.env }, envName(mark)),
+          activeSession && activeSession.status !== 'empty' && iconButton('search', t('查找终端输出') + ' · Ctrl+Shift+F / ⌘F', () => focusedScreen()?.controls?.openFind(), { 'data-action':'find-terminal', onMouseDown:event => event.preventDefault() }),
           splitReady && iconButton('splitRight', t('向右拆分分屏'), () => splitPane(activeKey, activePane, 'row'), { 'data-pane-action':'split-right' }),
           splitReady && iconButton('splitDown', t('向下拆分分屏'), () => splitPane(activeKey, activePane, 'col'), { 'data-pane-action':'split-down' }),
           iconButton(terminalFullscreen ? 'restore' : 'maximize', terminalFullscreen ? t('退出终端全屏') : t('终端全屏'), toggleTerminalFullscreen));
         const terminalZone = h(Zone, { block:'terminal', title:activeSession ? tabLabel(activeSession) : t('主会话'), subtitle:endpoint(activeSession), ariaLabel:t('中央：终端与命令输入'), icon:actionIcon('commands'), className:'sd-terminal', actions:terminalActions },
-          window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, activeSession: splitSession, settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, settings: tabTerminalSettings(activeSession), notify, commandInsert, maximize: paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
+          window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, onInputReady, settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, activeSession: splitSession, settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, settings: tabTerminalSettings(activeSession), notify, commandInsert, onInputReady, fullscreen:terminalFullscreen, maximize: !terminalFullscreen && paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
         const toolButtons = TOOLS.map(tool => {
           const selected = plan.showTool && activeTool.id === tool.id;
           const badge = tool.id === 'transfers' && taskCount > 0;
@@ -1502,7 +1590,7 @@
                 iconButton('settings', t('选项中心'), event => openSettings('general', event.currentTarget), { ref:settingsButtonRef }),
                 iconButton('more', t('更多操作'), () => setPopover(popover ? null : 'sd-layout-panel'), { 'aria-expanded':!!popover, 'aria-controls':keyboardHelp ? 'sd-keyboard-help' : 'sd-layout-panel' })),
             popover ? h("div", { className: "sd-floating" },
-              keyboardHelp ? h("section", { id: "sd-keyboard-help", className: "sd-key-help", role: "region", "aria-label": t("键盘操作帮助") }, h("h2", null, t("键盘操作")), h("ul", null, h("li", null, t("Tab / Shift+Tab：在当前界面内按顺序移动到下一个或上一个控件，Enter 或空格触发按钮。")), h("li", null, t("在连接搜索框选中主机后按 Enter 发起连接；首次连接核对中按 Tab 到“核对无误，信任并连接”，再按 Enter。")), h("li", null, t("Ctrl+Shift+K 打开命令面板；Alt+Shift+R 切换服务器，Alt+Shift+T 切换工具。")), h("li", null, t("Ctrl+Shift+Enter 切换终端全屏。方向键调整分隔条，双击或按 Enter 恢复默认。")), h("li", null, t("在选项中心或存储管理中按 Esc 关闭；关闭后焦点回到打开它的按钮。终端捕获键盘时，普通 Tab / Shift+Tab 会发送给远端 Shell（补全 / 反向补全）；按 F6 释放键盘捕获，不向远端发送输入，下一次 Tab 可到命令输入和后续控件。")))) : null,
+              keyboardHelp ? h("section", { id: "sd-keyboard-help", className: "sd-key-help", role: "region", "aria-label": t("键盘操作帮助") }, h("h2", null, t("键盘操作")), h("ul", null, h("li", null, t("Tab / Shift+Tab：在当前界面内按顺序移动到下一个或上一个控件，Enter 或空格触发按钮。")), h("li", null, t("在连接搜索框选中主机后按 Enter 发起连接；首次连接核对中按 Tab 到“核对无误，信任并连接”，再按 Enter。")), h("li", null, t("Ctrl+Shift+K 打开命令面板；Alt+Shift+R 切换服务器，Alt+Shift+T 切换工具。")), h("li", null, t("Ctrl+Shift+F（Mac：⌘F）查找终端输出；Enter / F3 向前查找更早输出，加 Shift 反向，Esc 关闭。")), h("li", null, t("Ctrl+Shift+Enter 切换终端全屏。方向键调整分隔条，双击或按 Enter 恢复默认。")), h("li", null, t("在选项中心或存储管理中按 Esc 关闭；关闭后焦点回到打开它的按钮。终端捕获键盘时，普通 Tab / Shift+Tab 会发送给远端 Shell（补全 / 反向补全）；按 F6 释放键盘捕获，不向远端发送输入，下一次 Tab 可到命令输入和后续控件。")))) : null,
               layoutPanel ? layoutControls : null
             ) : null),
             notices.important.length ? h("div", { className: "sd-banner sd-recovery-banner", role: "status" }, notices.important.map(w => hostMessage(w.message)).join("；")) : null,
@@ -1559,7 +1647,7 @@
           return ctx.layout.panelInfo.subscribe(() => { const active = ctx.layout.panelInfo.getSnapshot().activePanelId; if (active === PANEL_ID) { previous = active; try { window.localStorage.setItem("shelldock.activePanel.v1", "1"); } catch {} return; } if (previous === PANEL_ID && active !== PANEL_ID) { try { window.localStorage.removeItem("shelldock.activePanel.v1"); } catch {} } previous = active; });
         }, "shelldock: remember active panel");
       }
-      return { inject: ["slots", "layout"], apply, __test: { PANEL_ID, DEFAULT_SETTINGS, DEFAULT_LAYOUT, SETTINGS_META, TOOLS, clamp, isActiveSession, shouldActivateNewTab, evaluateClose, normalizeBootstrap, recoveryNotices, readDismissedSettings, rememberDismissedSettings, reorderTabs, tabLabel, endpoint, commandTargetsFor, checkedCommandTargets, tabPresentation, quickEntries, hostMatches, searchTokens, sessionSearchMatches, sanitizeLayout, solveLayout, DOCK_STRIP_WIDTH, normalizePaneLayout, paneNodeIds, countPaneLeaves, activePaneOf, splitPaneLayout, removePaneLeaf, updateSplitLayout, equalizePaneLayout, movePaneLayout, paneMinimumExtent, nearestPaneInDirection } };
+      return { inject: ["slots", "layout"], apply, __test: { browserFullscreen, PANEL_ID, DEFAULT_SETTINGS, DEFAULT_LAYOUT, SETTINGS_META, TOOLS, clamp, isActiveSession, shouldActivateNewTab, evaluateClose, normalizeBootstrap, recoveryNotices, readDismissedSettings, rememberDismissedSettings, reorderTabs, tabLabel, endpoint, commandTargetsFor, checkedCommandTargets, tabPresentation, quickEntries, hostMatches, searchTokens, sessionSearchMatches, sanitizeLayout, solveLayout, DOCK_STRIP_WIDTH, normalizePaneLayout, paneNodeIds, countPaneLeaves, activePaneOf, splitPaneLayout, removePaneLeaf, updateSplitLayout, equalizePaneLayout, movePaneLayout, paneMinimumExtent, nearestPaneInDirection } };
     },
   });
 })();

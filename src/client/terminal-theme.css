@@ -79,3 +79,23 @@
   color: var(--xd-fg); background: var(--xd-bg); scrollbar-color: #78979f transparent;
 }
 .sd-root[data-theme="light"] .xd-term-screen[data-follow-appearance="true"] .xd-term-wait { color: var(--sd-muted); }
+
+/* Pane-local overlay: opening Find must not resize the PTY or reflow history. */
+.sd-root .xd-term { position:relative; min-width:0; }
+.sd-root .xd-find, .sd-root .xd-follow {
+  position:absolute; z-index:4; color:var(--sd-text); background:var(--sd-panel2);
+  border:1px solid var(--sd-border); border-radius:9px; box-shadow:0 5px 20px #0003;
+  font:500 12px/1.3 system-ui,sans-serif; max-width:calc(100% - 12px);
+}
+.sd-root .xd-find { top:6px; right:6px; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:3px; padding:4px; }
+.sd-root .xd-find[data-low] { top:auto; bottom:45px; }
+.sd-root .xd-find input { width:142px; min-width:64px; flex:1 1 95px; border:1px solid var(--sd-border); background:var(--sd-bg); color:inherit; border-radius:5px; padding:4px 6px; font:inherit; }
+.sd-root .xd-find-count { color:var(--sd-muted); font-variant-numeric:tabular-nums; padding:0 4px; white-space:nowrap; }
+.sd-root .xd-find button { font:inherit; min-width:24px; height:25px; padding:0 5px; border:1px solid transparent; color:inherit; background:transparent; border-radius:5px; cursor:pointer; }
+.sd-root .xd-find button:disabled { opacity:.45; cursor:default; }
+.sd-root .xd-find button:hover:not(:disabled), .sd-root .xd-find button[aria-pressed=true], .sd-root .xd-follow:hover { color:var(--sd-accent); border-color:var(--sd-accent); background:var(--sd-panel); }
+.sd-root .xd-find :focus-visible, .sd-root .xd-follow:focus-visible { outline:2px solid var(--sd-focus); outline-offset:1px; }
+.sd-root .xd-follow { right:10px; bottom:46px; cursor:pointer; padding:5px 10px; border-radius:16px; }
+.sd-root .xd-find[data-low] + .xd-follow { bottom:auto; top:6px; }
+.sd-root .xd-term-line [data-hit] { color:#1d2018 !important; background:#ffdc82 !important; opacity:1 !important; }
+.sd-root .xd-term-line [data-hit=current] { color:#062c29 !important; background:#62f1d6 !important; box-shadow:inset 0 -2px #00877d; }

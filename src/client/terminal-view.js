@@ -1,5 +1,6 @@
 /** Interactive SSH terminal panel: POST input + SSE output, reuses a lightweight VT emulator bundled by ext.js. */
 import { createEmulator, encodeKey } from './terminal-core.js';
+import { createTerminalSearch, highlightSpans } from './terminal-search.js';
 import { hostMessage, t } from './i18n.js';
 
 const ANSI_COLORS = { black: '#1b222a', red: '#ff6b6b', green: '#7ee787', yellow: '#f2cc60', blue: '#79c0ff', magenta: '#d2a8ff', cyan: '#56d4dd', white: '#d7e3ea' };
@@ -30,7 +31,7 @@ function renderSpans(h, spans) {
   return spans.map((span, key) => {
     const style = spanStyle(span);
     if (span.cellWidth) style.width = span.cellWidth + 'ch';
-    return h('span', { key, style, className: span.cellWidth ? 'xd-term-cell' : undefined }, span.text);
+    return h('span', { key, style, 'data-hit': span.highlight, className: span.cellWidth ? 'xd-term-cell' : undefined }, span.text);
   });
 }
 
@@ -119,7 +120,7 @@ function terminalMessage(error) {
   }
 }
 
-export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, onShellExit, onCwd, screenCache, paneId = 'primary', commandIdSuffix = '', onTerminalReady }) {
+export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, onShellExit, onCwd, screenCache, paneId = 'primary', commandIdSuffix = '', onTerminalReady, onInputReady }) {
   const sessionId = activeSession?.sessionId;
   const connected = Boolean(sessionId && activeSession.status === 'connected');
   const local = R.useRef({});
@@ -141,9 +142,18 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const onTerminalReadyRef = R.useRef(onTerminalReady); onTerminalReadyRef.current = onTerminalReady;
   const [openFailed, setOpenFailed] = R.useState(false);
   const [retryNonce, setRetryNonce] = R.useState(0);
-  const paint = R.useCallback(() => {
-    setFrame(cache.screen?.snapshot({ fixedCells: true }));
-  }, [cache]);
+  const findRef = R.useRef(null);
+  const focusFind = R.useRef(false);
+  const search = R.useMemo(createTerminalSearch, [cache]);
+  const paint = R.useCallback((direction = null) => {
+    const em = cache.screen;
+    if (!em) { setFrame(null); return; }
+    const find = cache.find ||= { open: false, query: '', matchCase: false, whole: false };
+    const results = search(em, find, direction);
+    find.hit = results.hit;
+    setFrame({ ...em.snapshot({ fixedCells: true }), results,
+      unread: em.unreadLines, offset: em.scrollOffset, top: em.firstVisibleRow });
+  }, [cache, search]);
 
   R.useLayoutEffect(() => {
     setError(''); setDraft(''); paint(); setOpenFailed(false);
@@ -266,7 +276,11 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const sendInput = R.useCallback((data, paste = false) => {
     if (!writer.current || !data) return;
     const em = cache.channel.emulator;
-    if (em.scrollOffset) { em.scrollToBottom(); paint(); }
+    if (!em.alternate) {
+      const scrolled = em.scrollOffset;
+      em.scrollToBottom();
+      if (scrolled) paint();
+    }
     writer.current(paste && em.bracketedPasteMode ? '\x1b[200~' + data + '\x1b[201~' : data);
   }, [cache, paint]);
 
@@ -315,6 +329,69 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   };
   const hasScreen = Boolean(connected || frame);
   const active = connected && status === 'open';
+  R.useLayoutEffect(() => {
+    if (active && inputRef.current) onInputReady?.(inputRef.current);
+  }, [active, onInputReady]);
+  const find = cache.find;
+  const changeFind = patch => {
+    Object.assign(cache.find, patch, { hit: null });
+    paint(0);
+  };
+  const focusTerminal = () => (inputRef.current || screenRef.current)?.focus({ preventScroll: true });
+  const closeFind = () => {
+    cache.find.open = false;
+    paint(); focusTerminal();
+  };
+  const openFind = () => {
+    if (!cache.screen || !cache.find) return;
+    focusFind.current = true;
+    const selected = !cache.find.open && selectedText();
+    if (selected) changeFind({ open: true, query: selected.split(/\r?\n/)[0].slice(0, 512) });
+    else {
+      const reopen = !cache.find.open;
+      cache.find.open = true;
+      paint(reopen ? 0 : null);
+    }
+  };
+  R.useLayoutEffect(() => {
+    // Registered on this pane only, and removed when switching tabs or reconnecting.
+    cache.controls = { openFind, closeFind, step: paint, active, escape: () => sendInput('\x1b') };
+    if (focusFind.current && findRef.current) {
+      focusFind.current = false;
+      findRef.current.focus({ preventScroll: true }); findRef.current.select();
+    }
+    return () => { delete cache.controls; };
+  });
+  R.useLayoutEffect(() => {
+    // A disconnected grid may have native overflow in addition to VT scrollback.
+    if (active || !frame?.results?.hit) return;
+    const cell = gridRef.current?.querySelector('[data-hit=current]');
+    cell?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [active, frame?.results?.hit?.row, frame?.results?.hit?.start]);
+  const returnToLive = () => {
+    cache.screen?.scrollToBottom(); paint(); focusTerminal();
+  };
+  const findButton = (label, symbol, onClick, options) => h('button', {
+    type: 'button', title: label, 'aria-label': label, onClick, ...options,
+  }, symbol);
+  const results = frame?.results;
+  const findBar = find?.open && results && h('div', {
+    className: 'xd-find', role: 'search', 'aria-label': t('查找终端输出'),
+    'data-low': results.hit && results.hit.row >= frame.top && results.hit.row < frame.top + 3 ? 'true' : undefined,
+    onKeyDown: event => {
+      if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.target !== findRef.current) return;
+      event.preventDefault(); event.stopPropagation(); paint(event.shiftKey ? 1 : -1);
+    },
+  },
+  h('input', { ref: findRef, type: 'text', autoComplete: 'off', spellCheck: false, maxLength: 512,
+    placeholder: t('查找终端输出'), 'aria-label': t('查找终端输出'), value: find.query,
+    onChange: event => changeFind({ query: event.target.value }) }),
+  h('span', { className: 'xd-find-count', role: 'status', 'aria-live': 'polite' }, results.current + ' / ' + results.total),
+  findButton(t('区分大小写'), 'Aa', () => changeFind({ matchCase: !find.matchCase }), { 'aria-pressed': find.matchCase }),
+  findButton(t('全词匹配'), t('全词'), () => changeFind({ whole: !find.whole }), { 'aria-pressed': find.whole }),
+  findButton(t('更早的匹配 (Enter / F3)'), '↑', () => paint(-1), { disabled: !results.total }),
+  findButton(t('更新的匹配 (Shift+Enter / Shift+F3)'), '↓', () => paint(1), { disabled: !results.total }),
+  findButton(t('完成查找 (Esc)'), '×', closeFind));
   // A read-only screen can be taller/wider than the pane after a split or a
   // resize. Keep its last lines reachable without resizing a dead PTY.
   R.useLayoutEffect(() => {
@@ -341,9 +418,14 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   R.useEffect(() => {
     if (secondary || !commandEnabled || !commandInsert || !commandInsert.text) return;
     setDraft(commandInsert.text);
-    const timer = setTimeout(() => { try { commandRef.current?.focus?.({ preventScroll: true }); } catch {} }, 0);
+    // Remounting a pane must not replay an old command insertion’s focus change.
+    if (cache.lastInsertNonce === commandInsert.nonce) return;
+    const timer = setTimeout(() => {
+      cache.lastInsertNonce = commandInsert.nonce;
+      commandRef.current?.focus({ preventScroll: true });
+    }, 0);
     return () => clearTimeout(timer);
-  }, [secondary, commandEnabled, commandInsert?.nonce]);
+  }, [cache, secondary, commandEnabled, commandInsert?.nonce]);
 
   const submitCommand = event => {
     event.preventDefault();
@@ -395,7 +477,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     hasScreen ? h('div', { className: 'xd-term-screen sd-screen', ref: screenRef, role: 'log', 'aria-label': t("交互式终端输出"), 'data-cursor-shape': cursorShape, 'data-follow-appearance': settings?.['terminal.followAppearance'] === true, tabIndex: active ? -1 : 0, onKeyDown, onMouseUp, onContextMenu, onClick: focusInput, style: { cursor: 'text', userSelect: 'text' } },
       h('div', { className: 'xd-term-lines', ref: gridRef, style: active ? undefined : { overflow: 'auto', overscrollBehavior: 'contain' } },
         h('span', { className: 'xd-term-probe', ref: probeRef, 'aria-hidden': true }),
-        visible ? visible.lines.map((line, i) => h('div', { key: i, className: 'xd-term-line' }, renderSpans(h, line.spans)))
+        visible ? visible.lines.map((line, i) => h('div', { key: i, className: 'xd-term-line' }, renderSpans(h, highlightSpans(line.spans, results?.visible?.[i]))))
           : h('div', { className: 'xd-term-wait' }, active ? t("正在等待远端 Shell 输出…") : retry ? t("终端未打开。") : t("正在打开交互式终端…")),
         active && h('div', { className: 'xd-term-anchor', style: position },
           inView && cursor.visible ? h('span', { className: 'xd-term-cursor', 'aria-hidden': true }) : null,
@@ -405,5 +487,9 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
       h('span', null, message),
       retry && onReconnect && activeSession.hostId ? h('button', { type: 'button', className: 'sd-btn', onClick: () => onReconnect(activeSession) }, t("重新连接")) : null,
       openFailed && connected ? h('button', { type: 'button', className: 'sd-btn', 'data-action': 'retry-pane', onClick: () => { setOpenFailed(false); setError(''); setStatus('connecting'); paint(); setRetryNonce(n => n + 1); } }, t("重试打开分屏")) : null) : null,
+    hasScreen && findBar,
+    visible?.offset > 0 && h('button', { type: 'button', className: 'xd-follow', onClick: returnToLive,
+      'aria-label': t('回到底部'), title: t('回到底部') },
+      '↓ ', visible.unread ? t('{0} 行新输出', visible.unread) : t('回到底部')),
     commandBar((active || Boolean(commandInsert?.text)) && commandEnabled));
 }

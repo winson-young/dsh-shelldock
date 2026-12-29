@@ -121,6 +121,8 @@ function pickBackup(record) {
     size: Number.isFinite(record.size) ? record.size : 0,
     schemaVersion: record.schemaVersion ?? null,
     createdAt: record.createdAt ?? null,
+    registered: record.registered !== false,
+    issue: record.issue ?? null,
     verified: record.verified === true,
   }
   if (Object.hasOwn(record, 'deduplicated')) out.deduplicated = record.deduplicated === true
@@ -128,7 +130,7 @@ function pickBackup(record) {
 }
 function listBackupsSafe(store) {
   if (typeof store.listBackups !== 'function') return []
-  return (store.listBackups() || []).map(pickBackup).filter(Boolean)
+  return (store.listBackups({ includeUntracked: true }) || []).map(pickBackup).filter(Boolean)
 }
 
 function resolveDataDir(store, options) {
@@ -229,7 +231,7 @@ function verifyAction(body, ctx) {
     const verifyFn = typeof store.verifyFile === 'function' ? store.verifyFile : store.verifyBackupFile
     if (typeof verifyFn !== 'function') throw httpError(503, 'STORAGE_FEATURE_UNAVAILABLE', '当前存储实现不支持该操作', { feature: 'verifyFile' })
     const backupId = body.backupId.trim()
-    const record = (store.listBackups() || []).find(row => row.id === backupId)
+    const record = (store.listBackups({ includeUntracked: true }) || []).find(row => row.id === backupId)
     if (!record || typeof record.file !== 'string') throw httpError(404, 'BACKUP_NOT_FOUND', '备份不存在')
     const checked = verifyFn.call(store, record.file)
     const check = isPlainObject(checked) ? checked : { ok: false, reason: '备份校验无结果' }
@@ -239,8 +241,8 @@ function verifyAction(body, ctx) {
     result.ok = check.ok === true && matchesRecord
     result.backupId = record.id
     result.fileName = typeof record.fileName === 'string' ? path.basename(record.fileName) : null
-    result.expectedSha256 = record.sha256 ?? null
-    result.matchesRecord = matchesRecord
+    result.expectedSha256 = record.registered === false ? null : record.sha256 ?? null
+    result.matchesRecord = record.registered === false ? null : matchesRecord
     if (!result.ok && !result.reason) result.reason = matchMissingReason(check, matchesRecord)
     return { target: 'backup', result }
   }
@@ -284,16 +286,27 @@ async function restoreAction(body, ctx) {
   }
   const capability = restoreCapability(store, ctx)
   if (!capability.supported) throw httpError(423, 'RESTORE_UNAVAILABLE', '当前运行方式不支持在线关闭并重开存储；请由宿主停止服务后手工恢复，主库未被改动', { reason: capability.reason, retryable: false, primaryUntouched: true })
-  let record = null
-  if (backupId) {
-    record = (store.listBackups() || []).find(row => row.id === backupId)
-    if (!record) throw httpError(404, 'BACKUP_NOT_FOUND', '备份不存在')
-    if (expectedSha256 && expectedSha256 !== record.sha256) throw httpError(409, 'BACKUP_HASH_MISMATCH', '备份哈希与预期不一致；主库未改动', { expectedSha256, rejected: [], primaryUntouched: true, retryable: false })
-    if (!expectedSha256) expectedSha256 = record.sha256
+  // Resolve and pin both filename and digest before closing. A generic latest
+  // request is not permission to fall back or to trust an unregistered file.
+  const rows = store.listBackups({ includeUntracked: true }) || []
+  const record = backupId ? rows.find(row => row.id === backupId) : rows.find(row => row.verified)
+  if (!record && (backupId || !rows.length)) throw httpError(404, 'BACKUP_NOT_FOUND', '备份不存在')
+  const rejected = rows.filter(row => !row.verified).map(row => ({ fileName: path.basename(row.fileName), reason: row.issue || 'BACKUP_INVALID' }))
+  if (!record) throw httpError(422, 'NO_VALID_BACKUP', '没有校验通过的兼容备份；主库未改动', { rejected, primaryUntouched: true })
+  if ((wantLatest && (rows[0] !== record || rows.some(row => row.registered === false))) ||
+      (record.registered === false && !expectedSha256)) {
+    throw httpError(409, 'RESTORE_CONFIRM_REQUIRED', '有无效或未登记的备份，请核对并明确选择恢复点；主库未改动', {
+      candidate: pickBackup(record), rejected, primaryUntouched: true, retryable: false,
+    })
   }
+  if (record.registered === false && !record.verified) {
+    throw httpError(422, record.issue, '未登记的快照校验失败；主库未改动', { rejected, primaryUntouched: true })
+  }
+  if (expectedSha256 && expectedSha256 !== record.sha256) throw httpError(409, 'BACKUP_HASH_MISMATCH', '备份哈希与预期不一致；主库未改动', { expectedSha256, rejected: [], primaryUntouched: true, retryable: false })
+  if (!expectedSha256) expectedSha256 = record.sha256
   const dataDir = resolveDataDir(store, ctx)
   const mode = capability.mode
-  const targetFileName = record ? path.basename(record.fileName) : undefined
+  const targetFileName = path.basename(record.fileName)
 
   let closeError = null
   try { store.close() } catch (error) { closeError = error }
@@ -302,7 +315,7 @@ async function restoreAction(body, ctx) {
   let restored = null
   let restoreError = null
   try {
-    restored = restoreLatestValidBackup({ dataDir, ...(targetFileName ? { backupFileName: targetFileName } : {}), ...(expectedSha256 ? { expectedSha256 } : {}) })
+    restored = restoreLatestValidBackup({ dataDir, backupFileName: targetFileName, expectedSha256 })
   } catch (error) { restoreError = error }
 
   let fresh = null
@@ -354,6 +367,8 @@ async function restoreAction(body, ctx) {
 
   return {
     restored: {
+      createdAt: record.createdAt,
+      registered: record.registered !== false,
       restoredFrom: restored?.restoredFrom ?? null,
       sha256: restored?.sha256 ?? null,
       schemaVersion: restored?.schemaVersion ?? null,
@@ -439,7 +454,7 @@ const STATUS_BY_CODE = {
   BACKUP_NOT_FOUND: 404, ARCHIVE_NOT_FOUND: 404,
   RESTORE_IN_PROGRESS: 409, BACKUP_HASH_MISMATCH: 409, QUOTA_NOT_ENFORCED: 409, SECRET_DETECTED: 409, BACKUP_EXISTS: 409,
   INVALID_RESTORE_REQUEST: 400, RESTORE_TARGET_REQUIRED: 400, INVALID_VERIFY_REQUEST: 400,
-  NO_VALID_BACKUP: 422, BACKUP_INVALID: 422, ARCHIVE_CORRUPT: 422, STORE_CORRUPT: 422,
+  NO_VALID_BACKUP: 422, BACKUP_INVALID: 422, BACKUP_INCOMPATIBLE: 422, ARCHIVE_CORRUPT: 422, STORE_CORRUPT: 422,
   RESTORE_UNAVAILABLE: 423, RECOVERY_REQUIRED: 423,
   STORE_CLOSED: 503, STORE_BUSY: 503, STORE_UNAVAILABLE: 503, STORAGE_FEATURE_UNAVAILABLE: 503,
   RESTORE_REOPEN_FAILED: 500, RESTORE_WRITE_FAILED: 500, RESTORE_COPY_INVALID: 500, RESTORE_FAILED: 500,
@@ -476,7 +491,7 @@ function mapStorageError(error) {
     if (typeof error.expectedSha256 === 'string') details.expectedSha256 = error.expectedSha256
     if (error.retryable !== undefined) details.retryable = Boolean(error.retryable)
     if (code === 'RESTORE_IN_PROGRESS') { details.retryable = true; details.primaryUntouched = true }
-    if (code === 'NO_VALID_BACKUP' || code === 'BACKUP_HASH_MISMATCH' || code === 'RESTORE_WRITE_FAILED' || code === 'RESTORE_COPY_INVALID') details.primaryUntouched = true
+    if (code === 'BACKUP_INVALID' || code === 'BACKUP_INCOMPATIBLE' || code === 'NO_VALID_BACKUP' || code === 'BACKUP_HASH_MISMATCH' || code === 'RESTORE_WRITE_FAILED' || code === 'RESTORE_COPY_INVALID') details.primaryUntouched = true
     if (code === 'BACKUP_HASH_MISMATCH') details.retryable = false
     if (code === 'SCHEMA_TOO_NEW') details.found = Number.isFinite(error.found) ? error.found : null
     const message = scrubText(String(error.message || '本地存储操作失败')).slice(0, 500)

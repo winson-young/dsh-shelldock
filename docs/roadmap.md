@@ -2,7 +2,7 @@
 
 **2026-12-29 · 规划基线，非交付记录。** ShellDock 是 DSH 内的 SSH 工作台。先让用户能在正确的服务器上找到问题、修改文件、验证结果，再让用户自主选择把哪些上下文交给 AI。
 
-[开发旅程](shelldock-journey.html) · [当前交付状态](stage06-status.md) · [Stage 07 分批计划](stage07-plan.md) · [发布门槛](release-gates.md) · [原始验收清单](requirements/acceptance.md)
+[开发旅程](shelldock-journey.html) · [当前交付状态](implementation.md) · [Stage 07 分批计划](stage07-plan.md) · [发布门槛](release-gates.md) · [原始验收清单](requirements/acceptance.md)
 
 ## 主线决策：文件只有「查看」和「编辑」两条路径
 
@@ -30,7 +30,7 @@
 
 - [原始目录](requirements/catalog.json)仍为 139 项 / 421 条 AC（验收标准）。01–06 保留原归属；以下把原 07–15 的 **82 项 / 249 条 AC** 各归入一站，点击编号可回查原条款。这里的条数包含已调整、暂缓和退出主线的条款，不是承诺量或通过数。
 - 表中「完善 / 复核」指复用现有能力补差；「调整」以新决策为准，不能直接勾选旧 AC；「暂缓」不排入当前版本；「不做」仅保留追溯。新增工作按场景单独验收，不抵扣原 AC。
-- 先做 07.1，再做命令历史与输入、显示和终端质量。AI 可提前验证宿主能力，不应阻塞 V1.0；不恢复旧版五落位或四套预设。
+- 07.1 已实现终端查找和应用全屏还原；桌面全屏待验。接下来做 07.2 命令历史与输入，再做显示和终端质量。AI 可提前验证宿主能力，不应阻塞 V1.0；不恢复旧版五落位或四套预设。
 
 ## Stage 07 · 终端体验与操作效率
 
@@ -38,7 +38,7 @@
 
 | 原始编号 | 决策 | 当前范围 |
 | --- | --- | --- |
-| [TERM-02](requirements/acceptance.md#term-02)、[TERM-03](requirements/acceptance.md#term-03) | 07.1 · 新增查找、复核全屏 | 屏幕与回滚统一查找，分屏独立计数与循环定位；复核 Esc、系统全屏及双窗口还原。 |
+| [TERM-02](requirements/acceptance.md#term-02)、[TERM-03](requirements/acceptance.md#term-03) | 07.1 · 查找已实现，桌面全屏待验 | 屏幕与回滚统一查找，分屏独立计数与循环定位；复核 Esc、系统全屏及双窗口还原。 |
 | [TERM-04](requirements/acceptance.md#term-04)、[TERM-06](requirements/acceptance.md#term-06) | 完善输入，调整历史 | 草稿和历史按主机隔离，历史默认填入不发出；敏感内容不记，支持关闭。远端历史仅主动启用。 |
 | [TERM-07](requirements/acceptance.md#term-07)、[TERM-08](requirements/acceptance.md#term-08) | 完善阅读 | 字体、字号、行高、缩放、六套起步主题和预览；不重建 Shell。 |
 | [TERM-05](requirements/acceptance.md#term-05)、[TERM-10](requirements/acceptance.md#term-10)、[TERM-11](requirements/acceptance.md#term-11)、[TERM-12](requirements/acceptance.md#term-12) | 补全提前，完善输入兼容 | 补全只作用于命令框，不抢 Shell 的 Tab；复核编码、输入法、光标、鼠标与快捷键冲突。 |
