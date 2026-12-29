@@ -116,20 +116,50 @@ function TransfersTool({ h, R, api, activeSession, notify, settings, sessionName
         : t('无法用关联程序打开：{0}。本机位置：{1}。可改用“在文件夹中显示”定位该项目。', errorText(err), transfer.raw.localPath || t('未知')) });
     } finally { setLocalBusy(''); }
   };
-  const activeCount = items.filter(transfer => transfer.state === 'running').length; const queuedCount = items.filter(transfer => transfer.state === 'queued').length; const limit = (settings && settings['transfer.concurrent']) || 2;
+  const [scope, setScope] = R.useState('all');
+  const currentOnly = scope === 'current' && Boolean(activeSession?.sessionId);
+  const visible = currentOnly ? items.filter(item => item.sessionId === activeSession.sessionId) : items;
+  const activeCount = visible.filter(item => item.state === 'running').length;
+  const queuedCount = visible.filter(item => item.state === 'queued').length;
+  const limit = settings?.['transfer.concurrent'] || 2;
   return h('div', { className: 'xd-tool xd-transfers', 'data-transfer-counts': activeCount + ':' + queuedCount },
-    h('div', { className: 'xd-toolbar xd-queue-summary' }, h('span', { className: 'xd-dim', title: t('可在选项中心调整并发上限（1–4），独立任务按最小并发执行。') }, t('全部会话 · 进行中 {0} · 排队 {1} · 共 {2} 个 · 并发上限 {3}', activeCount, queuedCount, items.length, limit)), h('button', { type: 'button', className: 'sd-btn ghost', onClick: load }, t('刷新'))),
+    h('div', { className: 'xd-toolbar xd-queue-heading' },
+      h('strong', null, t('传输队列')),
+      h('select', { className: 'sd-input xd-queue-scope', 'aria-label': t('传输队列范围'), value: currentOnly ? 'current' : 'all', onChange: event => setScope(event.target.value) },
+        h('option', { value: 'all' }, t('全部会话')),
+        h('option', { value: 'current', disabled: !activeSession?.sessionId }, t('当前会话'))),
+      h('button', { type: 'button', className: 'sd-btn ghost', onClick: load }, t('刷新'))),
+    h('div', { className: 'xd-queue-summary xd-dim', role: 'status', title: t('可在选项中心调整并发上限（1–4），独立任务按最小并发执行。') },
+      currentOnly ? t('当前会话 · 进行中 {0} · 排队 {1} · 共 {2} 个 · 全局并发上限 {3}', activeCount, queuedCount, visible.length, limit)
+        : t('全部会话 · 进行中 {0} · 排队 {1} · 共 {2} 个 · 并发上限 {3}', activeCount, queuedCount, visible.length, limit)),
     error ? h('div', { className: 'sd-banner error', role: 'status' }, t('传输队列读取失败：{0}', errorText(error))) : null,
     actionError ? h('div', { className: 'sd-banner error xd-transfer-action-error', role: 'alert' }, actionError.text()) : null,
     h('div', { className: 'xd-tablewrap' }, h('table', { className: 'xd-table', 'aria-label': t('传输队列') }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('方向')), h('th', { scope: 'col' }, t('项目')), h('th', { scope: 'col' }, t('状态与会话')), h('th', { scope: 'col' }, t('进度、速度与 ETA')), h('th', { scope: 'col' }, t('操作')))),
-      h('tbody', null, items.length === 0 ? h('tr', null, h('td', { colSpan: 5, className: 'xd-dim' }, t('暂无传输任务。可在“文件”页下载远端文件/文件夹，或上传本机文件。'))) : items.map(transfer => {
+      h('tbody', null, visible.length === 0 ? h('tr', null, h('td', { colSpan: 5, className: 'xd-dim xd-queue-empty' },
+        !view.loaded ? (error ? '—' : t('正在读取传输队列…')) : currentOnly ? t('当前会话没有传输任务。') : t('暂无传输任务。可在“文件”页下载远端文件/文件夹，或上传本机文件。'))) : visible.map(transfer => {
         const raw = transfer.raw; const disconnected = raw.connected === false; const retryDisabled = Boolean(retryBusyId) || disconnected; const active = ['queued', 'running'].includes(transfer.state); const localReady = transfer.direction === 'download' && transfer.state === 'done' && Boolean(raw.localPath);
+        const done = transfer.state === 'done';
+        const finished = done && raw.finishedAt ? new Date(raw.finishedAt) : null;
+        const rate = transferSpeedText(raw) + ' · ' + transferEtaText(raw);
         return h('tr', { key: transfer.id, className: 'xd-transfer-row xd-transfer-' + transfer.state, 'data-transfer-id': transfer.id, 'data-transfer-status': transfer.state, 'data-transfer-direction': transfer.direction, 'data-transfer-session': transfer.sessionId || '', 'data-connected': disconnected ? 'false' : 'true' },
           h('td', { className: 'xd-transfer-direction' }, transfer.direction === 'download' ? t('↓ 下载') : t('↑ 上传')),
-          h('td', { className: 'xd-name' }, transfer.name, h('div', { className: 'xd-dim xd-transfer-path' }, transfer.direction === 'download' ? (transfer.remotePath || '') : (raw.destinationDir || raw.remotePath || ''))),
-          h('td', { className: 'xd-transfer-state' }, stateLabel(transfer.state), transfer.sessionId ? h('div', { className: 'xd-transfer-session-name', 'data-transfer-session-name': '' }, sessionNames[transfer.sessionId] || transfer.sessionId) : null, disconnected ? h('div', { className: 'xd-transfer-offline' }, t('所属连接已断开')) : null, transfer.cancelRequested ? h('div', { className: 'xd-dim xd-transfer-cancel-pending' }, t('取消已请求；已发出的请求先收尾，不回滚已写入内容')) : null, transfer.error ? h('div', { className: 'xd-error-inline', role: 'status' }, transfer.error) : null, transfer.failedItems.length ? h('ul', { className: 'xd-transfer-failures', 'aria-label': t('失败项目明细') }, transfer.failedItems.map((failure, index) => h('li', { key: (failure.path || 'item') + '-' + index, 'data-failure-path': failure.path || '' }, h('code', null, failure.path || t('（未知路径）')), ' · ' + (failure.code || 'TRANSFER_FAILED') + ' · ' + (hostMessage(failure.message || '') || t('未能完成'))))) : null),
-          h('td', { className: 'xd-transfer-progress' }, h('progress', { max: 100, value: transfer.percent, 'aria-label': t('{0} 传输进度', transfer.name), style: { width: '90px', verticalAlign: 'middle' } }), ' ' + transfer.percent + '%', transfer.total ? h('div', { className: 'xd-dim' }, formatBytes(transfer.transferred) + ' / ' + formatBytes(transfer.total)) : null, transfer.state === 'running' || transfer.state === 'done' ? h('div', { className: 'xd-transfer-rate', 'data-bytes-per-second': raw.bytesPerSecond == null ? '' : String(raw.bytesPerSecond), 'data-eta-seconds': raw.etaSeconds == null ? '' : String(raw.etaSeconds) }, transferSpeedText(raw) + ' · ' + transferEtaText(raw)) : h('div', { className: 'xd-transfer-rate xd-dim' }, transferEtaText(raw)), raw.skippedCount ? h('div', { className: 'xd-transfer-skipped' }, t('跳过 {0} 个同名文件（保留旧版）', raw.skippedCount)) : null, raw.failedCount ? h('div', { className: 'xd-transfer-failed-count' }, t('失败 {0} 项', raw.failedCount)) : null, transfer.items.length ? h('div', { className: 'xd-transfer-item-counts xd-dim' }, transferCounts(transfer.items)) : null, raw.destinationDir ? h('div', { className: 'xd-dim xd-transfer-destination' }, t('本机目标：{0}', raw.destinationDir)) : null),
-          h('td', { className: 'xd-transfer-actions' }, active ? h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-cancel', disabled: Boolean(cancellingId), onClick: () => cancel(transfer.id) }, cancellingId === transfer.id ? t('正在发送取消…') : transfer.cancelRequested ? t('正在取消…') : t('取消')) : null,
+          h('td', { className: 'xd-name' }, h('strong', { className: 'xd-transfer-title' }, transfer.name),
+            h('div', { className: 'xd-dim xd-transfer-path' }, transfer.remotePath || '')),
+          h('td', { className: 'xd-transfer-state' },
+            h('span', { className: 'xd-transfer-label' }, done ? '✓ ' : '', stateLabel(transfer.state), active && transfer.total ? ' · ' + transfer.percent + '%' : ''),
+            transfer.sessionId ? h('div', { className: 'xd-transfer-session-name', 'data-transfer-session-name': '' }, sessionNames[transfer.sessionId] || transfer.sessionId) : null,
+            disconnected ? h('div', { className: 'xd-transfer-offline' }, t('所属连接已断开')) : null,
+            transfer.cancelRequested ? h('div', { className: 'xd-dim xd-transfer-cancel-pending' }, t('取消已请求；已发出的请求先收尾，不回滚已写入内容')) : null,
+            transfer.error ? h('div', { className: 'xd-error-inline', role: 'status' }, transfer.error) : null,
+            transfer.failedItems.length ? h('ul', { className: 'xd-transfer-failures', 'aria-label': t('失败项目明细') }, transfer.failedItems.map((failure, index) => h('li', { key: (failure.path || 'item') + '-' + index, 'data-failure-path': failure.path || '' }, h('code', null, failure.path || t('（未知路径）')), ' · ' + (failure.code || 'TRANSFER_FAILED') + ' · ' + (hostMessage(failure.message || '') || t('未能完成'))))) : null),
+          h('td', { className: 'xd-transfer-progress' },
+            active ? h('progress', { max: 100, value: transfer.total || transfer.state === 'queued' ? transfer.percent : undefined, 'aria-label': t('{0} 传输进度', transfer.name) }) : null,
+            h('div', { className: 'xd-transfer-stats' },
+              transfer.total || transfer.transferred ? h('span', null, formatBytes(transfer.transferred) + (transfer.total && (!done || transfer.total !== transfer.transferred) ? ' / ' + formatBytes(transfer.total) : '')) : null,
+              transfer.state === 'running' || done ? h('span', { className: 'xd-transfer-rate', 'data-bytes-per-second': raw.bytesPerSecond ?? '', 'data-eta-seconds': raw.etaSeconds ?? '', title: rate },
+                finished && Number.isFinite(finished.getTime()) ? h('time', { dateTime: raw.finishedAt, title: finished.toLocaleString(getLanguage()) + ' · ' + rate }, finished.toLocaleTimeString(getLanguage(), { hour: '2-digit', minute: '2-digit' })) : rate) : null),
+            raw.skippedCount ? h('div', { className: 'xd-transfer-skipped' }, t('跳过 {0} 个同名文件（保留旧版）', raw.skippedCount)) : null, raw.failedCount ? h('div', { className: 'xd-transfer-failed-count' }, t('失败 {0} 项', raw.failedCount)) : null, transfer.items.length ? h('div', { className: 'xd-transfer-item-counts xd-dim' }, transferCounts(transfer.items)) : null, raw.destinationDir ? h('div', { className: 'xd-dim xd-transfer-destination' }, t('本机目标：{0}', raw.destinationDir)) : null),
+          h('td', { className: 'xd-transfer-actions' }, active ? h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-cancel', disabled: Boolean(cancellingId) || transfer.cancelRequested, onClick: () => cancel(transfer.id) }, cancellingId === transfer.id ? t('正在发送取消…') : transfer.cancelRequested ? t('正在取消…') : t('取消')) : null,
             localReady ? h('span', { className: 'xd-transfer-local-actions' }, h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-open', 'data-local-action': 'open', disabled: Boolean(localBusy), onClick: () => openLocal(transfer, 'open') }, localBusy === transfer.id + ':open' ? t('正在打开…') : t('打开')), h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-reveal', 'data-local-action': 'reveal', disabled: Boolean(localBusy), onClick: () => openLocal(transfer, 'reveal') }, localBusy === transfer.id + ':reveal' ? t('正在定位…') : t('在文件夹中显示'))) : null,
             transfer.state === 'failed' || transfer.state === 'cancelled' ? h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-retry', title: disconnected ? (hostMessage(raw.retryBlockedReason || '') || t('所属连接已断开，请重新连接后再重试。')) : t('重新读取当前目标后再确认处理方式'), disabled: retryDisabled, onClick: () => retry(transfer.id) }, retryBusyId === transfer.id ? t('检查目标…') : t('重试')) : null, disconnected && (transfer.state === 'failed' || transfer.state === 'cancelled') ? h('div', { className: 'xd-dim xd-retry-blocked' }, hostMessage(raw.retryBlockedReason || '') || t('所属连接已断开，请重新连接后再重试。')) : null))
       })))),
@@ -180,7 +210,7 @@ function commandResult({ cmd, response, sessions }) {
   }
   const lines = []; const errs = []; let failed = 0;
   for (const item of sessions) {
-    const prefix = '[' + item.label + ']';
+    const prefix = '[' + [item.label, item.detail].filter(Boolean).join(' · ') + ']';
     if (!item.ok) { failed += 1; errs.push(prefix + ' ' + (item.error || t('执行失败'))); continue; }
     const res = item.res || {};
     if (res.routed === 'pane') { lines.push(prefix + t(' 已发送到焦点分屏')); continue; }
@@ -189,19 +219,83 @@ function commandResult({ cmd, response, sessions }) {
     if (res.stderr) errs.push(prefix + ' ' + res.stderr);
   }
   lines.unshift(failed ? t('已发送到 {0} 个会话，其中 {1} 个失败。', sessions.length, failed) : t('已发送到 {0} 个会话。', sessions.length));
-  return { label: t('{0} · 全部会话', label), command: cmd.command, code: failed ? '—' : 0, stdout: lines.join('\n'), stderr: errs.join('\n') };
+  return { label: t('{0} · 所选会话', label), command: cmd.command, code: failed || sessions.some(item => item.res?.routed === 'pane' || item.res?.code !== 0) ? '—' : 0, stdout: lines.join('\n'), stderr: errs.join('\n') };
 }
-function CommandsTool({ h, R, api, sessionId, onInsert, terminalId = null, onRunAll = null, paneCount = 1 }) {
+
+function CommandPreview({ h, R, cmd, targets, commandTargets, onCancel, onConfirm }) {
+  const ref = R.useRef(null);
+  const [selected, setSelected] = R.useState(() => new Set(targets.map(target => target.sessionId)));
+  R.useLayoutEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    dialog.querySelector('.xd-command-cancel').focus();
+    return () => dialog.close();
+  }, []);
+  // Only the previewed session/pane pairs can be selected; never include newcomers implicitly.
+  const available = target => !target.blocked && commandTargets.some(item => item.sessionId === target.sessionId && item.paneId === target.paneId && item.terminalId === target.terminalId && !item.blocked);
+  const chosen = targets.filter(target => selected.has(target.sessionId) && available(target));
+  const toggle = id => setSelected(previous => {
+    const next = new Set(previous);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  return h('dialog', { className: 'xd-command-preview', ref, 'aria-labelledby': 'xd-command-title', 'aria-describedby': 'xd-command-description',
+    onCancel: event => { event.preventDefault(); onCancel(); }, onKeyDown: event => event.stopPropagation() },
+    h('header', null, h('strong', { id: 'xd-command-title' }, t('确认批量执行')),
+      h('span', { className: 'xd-dim' }, commandName(cmd))),
+    h('pre', { className: 'xd-command-code', tabIndex: 0, 'aria-label': t('命令预览') }, cmd.command),
+    h('p', { id: 'xd-command-description' }, t('请核对命令和执行通道。每个勾选的目标只执行一次。')),
+    h('div', { className: 'xd-command-targets', role: 'group', 'aria-label': t('目标会话') }, targets.map(target => {
+      const valid = available(target);
+      return h('label', { key: target.sessionId },
+        h('input', { type: 'checkbox', checked: valid && selected.has(target.sessionId), disabled: !valid, onChange: () => toggle(target.sessionId) }),
+        h('span', null, h('strong', null, target.label), target.detail ? h('small', null, target.detail) : null,
+          valid ? null : h('small', { className: 'xd-command-stale' }, target.blocked ? t('分屏尚未就绪，请稍后重新预览') : t('会话或分屏已变更，请重新预览'))));
+    })),
+    h('footer', null, h('span', { role: 'status' }, t('已选 {0} / {1}', chosen.length, targets.length)),
+      h('button', { type: 'button', className: 'sd-btn ghost xd-command-cancel', onClick: onCancel }, t('取消')),
+      h('button', { type: 'button', className: 'sd-btn primary xd-command-confirm', disabled: !chosen.length, onClick: () => onConfirm(cmd, chosen) }, t('确认执行'))));
+}
+
+function CommandsTool({ h, R, api, sessionId, onInsert, terminalId = null, onRunAll = null, commandTargets = [], paneCount = 1 }) {
   const [commands, setCommands] = R.useState(loadCommands); const [name, setName] = R.useState(''); const [command, setCommand] = R.useState(''); const [lastRun, setResult] = R.useState(null); const [busy, setBusy] = R.useState(''); const [error, setError] = R.useState('');
+  const [preview, setPreview] = R.useState(null);
+  const runLock = R.useRef(false);
   const persist = next => { setCommands(next); try { window.localStorage.setItem(COMMANDS_KEY, JSON.stringify(next)); } catch {} };
   const add = event => { event.preventDefault(); const n = name.trim(), c = command.trim(); if (!n || !c) return; persist([...commands, { name: n, command: c }]); setName(''); setCommand(''); };
-  const run = async cmd => { if (!sessionId) return; setBusy(cmd.command); setError(''); try { const body = { sessionId, command: cmd.command }; if (paneCount > 1 && terminalId) body.terminalId = terminalId; const res = await api('/commands/run', { method: 'POST', body }); setResult({ cmd, response: res }); } catch (err) { setError(errorState(err)); } finally { setBusy(''); } };
-  const runAll = async cmd => { if (typeof onRunAll !== 'function') return; setBusy(cmd.command); setError(''); try { const out = await onRunAll(cmd.command); const list = out && Array.isArray(out.results) ? out.results : []; setResult({ cmd, sessions: list }); } catch (err) { setError(errorState(err)); } finally { setBusy(''); } };
+  const run = async (cmd, chosen) => {
+    if (runLock.current || (chosen ? !chosen.length || typeof onRunAll !== 'function' : !sessionId)) return;
+    runLock.current = true; setPreview(null); setBusy(cmd.command); setError(''); setResult(null);
+    try {
+      if (chosen) {
+        const out = await onRunAll(cmd.command, chosen);
+        if (!out?.results?.length) throw new Error(t('没有可用的目标会话，未执行命令。'));
+        setResult({ cmd, sessions: out.results });
+      } else {
+        const body = { sessionId, command: cmd.command };
+        if (paneCount > 1 && !terminalId) throw new Error(t('分屏尚未就绪，请稍后重新预览'));
+        if (paneCount > 1 && terminalId) body.terminalId = terminalId;
+        const response = await api('/commands/run', { method: 'POST', body });
+        setResult({ cmd, response });
+      }
+    } catch (err) { setError(errorState(err)); }
+    finally { runLock.current = false; setBusy(''); }
+  };
   const result = lastRun && commandResult(lastRun);
   return h('div', { className: 'xd-tool xd-commands' },
-    h('div', { className: 'xd-quicklist', role: 'list', 'aria-label': t('快捷命令') }, commands.map((cmd, index) => h('div', { key: index, className: 'xd-quickrow', role: 'listitem' }, h('button', { type: 'button', className: 'sd-btn', disabled: !sessionId || Boolean(busy), onClick: () => run(cmd), title: cmd.command }, busy === cmd.command ? t('执行中…') : t('运行 {0}', commandName(cmd))), h('button', { type: 'button', className: 'sd-btn ghost xd-command-all', 'data-command-all': cmd.name, disabled: typeof onRunAll !== 'function' || Boolean(busy), title: t('在全部已连接会话的焦点分屏各执行一次'), onClick: () => runAll(cmd) }, t('全部会话')), h('button', { type: 'button', className: 'sd-btn ghost xd-command-insert', 'data-command-insert': cmd.name, disabled: typeof onInsert !== 'function', title: t('放入命令输入框，不会自动发送'), onClick: () => onInsert?.(cmd.command) }, t('放入命令输入框')), h('code', { className: 'xd-quickcmd' }, cmd.command), h('button', { type: 'button', className: 'sd-iconbtn', 'aria-label': t('删除快捷命令 {0}', commandName(cmd)), onClick: () => persist(commands.filter((_, i) => i !== index)) }, '×')))),
+    h('div', { className: 'xd-quicklist', role: 'list', 'aria-label': t('快捷命令') }, commands.map((cmd, index) =>
+      h('div', { key: index, className: 'xd-quickrow', role: 'listitem' },
+        h('strong', null, commandName(cmd)),
+        h('code', { className: 'xd-quickcmd' }, cmd.command),
+        h('div', { className: 'xd-quick-actions' },
+          h('button', { type: 'button', className: 'sd-btn ghost xd-command-insert', 'data-command-insert': cmd.name, disabled: typeof onInsert !== 'function', title: t('放入命令输入框，不会自动发送'), onClick: () => onInsert?.(cmd.command) }, t('仅填入')),
+          h('button', { type: 'button', className: 'sd-btn xd-command-run', disabled: (paneCount > 1 && !terminalId) || !sessionId || Boolean(busy), onClick: () => run(cmd), title: cmd.command, 'aria-label': t('运行 {0}', commandName(cmd)) }, busy === cmd.command ? t('执行中…') : t('运行')),
+          h('button', { type: 'button', className: 'sd-btn ghost xd-command-all', 'data-command-all': cmd.name, disabled: typeof onRunAll !== 'function' || Boolean(busy) || !commandTargets.length,
+            title: commandTargets.length ? t('预览命令并选择执行会话') : t('没有可执行命令的会话'), onClick: () => setPreview({ cmd, targets: commandTargets }) }, t('全部会话') + '…'),
+          h('button', { type: 'button', className: 'sd-iconbtn', 'aria-label': t('删除快捷命令 {0}', commandName(cmd)), onClick: () => persist(commands.filter((_, i) => i !== index)) }, '×'))))),
     h('form', { className: 'xd-quickadd', onSubmit: add }, h('input', { className: 'sd-input', 'aria-label': t('快捷命令名称'), placeholder: t('名称'), value: name, onChange: event => setName(event.target.value), maxLength: 40 }), h('input', { className: 'sd-input xd-quickadd-cmd', 'aria-label': t('快捷命令内容'), placeholder: t('要执行的命令，例如 uptime'), value: command, onChange: event => setCommand(event.target.value), maxLength: 2000, spellCheck: false }), h('button', { type: 'submit', className: 'sd-btn ghost', disabled: !name.trim() || !command.trim() }, t('添加快捷命令'))),
-    h('div', { className: 'xd-hint' }, paneCount > 1 ? t('当前有 {0} 个分屏：运行、放入命令输入框与快捷发送只作用于焦点分屏；“全部会话”会在每个已连接会话的焦点分屏各发送一次。', paneCount) : t('快捷命令通过当前 SSH 会话执行并返回退出码与标准输出；“全部会话”会在每个已连接会话的焦点分屏各发送一次；完整交互式操作请使用右上终端。')),
+    h('div', { className: 'xd-hint' }, paneCount > 1 ? t('仅填入不会发送。运行只作用于焦点分屏。批量执行前需确认目标会话。') : t('仅填入不会发送。运行只作用于当前会话。批量执行前需确认目标会话。')),
+    preview ? h(CommandPreview, { h, R, ...preview, commandTargets, onCancel: () => setPreview(null), onConfirm: run }) : null,
     error ? h('div', { className: 'sd-banner error', role: 'status' }, t('命令执行失败：{0}', errorText(error))) : null,
     result ? h('div', { className: 'xd-result' }, h('div', { className: 'xd-result-head' }, h('strong', null, result.label || ''), h('code', null, result.command || ''), h('span', { className: 'sd-pill' }, t('退出码 {0}', result.code ?? '—'))), h('pre', { className: 'xd-output', tabIndex: 0, 'aria-label': t('命令输出') }, (result.stdout || '') + (result.stderr ? (result.stdout ? '\n' : '') + '[stderr]\n' + result.stderr : '') || t('（无输出）'))) : null);
 }

@@ -353,10 +353,25 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const focusInput = () => { if (!selectedText()) inputRef.current?.focus({ preventScroll: true }); };
   const sessionStatus = activeSession?.status;
   const commandId = 'sd-command-input' + (secondary ? '-secondary' : '') + (commandIdSuffix ? '-' + commandIdSuffix : '');
+  const name = activeSession?.customName || activeSession?.title || activeSession?.address || t('远端主机');
+  const address = activeSession?.address;
+  const port = activeSession?.port;
+  const remote = port && Number(port) !== 22 && address
+    ? (address.includes(':') && !address.startsWith('[') ? '[' + address + ']' : address) + ':' + port : address;
+  const endpoint = remote && activeSession.username ? activeSession.username + '@' + remote : remote;
+  const identity = endpoint && endpoint !== name ? name + ' · ' + endpoint : name;
+  const destination = active ? t('发送至 {0}', identity) : t('终端未就绪，命令栏只读，无法发送');
+  const targetId = commandId + '-target';
   const commandBar = show => show ? h('form', { className: 'sd-command-bar xd-term-command', onSubmit: submitCommand },
     h('label', { htmlFor: commandId, className: 'sd-command-prompt', 'aria-label': t("命令输入提示符") }, '❯'),
-    h('input', { ref: commandRef, id: commandId, className: 'sd-command-input', type: 'text', placeholder: active ? t("输入命令，Enter 发送") : t("连接后可发送；可先准备命令"), 'aria-label': t("命令输入"), title: active ? t("Enter 发送命令；点击终端直接交互") : t("终端未连接，可先准备命令；连接后再发送"), value: draft, onChange: event => setDraft(event.target.value), readOnly: !active, autoComplete: 'off', spellCheck: false }),
-    h('button', { type: 'submit', className: 'sd-btn', disabled: !active || !draft }, t("发送"))) : null;
+    h('input', { ref: commandRef, id: commandId, className: 'sd-command-input', type: 'text',
+      placeholder: active ? t('输入命令，Enter 发送') : destination,
+      'aria-label': t('命令输入'), 'aria-describedby': targetId, title: active ? t('Enter 发送命令；点击终端直接交互') : destination,
+      value: draft, onChange: event => setDraft(event.target.value), readOnly: !active, autoComplete: 'off', spellCheck: false }),
+    h('span', { className: 'xd-command-target', title: destination },
+      h('span', { id: targetId }, destination),
+      h('span', { className: 'xd-command-short', 'aria-hidden': true }, active ? name : t('只读'))),
+    h('button', { type: 'submit', className: 'sd-btn', title: destination, disabled: !active || !draft }, t('发送'))) : null;
   if (!activeSession || sessionStatus === 'empty') {
     return h('div', { className: 'xd-term xd-term-idle' },
       h('div', { className: 'sd-screen', role: 'log', 'aria-label': t("终端状态"), tabIndex: 0 },
@@ -373,6 +388,10 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const inView = cursor && cursor.y < visible.rows;
   const position = inView ? { left: cursor.x + 'ch', top: 'calc(' + cursor.y + ' * var(--xd-line-height))' } : undefined;
   return h('div', { className: 'xd-term' },
+    h('div', { className: 'xd-compare-identity', title: identity },
+      h('span', null, secondary ? t('对比终端') : t('主终端')),
+      h('strong', null, name),
+      endpoint && endpoint !== name ? h('span', null, endpoint) : null),
     hasScreen ? h('div', { className: 'xd-term-screen sd-screen', ref: screenRef, role: 'log', 'aria-label': t("交互式终端输出"), 'data-cursor-shape': cursorShape, 'data-follow-appearance': settings?.['terminal.followAppearance'] === true, tabIndex: active ? -1 : 0, onKeyDown, onMouseUp, onContextMenu, onClick: focusInput, style: { cursor: 'text', userSelect: 'text' } },
       h('div', { className: 'xd-term-lines', ref: gridRef, style: active ? undefined : { overflow: 'auto', overscrollBehavior: 'contain' } },
         h('span', { className: 'xd-term-probe', ref: probeRef, 'aria-hidden': true }),

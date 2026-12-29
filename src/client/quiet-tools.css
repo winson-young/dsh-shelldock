@@ -1,0 +1,119 @@
+/* Quiet Harbor: a shared queue, and a separate, session-scoped editor history. */
+.sd-root .xd-tool.xd-transfers, .sd-root .xd-tool.xd-commands {
+  min-width: 0; padding: 14px 16px; gap: 10px; color: var(--sd-text);
+}
+.sd-root .xd-transfers { container: sd-queue / inline-size; }
+.sd-root :is(.xd-queue-heading,.xd-quickadd) > .sd-btn { min-height: 34px; }
+.sd-root :is(.xd-processes,.xd-network) > .xd-toolbar .sd-btn,
+.sd-root .xd-quickadd > .sd-btn { margin-inline-start: auto; }
+.sd-root :is(.xd-processes,.xd-network,.xd-transfers) .xd-toolbar .sd-btn,
+.sd-root :is(.xd-conflict-actions,.xd-quickadd,.xd-quick-actions) .sd-btn {
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere; justify-content: center;
+}
+.sd-root .xd-queue-heading strong { flex: 1 1 auto; font-size: 16px; }
+.sd-root .xd-queue-heading .xd-queue-scope { width: auto; min-width: 0; max-width: 100%; }
+.sd-root .xd-queue-summary { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sd-root .xd-transfers > .xd-tablewrap {
+  border: 0; border-top: 1px solid var(--sd-border); border-radius: 0; background: transparent; min-height: 120px;
+}
+.sd-root .xd-transfers .xd-table { color: var(--sd-text); font-size: 12px; }
+.sd-root .xd-transfers .xd-table :is(th,td) { padding: 10px 6px; border-color: var(--sd-border); }
+.sd-root .xd-transfers .xd-table th { background: var(--sd-panel); color: var(--sd-muted); }
+.sd-root .xd-transfers .xd-transfer-title { font: 650 13px/1.5 system-ui, sans-serif; }
+.sd-root .xd-transfers .xd-transfer-label { font-weight: 600; color: var(--sd-muted); }
+.sd-root .xd-transfers :is(.xd-transfer-running,.xd-transfer-done) .xd-transfer-label,
+.sd-root .xd-transfers .xd-transfer-direction { color: var(--sd-accent); }
+.sd-root .xd-transfers [data-transfer-direction="download"] .xd-transfer-direction { color: var(--sd-accent2); }
+.sd-root .xd-transfers :is(.xd-transfer-skipped,.xd-transfer-offline,.xd-transfer-cancel-pending) { color: var(--sd-warn); }
+.sd-root .xd-transfers .xd-transfer-failed .xd-transfer-label,
+.sd-root .xd-transfers :is(.xd-transfer-failed-count,.xd-transfer-failures,.xd-error-inline) { color: var(--sd-danger); }
+.sd-root .xd-transfers .xd-transfer-progress progress {
+  display: block; appearance: none; width: 100%; height: 5px; border: none; border-radius: 4px; overflow: hidden;
+  background: var(--sd-border); accent-color: var(--sd-accent); margin: 3px 0 7px;
+}
+.sd-root .xd-transfer-progress progress::-webkit-progress-bar { background: var(--sd-border); }
+.sd-root .xd-transfer-progress progress::-webkit-progress-value { background: var(--sd-accent); border-radius: 4px; }
+.sd-root .xd-transfer-stats { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--sd-muted); font-variant-numeric: tabular-nums; }
+.sd-root .xd-transfer-rate { margin-inline-start: auto; }
+
+@container sd-queue (max-width: 780px) {
+  .sd-root .xd-transfers .xd-table, .sd-root .xd-transfers .xd-table tbody { display: block; }
+  .sd-root .xd-transfers .xd-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sd-root .xd-transfers .xd-transfer-row {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; align-items: baseline;
+    padding: 14px 2px; border-bottom: 1px solid var(--sd-border); overflow-wrap: anywhere;
+  }
+  .sd-root .xd-transfers .xd-table .xd-transfer-row td { display: block; padding: 0; border: none; background: transparent; }
+  .sd-root .xd-transfers .xd-table .xd-transfer-row :is(td.xd-name,td.xd-transfer-state) { display: contents; }
+  .sd-root .xd-transfers .xd-transfer-direction { font-size: 11px; }
+  .sd-root .xd-transfers .xd-transfer-title { grid-column: 2; }
+  .sd-root .xd-transfers .xd-transfer-label { grid-column: 3; grid-row: 1; }
+  .sd-root .xd-transfers .xd-transfer-progress, .sd-root .xd-transfers .xd-transfer-state > :not(.xd-transfer-label),
+  .sd-root .xd-transfers .xd-transfer-path, .sd-root .xd-transfers .xd-transfer-actions { grid-column: 1 / -1; }
+  .sd-root .xd-transfers .xd-transfer-progress { grid-row: 2; }
+  .sd-root .xd-transfers .xd-transfer-path { order: 1; }
+  .sd-root .xd-transfers .xd-transfer-actions { order: 2; }
+  .sd-root .xd-transfers .xd-transfer-actions .sd-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .sd-root .xd-transfers .xd-table .xd-transfer-row .xd-transfer-actions:empty,
+  .sd-root .xd-transfers .xd-transfer-path:empty { display: none; }
+}
+@container sd-queue (max-width: 310px) {
+  .sd-root .xd-queue-heading strong { flex-basis: 100%; }
+  .sd-root .xd-queue-heading .xd-queue-scope { flex: 1 1 0; }
+  .sd-root .xd-transfers .xd-transfer-row { grid-template-columns: auto minmax(0, 1fr); }
+  .sd-root .xd-transfers .xd-transfer-label { grid-column: 1 / -1; grid-row: 2; }
+  .sd-root .xd-transfers .xd-transfer-progress { grid-row: 3; }
+}
+
+/* Keep insertion and execution distinct, even when the side dock is narrow. */
+.sd-root .xd-commands { container: sd-commands / inline-size; }
+.sd-root .xd-commands-wrap > .xd-commands { flex: 1 0 auto; height: auto; padding: 0; }
+.sd-root .xd-commands .xd-quicklist { gap: 0; max-height: max(180px, 50%); }
+.sd-root .xd-commands .xd-quickrow {
+  flex-wrap: wrap; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--sd-border);
+}
+.sd-root .xd-commands .xd-quickrow strong { max-width: 40%; overflow-wrap: anywhere; }
+.sd-root .xd-commands .xd-quickrow .xd-quickcmd {
+  flex: 1 1 5rem; max-height: 6em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  color: var(--sd-muted); border-color: var(--sd-border); background: var(--sd-field);
+}
+.sd-root .xd-quick-actions {
+  display: flex; flex: none; max-width: 100%; flex-wrap: wrap; gap: 6px; align-items: center;
+}
+.sd-root .xd-quick-actions .sd-btn { flex: none; }
+.sd-root .xd-commands .xd-command-insert { color: var(--sd-accent); }
+.sd-root .xd-commands .xd-quickrow .sd-iconbtn { margin-inline-start: auto; }
+.sd-root .xd-commands .xd-result { border-color: var(--sd-border); background: var(--sd-field); box-shadow: none; }
+.sd-root .xd-commands :is(.xd-hint,.xd-result-head) { color: var(--sd-muted); overflow-wrap: anywhere; }
+.sd-root .xd-commands .xd-output { color: var(--sd-text); }
+@container sd-commands (max-width: 580px) {
+  .sd-root .xd-quick-actions { width: 100%; }
+}
+@container sd-commands (max-width: 340px) {
+  .sd-root .xd-quick-actions { display: grid; grid-template-columns: repeat(3, auto) 28px; gap: 4px; }
+  .sd-root .xd-quick-actions .sd-btn { align-self: stretch; padding-inline: 4px; }
+}
+
+/* A native modal keeps background panes inert and restores keyboard focus on close. */
+.sd-root .xd-command-preview {
+  width: min(460px, 94vw); max-height: 88vh; margin: auto; padding: 18px; overflow: auto;
+  background: var(--sd-panel); color: var(--sd-text); border: 1px solid var(--sd-border);
+  border-radius: 14px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere;
+}
+.sd-root .xd-command-preview::backdrop { background: color-mix(in srgb, var(--sd-bg) 66%, transparent); }
+.sd-root .xd-command-preview :is(header,footer) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sd-root .xd-command-preview header strong { font-size: 16px; }
+.sd-root .xd-command-preview .xd-command-code {
+  padding: 10px 12px; max-height: 20vh; overflow: auto; white-space: pre-wrap; color: var(--sd-text);
+  background: var(--sd-field); border: 1px solid var(--sd-border); border-radius: 8px;
+}
+.sd-root .xd-command-targets { max-height: 32vh; overflow: auto; }
+.sd-root .xd-command-targets label {
+  display: flex; align-items: center; gap: 10px; padding: 8px; cursor: pointer; border-bottom: 1px solid var(--sd-border);
+}
+.sd-root .xd-command-targets label:hover { background: var(--sd-panel2); }
+.sd-root .xd-command-targets input { flex: none; accent-color: var(--sd-accent); width: 16px; height: 16px; }
+.sd-root .xd-command-targets small { display: block; color: var(--sd-muted); }
+.sd-root .xd-command-targets small.xd-command-stale { color: var(--sd-warn); }
+.sd-root .xd-command-preview footer { padding-top: 14px; justify-content: flex-end; }
+.sd-root .xd-command-preview footer span { margin-inline-end: auto; color: var(--sd-muted); }

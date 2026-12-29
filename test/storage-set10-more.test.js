@@ -149,7 +149,7 @@ test('SET-10/4 archive guard and whole-artifact scan keep credentials out of DB/
       'work-copy.txt': Buffer.from('ORD_WORK_COPY_91ac\nlocal editable body\npassword=' + password + '\n'),
       'remote-real.bin': Buffer.concat([Buffer.from([0, 1, 2, 255]), Buffer.from('ORD_REMOTE_REAL_7d13\n' + ghp)]),
       'conflict-save.txt': Buffer.from('ORD_CONFLICT_COPY_b823\nconflict marker\n' + bearer + '\n'),
-      'import-source.json': Buffer.from(JSON.stringify({ marker: 'ORD_IMPORT_SOURCE_4ce1', password, token: ghp })),
+      'project-data.json': Buffer.from(JSON.stringify({ marker: 'ORD_PROJECT_DATA_4ce1', password, token: ghp })),
       'ip2region.xdb': Buffer.concat([Buffer.from('ORD_THIRD_PARTY_IP2REGION_0a7e'), Buffer.alloc(4096, 0x29), Buffer.from('\n' + sk)]),
     }
     for (const [name, bytes] of Object.entries(ordinary)) fs.writeFileSync(path.join(dir, name), bytes)
@@ -162,7 +162,7 @@ test('SET-10/4 archive guard and whole-artifact scan keep credentials out of DB/
     for (const file of artifacts) {
       const raw = read(file); const scan = scanSecrets(raw); assert.equal(scan.clean, true, 'plaintext secret pattern in ' + path.basename(file) + ': ' + JSON.stringify(scan.counts))
       for (const secret of [pem, ghp, password, bearer, sk]) assert.equal(raw.includes(Buffer.from(secret)), false, path.basename(file) + ' leaked a credential')
-      for (const marker of ['ORD_WORK_COPY_91ac', 'ORD_REMOTE_REAL_7d13', 'ORD_CONFLICT_COPY_b823', 'ORD_IMPORT_SOURCE_4ce1', 'ORD_THIRD_PARTY_IP2REGION_0a7e']) assert.equal(raw.includes(Buffer.from(marker)), false, path.basename(file) + ' ingested ordinary file content ' + marker)
+      for (const marker of ['ORD_WORK_COPY_91ac', 'ORD_REMOTE_REAL_7d13', 'ORD_CONFLICT_COPY_b823', 'ORD_PROJECT_DATA_4ce1', 'ORD_THIRD_PARTY_IP2REGION_0a7e']) assert.equal(raw.includes(Buffer.from(marker)), false, path.basename(file) + ' ingested ordinary file content ' + marker)
     }
     assert.equal(b1.sha256.length, 64); assert.equal(b2.sha256.length, 64)
 

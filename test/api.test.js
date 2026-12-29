@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { openShellDockStore, DEFAULT_LAYOUT } from '../src/host/storage.js'
+import { openShellDockStore, DEFAULT_LAYOUT, SCHEMA_VERSION } from '../src/host/storage.js'
 import { createApiHandler, SHELLDOCK_API_PREFIX } from '../src/host/api.js'
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -32,7 +32,7 @@ test('API health and bootstrap expose the stored defaults with no-store headers'
   const { base } = await setup(t)
   const health = await json(await fetch(base + '/health'))
   assert.equal(health.status, 200)
-  assert.deepEqual(health.data, { ok: true, service: 'shelldock', schemaVersion: 3, ready: true })
+  assert.deepEqual(health.data, { ok: true, service: 'shelldock', schemaVersion: SCHEMA_VERSION, ready: true })
   assert.equal(health.headers.get('cache-control'), 'no-store')
   assert.equal(health.headers.get('x-content-type-options'), 'nosniff')
   assert.match(health.headers.get('content-type'), /^application\/json/)

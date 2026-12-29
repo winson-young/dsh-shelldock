@@ -4,15 +4,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
-import { SETTINGS, DEFAULT_SETTINGS, validateSettingsPatch, sanitizePersistedSettings } from '../shared/settings.js'
-import { collectLegacySources, parseLegacySource, isValidLegacySourceName, LegacyImportError, LEGACY_SOURCE_KINDS, LEGACY_DIR_FILES, LEGACY_SOURCE_NAME } from './storage-legacy.js'
+import { SETTINGS, validateSettingsPatch, sanitizePersistedSettings } from '../shared/settings.js'
 import { scanSecrets, redactSecrets, assertNoSecrets, SecretLeakError, SECRET_REDACTION } from './storage-secrets.js'
 import { encryptSyncPayload, decryptSyncPayload, isSyncEnvelope, SyncCryptoError, validateConflictPolicy, resolveSyncConflict, SYNC_ENVELOPE_FORMAT, SYNC_ENVELOPE_VERSION, SYNC_KEY_BYTES, SYNC_ALGORITHM, SYNC_NONCE_BYTES, SYNC_TAG_BYTES, SYNC_CONFLICT_POLICIES } from './sync-crypto.js'
 
-export { LegacyImportError, collectLegacySources, parseLegacySource, isValidLegacySourceName, LEGACY_SOURCE_KINDS, LEGACY_DIR_FILES, LEGACY_SOURCE_NAME, scanSecrets, redactSecrets, assertNoSecrets, SecretLeakError, SECRET_REDACTION, encryptSyncPayload, decryptSyncPayload, isSyncEnvelope, SyncCryptoError, validateConflictPolicy, resolveSyncConflict, SYNC_ENVELOPE_FORMAT, SYNC_ENVELOPE_VERSION, SYNC_KEY_BYTES, SYNC_ALGORITHM, SYNC_NONCE_BYTES, SYNC_TAG_BYTES, SYNC_CONFLICT_POLICIES }
+export { scanSecrets, redactSecrets, assertNoSecrets, SecretLeakError, SECRET_REDACTION, encryptSyncPayload, decryptSyncPayload, isSyncEnvelope, SyncCryptoError, validateConflictPolicy, resolveSyncConflict, SYNC_ENVELOPE_FORMAT, SYNC_ENVELOPE_VERSION, SYNC_KEY_BYTES, SYNC_ALGORITHM, SYNC_NONCE_BYTES, SYNC_TAG_BYTES, SYNC_CONFLICT_POLICIES }
 
-export const SCHEMA_VERSION = 3
-export const FEATURE_SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 4
 export const DB_FILE = 'shelldock.db'
 export const CHUNK_SIZE = 64 * 1024
 const RECOVERY_MARKER = 'recovery-required.json'
@@ -23,7 +21,7 @@ const ARCHIVE_STATES = new Set(['pending', 'synced', 'conflict', 'failed_rollbac
 const TOOL_MIN_WIDTH = Object.freeze({ files: 420, transfers: 360, tunnels: 340, processes: 320, network: 300, commands: 280 })
 export const LAYOUT_SLOTS = Object.freeze(['lt', 'lb', 'rt', 'rb', 'bottom'])
 export const LAYOUT_BLOCK_SLOTS = Object.freeze({ monitor: Object.freeze(['lt', 'lb', 'rt', 'rb']), sessions: Object.freeze(['lt', 'lb', 'rt', 'rb']), tools: Object.freeze(['bottom', 'rt', 'rb']) })
-export const DEFAULT_LAYOUT_SLOTS = Object.freeze({ monitor: 'lt', sessions: 'lb', tools: 'rt' })
+export const DEFAULT_LAYOUT_SLOTS = Object.freeze({ monitor: 'lb', sessions: 'lt', tools: 'rt' })
 export const DEFAULT_LAYOUT = Object.freeze({ leftWidth: 280, rightWidth: 560, monitorHeight: 190, terminalHeight: 380, activeTool: 'files', slots: DEFAULT_LAYOUT_SLOTS, toolsCollapsed: false, toolsSavedHeight: 300, toolsDockWidth: null, dockHidden: false })
 
 export class ShellDockStorageError extends Error { constructor(code, message, options) { super(message, options); this.name = 'ShellDockStorageError'; this.code = code } }
@@ -35,7 +33,7 @@ export function resolveDataDir(env = process.env) {
   if (env.SHELLDOCK_DATA_DIR && env.SHELLDOCK_DATA_DIR.trim()) return path.resolve(env.SHELLDOCK_DATA_DIR.trim())
   const configured = env.DSH_HOME && env.DSH_HOME.trim() ? env.DSH_HOME.trim() : path.join(os.homedir(), '.dsh')
   const expanded = configured === '~' ? os.homedir() : configured.startsWith('~/') || configured.startsWith('~\\') ? path.join(os.homedir(), configured.slice(2)) : configured
-  return path.resolve(path.join(expanded, 'data', 'shelldock'))
+  return path.resolve(path.join(expanded, 'data', 'shelldock', 'store'))
 }
 const now = clock => clock().toISOString()
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex')
@@ -45,7 +43,6 @@ function ensurePrivateDir(dir) { fs.mkdirSync(dir, { recursive: true, mode: 0o70
 function atomicWriteJson(file, value) { const temp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`; fs.writeFileSync(temp, JSON.stringify(value, null, 2), { mode: 0o600 }); secureFile(temp); fs.renameSync(temp, file) }
 function isBusy(error) { return ([5, 6].includes(error?.errcode & 0xff) || /database (?:table )?is locked|SQLITE_BUSY|SQLITE_LOCKED/i.test(String(error?.message))) }
 function sleepSync(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) }
-function safeJoin(root, name) { if (!isValidLegacySourceName(name)) return null; const base = path.resolve(root); const target = path.resolve(base, ...name.split('/')); if (target !== base && !target.startsWith(base + path.sep)) return null; return target }
 // Windows applies a private ACL to the data directory during managed-workspace initialization.
 function assertPrivateBackupStore(dir) {
   if (process.platform === 'win32') return
@@ -64,25 +61,33 @@ function normalizeQuota(input, base = { maxBytes: null, pruneBackups: true }) {
   if (Object.hasOwn(input, 'pruneBackups')) { if (typeof input.pruneBackups !== 'boolean') throw new ShellDockStorageError('INVALID_QUOTA', 'pruneBackups 必须是布尔值'); out.pruneBackups = input.pruneBackups }
   return out
 }
-// Additive feature tables stay at schema version 3 so existing backups and version assertions remain valid.
-const FEATURE_SCHEMA = `
-CREATE TABLE IF NOT EXISTS legacy_imports (
-  id TEXT PRIMARY KEY, batch_id TEXT NOT NULL, source_name TEXT NOT NULL, kind TEXT NOT NULL, sha256 TEXT NOT NULL, size_bytes INTEGER NOT NULL,
-  status TEXT NOT NULL CHECK(status IN ('imported','cleaned')), summary_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, cleaned_at TEXT
-);
-CREATE UNIQUE INDEX IF NOT EXISTS legacy_imports_source_sha ON legacy_imports(source_name, sha256);
-CREATE INDEX IF NOT EXISTS legacy_imports_batch ON legacy_imports(batch_id);
-CREATE TABLE IF NOT EXISTS audit_log (seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, action TEXT NOT NULL, detail_json TEXT NOT NULL DEFAULT '{}');
-CREATE INDEX IF NOT EXISTS audit_log_action ON audit_log(action, seq);
-CREATE TABLE IF NOT EXISTS workspace_mappings (
+
+const SCHEMA = `
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE layout (id INTEGER PRIMARY KEY CHECK(id = 1), value_json TEXT NOT NULL, revision INTEGER NOT NULL);
+CREATE TABLE blobs (hash TEXT PRIMARY KEY CHECK(length(hash) = 64), size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0), data BLOB NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE archives (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE archive_revisions (archive_id TEXT NOT NULL REFERENCES archives(id) ON DELETE CASCADE, version INTEGER NOT NULL, whole_sha256 TEXT NOT NULL, size_bytes INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','synced','conflict','failed_rollback')), created_at TEXT NOT NULL, PRIMARY KEY(archive_id, version));
+CREATE TABLE archive_parts (archive_id TEXT NOT NULL, version INTEGER NOT NULL, seq INTEGER NOT NULL, hash TEXT NOT NULL REFERENCES blobs(hash) ON DELETE RESTRICT, size_bytes INTEGER NOT NULL, PRIMARY KEY(archive_id, version, seq), FOREIGN KEY(archive_id, version) REFERENCES archive_revisions(archive_id, version) ON DELETE CASCADE);
+CREATE TABLE backup_records (id TEXT PRIMARY KEY, file_name TEXT NOT NULL, whole_sha256 TEXT NOT NULL UNIQUE, size_bytes INTEGER NOT NULL, schema_version INTEGER NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE backup_parts (backup_id TEXT NOT NULL REFERENCES backup_records(id) ON DELETE CASCADE, seq INTEGER NOT NULL, hash TEXT NOT NULL REFERENCES blobs(hash) ON DELETE RESTRICT, size_bytes INTEGER NOT NULL, PRIMARY KEY(backup_id, seq));
+CREATE TABLE folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL, parent_id TEXT REFERENCES folders(id) ON DELETE RESTRICT, sort_order INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision >= 1), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
+CREATE TABLE hosts (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535), username TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', folder_id TEXT REFERENCES folders(id) ON DELETE RESTRICT, sort_order INTEGER NOT NULL DEFAULT 0, auth_type TEXT NOT NULL CHECK(auth_type IN ('password','privateKey')), private_key_path TEXT, last_connect_at TEXT, options_json TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision >= 1), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
+CREATE TABLE known_hosts (address TEXT NOT NULL, port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535), algorithm TEXT NOT NULL, fingerprint TEXT NOT NULL, first_seen_at TEXT NOT NULL, PRIMARY KEY(address,port));
+CREATE INDEX hosts_folder_order ON hosts(folder_id, deleted_at, sort_order, created_at, id);
+CREATE INDEX folders_parent_order ON folders(parent_id, deleted_at, sort_order, created_at, id);
+CREATE TABLE audit_log (seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, action TEXT NOT NULL, detail_json TEXT NOT NULL DEFAULT '{}');
+CREATE INDEX audit_log_action ON audit_log(action, seq);
+CREATE TABLE workspace_mappings (
   id TEXT PRIMARY KEY, connection_id TEXT NOT NULL, original_path TEXT NOT NULL, canonical_path TEXT NOT NULL, path_hash TEXT NOT NULL,
   remote_kind TEXT NOT NULL CHECK(remote_kind IN ('file','directory','symlink')), link_target TEXT, resolved_link_target TEXT,
   local_rel_path TEXT NOT NULL UNIQUE, local_filename TEXT NOT NULL, baseline_sha256 TEXT, baseline_size INTEGER, remote_mtime TEXT,
   copy_state TEXT NOT NULL CHECK(copy_state IN ('copy_present','copy_removed')), created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
   UNIQUE(connection_id, canonical_path)
 );
-CREATE INDEX IF NOT EXISTS workspace_mappings_connection ON workspace_mappings(connection_id, canonical_path);
-CREATE TABLE IF NOT EXISTS workspace_pending (
+CREATE INDEX workspace_mappings_connection ON workspace_mappings(connection_id, canonical_path);
+CREATE TABLE workspace_pending (
   mapping_id TEXT PRIMARY KEY NOT NULL REFERENCES workspace_mappings(id),
   sha256 TEXT NOT NULL CHECK(length(sha256)=64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
   size INTEGER NOT NULL CHECK(size >= 0), generation INTEGER NOT NULL CHECK(generation >= 0),
@@ -90,51 +95,22 @@ CREATE TABLE IF NOT EXISTS workspace_pending (
   code TEXT CHECK(code GLOB 'EDITOR_[A-Z]*' AND code NOT GLOB '*[^A-Z0-9_]*' AND length(code) <= 96),
   updated_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS workspace_sync (
+CREATE TABLE workspace_sync (
   mapping_id TEXT PRIMARY KEY REFERENCES workspace_mappings(id) ON DELETE CASCADE,
   generation INTEGER NOT NULL, attempt_sha TEXT, state TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS workspace_backups (
+CREATE TABLE workspace_backups (
   seq INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, mapping_id TEXT NOT NULL REFERENCES workspace_mappings(id),
   generation INTEGER NOT NULL CHECK(generation >= 0), whole_sha256 TEXT NOT NULL CHECK(length(whole_sha256)=64),
   size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0), protected INTEGER NOT NULL DEFAULT 1 CHECK(protected IN (0,1))
 );
-CREATE INDEX IF NOT EXISTS workspace_backups_mapping ON workspace_backups(mapping_id, seq);
-CREATE TABLE IF NOT EXISTS workspace_backup_parts (
+CREATE INDEX workspace_backups_mapping ON workspace_backups(mapping_id, seq);
+CREATE TABLE workspace_backup_parts (
   backup_id TEXT NOT NULL REFERENCES workspace_backups(id) ON DELETE CASCADE, seq INTEGER NOT NULL,
   hash TEXT NOT NULL REFERENCES blobs(hash) ON DELETE RESTRICT, size_bytes INTEGER NOT NULL, PRIMARY KEY(backup_id, seq)
 );
-CREATE INDEX IF NOT EXISTS workspace_backup_parts_hash ON workspace_backup_parts(hash);
+CREATE INDEX workspace_backup_parts_hash ON workspace_backup_parts(hash);
 `
-
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS layout (id INTEGER PRIMARY KEY CHECK(id = 1), value_json TEXT NOT NULL, revision INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS blobs (hash TEXT PRIMARY KEY CHECK(length(hash) = 64), size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0), data BLOB NOT NULL, created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS archives (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS archive_revisions (archive_id TEXT NOT NULL REFERENCES archives(id) ON DELETE CASCADE, version INTEGER NOT NULL, whole_sha256 TEXT NOT NULL, size_bytes INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','synced','conflict','failed_rollback')), created_at TEXT NOT NULL, PRIMARY KEY(archive_id, version));
-CREATE TABLE IF NOT EXISTS archive_parts (archive_id TEXT NOT NULL, version INTEGER NOT NULL, seq INTEGER NOT NULL, hash TEXT NOT NULL REFERENCES blobs(hash) ON DELETE RESTRICT, size_bytes INTEGER NOT NULL, PRIMARY KEY(archive_id, version, seq), FOREIGN KEY(archive_id, version) REFERENCES archive_revisions(archive_id, version) ON DELETE CASCADE);
-CREATE TABLE IF NOT EXISTS backup_records (id TEXT PRIMARY KEY, file_name TEXT NOT NULL, whole_sha256 TEXT NOT NULL UNIQUE, size_bytes INTEGER NOT NULL, schema_version INTEGER NOT NULL, created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS backup_parts (backup_id TEXT NOT NULL REFERENCES backup_records(id) ON DELETE CASCADE, seq INTEGER NOT NULL, hash TEXT NOT NULL REFERENCES blobs(hash) ON DELETE RESTRICT, size_bytes INTEGER NOT NULL, PRIMARY KEY(backup_id, seq));
-CREATE TABLE IF NOT EXISTS folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL, parent_id TEXT REFERENCES folders(id) ON DELETE RESTRICT, sort_order INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision >= 1), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
-CREATE TABLE IF NOT EXISTS hosts (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535), username TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', folder_id TEXT REFERENCES folders(id) ON DELETE RESTRICT, sort_order INTEGER NOT NULL DEFAULT 0, auth_type TEXT NOT NULL CHECK(auth_type IN ('password','privateKey')), private_key_path TEXT, last_connect_at TEXT, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision >= 1), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
-CREATE TABLE IF NOT EXISTS known_hosts (address TEXT NOT NULL, port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535), algorithm TEXT NOT NULL, fingerprint TEXT NOT NULL, first_seen_at TEXT NOT NULL, PRIMARY KEY(address,port));
-CREATE INDEX IF NOT EXISTS hosts_folder_order ON hosts(folder_id, deleted_at, sort_order, created_at, id);
-CREATE INDEX IF NOT EXISTS folders_parent_order ON folders(parent_id, deleted_at, sort_order, created_at, id);
-`
-
-// Version 2 adds the structured connection catalogue. Secrets never appear in these tables.
-const MIGRATION_V2 = `
-CREATE TABLE IF NOT EXISTS folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL, parent_id TEXT REFERENCES folders(id) ON DELETE RESTRICT, sort_order INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision >= 1), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
-CREATE TABLE IF NOT EXISTS hosts (id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535), username TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', folder_id TEXT REFERENCES folders(id) ON DELETE RESTRICT, sort_order INTEGER NOT NULL DEFAULT 0, auth_type TEXT NOT NULL CHECK(auth_type IN ('password','privateKey')), private_key_path TEXT, last_connect_at TEXT, revision INTEGER NOT NULL DEFAULT 1 CHECK(revision >= 1), created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT);
-CREATE TABLE IF NOT EXISTS known_hosts (address TEXT NOT NULL, port INTEGER NOT NULL CHECK(port BETWEEN 1 AND 65535), algorithm TEXT NOT NULL, fingerprint TEXT NOT NULL, first_seen_at TEXT NOT NULL, PRIMARY KEY(address,port));
-CREATE INDEX IF NOT EXISTS hosts_folder_order ON hosts(folder_id, deleted_at, sort_order, created_at, id);
-CREATE INDEX IF NOT EXISTS folders_parent_order ON folders(parent_id, deleted_at, sort_order, created_at, id);
-`
-
-// Version 3 adds non-secret, optional per-host connection overrides. Existing host rows inherit defaults.
-const MIGRATION_V3 = `ALTER TABLE hosts ADD COLUMN options_json TEXT NOT NULL DEFAULT '{}';`
 
 export function validateLayout(input) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new ShellDockStorageError('INVALID_LAYOUT', '布局必须是对象')
@@ -142,11 +118,6 @@ export function validateLayout(input) {
   const extras = ['activeTool', 'slots', 'toolsCollapsed', 'dockHidden']
   if (Object.keys(input).some(key => !extras.includes(key) && !Object.hasOwn(bounds, key))) throw new ShellDockStorageError('INVALID_LAYOUT', '布局包含未知字段')
   const out = { ...DEFAULT_LAYOUT, ...input }
-  // Old SQLite rows and imported layout.json files both used a bottom pane.
-  if (!Object.hasOwn(input, 'slots') && Object.hasOwn(input, 'terminalHeight')) {
-    out.slots = { ...DEFAULT_LAYOUT_SLOTS, tools: 'bottom' }
-    if (!Object.hasOwn(input, 'toolsDockWidth')) out.toolsDockWidth = 460
-  }
   for (const [key, [min, max]] of Object.entries(bounds)) {
     if (key === 'toolsDockWidth' && out[key] === null) continue // adaptive until manually resized
     if (!Number.isInteger(out[key]) || out[key] < min || out[key] > max) throw new ShellDockStorageError('INVALID_LAYOUT', `${key} 必须在 ${min}..${max} 之间`)
@@ -161,6 +132,12 @@ export function validateLayout(input) {
   return { leftWidth: out.leftWidth, rightWidth: out.rightWidth, monitorHeight: out.monitorHeight, terminalHeight: out.terminalHeight, activeTool: out.activeTool, slots: { monitor: out.slots.monitor, sessions: out.slots.sessions, tools: out.slots.tools }, toolsCollapsed: out.toolsCollapsed, toolsSavedHeight: out.toolsSavedHeight, toolsDockWidth: out.toolsDockWidth, dockHidden: out.dockHidden }
 }
 
+function assertCurrentSchema(db) {
+  const version = Number(db.prepare('PRAGMA user_version').get().user_version)
+  if (version > SCHEMA_VERSION) throw new SchemaTooNewError(version)
+  if (version !== SCHEMA_VERSION) throw new ShellDockStorageError('SCHEMA_UNSUPPORTED', '不支持此存档版本，请使用空目录初始化远港')
+}
+
 export function openShellDockStore(options = {}) {
   const dir = options.dataDir || resolveDataDir()
   ensurePrivateDir(dir)
@@ -171,10 +148,13 @@ export function openShellDockStore(options = {}) {
   let db
   try {
     if (existed) {
-      // Read-only preflight: a database from a newer ShellDock must not be changed, even to set WAL mode.
+      // Reject incompatible databases before opening a writable handle.
       let probe
-      try { probe = new DatabaseSync(dbPath, { readOnly: true }); probe.exec(`PRAGMA busy_timeout = ${Number(options.busyTimeoutMs ?? 5000)};`); const version = Number(probe.prepare('PRAGMA user_version').get().user_version); if (version > SCHEMA_VERSION) throw new SchemaTooNewError(version) }
-      finally { try { probe?.close() } catch {} }
+      try {
+        probe = new DatabaseSync(dbPath, { readOnly: true })
+        probe.exec(`PRAGMA busy_timeout = ${Number(options.busyTimeoutMs ?? 5000)};`)
+        assertCurrentSchema(probe)
+      } finally { probe?.close() }
     }
     db = new DatabaseSync(dbPath)
     return new ShellDockStore(db, dir, options, existed)
@@ -203,78 +183,35 @@ export class ShellDockStore {
     this.db = db; this.dir = dir; this.dbPath = path.join(dir, DB_FILE)
     this.clock = options.clock || (() => new Date()); this.random = options.random || (() => crypto.randomUUID())
     this.busyTimeoutMs = options.busyTimeoutMs ?? 5000; this.maxRetries = options.maxRetries ?? 2; this.retryBaseMs = options.retryBaseMs ?? 25
-    this.chunkSize = options.chunkSize ?? CHUNK_SIZE; this.closed = false; this.fault = null; this.migrationFault = options.migrationFault || null
+    this.chunkSize = options.chunkSize ?? CHUNK_SIZE; this.closed = false; this.fault = null
     this.quota = normalizeQuota({ maxBytes: options.quotaBytes ?? options.maxTotalBytes ?? null, pruneBackups: options.pruneBackups ?? true })
     this.db.exec(`PRAGMA busy_timeout = ${Number(this.busyTimeoutMs)}; PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL;`)
-    const versionRaw = existed ? this.db.prepare('PRAGMA user_version').get().user_version : 0
-    const version = Number(versionRaw)
-    if (version > SCHEMA_VERSION) throw new SchemaTooNewError(version)
-    if (!existed) this.db.exec('PRAGMA auto_vacuum = INCREMENTAL;')
-    const mode = this.db.prepare('PRAGMA journal_mode = WAL').get()
+    if (existed) assertCurrentSchema(this.db)
+    else this.db.exec('PRAGMA auto_vacuum = INCREMENTAL;')
+    this.db.exec('PRAGMA journal_mode = WAL')
     if (existed) { const check = this.db.prepare('PRAGMA quick_check').all(); if (check.length !== 1 || check[0].quick_check !== 'ok') throw new Error('SQLite quick_check failed: ' + JSON.stringify(check)) }
-    if (version < SCHEMA_VERSION) this.migrate(version, existed)
-    this._ensureFeatureSchema()
+    else this._initialize()
     const savedQuota = this.meta('storage_quota'); if (savedQuota) { try { this.quota = normalizeQuota(JSON.parse(savedQuota), this.quota) } catch {} }
     for (const suffix of DB_SIDECARS) secureFile(path.join(dir, suffix))
     this.ready = true
   }
 
-  migrate(from, existed) {
-    let backupFile = null
-    try {
-      if (existed) backupFile = this.snapshotFile(`pre-migration-v${from}`, { verify: false })
-      this.db.exec('BEGIN IMMEDIATE')
-      try {
-        const stamp = now(this.clock)
-        let put
-        if (from === 0) {
-          this.db.exec(SCHEMA)
-          this.db.exec(MIGRATION_V3)
-          put = this.db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
-          put.run('application', 'shelldock'); put.run('schema_version', String(SCHEMA_VERSION)); put.run('created_at', stamp); put.run('settings_revision', '0'); put.run('layout_revision', '0')
-          this.db.prepare('INSERT INTO layout(id,value_json,revision) VALUES(1,?,0)').run(JSON.stringify(DEFAULT_LAYOUT))
-          const stmt = this.db.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?)')
-          for (const item of SETTINGS) stmt.run(item.key, JSON.stringify(item.defaultValue), stamp)
-        } else if (from === 1) {
-          // Only additive tables: all version-1 preferences, archives and backup records remain byte-for-byte intact.
-          this.db.exec(MIGRATION_V2)
-          this._migrationCheckpoint('after-v2')
-          this.db.exec(MIGRATION_V3)
-          this._migrationCheckpoint('after-v3')
-          put = this.db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
-          put.run('schema_version', String(SCHEMA_VERSION))
-          put.run('connections_created_at', stamp)
-        } else if (from === 2) {
-          this.db.exec(MIGRATION_V3)
-          this._migrationCheckpoint('after-v3')
-          put = this.db.prepare('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
-          put.run('schema_version', String(SCHEMA_VERSION))
-        } else throw new ShellDockStorageError('MIGRATION_UNSUPPORTED', `没有从 schema ${from} 升级到 ${SCHEMA_VERSION} 的迁移路径`)
-        this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
-        this.db.exec('COMMIT')
-      } catch (error) { try { this.db.exec('ROLLBACK') } catch {} throw error }
-    } catch (error) {
-      if (backupFile) { try { this.db.close() } catch {}; restoreFilesFromCopy(backupFile, this.dir) }
-      // Once the pre-migration copy is restored the original store is sound. Do not quarantine it.
-      if (error instanceof ShellDockStorageError) throw error
-      throw new ShellDockStorageError('MIGRATION_FAILED', 'schema 迁移失败，已恢复迁移前快照', { cause: error })
-    }
+  _initialize() {
+    this._tx(() => {
+      this.db.exec(SCHEMA)
+      const stamp = now(this.clock)
+      this._setMeta('application', 'shelldock')
+      this._setMeta('schema_version', SCHEMA_VERSION)
+      this._setMeta('created_at', stamp)
+      this._setMeta('settings_revision', 0)
+      this.db.prepare('INSERT INTO layout(id,value_json,revision) VALUES(1,?,0)').run(JSON.stringify(DEFAULT_LAYOUT))
+      const stmt = this.db.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?)')
+      for (const item of SETTINGS) stmt.run(item.key, JSON.stringify(item.defaultValue), stamp)
+      this.db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`)
+    }, 'initialize')
   }
 
   assertOpen() { if (this.closed) throw new ShellDockStorageError('STORE_CLOSED', 'SQLite 存档已关闭') }
-  // Test hook: fail after a specific migration statement, inside the same transaction.
-  _migrationCheckpoint(stage) {
-    if (this.migrationFault !== stage) return
-    this.migrationFault = null
-    throw new ShellDockStorageError('INJECTED_FAILURE', `已注入迁移故障：${stage}`)
-  }
-  _ensureFeatureSchema() {
-    if (this._featureReady) return
-    this.db.exec(FEATURE_SCHEMA)
-    const has = this.db.prepare("SELECT 1 AS x FROM meta WHERE key='feature_schema_version'").get()
-    if (!has) this._setMeta('feature_schema_version', String(FEATURE_SCHEMA_VERSION))
-    this._featureReady = true
-  }
   _tx(fn, label = 'transaction') {
     this.assertOpen()
     let last
@@ -325,10 +262,7 @@ export class ShellDockStore {
     const warnings = []
     let value
     try {
-      const raw = JSON.parse(row.value_json)
-      // Revision zero is the installation seed, not a user preference.
-      value = validateLayout(raw)
-      if (row.revision === 0) value = validateLayout(DEFAULT_LAYOUT)
+      value = validateLayout(JSON.parse(row.value_json))
     } catch {
       value = validateLayout(DEFAULT_LAYOUT)
       warnings.push('布局存档损坏，已回退默认四区尺寸')
@@ -349,7 +283,7 @@ export class ShellDockStore {
   storeArchive({ id = this.random(), kind, title = '', data, state = 'pending' }) {
     this.assertOpen(); if (typeof kind !== 'string' || !kind.trim() || kind.length > 40) throw new ShellDockStorageError('INVALID_ARCHIVE', '存档类型无效'); if (!Buffer.isBuffer(data) && !(data instanceof Uint8Array)) throw new ShellDockStorageError('INVALID_ARCHIVE', '存档正文必须是二进制'); if (!ARCHIVE_STATES.has(state)) throw new ShellDockStorageError('INVALID_ARCHIVE', '存档状态无效'); if (typeof id !== 'string' || !/^[A-Za-z0-9._-]{1,100}$/.test(id)) throw new ShellDockStorageError('INVALID_ARCHIVE', '存档 id 无效'); if (typeof title !== 'string' || title.length > 200) throw new ShellDockStorageError('INVALID_ARCHIVE', '存档标题过长')
     // Archive kinds are extensible (themes, backgrounds, custom user content), so this boundary
-    // cannot rely on legacy import/audit sanitising having seen the value. Reject known plaintext
+    // cannot rely on prior sanitising having seen the value. Reject known plaintext
     // credential patterns before a transaction or WAL frame can persist them. The thrown error
     // carries counts only, never the matched text. Ordinary files are never passed to this API.
     assertNoSecrets(kind, '存档类型'); assertNoSecrets(title, '存档标题'); assertNoSecrets(Buffer.from(data.buffer, data.byteOffset, data.byteLength), '存档正文')
@@ -729,268 +663,7 @@ export class ShellDockStore {
   /** Whole-payload sync encryption helpers. The key is supplied by the caller and never persisted. */
   encryptSyncPayload(payload, key, options = {}) { this.assertOpen(); return encryptSyncPayload(payload, key, options) }
   decryptSyncPayload(envelope, key, options = {}) { this.assertOpen(); return decryptSyncPayload(envelope, key, options) }
-  _writeLegacyFailure(error, batchId, dir, sources) {
-    try {
-      const failures = path.join(this.dir, 'import-failures'); ensurePrivateDir(failures)
-      const file = path.join(failures, batchId + '.json')
-      const payload = {
-        batchId, at: now(this.clock), code: error?.code || 'LEGACY_IMPORT_FAILED',
-        message: redactSecrets(String(error?.message || error)), sourceDir: dir || null,
-        sources: (sources || []).map(s => ({ name: s.name, kind: s.kind, sha256: s.sha256, size: s.size ?? null })),
-        originalSources: 'untouched',
-      }
-      atomicWriteJson(file, payload); return file
-    } catch { return null }
-  }
-  _legacyKey(source) { return sha256(source.name + '\u0000' + (source.sha256 || '')).slice(0, 16) }
-  /**
-   * Import legacy settings / layout / hosts JSON or draft / history text. Each source is parsed and validated
-   * first; any failure rolls back the single transaction and writes a redacted failure receipt with hashes only.
-   * A ledger (legacy_imports) makes repeated runs idempotent. Directory sources are archived on success.
-   */
-  importLegacy(options = {}) {
-    this.assertOpen()
-    const explicit = Array.isArray(options.sources)
-    const dir = options.dir ? path.resolve(options.dir) : path.join(this.dir, 'legacy')
-    const stamp = now(this.clock); const compactStamp = stamp.replace(/[-:.TZ]/g, '').slice(0, 14)
-    const batchId = 'legacy-' + compactStamp + '-' + crypto.randomBytes(4).toString('hex')
-    let rawList = []; let parsedAll = []
-    try {
-      if (explicit) {
-        rawList = options.sources.map((s, i) => {
-          if (!s || typeof s !== 'object') throw new LegacyImportError('LEGACY_SOURCE_INVALID', '旧数据源必须是 {kind,text} 对象')
-          const kind = s.kind; if (!LEGACY_SOURCE_KINDS.includes(kind)) throw new LegacyImportError('LEGACY_KIND_UNSUPPORTED', '不支持的旧数据类别：' + String(kind))
-          const name = s.name ?? (kind + '-' + batchId.slice(-8) + '-' + i)
-          if (!isValidLegacySourceName(name)) throw new LegacyImportError('LEGACY_SOURCE_NAME_INVALID', '旧数据源名称无效：' + String(name).slice(0, 80))
-          const text = Buffer.isBuffer(s.text) ? s.text.toString('utf8') : s.text
-          if (typeof text !== 'string') throw new LegacyImportError('LEGACY_SOURCE_INVALID', '旧数据源 text 必须是字符串')
-          return { name, kind, text }
-        })
-      } else {
-        try { rawList = collectLegacySources(dir).map(s => ({ name: s.name, kind: s.kind, bytes: s.bytes })) }
-        catch (error) { throw new LegacyImportError('LEGACY_READ_FAILED', '读取旧数据目录失败：' + String(error?.message || error), 422, undefined, error) }
-      }
-      for (const raw of rawList) {
-        const bytes = raw.bytes ? Buffer.from(raw.bytes) : Buffer.from(String(raw.text ?? ''), 'utf8')
-        const text = raw.bytes ? bytes.toString('utf8') : String(raw.text ?? '')
-        const parsed = parseLegacySource(raw.kind, text, raw.name)
-        if (raw.kind === 'layout') { try { parsed.value = validateLayout(parsed.value) } catch (error) { throw new LegacyImportError('LEGACY_LAYOUT_INVALID', '旧布局字段无效：' + String(error?.message || error), 422, undefined, error) } }
-        parsedAll.push({ name: raw.name, kind: raw.kind, sha256: sha256(bytes), size: bytes.length, parsed })
-      }
-    } catch (error) {
-      const evidence = this._writeLegacyFailure(error, batchId, dir, rawList.map(r => { const b = r.bytes ? Buffer.from(r.bytes) : Buffer.from(String(r.text ?? ''), 'utf8'); return { name: r.name, kind: r.kind, sha256: sha256(b), size: b.length } }))
-      if (error && typeof error === 'object') { error.batchId = batchId; error.evidencePath = evidence }
-      if (error instanceof LegacyImportError || error instanceof ShellDockStorageError) throw error
-      const wrapped = new LegacyImportError('LEGACY_IMPORT_FAILED', '读取旧数据源失败；原文件未改动', 422, { reason: String(error?.message || error) }, error); wrapped.batchId = batchId; wrapped.evidencePath = evidence; throw wrapped
-    }
-    if (!parsedAll.length) return { importId: null, batchId, status: 'nothing', sources: [], skipped: [], imported: null, warnings: [], cleanup: null }
-    const ledgerStmt = this.db.prepare('SELECT id,status FROM legacy_imports WHERE source_name=? AND sha256=?')
-    const seen = new Set(); const plan = []; const skipped = []
-    for (const item of parsedAll) {
-      const key = item.name + '\u0000' + item.sha256
-      if (seen.has(key)) { skipped.push({ name: item.name, kind: item.kind, sha256: item.sha256, reason: 'duplicate-in-input' }); continue }
-      seen.add(key)
-      const prior = ledgerStmt.get(item.name, item.sha256)
-      if (prior) { skipped.push({ name: item.name, kind: item.kind, sha256: item.sha256, reason: 'already-imported', importId: prior.id }); continue }
-      plan.push(item)
-    }
-    if (!plan.length) return { importId: null, batchId, status: 'skipped', sources: [], skipped, imported: null, warnings: [], cleanup: null }
-    let result
-    try {
-      result = this._tx(() => {
-        const imported = { settings: { applied: 0, keys: [], revision: Number(this.meta('settings_revision') || 0) }, layout: { applied: false, revision: null }, hosts: { inserted: 0, skipped: 0, foldersCreated: 0, ids: [] }, drafts: { stored: 0, ids: [], redactions: 0 }, history: { stored: 0, ids: [], redactions: 0 }, redactions: 0, secretFieldsDropped: 0, warnings: [] }
-        const sources = []
-        const putLedger = this.db.prepare('INSERT INTO legacy_imports(id,batch_id,source_name,kind,sha256,size_bytes,status,summary_json,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
-        plan.forEach((item, index) => {
-          let summary; let warnings = []
-          if (item.kind === 'settings') { summary = this._importLegacySettings(item.parsed, stamp); imported.settings.applied += summary.applied; imported.settings.keys.push(...summary.keys); imported.settings.revision = summary.revision; warnings = summary.warnings }
-          else if (item.kind === 'layout') { summary = this._importLegacyLayout(item.parsed.value, stamp); imported.layout = { applied: true, revision: summary.revision } }
-          else if (item.kind === 'hosts') { summary = this._importLegacyHosts(item.parsed, stamp); imported.hosts.inserted += summary.inserted; imported.hosts.skipped += summary.skipped; imported.hosts.foldersCreated += summary.foldersCreated; imported.hosts.ids.push(...summary.ids); imported.secretFieldsDropped += summary.secretFieldsDropped; warnings = summary.warnings }
-          else if (item.kind === 'drafts') { summary = this._importLegacyDrafts(item.parsed, item, stamp); imported.drafts.stored += summary.stored; imported.drafts.ids.push(...summary.ids); imported.drafts.redactions += summary.redactions; warnings = summary.warnings }
-          else if (item.kind === 'history') { summary = this._importLegacyHistory(item.parsed, item, stamp); imported.history.stored += summary.stored; imported.history.ids.push(...summary.ids); imported.history.redactions += summary.redactions; warnings = summary.warnings }
-          imported.redactions += summary.redactions || 0
-          for (const w of warnings) imported.warnings.push({ source: item.name, ...w })
-          const ledgerId = batchId + ':' + index
-          putLedger.run(ledgerId, batchId, item.name, item.kind, item.sha256, item.size, 'imported', JSON.stringify(summary), stamp)
-          item.ledgerId = ledgerId
-          sources.push({ name: item.name, kind: item.kind, sha256: item.sha256, size: item.size, importId: ledgerId })
-        })
-        this._audit('legacy.import', { batchId, sources: sources.map(s => ({ name: s.name, kind: s.kind, sha256: s.sha256 })), imported: { settings: imported.settings.keys, hosts: imported.hosts.inserted, drafts: imported.drafts.stored, history: imported.history.stored, redactions: imported.redactions }, warnings: imported.warnings.map(w => w.code) })
-        return { imported, sources }
-      }, 'legacy-import')
-    } catch (error) {
-      const evidence = this._writeLegacyFailure(error, batchId, dir, plan)
-      if (error && typeof error === 'object') { error.batchId = batchId; error.evidencePath = evidence; error.importId = null; error.committed = false; error.rolledBack = true }
-      if (error instanceof LegacyImportError || error instanceof ShellDockStorageError) throw error
-      const wrapped = new LegacyImportError('LEGACY_IMPORT_FAILED', '旧数据导入失败，事务已回滚且原文件未改动', 500, { reason: String(error?.message || error) }, error); wrapped.batchId = batchId; wrapped.evidencePath = evidence; wrapped.importId = null; wrapped.committed = false; throw wrapped
-    }
-    let cleanup = null; let cleanupError = null
-    const shouldCleanup = options.cleanup === true || (options.cleanup !== false && !explicit)
-    if (shouldCleanup) { try { cleanup = this.cleanupLegacyImport(batchId, { dir }) } catch (error) { cleanupError = error; if (error && typeof error === 'object') { error.importId = error.importId ?? batchId; error.committed = true; error.imported = result.imported; error.sources = result.sources } } }
-    const response = { importId: batchId, batchId, status: 'imported', sources: result.sources, skipped, imported: result.imported, warnings: result.imported.warnings, cleanup, cleanupError: cleanupError ? { code: cleanupError.code || 'LEGACY_CLEANUP_FAILED', message: cleanupError.message, details: cleanupError.details } : null }
-    if (cleanupError) throw Object.assign(cleanupError, { result: response })
-    return response
-  }
-  _importLegacySettings(parsed, stamp) {
-    const keys = Object.keys(parsed.values || {}); const revision = Number(this.meta('settings_revision') || 0)
-    if (!keys.length) return { kind: 'settings', applied: 0, keys: [], revision, warnings: parsed.warnings || [], redactions: 0 }
-    const put = this.db.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at')
-    for (const key of keys) put.run(key, JSON.stringify(parsed.values[key]), stamp)
-    const next = revision + 1; this._setMeta('settings_revision', next)
-    this._audit('settings.import', { keys, revision: next })
-    return { kind: 'settings', applied: keys.length, keys, revision: next, warnings: parsed.warnings || [], redactions: 0 }
-  }
-  _importLegacyLayout(value, stamp) {
-    const row = this.db.prepare('SELECT revision FROM layout WHERE id=1').get(); const next = Number(row?.revision ?? 0) + 1
-    this.db.prepare('INSERT INTO layout(id,value_json,revision) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET value_json=excluded.value_json,revision=excluded.revision').run(JSON.stringify(value), next)
-    this._audit('layout.import', { revision: next })
-    return { kind: 'layout', applied: 1, revision: next, warnings: [], redactions: 0 }
-  }
-  _importLegacyHosts(parsed, stamp) {
-    let foldersCreated = 0, inserted = 0, skipped = 0; const ids = []; const warnings = [...(parsed.warnings || [])]; const secretFieldsDropped = parsed.secretFieldsDropped || 0
-    const findFolder = this.db.prepare('SELECT id FROM folders WHERE parent_id IS ? AND name_key=? AND deleted_at IS NULL ORDER BY created_at, id LIMIT 1')
-    const insFolder = this.db.prepare('INSERT INTO folders(id,name,name_key,parent_id,sort_order,revision,created_at,updated_at,deleted_at) VALUES(?,?,?,?,0,1,?,?,NULL)')
-    const findHost = this.db.prepare('SELECT id FROM hosts WHERE name_key=? AND address=? AND port=? AND username=? AND deleted_at IS NULL LIMIT 1')
-    const hostId = this.db.prepare('SELECT id FROM hosts WHERE id=?')
-    const insHost = this.db.prepare('INSERT INTO hosts(id,name,name_key,address,port,username,note,folder_id,sort_order,auth_type,private_key_path,last_connect_at,revision,created_at,updated_at,deleted_at,options_json) VALUES(?,?,?,?,?,?,?,?,0,?,?,NULL,1,?,?,NULL,?)')
-    for (const host of parsed.hosts || []) {
-      let parent = null
-      for (const segment of host.folder || []) {
-        const key = segment.normalize('NFC').toLowerCase(); let row = findFolder.get(parent, key)
-        if (!row) { let fid; do { fid = this.random() } while (this.db.prepare('SELECT 1 AS x FROM folders WHERE id=?').get(fid)); insFolder.run(fid, segment, key, parent, stamp, stamp); row = { id: fid }; foldersCreated++ }
-        parent = row.id
-      }
-      const key = host.name.normalize('NFC').toLowerCase()
-      if (findHost.get(key, host.address, host.port, host.username)) { skipped++; continue }
-      let id = host.id && !hostId.get(host.id) ? host.id : null
-      if (!id) { do { id = this.random() } while (hostId.get(id)) }
-      insHost.run(id, host.name, key, host.address, host.port, host.username, host.note || '', parent, host.authType, host.privateKeyPath ?? null, stamp, stamp, '{}')
-      inserted++; ids.push(id)
-    }
-    this._audit('hosts.import', { inserted, skipped, foldersCreated })
-    return { kind: 'hosts', inserted, skipped, foldersCreated, ids, warnings, secretFieldsDropped, redactions: 0 }
-  }
-  _importLegacyDrafts(parsed, source, stamp) {
-    const key = this._legacyKey(source); const ids = []; let stored = 0
-    const exists = this.db.prepare('SELECT 1 AS x FROM archives WHERE id=?')
-    for (let i = 0; i < (parsed.drafts || []).length; i++) {
-      const d = parsed.drafts[i]; const id = 'legacy.' + key + '.draft.' + i
-      if (exists.get(id)) continue
-      const bytes = Buffer.from(d.text, 'utf8'); const whole = sha256(bytes)
-      this._storeLegacyArchive(id, 'legacy-draft', d.title || ('旧草稿 ' + (i + 1)), bytes, whole, stamp)
-      ids.push(id); stored++
-    }
-    return { kind: 'drafts', stored, ids, redactions: parsed.totalRedactions || 0, warnings: parsed.warnings || [] }
-  }
-  _importLegacyHistory(parsed, source, stamp) {
-    const key = this._legacyKey(source); const id = 'legacy.' + key + '.history'; let stored = 0
-    if (!this.db.prepare('SELECT 1 AS x FROM archives WHERE id=?').get(id)) {
-      const bytes = Buffer.from(parsed.text ?? '', 'utf8'); const whole = sha256(bytes)
-      this._storeLegacyArchive(id, 'legacy-history', source.name, bytes, whole, stamp)
-      stored = 1
-    }
-    return { kind: 'history', stored, id, ids: stored ? [id] : [], redactions: parsed.totalRedactions || 0, warnings: parsed.warnings || [] }
-  }
-  _storeLegacyArchive(id, kind, title, bytes, whole, stamp) {
-    this.db.prepare('INSERT INTO archives(id,kind,title,created_at) VALUES(?,?,?,?)').run(id, kind, title.slice(0, 200), stamp)
-    const parts = this._storeChunks(bytes)
-    this.db.prepare('INSERT INTO archive_revisions(archive_id,version,whole_sha256,size_bytes,state,created_at) VALUES(?,?,?,?,?,?)').run(id, 1, whole, bytes.length, 'pending', stamp)
-    const put = this.db.prepare('INSERT INTO archive_parts(archive_id,version,seq,hash,size_bytes) VALUES(?,?,?,?,?)'); for (const p of parts) put.run(id, 1, p.seq, p.hash, p.size)
-    this._audit('archive.import', { id, kind, version: 1, size: bytes.length, sha256: whole })
-  }
-  _legacyArchiveDir(importId) { if (!/^legacy-[a-z0-9-]{4,80}$/i.test(String(importId))) throw new LegacyImportError('LEGACY_IMPORT_NOT_FOUND', '旧数据导入批次不存在', 404); return path.join(this.dir, 'legacy-archive', importId) }
-  _writeLegacyManifest(importId, archiveRoot, failures = []) {
-    try {
-      ensurePrivateDir(archiveRoot)
-      const sources = this.db.prepare('SELECT source_name AS name,kind,sha256,size_bytes AS size,status,cleaned_at AS cleanedAt FROM legacy_imports WHERE batch_id=? ORDER BY id').all(importId)
-      atomicWriteJson(path.join(archiveRoot, 'manifest.json'), { importId, updatedAt: now(this.clock), sources, failures })
-      return true
-    } catch { return false }
-  }
-  /** Move imported legacy originals into a private per-batch archive. A file whose content changed since import is never moved. */
-  cleanupLegacyImport(importId, options = {}) {
-    this.assertOpen()
-    const rows = this.db.prepare('SELECT * FROM legacy_imports WHERE batch_id=? ORDER BY id').all(String(importId))
-    if (!rows.length) throw new LegacyImportError('LEGACY_IMPORT_NOT_FOUND', '旧数据导入批次不存在：' + String(importId), 404)
-    if (this.fault && this.fault.label === 'legacy-cleanup') { this.fault = null; throw new ShellDockStorageError('INJECTED_FAILURE', '已注入清理故障（尚未移动任何文件）') }
-    const baseDir = options.dir ? path.resolve(options.dir) : path.join(this.dir, 'legacy')
-    const archiveRoot = this._legacyArchiveDir(importId)
-    const report = { cleaned: [], alreadyCleaned: [], missing: [], changed: [], failed: [] }
-    for (const row of rows) {
-      const name = row.source_name
-      if (row.status === 'cleaned') { report.alreadyCleaned.push(name); continue }
-      const src = safeJoin(baseDir, name); const dest = safeJoin(archiveRoot, name)
-      if (!src || !dest) { report.failed.push({ name, code: 'LEGACY_SOURCE_NAME_INVALID', reason: '旧数据源名称无效' }); continue }
-      if (!fs.existsSync(src)) {
-        this._tx(() => { this.db.prepare("UPDATE legacy_imports SET status='cleaned', cleaned_at=? WHERE id=?").run(now(this.clock), row.id); this._audit('legacy.cleanup', { batchId: importId, source: name, missing: true }) }, 'legacy-cleanup-record')
-        report.missing.push(name); report.cleaned.push(name); continue
-      }
-      let actual; try { actual = sha256(fs.readFileSync(src)) } catch (error) { report.failed.push({ name, code: 'LEGACY_READ_FAILED', reason: String(error?.message || error) }); continue }
-      if (actual !== row.sha256) { report.changed.push(name); continue }
-      try {
-        ensurePrivateDir(path.dirname(dest)); if (fs.existsSync(dest)) fs.rmSync(dest)
-        try { fs.renameSync(src, dest) } catch (error) {
-          if (error?.code !== 'EXDEV') throw error
-          const tmp = dest + '.tmp-' + process.pid; fs.copyFileSync(src, tmp); secureFile(tmp)
-          if (sha256(fs.readFileSync(tmp)) !== row.sha256) { ignoreCode(() => fs.rmSync(tmp, { force: true }), ['ENOENT']); throw new Error('copy hash mismatch') }
-          fs.renameSync(tmp, dest); fs.rmSync(src)
-        }
-        this._tx(() => { this.db.prepare("UPDATE legacy_imports SET status='cleaned', cleaned_at=? WHERE id=?").run(now(this.clock), row.id); this._audit('legacy.cleanup', { batchId: importId, source: name, sha256: row.sha256 }) }, 'legacy-cleanup-record')
-        report.cleaned.push(name)
-      } catch (error) {
-        if (error instanceof ShellDockStorageError) throw error
-        report.failed.push({ name, code: error?.code || 'LEGACY_CLEANUP_FAILED', reason: String(error?.message || error) })
-      }
-    }
-    const failures = [...report.changed.map(name => ({ name, code: 'LEGACY_SOURCE_CHANGED' })), ...report.failed]
-    this._writeLegacyManifest(importId, archiveRoot, failures)
-    if (failures.length) {
-      const changed = report.changed.length > 0
-      const error = new LegacyImportError(changed ? 'LEGACY_SOURCE_CHANGED' : 'LEGACY_CLEANUP_FAILED', changed ? '旧数据源在导入后已被修改，拒绝清理；其余来源处理结果见 details' : '部分旧数据源清理失败，可稍后重试；其余来源处理结果见 details', 409, { batchId: importId, ...report, failures, retryable: true })
-      error.importId = importId; error.committed = true; error.retryable = true; error.cleaned = report.cleaned; error.alreadyCleaned = report.alreadyCleaned; error.missing = report.missing; error.changed = report.changed; error.archiveDir = archiveRoot
-      throw error
-    }
-    return { importId, cleaned: report.cleaned, alreadyCleaned: report.alreadyCleaned, missing: report.missing, archiveDir: archiveRoot }
-  }
-  /** Roll back an archive cleanup: move archived originals back and mark them imported again (rows stay, so nothing is imported twice). */
-  restoreLegacySources(importId) {
-    this.assertOpen()
-    const rows = this.db.prepare('SELECT * FROM legacy_imports WHERE batch_id=? ORDER BY id').all(String(importId))
-    if (!rows.length) throw new LegacyImportError('LEGACY_IMPORT_NOT_FOUND', '旧数据导入批次不存在：' + String(importId), 404)
-    const baseDir = path.join(this.dir, 'legacy'); const archiveRoot = this._legacyArchiveDir(importId); const restored = []
-    for (const row of rows) {
-      if (row.status !== 'cleaned') continue
-      const name = row.source_name; const src = safeJoin(archiveRoot, name); const dest = safeJoin(baseDir, name)
-      if (!src || !dest) throw new LegacyImportError('LEGACY_SOURCE_NAME_INVALID', '旧数据源名称无效：' + name, 422, { batchId: importId, restored })
-      if (fs.existsSync(dest)) {
-        if (sha256(fs.readFileSync(dest)) !== row.sha256) throw new LegacyImportError('LEGACY_RESTORE_CONFLICT', '恢复目标已存在且内容不同：' + name, 409, { batchId: importId, restored })
-      } else if (fs.existsSync(src)) {
-        if (sha256(fs.readFileSync(src)) !== row.sha256) throw new LegacyImportError('LEGACY_RESTORE_CONFLICT', '归档副本校验失败，拒绝恢复：' + name, 409, { batchId: importId, restored })
-        try {
-          ensurePrivateDir(path.dirname(dest))
-          try { fs.renameSync(src, dest) } catch (error) {
-            if (error?.code !== 'EXDEV') throw error
-            const tmp = dest + '.tmp-' + process.pid; fs.copyFileSync(src, tmp); if (sha256(fs.readFileSync(tmp)) !== row.sha256) { ignoreCode(() => fs.rmSync(tmp, { force: true }), ['ENOENT']); throw new Error('copy hash mismatch') }; fs.renameSync(tmp, dest); fs.rmSync(src)
-          }
-        } catch (error) { throw new LegacyImportError('LEGACY_RESTORE_FAILED', '恢复旧数据源失败：' + String(error?.message || error), 500, { batchId: importId, restored }, error) }
-      } else {
-        throw new LegacyImportError('LEGACY_ARCHIVE_MISSING', '归档副本缺失，无法恢复：' + name, 404, { batchId: importId, restored })
-      }
-      this._tx(() => { this.db.prepare("UPDATE legacy_imports SET status='imported', cleaned_at=NULL WHERE id=?").run(row.id); this._audit('legacy.restore', { batchId: importId, source: name }) }, 'legacy-restore-source')
-      restored.push(name)
-    }
-    this._writeLegacyManifest(importId, archiveRoot)
-    return { importId, restored, remainingCleaned: rows.filter(r => restored.includes(r.source_name) === false && r.status === 'cleaned').map(r => r.source_name) }
-  }
-  listLegacyImports() {
-    this.assertOpen()
-    return this.db.prepare('SELECT id,batch_id AS batchId,source_name AS name,kind,sha256,size_bytes AS size,status,summary_json AS summary,created_at AS createdAt,cleaned_at AS cleanedAt FROM legacy_imports ORDER BY created_at DESC, id DESC').all().map(r => ({ ...r, summary: (() => { try { return JSON.parse(r.summary) } catch { return {} } })() }))
-  }
   close() { if (this.closed) return; this.closed = true; try { this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)') } catch {} this.db.close(); for (const suffix of [DB_FILE, DB_FILE + '-wal', DB_FILE + '-shm']) secureFile(path.join(this.dir, suffix)) }
-}
-
-function restoreFilesFromCopy(backupFile, dir) {
-  const temp = path.join(dir, `${DB_FILE}.restore-tmp-${process.pid}`); fs.copyFileSync(backupFile, temp); secureFile(temp); for (const s of [DB_FILE, DB_FILE + '-wal', DB_FILE + '-shm']) ignoreCode(() => fs.rmSync(path.join(dir, s), { force: true }), ['ENOENT']); fs.renameSync(temp, path.join(dir, DB_FILE))
 }
 
 /** Validate candidates in newest-first order; a failed verification never touches the primary. */
@@ -1038,9 +711,15 @@ export function restoreLatestValidBackup(options = {}) {
 export function verifyBackupFile(file) {
   let db; try {
     db = new DatabaseSync(file, { readOnly: true }); const rows = db.prepare('PRAGMA integrity_check').all(); if (rows.length !== 1 || rows[0].integrity_check !== 'ok') return { ok: false, reason: 'integrity_check failed' }; const schemaVersion = Number(db.prepare('PRAGMA user_version').get().user_version)
-    if (![1, 2, SCHEMA_VERSION].includes(schemaVersion)) return { ok: false, reason: `schema ${schemaVersion} 与当前支持 ${SCHEMA_VERSION} 不兼容` }
-    const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row => row.name)); const required = ['meta', 'settings', 'layout', 'blobs', 'archives', 'archive_revisions', 'archive_parts', 'backup_records', 'backup_parts', ...(schemaVersion >= 2 ? ['folders', 'hosts', 'known_hosts'] : [])]; if (!required.every(name => tables.has(name))) return { ok: false, reason: '缺少 ShellDock 数据表' }
-    if (schemaVersion >= 3 && !db.prepare('PRAGMA table_info(hosts)').all().some(column => column.name === 'options_json')) return { ok: false, reason: '主机表缺少高级选项列' }
+    if (schemaVersion !== SCHEMA_VERSION) return { ok: false, reason: `schema ${schemaVersion} 与当前支持 ${SCHEMA_VERSION} 不兼容` }
+    const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row => row.name))
+    const required = [
+      'meta', 'settings', 'layout', 'blobs', 'archives', 'archive_revisions', 'archive_parts', 'backup_records', 'backup_parts',
+      'folders', 'hosts', 'known_hosts', 'audit_log', 'workspace_mappings', 'workspace_pending', 'workspace_sync',
+      'workspace_backups', 'workspace_backup_parts',
+    ]
+    if (!required.every(name => tables.has(name))) return { ok: false, reason: '缺少 ShellDock 数据表' }
+    if (!db.prepare('PRAGMA table_info(hosts)').all().some(column => column.name === 'options_json')) return { ok: false, reason: '主机表缺少高级选项列' }
     const meta = Object.fromEntries(db.prepare('SELECT key,value FROM meta').all().map(row => [row.key, row.value])); if (meta.application !== 'shelldock' || meta.schema_version !== String(schemaVersion)) return { ok: false, reason: 'ShellDock schema 标识不匹配' }
     const layout = db.prepare('SELECT value_json FROM layout WHERE id=1').get(); if (!layout) return { ok: false, reason: '缺少布局记录' }; let parsed; try { parsed = JSON.parse(layout.value_json) } catch { return { ok: false, reason: '布局 JSON 无效' } } validateLayout(parsed)
     const settingKeys = new Set(db.prepare('SELECT key FROM settings').all().map(row => row.key)); if (!SETTINGS.every(item => settingKeys.has(item.key))) return { ok: false, reason: '设置记录不完整' }
@@ -1061,15 +740,12 @@ export function verifyBackupFile(file) {
       const res = verifyParts(`备份 ${row.id}`, [{ integrity_check: 'ok', parts }], row.size_bytes, row.whole_sha256); if (!res.ok) return res; backups++
     }
     let workspaceBackups = 0
-    if (tables.has('workspace_backups') !== tables.has('workspace_backup_parts')) return { ok: false, reason: '受管备份表不完整' }
-    if (tables.has('workspace_backups')) {
-      for (const row of db.prepare('SELECT id,whole_sha256,size_bytes FROM workspace_backups').all()) {
-        const parts = partsFor('SELECT seq,hash,size_bytes FROM workspace_backup_parts WHERE backup_id=? ORDER BY seq', row.id)
-        if (!parts.length) return { ok: false, reason: '受管备份没有分块记录' }
-        const res = verifyParts('受管备份', [{ integrity_check: 'ok', parts }], row.size_bytes, row.whole_sha256)
-        if (!res.ok) return res
-        workspaceBackups++
-      }
+    for (const row of db.prepare('SELECT id,whole_sha256,size_bytes FROM workspace_backups').all()) {
+      const parts = partsFor('SELECT seq,hash,size_bytes FROM workspace_backup_parts WHERE backup_id=? ORDER BY seq', row.id)
+      if (!parts.length) return { ok: false, reason: '受管备份没有分块记录' }
+      const res = verifyParts('受管备份', [{ integrity_check: 'ok', parts }], row.size_bytes, row.whole_sha256)
+      if (!res.ok) return res
+      workspaceBackups++
     }
     const bytes = fs.readFileSync(file)
     return { ok: true, schemaVersion, sha256: sha256(bytes), size: bytes.length, checked: { blobs: checkedBlobs, archiveRevisions, backups, workspaceBackups } }

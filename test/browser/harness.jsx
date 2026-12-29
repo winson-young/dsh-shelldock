@@ -38,4 +38,7 @@ function MockDshShell() {
     <main style={{ flex: 1, minWidth: 0, overflow: 'hidden' }} data-testid="mock-dsh-main">{Main ? <Main /> : <div style={{ padding: '36px' }} data-testid="mock-conversation">模拟 Conversation（未使用真实 DSH 会话服务）</div>}</main>
   </div>;
 }
-window.__harness = { start() { window.__ModuleLoader__ = { load(def) { if (def.id !== '@local/shelldock') throw new Error('unexpected module'); const mod = def.factory(name => { if (name === 'react') return React; throw new Error('unknown module ' + name); }); if (!mod.inject.includes('layout') || !mod.inject.includes('slots')) throw new Error('declared injections missing'); mod.apply(ctx); window.__module = mod; } }; const script = document.createElement('script'); script.src = '/client.js'; script.onload = () => createRoot(document.getElementById('root')).render(<MockDshShell/>); document.head.appendChild(script); }, entries, ctx, lifecycle };
+window.__harness = { start({ landing = 'workbench' } = {}) {
+  // Most suites exercise the dashboard directly. A landing test may request 'welcome'.
+  window.sessionStorage.setItem('shelldock.view', landing);
+  window.__ModuleLoader__ = { load(def) { if (def.id !== '@local/shelldock') throw new Error('unexpected module'); const mod = def.factory(name => { if (name === 'react') return React; throw new Error('unknown module ' + name); }); if (!mod.inject.includes('layout') || !mod.inject.includes('slots')) throw new Error('declared injections missing'); mod.apply(ctx); window.__module = mod; } }; const script = document.createElement('script'); script.src = '/client.js'; script.onload = () => createRoot(document.getElementById('root')).render(<MockDshShell/>); document.head.appendChild(script); }, entries, ctx, lifecycle };

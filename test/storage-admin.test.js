@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import esbuild from 'esbuild'
 import React from 'react'
 import ReactDOMServer from 'react-dom/server'
-import { openShellDockStore } from '../src/host/storage.js'
+import { openShellDockStore, SCHEMA_VERSION } from '../src/host/storage.js'
 import { handleStorageApi } from '../src/host/api-storage.js'
 import { StoragePanel } from '../src/client/storage-view.js'
 
@@ -116,9 +116,11 @@ test('GET /storage/status reports safe usage, quotas, capabilities and backup su
   const status = before.body.status
   assert.deepEqual(status.quota, { maxBytes: null, pruneBackups: true })
   assert.equal(status.closed, false)
-  for (const cap of ['quota', 'backups', 'verify', 'restore', 'legacyImport', 'legacyCleanup', 'legacyUndo', 'enforceQuota', 'auditExport', 'syncEncrypt']) {
-    assert.equal(status.capabilities[cap], true, 'capability ' + cap)
-  }
+  assert.equal(status.schemaVersion, SCHEMA_VERSION)
+  assert.deepEqual(status.capabilities, {
+    quota: true, backups: true, verify: true, restore: true,
+    enforceQuota: true, auditExport: true, syncEncrypt: true,
+  })
   assert.deepEqual(status.integrity, { checkable: true, backupFiles: true })
   assert.equal(status.restore.supported, true)
   assert.equal(status.sync.format, 'shelldock-sync')
@@ -127,12 +129,13 @@ test('GET /storage/status reports safe usage, quotas, capabilities and backup su
   assert.equal(status.sync.keyBytes, 32)
   assert.equal(status.sync.encryptable, true)
   assert.ok(status.usage && typeof status.usage.accountedBytes === 'number')
-  for (const key of ['dir', 'dataDir', 'dbPath', 'file', 'archiveDir', 'legacyDir']) assert.equal(Object.hasOwn(status, key), false, 'must not expose ' + key)
+  for (const key of ['dir', 'dataDir', 'dbPath', 'file', 'archiveDir']) assert.equal(Object.hasOwn(status, key), false, 'must not expose ' + key)
   assertNoLeak(before.body, h.dir)
   const created = await h.post('/storage/backup', {})
   assert.equal(created.status, 201)
   assert.equal(created.body.ok, true)
   assert.equal(created.body.backup.verified, true)
+  assert.equal(created.body.backup.schemaVersion, SCHEMA_VERSION)
   assert.equal(Object.hasOwn(created.body.backup, 'file'), false)
   assertNoLeak(created.body, h.dir)
   const after = await h.get('/storage/status')
@@ -274,7 +277,7 @@ test('POST /storage/restore validates targets and refuses with 423 when the host
   const after = await h2.get('/storage/status')
   assert.equal(after.status, 200)
   assert.equal(after.body.status.backups.length, 1)
-  assert.equal(after.body.status.legacyImports.length, 0)
+  assert.equal(after.body.status.backups[0].id, b2.body.backup.id)
 })
 test('POST /storage/restore restores the selected backup and revives the same live store object', async t => {
   let hookCalls = 0
@@ -284,12 +287,10 @@ test('POST /storage/restore restores the selected backup and revives the same li
   const created = await h.post('/storage/backup', {})
   assert.equal(created.status, 201)
   const { id, sha256: sha, fileName } = created.body.backup
-  const imported = await h.post('/storage/import-legacy', { sources: [{ kind: 'hosts', text: JSON.stringify([{ name: 'after-backup-box', address: '192.0.2.20', username: 'ops' }]) }] })
-  assert.equal(imported.status, 200, imported.text)
-  assert.ok(imported.body.imported.batchId)
+  assert.equal(h.store.recordAudit('restore.marker', { note: 'after backup' }).ok, true)
   const set = await h.post('/storage/quota', { maxBytes: 999999, pruneBackups: false })
   assert.equal(set.status, 200)
-  assert.equal(h.store.listLegacyImports().length, 1)
+  assert.equal(h.store.listAudit({ action: 'restore.marker' }).length, 1)
   assert.equal(h.store.getQuota().maxBytes, 999999)
   const beforeRef = h.store
   const restored = await h.post('/storage/restore', { backupId: id, expectedSha256: sha })
@@ -306,7 +307,7 @@ test('POST /storage/restore restores the selected backup and revives the same li
   assert.equal(h.store, beforeRef)
   assert.equal(beforeRef.closed, false)
   assert.equal(beforeRef.getQuota().maxBytes, null)
-  assert.equal(beforeRef.listLegacyImports().length, 0)
+  assert.equal(beforeRef.listAudit({ action: 'restore.marker' }).length, 0)
   assert.equal(hookCalls, 1)
   assert.equal(hookedStore, beforeRef)
   // The server keeps working on the same store after the restore.
@@ -314,7 +315,9 @@ test('POST /storage/restore restores the selected backup and revives the same li
   assert.equal(status.status, 200, status.text)
   assert.equal(status.body.status.closed, false)
   assert.equal(status.body.status.quota.maxBytes, null)
-  assert.equal(status.body.status.legacyImports.length, 0)
+  const audit = await h.post('/storage/audit/export', { action: 'restore.marker' })
+  assert.equal(audit.status, 200, audit.text)
+  assert.equal(audit.body.audit.count, 0)
   assert.equal(status.body.status.backups.length, restored.body.backups.length)
   // The backup file stays on disk and the replaced primary is quarantined.
   assert.equal(fs.existsSync(path.join(h.dir, 'backups', fileName)), true)
@@ -328,8 +331,7 @@ test('POST /storage/restore failure reopens the original primary and keeps data 
   const { id } = created.body.backup
   const set = await h.post('/storage/quota', { maxBytes: 4321, pruneBackups: false })
   assert.equal(set.status, 200)
-  const imported = await h.post('/storage/import-legacy', { sources: [{ kind: 'hosts', text: JSON.stringify([{ name: 'kept-box', address: '192.0.2.30', username: 'ops' }]) }] })
-  assert.equal(imported.status, 200, imported.text)
+  assert.equal(h.store.recordAudit('restore.marker', { note: 'keep' }).ok, true)
   const beforeRef = h.store
   const record = h.store.listBackups().find(row => row.id === id)
   const original = fs.readFileSync(record.file)
@@ -344,12 +346,14 @@ test('POST /storage/restore failure reopens the original primary and keeps data 
   assert.equal(h.store, beforeRef)
   assert.equal(beforeRef.closed, false)
   assert.equal(beforeRef.getQuota().maxBytes, 4321)
-  assert.equal(beforeRef.listLegacyImports().length, 1)
+  assert.equal(beforeRef.listAudit({ action: 'restore.marker' })[0].detail.note, 'keep')
   assert.equal(hookCalls, 1)
   const status = await h.get('/storage/status')
   assert.equal(status.status, 200, status.text)
   assert.equal(status.body.status.quota.maxBytes, 4321)
-  assert.equal(status.body.status.legacyImports.length, 1)
+  const audit = await h.post('/storage/audit/export', { action: 'restore.marker' })
+  assert.equal(audit.status, 200, audit.text)
+  assert.equal(audit.body.audit.count, 1)
 })
 
 test('POST /storage/restore reports 500 RESTORE_REOPEN_FAILED and stays closed when reopening fails', async t => {
@@ -372,110 +376,6 @@ test('POST /storage/restore reports 500 RESTORE_REOPEN_FAILED and stays closed w
   assert.equal(status.status, 503)
   assert.equal(status.body.ok, false)
   assert.equal(status.body.error.code, 'STORE_CLOSED')
-})
-
-test('POST /storage/import-legacy validates sources, rejects dirs outside the allowlist and enforces size limits', async t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-legacy-admin-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
-  const allowedDir = path.join(dir, 'incoming')
-  fs.mkdirSync(allowedDir)
-  const outsideDir = path.join(dir, 'not-allowed')
-  fs.mkdirSync(outsideDir)
-  const h = await harness(t, { ctx: { legacyDirs: [allowedDir] } })
-  const forbidden = await h.post('/storage/import-legacy', { dir: outsideDir })
-  assert.equal(forbidden.status, 403, forbidden.text)
-  assert.equal(forbidden.body.error.code, 'LEGACY_DIR_FORBIDDEN')
-  assertNoLeak(forbidden.body, h.dir)
-  const cases = [
-    [{ sources: [] }, 400, 'INVALID_LEGACY_SOURCES'],
-    [{ sources: 'hosts' }, 400, 'INVALID_LEGACY_SOURCES'],
-    [{ sources: [{ kind: 'hosts', text: 1 }] }, 400, 'INVALID_LEGACY_SOURCES'],
-    [{ sources: Array.from({ length: 65 }, () => ({ kind: 'hosts', text: '[]' })) }, 400, 'INVALID_LEGACY_SOURCES'],
-    [{ sources: [{ kind: 'bogus', text: '{}' }] }, 400, 'LEGACY_KIND_UNSUPPORTED'],
-    [{ sources: [{ kind: 'hosts', name: '../evil', text: '[]' }] }, 400, 'LEGACY_SOURCE_NAME_INVALID'],
-    [{ sources: [{ kind: 'hosts', text: '[]' }], dir: allowedDir }, 400, 'INVALID_LEGACY_INPUT'],
-    [{ sources: [{ kind: 'hosts', text: '[]' }], cleanup: 'yes' }, 400, 'INVALID_LEGACY_INPUT'],
-    [{ dir: '' }, 400, 'INVALID_LEGACY_DIR'],
-    [{ dir: 42 }, 400, 'INVALID_LEGACY_DIR'],
-    [{ sources: [{ kind: 'history', text: 'x'.repeat(8 * 1024 * 1024 + 1) }] }, 413, 'LEGACY_SOURCE_TOO_LARGE'],
-  ]
-  for (const [body, expectedStatus, expectedCode] of cases) {
-    const r = await h.post('/storage/import-legacy', body)
-    assert.equal(r.status, expectedStatus, JSON.stringify(body).slice(0, 120) + ' -> ' + r.text)
-    assert.equal(r.body.ok, false)
-    assert.equal(r.body.error.code, expectedCode)
-  }
-  assert.equal(h.store.closed, false)
-  assert.equal(h.store.listLegacyImports().length, 0)
-})
-test('legacy import, cleanup and undo work against an allowlisted directory without leaking absolute paths', async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-legacy-flow-'))
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const allowedDir = path.join(root, 'incoming')
-  fs.mkdirSync(allowedDir)
-  const legacyHosts = [{ name: 'old-box', address: '192.0.2.10', username: 'ops' }]
-  fs.writeFileSync(path.join(allowedDir, 'hosts.json'), JSON.stringify(legacyHosts))
-  const h = await harness(t, { ctx: { legacyDirs: [allowedDir] } })
-  const imported = await h.post('/storage/import-legacy', { dir: allowedDir, cleanup: false })
-  assert.equal(imported.status, 200, imported.text)
-  assert.equal(imported.body.ok, true)
-  const batchId = imported.body.imported.batchId
-  assert.ok(typeof batchId === 'string' && batchId.length > 0)
-  assert.equal(imported.body.imported.status, 'imported')
-  assert.ok(JSON.stringify(imported.body.imported.sources).includes('hosts.json'))
-  assertNoLeak(imported.body, h.dir)
-  assert.equal(fs.existsSync(path.join(allowedDir, 'hosts.json')), true)
-  assert.equal(h.store.listLegacyImports().length, 1)
-  const listed = await h.get('/storage/status')
-  assert.equal(listed.status, 200)
-  assert.equal(listed.body.status.legacyImports.length, 1)
-  assert.equal(listed.body.status.legacyImports[0].batchId, batchId)
-  assert.equal(Object.hasOwn(listed.body.status.legacyImports[0], 'archiveDir'), false)
-  assertNoLeak(listed.body, h.dir)
-  const cleaned = await h.post('/storage/cleanup-legacy', { importId: batchId, dir: allowedDir })
-  assert.equal(cleaned.status, 200, cleaned.text)
-  assert.equal(cleaned.body.ok, true)
-  assert.ok(cleaned.body.cleanup.cleaned.includes('hosts.json'))
-  assert.equal(cleaned.body.cleanup.archived, true)
-  assert.equal(Object.hasOwn(cleaned.body.cleanup, 'archiveDir'), false)
-  assertNoLeak(cleaned.body, h.dir)
-  assert.equal(fs.existsSync(path.join(allowedDir, 'hosts.json')), false)
-  const clearedStatus = await h.get('/storage/status')
-  assert.equal(clearedStatus.body.status.legacyImports[0].status, 'cleaned')
-  const undone = await h.post('/storage/cleanup-legacy', { importId: batchId, undo: true })
-  assert.equal(undone.status, 200, undone.text)
-  assert.equal(undone.body.ok, true)
-  assert.ok(undone.body.undo.restored.includes('hosts.json'))
-  assertNoLeak(undone.body, h.dir)
-  // Store limitation: undo always restores into <store.dir>/legacy, not into a custom directory.
-  assert.equal(fs.existsSync(path.join(h.dir, 'legacy', 'hosts.json')), true)
-  assert.equal(fs.existsSync(path.join(allowedDir, 'hosts.json')), false)
-  const reopenedStatus = await h.get('/storage/status')
-  assert.equal(reopenedStatus.body.status.legacyImports[0].status, 'imported')
-  const explicit = await h.post('/storage/import-legacy', { sources: [{ kind: 'hosts', text: JSON.stringify([{ name: 'inline-box', address: '192.0.2.11', username: 'ops' }]) }] })
-  assert.equal(explicit.status, 200, explicit.text)
-  assert.equal(explicit.body.imported.status, 'imported')
-  const explicitBatch = explicit.body.imported.batchId
-  assert.ok(explicitBatch && explicitBatch !== batchId)
-  assertNoLeak(explicit.body, h.dir)
-  const finalStatus = await h.get('/storage/status')
-  assert.equal(finalStatus.status, 200)
-  assert.equal(finalStatus.body.status.legacyImports.length, 2)
-  assert.ok(finalStatus.body.status.legacyImports.some(row => row.batchId === explicitBatch))
-  assertNoLeak(finalStatus.body, h.dir)
-  const notFound = await h.post('/storage/cleanup-legacy', { importId: 'missing-batch' })
-  assert.equal(notFound.status, 404)
-  assert.equal(notFound.body.error.code, 'LEGACY_IMPORT_NOT_FOUND')
-  const undoWithDir = await h.post('/storage/cleanup-legacy', { importId: batchId, undo: true, dir: allowedDir })
-  assert.equal(undoWithDir.status, 400)
-  assert.equal(undoWithDir.body.error.code, 'INVALID_CLEANUP_REQUEST')
-  const missingId = await h.post('/storage/cleanup-legacy', {})
-  assert.equal(missingId.status, 400)
-  assert.equal(missingId.body.error.code, 'INVALID_IMPORT_ID')
-  const badUndo = await h.post('/storage/cleanup-legacy', { importId: batchId, undo: 'yes' })
-  assert.equal(badUndo.status, 400)
-  assert.equal(badUndo.body.error.code, 'INVALID_CLEANUP_REQUEST')
-  assert.equal(h.store.closed, false)
 })
 
 test('POST /storage/enforce-quota returns 409 when unreachable and 200 only when quotas are actually met', async t => {
@@ -663,14 +563,13 @@ test('StoragePanel compiles with esbuild and renders every storage section serve
   assert.ok(loadingHtml.includes('xd-storage'))
   // SSR does not run effects; render the status-driven view with a representative status payload.
   const fakeStatus = {
-    schemaVersion: 3, ready: true, closed: false,
+    schemaVersion: SCHEMA_VERSION, ready: true, closed: false,
     usage: { accountedBytes: 1024, dbFileBytes: 512, archiveBytes: 0, backupBytes: 512, diskBytes: 1536, withinQuota: true, quota: { maxBytes: null, pruneBackups: true } },
     quota: { maxBytes: null, pruneBackups: true },
-    backups: [{ id: 'b1', fileName: 'shelldock-1.sqlite', sha256: 'a'.repeat(64), size: 100, schemaVersion: 3, createdAt: '2026-01-01T00:00:00.000Z', verified: true }],
-    legacyImports: [],
+    backups: [{ id: 'b1', fileName: 'shelldock-1.sqlite', sha256: 'a'.repeat(64), size: 100, schemaVersion: SCHEMA_VERSION, createdAt: '2026-01-01T00:00:00.000Z', verified: true }],
     restore: { supported: true, mode: 'default', reason: null },
     sync: { format: 'shelldock-sync', version: 1, algorithm: 'aes-256-gcm', keyBytes: 32, encryptable: true },
-    capabilities: { quota: true, backups: true, verify: true, restore: true, legacyImport: true, legacyCleanup: true, legacyUndo: true, enforceQuota: true, auditExport: true, syncEncrypt: true },
+    capabilities: { quota: true, backups: true, verify: true, restore: true, enforceQuota: true, auditExport: true, syncEncrypt: true },
   }
   // Emulate the first successful fetch so useState(status) is populated on the server render.
   const RealReact = React
@@ -680,7 +579,7 @@ test('StoragePanel compiles with esbuild and renders every storage section serve
   }
   const fakeRForStatus = fakeR(fakeStatus)
   const html = ReactDOMServer.renderToStaticMarkup(React.createElement(StoragePanel, { ...baseProps, R: fakeRForStatus }))
-  for (const label of ['用量与配额', '保存配额', '立即清理额度', '备份、校验与恢复', '创建备份', '校验所选备份', '校验整体完整性', '恢复所选备份', '恢复最新有效备份', 'shelldock-1.sqlite', '旧档导入与清理', '导入旧档', '暂无旧档导入记录。', '审计导出', '导出审计摘要', '同步载荷加密', '加密载荷']) {
+  for (const label of ['用量与配额', '保存配额', '立即清理额度', '备份、校验与恢复', '创建备份', '校验所选备份', '校验整体完整性', '恢复所选备份', '恢复最新有效备份', 'shelldock-1.sqlite', '审计导出', '导出审计摘要', '同步载荷加密', '加密载荷']) {
     assert.ok(html.includes(label), 'expected label: ' + label)
   }
   assert.ok(html.includes('sd-btn'))
@@ -688,11 +587,4 @@ test('StoragePanel compiles with esbuild and renders every storage section serve
   const unavailable = ReactDOMServer.renderToStaticMarkup(React.createElement(StoragePanel, { ...baseProps, R: fakeR({ ...fakeStatus, restore: { supported: false, mode: 'disabled', reason: 'REOPEN_UNAVAILABLE' } }) }))
   assert.ok(unavailable.includes('当前运行方式不支持在线恢复'))
   assert.ok(unavailable.includes('REOPEN_UNAVAILABLE'))
-  const withLegacy = ReactDOMServer.renderToStaticMarkup(React.createElement(StoragePanel, { ...baseProps, R: fakeR({ ...fakeStatus, legacyImports: [{ id: 'l1', batchId: 'batch-1', name: 'hosts.json', kind: 'hosts', status: 'imported', createdAt: '2026-01-01T00:00:00.000Z' }, { id: 'l2', batchId: 'batch-1', name: 'drafts.txt', kind: 'drafts', status: 'cleaned', createdAt: '2026-01-01T00:00:00.000Z' }] }) }))
-  assert.ok(withLegacy.includes('hosts.json'))
-  assert.ok(withLegacy.includes('drafts.txt'))
-  assert.ok(withLegacy.includes('已导入'))
-  assert.ok(withLegacy.includes('已清理'))
-  assert.ok(withLegacy.includes('清理原文件'))
-  assert.ok(withLegacy.includes('共 1 个批次'))
 })

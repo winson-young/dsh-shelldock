@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { apply, inject, name } from '../index.js'
 import { SHELLDOCK_API_PREFIX } from '../src/host/api.js'
+import { SCHEMA_VERSION } from '../src/host/storage.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 async function health(handler) {
@@ -34,7 +35,7 @@ test('host entry registers one authenticated route and owns the store lifetime',
   assert.equal(route.auth, 'required')
   assert.equal(typeof route.handler, 'function')
   assert.equal(fs.existsSync(path.join(dir, 'shelldock.db')), true)
-  assert.deepEqual(await health(route.handler), { status: 200, data: { ok: true, service: 'shelldock', schemaVersion: 3, ready: true } })
+  assert.deepEqual(await health(route.handler), { status: 200, data: { ok: true, service: 'shelldock', schemaVersion: SCHEMA_VERSION, ready: true } })
   assert.equal(disposed, false)
   disposers[0]()
   assert.equal(disposed, true)

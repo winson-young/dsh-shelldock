@@ -1,0 +1,152 @@
+/* The monitor can move between columns. Size it against its own body, not the viewport. */
+.sd-root .xd-monitor {
+  container: sd-monitor / size;
+  gap: 0; overflow: auto; min-width: 0;
+}
+.sd-root[data-theme] .xd-monitor .xd-metrics {
+  flex: 1 0 auto; height: auto; min-height: 32px; overflow: visible;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) auto;
+  gap: 3px 12px; align-content: stretch;
+}
+.sd-root[data-theme] .xd-monitor .sd-metric {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
+  grid-template-rows: auto minmax(0, 1fr); gap: 0 4px;
+  margin: 0; padding: 0; min-height: 0; overflow: hidden;
+  border: 0; background: none; box-shadow: none; border-radius: 0;
+  color: var(--sd-accent);
+}
+.sd-root .xd-monitor .sd-metric::before { display: none; }
+.sd-root[data-theme] .xd-monitor .xd-mem-metric { color: var(--sd-accent2); }
+.sd-root[data-theme] .xd-monitor .sd-metric-label {
+  margin: 0; color: var(--sd-muted); font-family: inherit; font-size: 11px; line-height: 16px; letter-spacing: 0;
+}
+.sd-root[data-theme] .xd-monitor .sd-metric .sd-metric-value {
+  font: 600 13px/16px Consolas, monospace; letter-spacing: 0; color: inherit;
+  text-align: end; text-shadow: none; font-variant-numeric: tabular-nums;
+}
+.sd-root[data-theme] .xd-monitor .sd-metric-value small {
+  color: inherit; margin: 0; font: inherit; opacity: 1;
+}
+.sd-root .xd-trace {
+  grid-column: 1 / -1; position: relative; align-self: stretch; margin: 3px;
+}
+.sd-root .xd-trace svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sd-root .xd-trace span {
+  position: absolute; right: 0; width: 5px; height: 5px; border-radius: 50%;
+  background: currentColor; transform: translate(50%, -50%);
+}
+.sd-root[data-theme] .xd-monitor .xd-net-metric { display: block; grid-column: 1 / -1; }
+.sd-root[data-theme] .xd-monitor .xd-net-metric .xd-netvalue {
+  display: flex; justify-content: space-between; gap: 4px; white-space: nowrap;
+  color: var(--sd-text); font-size: 12px; font-weight: 400; line-height: 16px;
+}
+.sd-root .xd-netvalue span::first-letter { color: var(--sd-accent); }
+.sd-root .xd-netvalue span:first-child::first-letter { color: var(--sd-accent2); }
+.sd-root .xd-monitor-footer {
+  display: flex; flex: none; align-items: center; justify-content: space-between; gap: 4px; margin-top: 4px;
+}
+.sd-root[data-theme] .xd-monitor .xd-monitor-id {
+  flex: 1; min-width: 0; font-size: 11px; color: var(--sd-muted);
+}
+.sd-root[data-theme] .xd-monitor .xd-monitor-id[data-error="true"] { color: var(--sd-warn); }
+.sd-root .xd-monitor .xd-monitor-jumps { flex: none; flex-wrap: nowrap; gap: 2px; margin: 0; }
+.sd-root[data-theme] .xd-monitor .xd-monitor-jumps .sd-btn.ghost {
+  flex: none; justify-content: center; white-space: nowrap;
+  height: 22px; min-height: 0; padding: 0 5px; font-size: 11px; line-height: 1;
+  border: 0; border-radius: 4px; background: none; color: var(--sd-accent); box-shadow: none;
+}
+.sd-root[data-theme] .xd-monitor .xd-monitor-jumps .sd-btn.ghost:is(:hover, :focus-visible) {
+  background: var(--sd-panel2); color: var(--sd-text);
+}
+@container sd-monitor (min-height: 150px) {
+  .sd-root[data-theme] .xd-monitor .xd-metrics {
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)) auto;
+    gap: clamp(5px, 4cqh, 16px);
+  }
+  .sd-root[data-theme] .xd-monitor .sd-metric-label { font-size: 12px; }
+  .sd-root[data-theme] .xd-monitor .sd-metric .sd-metric-value:not(.xd-netvalue) { font-size: 14px; }
+  .sd-root[data-theme] .xd-monitor .xd-net-metric { border-top: 1px solid var(--sd-border); padding-top: 7px; }
+}
+@container sd-monitor (max-height: 85px) {
+  .sd-root[data-theme] .xd-monitor .xd-metrics { gap: 0 10px; }
+  .sd-root[data-theme] .xd-monitor .sd-metric .sd-metric-value { font-size: 11px; line-height: 15px; }
+  .sd-root .xd-monitor-footer { margin: 0; }
+}
+@container sd-monitor (max-height: 66px) {
+  .sd-root .xd-trace { display: none; }
+  .sd-root[data-theme] .xd-monitor .sd-metric { grid-template-rows: 1fr; }
+}
+
+/* Five actions must fit even when a split reaches its 120px minimum. */
+.sd-root .sd-pane { container: sd-pane / inline-size; }
+.sd-root .sd-pane-head-spacer { display: none; }
+.sd-root[data-theme] .sd-pane .sd-pane-head button {
+  font: 14px/1 "Segoe UI Symbol", sans-serif; letter-spacing: 0;
+}
+.sd-root[data-theme] :is(.sd-pane-head, .xd-monitor-jumps) button:focus-visible {
+  outline: 2px solid var(--sd-focus); outline-offset: -2px;
+}
+.sd-root .sd-pane-body > .xd-term { overflow: auto; }
+.sd-root .xd-term-status .sd-btn {
+  max-width: 100%; justify-content: center; white-space: normal; overflow-wrap: anywhere;
+}
+@container sd-pane (max-width: 200px) {
+  .sd-root .sd-pane-head { gap: 0; padding-inline: 3px 1px; }
+  .sd-root .sd-pane-drag-handle { width: 16px; }
+  .sd-root[data-theme] .sd-pane .sd-pane-head button { width: clamp(20px, 14cqi, 26px); }
+  .sd-root .xd-term-status .sd-btn { padding-inline: 4px; }
+}
+
+/* Comparison mode is two independent sessions, not two panes of a single session. */
+.sd-root .xd-compare-identity { display: none; }
+.sd-root .sd-split-pane .xd-compare-identity {
+  display: flex; align-items: center; flex: none; gap: 9px; min-width: 0; padding: 6px 10px;
+  font-size: 12px; color: var(--sd-muted); background: var(--sd-panel); border-bottom: 1px solid var(--sd-border);
+}
+.sd-root .sd-split-pane .xd-compare-identity > * {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.sd-root .xd-compare-identity > span:first-child { flex: none; color: var(--sd-accent); }
+.sd-root .sd-split-pane + .sd-split-pane .xd-compare-identity > span:first-child { color: var(--sd-accent2); }
+.sd-root .xd-compare-identity strong { flex-shrink: 0; max-width: 49%; color: var(--sd-text); }
+.sd-root .xd-compare-identity > span:last-child { font: 11px/1.4 Consolas, monospace; }
+
+.sd-root[data-theme] .xd-term .xd-term-command {
+  display: flex; min-width: 0; margin: 7px 9px; padding: 3px 6px 3px 9px; gap: 6px;
+  border: 1px solid var(--sd-border); border-radius: 8px; background: var(--sd-field);
+  container: sd-command / inline-size;
+}
+.sd-root[data-theme] .xd-term .xd-term-command:focus-within { border-color: var(--sd-accent); }
+.sd-root[data-theme] .xd-term .xd-term-command .sd-command-prompt { color: var(--sd-accent); }
+.sd-root[data-theme] .xd-term .xd-term-command .sd-command-input {
+  min-width: 0; height: 30px; padding: 0 3px; background: transparent; color: var(--sd-text);
+  border: 0; box-shadow: none; outline: none; font-size: 13px;
+}
+.sd-root[data-theme] .xd-term .xd-term-command .sd-command-input::placeholder { color: var(--sd-muted); }
+.sd-root .xd-command-target {
+  max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--sd-muted); font-size: 12px;
+}
+.sd-root .sd-command-input:read-only + .xd-command-target { color: var(--sd-warn); }
+.sd-root .xd-command-short { display: none; }
+.sd-root[data-theme] .xd-term .xd-term-command .sd-btn {
+  flex: none; justify-content: center; min-height: 24px; padding: 0 8px; color: var(--sd-accent); font-weight: 500;
+  background: transparent; border: 0; border-left: 1px solid var(--sd-border); border-radius: 0; box-shadow: none;
+}
+.sd-root[data-theme] .xd-term .xd-term-command .sd-btn:disabled { color: var(--sd-muted); opacity: 1; }
+.sd-root[data-theme] .xd-term .xd-term-command .sd-btn:hover:not(:disabled) { color: var(--sd-text); background: var(--sd-panel2); }
+@container sd-command (max-width: 320px) {
+  .sd-root .xd-command-target > span:first-child { display: none; }
+  .sd-root .xd-command-short { display: inline; }
+  .sd-root[data-theme] .xd-term .xd-term-command .sd-command-prompt { display: none; }
+  .sd-root[data-theme] .xd-term .xd-term-command .sd-btn { padding-inline: 5px; }
+  .sd-root .xd-command-target { font-size: 11px; }
+}
+@container sd-pane (max-width: 200px) {
+  .sd-root[data-theme] .xd-term .xd-term-command {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0;
+    margin-inline: 4px; padding-inline: 4px;
+  }
+  .sd-root .xd-command-target { grid-column: 1 / -1; grid-row: 2; max-width: 100%; }
+  .sd-root .xd-term-command .sd-command-input { width: 100%; }
+}

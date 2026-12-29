@@ -414,6 +414,16 @@ export default {
   "。未加入下载队列。": ". No download was queued.",
   "已取消下载：未加入队列，未创建任何下载文件、文件夹或目标目录。": "Download cancelled. Nothing was queued. No files, folders or destination directories were created.",
   "已取消下载：未覆盖、合并或跳过任何本机目标，未加入队列，也未创建下载文件或文件夹。": "Download cancelled. Nothing was overwritten, merged, skipped or queued. No files or folders were created.",
+  "收起目录树": "Collapse directory tree",
+  "展开目录树": "Expand directory tree",
+  "切换到面包屑": "Show breadcrumbs",
+  "切换到路径输入": "Show path input",
+  "新建": "New",
+  "外部编辑": "External edit",
+  "更多文件操作": "More file actions",
+  "已选 {0} 项": "Selected: {0}",
+  "版本详情 · SHA-256": "Version details · SHA-256",
+  "连接：{0}": "Connection: {0}",
 
   // File actions, progress and keyboard help
   "当前有目录加载、上传、下载、连接暂不可用或对话框/确认操作正在进行，请稍后重试": "A directory is loading, a transfer or dialog is active, or the connection is unavailable. Try again shortly",

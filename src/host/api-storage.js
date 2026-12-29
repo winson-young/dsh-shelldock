@@ -15,8 +15,6 @@
  *   POST /storage/backup           {} -> 201 { ok:true, backup, backups, usage }
  *   POST /storage/verify           { backupId? } -> 200 { ok:true, target, result } (result.ok=false is NOT a transport failure)
  *   POST /storage/restore          { backupId } | { latest:true }, optional expectedSha256 -> { ok:true, restored, usage, quota, backups, warnings }
- *   POST /storage/import-legacy    { sources? } | { dir? }, cleanup? -> { ok:true, imported }
- *   POST /storage/cleanup-legacy   { importId|batchId, dir?, undo? } -> { ok:true, cleanup } | { ok:true, undo }
  *   POST /storage/enforce-quota    {} -> { ok:true, enforced } (unmet quota -> 409 QUOTA_NOT_ENFORCED)
  *   POST /storage/audit/export     { format?, limit?, action?, reject? } -> { ok:true, audit }
  *   POST /storage/sync/encrypt     { payload, keyBase64, aad? } -> { ok:true, encryption }
@@ -35,20 +33,16 @@
  * `onStoreReopened(store)` is awaited on every successful reopen (also after a failed restore);
  * errors thrown by that hook are logged and do not change the response.
  *
- * Security: responses never include dataDir, dbPath, backup absolute paths, quarantine/evidence
+ * Security: responses never include dataDir, dbPath, backup absolute paths, quarantine
  * paths or sync keys. Sync keys are zeroed in finally and never persisted or echoed.
  * POST bodies must be JSON objects (readJson contract); send `{}` for body-less actions.
  */
 import path from 'node:path'
-import { openShellDockStore, restoreLatestValidBackup, ShellDockStorageError } from './storage.js'
-import { LEGACY_SOURCE_KINDS, isValidLegacySourceName, LegacyImportError } from './storage-legacy.js'
+import { openShellDockStore, restoreLatestValidBackup, SCHEMA_VERSION, ShellDockStorageError } from './storage.js'
 import { SyncCryptoError, SYNC_ENVELOPE_FORMAT, SYNC_ENVELOPE_VERSION, SYNC_ALGORITHM, SYNC_KEY_BYTES } from './sync-crypto.js'
 
 const ROUTE_PREFIX = '/storage/'
 const MAX_JSON_BYTES = 64 * 1024
-const MAX_LEGACY_SOURCES = 64
-const MAX_LEGACY_SOURCE_BYTES = 8 * 1024 * 1024
-const MAX_LEGACY_BODY_BYTES = 32 * 1024 * 1024
 const MAX_SYNC_PAYLOAD_BYTES = 1024 * 1024
 const MAX_SYNC_BODY_BYTES = 6 * 1024 * 1024
 const MAX_ID_LENGTH = 200
@@ -136,25 +130,6 @@ function listBackupsSafe(store) {
   if (typeof store.listBackups !== 'function') return []
   return (store.listBackups() || []).map(pickBackup).filter(Boolean)
 }
-function pickLegacyRow(row) {
-  if (!isPlainObject(row)) return null
-  return {
-    id: row.id ?? null,
-    batchId: row.batchId ?? null,
-    name: row.name ?? null,
-    kind: row.kind ?? null,
-    sha256: row.sha256 ?? null,
-    size: Number.isFinite(row.size) ? row.size : 0,
-    status: row.status === 'cleaned' ? 'cleaned' : 'imported',
-    summary: isPlainObject(row.summary) ? scrubPaths(row.summary) : {},
-    createdAt: row.createdAt ?? null,
-    cleanedAt: row.cleanedAt ?? null,
-  }
-}
-function listLegacySafe(store) {
-  if (typeof store.listLegacyImports !== 'function') return []
-  return (store.listLegacyImports() || []).map(pickLegacyRow).filter(Boolean)
-}
 
 function resolveDataDir(store, options) {
   if (typeof options.dataDir === 'string' && options.dataDir) return options.dataDir
@@ -183,9 +158,6 @@ function buildCapabilities(store, options) {
     backups: has('backup') && has('listBackups'),
     verify: has('verifyIntegrity') && (has('verifyFile') || has('verifyBackupFile')),
     restore: restore.supported,
-    legacyImport: has('importLegacy'),
-    legacyCleanup: has('cleanupLegacyImport'),
-    legacyUndo: has('restoreLegacySources'),
     enforceQuota: has('enforceQuota'),
     auditExport: has('exportAudit'),
     syncEncrypt: has('encryptSyncPayload'),
@@ -199,13 +171,12 @@ function buildStatus(options) {
   const quota = typeof store.getQuota === 'function' ? pickQuota(store.getQuota()) : pickQuota(usage.quota)
   const restore = restoreCapability(store, options)
   return {
-    schemaVersion: Number.isFinite(store.schemaVersion) ? store.schemaVersion : null,
+    schemaVersion: SCHEMA_VERSION,
     ready: store.ready === true,
     closed: store.closed === true,
     usage,
     quota,
     backups: listBackupsSafe(store),
-    legacyImports: listLegacySafe(store),
     integrity: { checkable: typeof store.verifyIntegrity === 'function', backupFiles: typeof store.verifyFile === 'function' || typeof store.verifyBackupFile === 'function' },
     restore: { supported: restore.supported, mode: restore.mode, reason: restore.reason },
     sync: {
@@ -398,93 +369,6 @@ async function restoreAction(body, ctx) {
   }
 }
 
-function validateLegacySources(sources) {
-  if (!Array.isArray(sources) || sources.length === 0) throw httpError(400, 'INVALID_LEGACY_SOURCES', 'sources 必须是非空数组')
-  if (sources.length > MAX_LEGACY_SOURCES) throw httpError(400, 'INVALID_LEGACY_SOURCES', 'sources 数量不能超过 ' + MAX_LEGACY_SOURCES)
-  let total = 0
-  sources.forEach((source, index) => {
-    if (!isPlainObject(source)) throw httpError(400, 'INVALID_LEGACY_SOURCES', 'sources[' + index + '] 必须是对象')
-    if (typeof source.kind !== 'string' || !LEGACY_SOURCE_KINDS.includes(source.kind)) throw httpError(400, 'LEGACY_KIND_UNSUPPORTED', '不支持的旧数据类别：' + String(source.kind).slice(0, 40))
-    if (typeof source.text !== 'string') throw httpError(400, 'INVALID_LEGACY_SOURCES', 'sources[' + index + '].text 必须是字符串')
-    if (source.name !== undefined && (typeof source.name !== 'string' || !isValidLegacySourceName(source.name))) throw httpError(400, 'LEGACY_SOURCE_NAME_INVALID', '旧数据源名称无效')
-    const bytes = Buffer.byteLength(source.text, 'utf8')
-    if (bytes > MAX_LEGACY_SOURCE_BYTES) throw httpError(413, 'LEGACY_SOURCE_TOO_LARGE', '旧数据源超过单源 8 MiB 上限')
-    total += bytes
-    if (total > MAX_LEGACY_BODY_BYTES) throw httpError(413, 'LEGACY_SOURCES_TOO_LARGE', '旧数据源总量超过上限')
-  })
-}
-function validateLegacyDir(dir, options) {
-  if (typeof dir !== 'string' || !dir.trim() || dir.length > 4096 || dir.includes('\0')) throw httpError(400, 'INVALID_LEGACY_DIR', '旧数据目录路径无效')
-  const resolved = path.resolve(dir.trim())
-  if (Array.isArray(options.legacyDirs)) {
-    const roots = options.legacyDirs.filter(root => typeof root === 'string' && root.trim()).map(root => path.resolve(root))
-    const allowed = roots.some(root => resolved === root || resolved.startsWith(root.endsWith(path.sep) ? root : root + path.sep))
-    if (!allowed) throw httpError(403, 'LEGACY_DIR_FORBIDDEN', '该旧数据目录不在宿主允许的范围内')
-  }
-  return resolved
-}
-function sanitizeCleanupResult(result) {
-  if (!isPlainObject(result)) return null
-  const out = scrubPaths({
-    importId: result.importId, cleaned: result.cleaned, alreadyCleaned: result.alreadyCleaned,
-    missing: result.missing, changed: result.changed, failed: result.failed,
-    restored: result.restored, remainingCleaned: result.remainingCleaned,
-  })
-  if (result.archiveDir !== undefined) out.archived = Boolean(result.archiveDir)
-  return out
-}
-function sanitizeImportResult(result) {
-  if (!isPlainObject(result)) return null
-  const out = scrubPaths({
-    importId: result.importId, batchId: result.batchId, status: result.status,
-    sources: result.sources, skipped: result.skipped, imported: result.imported, warnings: result.warnings,
-  })
-  out.cleanup = result.cleanup ? sanitizeCleanupResult(result.cleanup) : null
-  out.cleanupError = result.cleanupError ? {
-    code: result.cleanupError.code || 'LEGACY_CLEANUP_FAILED',
-    message: scrubText(String(result.cleanupError.message || '旧数据源清理失败')),
-  } : null
-  return out
-}
-function importLegacyAction(body, ctx) {
-  const { store } = ctx
-  const options = ctx
-  requireStoreMethods(store, ['importLegacy'])
-  if (Object.hasOwn(body, 'cleanup') && typeof body.cleanup !== 'boolean') throw httpError(400, 'INVALID_LEGACY_INPUT', 'cleanup 必须是布尔值')
-  const hasSources = Object.hasOwn(body, 'sources')
-  const hasDir = Object.hasOwn(body, 'dir')
-  if (hasSources && hasDir) throw httpError(400, 'INVALID_LEGACY_INPUT', 'sources 与 dir 只能二选一')
-  const request = {}
-  if (hasSources) {
-    validateLegacySources(body.sources)
-    request.sources = body.sources.map(source => ({ kind: source.kind, ...(source.name !== undefined ? { name: source.name } : {}), text: source.text }))
-  }
-  let dir
-  if (hasDir) dir = validateLegacyDir(body.dir, options)
-  else if (!hasSources && options.legacyDir !== undefined) dir = validateLegacyDir(options.legacyDir, options)
-  if (dir !== undefined) request.dir = dir
-  if (Object.hasOwn(body, 'cleanup')) request.cleanup = body.cleanup
-  return { imported: sanitizeImportResult(store.importLegacy(request)) }
-}
-function cleanupLegacyAction(body, ctx) {
-  const { store } = ctx
-  const options = ctx
-  const importId = Object.hasOwn(body, 'importId') ? body.importId : body.batchId
-  if (typeof importId !== 'string' || !importId.trim() || importId.length > MAX_ID_LENGTH) throw httpError(400, 'INVALID_IMPORT_ID', '缺少有效的 importId（导入批次）')
-  if (Object.hasOwn(body, 'undo') && typeof body.undo !== 'boolean') throw httpError(400, 'INVALID_CLEANUP_REQUEST', 'undo 必须是布尔值')
-  const id = importId.trim()
-  if (body.undo === true) {
-    requireStoreMethods(store, ['restoreLegacySources'])
-    if (Object.hasOwn(body, 'dir')) throw httpError(400, 'INVALID_CLEANUP_REQUEST', '撤销清理不支持指定 dir')
-    return { undo: sanitizeCleanupResult(store.restoreLegacySources(id)) }
-  }
-  requireStoreMethods(store, ['cleanupLegacyImport'])
-  let dir
-  if (Object.hasOwn(body, 'dir')) dir = validateLegacyDir(body.dir, options)
-  else if (options.legacyDir !== undefined) dir = validateLegacyDir(options.legacyDir, options)
-  const result = store.cleanupLegacyImport(id, dir !== undefined ? { dir } : {})
-  return { cleanup: sanitizeCleanupResult(result) }
-}
 function enforceQuotaAction(body, ctx) {
   const { store } = ctx
   requireStoreMethods(store, ['enforceQuota'])
@@ -571,31 +455,12 @@ function pickRejected(list) {
     return out
   })
 }
-function mapLegacyError(error) {
-  const src = isPlainObject(error.details) ? error.details : {}
-  const details = {}
-  for (const key of ['batchId', 'importId', 'retryable', 'reason', 'restored', 'failures', 'report', 'cleaned', 'alreadyCleaned', 'missing', 'changed', 'failed']) {
-    if (src[key] !== undefined) details[key] = src[key]
-  }
-  if (details.batchId === undefined && error.batchId !== undefined) details.batchId = error.batchId
-  if (details.importId === undefined && error.importId !== undefined) details.importId = error.importId
-  if (details.retryable === undefined && error.retryable !== undefined) details.retryable = Boolean(error.retryable)
-  if (error.committed !== undefined) details.committed = Boolean(error.committed)
-  if (error.rolledBack !== undefined) details.rolledBack = Boolean(error.rolledBack)
-  if (error.imported !== undefined) details.imported = Boolean(error.imported)
-  if (error.evidencePath) details.evidenceFile = path.basename(String(error.evidencePath))
-  const resultSource = error.result ?? (isPlainObject(src.result) ? src.result : null)
-  if (resultSource) details.result = sanitizeImportResult(resultSource)
-  const status = Number.isInteger(error.status) && error.status >= 400 && error.status < 600 ? error.status : 422
-  return httpError(status, typeof error.code === 'string' && error.code ? error.code : 'LEGACY_IMPORT_FAILED', scrubText(String(error.message || '旧数据操作失败')).slice(0, 500), scrubPaths(details))
-}
 function mapStorageError(error) {
   if (!error || typeof error !== 'object') return error
   if (Number.isInteger(error.status) && error.status >= 400 && error.status < 600) {
     if (typeof error.code !== 'string') error.code = 'REQUEST_ERROR'
     return error
   }
-  if (error instanceof LegacyImportError || (typeof error.code === 'string' && error.code.startsWith('LEGACY_') && Number.isInteger(error.status))) return mapLegacyError(error)
   if (error.code === 'SECRET_DETECTED') {
     const counts = isPlainObject(error.counts) ? scrubPaths(error.counts) : {}
     return httpError(409, 'SECRET_DETECTED', '审计导出检测到疑似秘密，已按严格模式拒绝导出；请先清理相关审计记录或关闭严格模式后重试', { counts, total: Number.isFinite(error.total) ? error.total : null })
@@ -632,8 +497,6 @@ const POST_ROUTES = new Map([
   ['backup', { status: 201, run: async (body, ctx) => backupAction(body, ctx) }],
   ['verify', { run: async (body, ctx) => verifyAction(body, ctx) }],
   ['restore', { run: async (body, ctx) => restoreAction(body, ctx) }],
-  ['import-legacy', { maxBytes: MAX_LEGACY_BODY_BYTES, run: async (body, ctx) => importLegacyAction(body, ctx) }],
-  ['cleanup-legacy', { run: async (body, ctx) => cleanupLegacyAction(body, ctx) }],
   ['enforce-quota', { run: async (body, ctx) => enforceQuotaAction(body, ctx) }],
   ['audit/export', { run: async (body, ctx) => auditExportAction(body, ctx) }],
   ['sync/encrypt', { maxBytes: MAX_SYNC_BODY_BYTES, run: async (body, ctx) => syncEncryptAction(body, ctx) }],
@@ -642,7 +505,7 @@ const POST_ROUTES = new Map([
 /**
  * Handle a `/shelldock/api/storage/*` request. Returns true if handled (response sent), false if the
  * route does not belong to this module. Throws structured errors for the caller's error handler.
- * Options: { store, dataDir?, openStore?, legacyDir?, legacyDirs?, onStoreReopened?, logger? }.
+ * Options: { store, dataDir?, openStore?, onStoreReopened?, logger? }.
  */
 export async function handleStorageApi(input) {
   const ctx = input || {}

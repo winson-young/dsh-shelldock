@@ -5,7 +5,7 @@ import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { openShellDockStore } from '../src/host/storage.js'
+import { openShellDockStore, SCHEMA_VERSION } from '../src/host/storage.js'
 import { securePrivateDirectory } from '../src/host/external-editor.js'
 import {
   createManagedWorkspace, normalizeRemotePath, localFilenameFor, WORKSPACE_MARKER, WORKSPACE_FORMAT, WORKSPACE_FORMAT_VERSION,
@@ -100,7 +100,7 @@ test('LINK-02 initializes an app-private owned root, isolates connection identit
   for (const forbidden of ['body', 'content', 'password', 'private_key', 'bytes']) assert.equal(columns.includes(forbidden), false)
   const storedRows = store.db.prepare('SELECT * FROM workspace_mappings').all()
   assert.equal(storedRows.length, 2); assert.equal(JSON.stringify(storedRows).includes('配置正文-CONTENT-MARKER'), false)
-  assert.equal(store.meta('schema_version') ?? '3', '3', 'existing store schema version is not rewritten for the additive feature table')
+  assert.equal(store.meta('schema_version'), String(SCHEMA_VERSION))
 })
 
 test('LINK-02 creates exclusive private copies inside the root, preserves local work across restart and blocks an unreviewed remote change', async t => {
@@ -319,20 +319,20 @@ test('LINK-04 rejects invalid requests, foreign and redirected conflict director
   assert.equal(fs.existsSync(directory), false)
 })
 
-test('LINK-05 upgrades an existing v3 store and reopens the latest private save without adopting remote changes', async t => {
+test('LINK-05 reopens the latest private save without adopting remote changes', async t => {
   const { workspace, store, dataDir, stores } = await fixture(t)
   const request = { connectionId: UUID_A, remotePath: '/srv/notes.txt', bytes: Buffer.from('base'), size: 4, mtime: 10 }
   const first = await workspace.prepareCopy(request)
   const id = first.mappingId
-  store.db.exec('DROP TABLE workspace_pending') // Pre-LINK-05 database, including a mapping and feature version.
+
   store.close()
-  const upgraded = openShellDockStore({ dataDir }); stores.push(upgraded)
+  const existing = openShellDockStore({ dataDir }); stores.push(existing)
   const stamp = '2026-10-10T12:00:00.000Z'
-  const ws = createManagedWorkspace({ store: upgraded, now: () => stamp })
-  assert.equal(upgraded.db.prepare('PRAGMA user_version').get().user_version, 3)
-  assert.equal(upgraded.meta('feature_schema_version'), '1')
+  const ws = createManagedWorkspace({ store: existing, now: () => stamp })
+  assert.equal(existing.db.prepare('PRAGMA user_version').get().user_version, SCHEMA_VERSION)
+
   assert.equal(ws.getPending(id), null)
-  assert.deepEqual(upgraded.db.prepare('PRAGMA table_info(workspace_pending)').all().map(row => row.name),
+  assert.deepEqual(existing.db.prepare('PRAGMA table_info(workspace_pending)').all().map(row => row.name),
     ['mapping_id', 'sha256', 'size', 'generation', 'state', 'code', 'updated_at'])
   await fsp.writeFile(first.path, 'edit')
   ws.setPending({ id, sha256: sha256('edit'), size: 4, generation: 1, state: 'uploading' })
@@ -340,10 +340,10 @@ test('LINK-05 upgrades an existing v3 store and reopens the latest private save 
   await fsp.writeFile(first.path, local)
   const pending = { id, sha256: sha256(local), size: local.length, generation: 2, state: 'offline', code: 'EDITOR_DISCONNECTED' }
   ws.setPending({ ...pending, path: first.path, bytes: local, error: 'RAW-ERROR-DETAIL' })
-  const rows = upgraded.db.prepare('SELECT * FROM workspace_pending').all()
+  const rows = existing.db.prepare('SELECT * FROM workspace_pending').all()
   assert.equal(rows.length, 1)
   assert.deepEqual({ ...rows[0] }, { mapping_id: id, sha256: pending.sha256, size: local.length, generation: 2, state: 'offline', code: pending.code, updated_at: stamp })
-  upgraded.close()
+  existing.close()
   const reopened = openShellDockStore({ dataDir }); stores.push(reopened)
   const restored = createManagedWorkspace({ store: reopened })
   assert.deepEqual(restored.getPending(id), pending)

@@ -7,7 +7,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { DatabaseSync } from 'node:sqlite'
-import { openShellDockStore, DB_FILE, CHUNK_SIZE, verifyBackupFile, restoreLatestValidBackup, ShellDockStorageError } from '../src/host/storage.js'
+import { openShellDockStore, DB_FILE, SCHEMA_VERSION, DEFAULT_LAYOUT, CHUNK_SIZE, verifyBackupFile, restoreLatestValidBackup, ShellDockStorageError } from '../src/host/storage.js'
 
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-backup-'))
 const sha = value => crypto.createHash('sha256').update(value).digest('hex')
@@ -26,7 +26,7 @@ test('verifyBackupFile recomputes per-block and whole hashes for archives and ba
     const backup = store.backup()
     const ok = verifyBackupFile(backup.file)
     assert.equal(ok.ok, true, ok.reason)
-    assert.equal(ok.schemaVersion, 3)
+    assert.equal(ok.schemaVersion, SCHEMA_VERSION)
     assert.equal(ok.sha256, backup.sha256)
     assert.equal(ok.size, backup.size)
     assert.ok(ok.checked.blobs >= 5, 'expected archive + backup chunks, got ' + ok.checked.blobs)
@@ -46,6 +46,27 @@ test('verifyBackupFile recomputes per-block and whole hashes for archives and ba
     assert.equal(verifyBackupFile(garbage).ok, false)
     assert.equal(store.verifyIntegrity().ok, true)
     store.close()
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('verification and restore reject non-current backup schemas without replacing the primary', () => {
+  const dir = temp()
+  try {
+    const store = openShellDockStore({ dataDir: dir })
+    let backup
+    try { backup = store.backup() } finally { store.close() }
+    const main = path.join(dir, DB_FILE)
+    const before = sha(fs.readFileSync(main))
+    for (const version of [0, 1, 2, 3, SCHEMA_VERSION + 1]) {
+      const db = new DatabaseSync(backup.file)
+      try {
+        db.exec(`PRAGMA user_version = ${version}`)
+        db.prepare("UPDATE meta SET value=? WHERE key='schema_version'").run(String(version))
+      } finally { db.close() }
+      assert.equal(verifyBackupFile(backup.file).ok, false, `schema ${version}`)
+      assert.throws(() => restoreLatestValidBackup({ dataDir: dir, backupFileName: backup.fileName }), { code: 'NO_VALID_BACKUP' })
+      assert.equal(sha(fs.readFileSync(main)), before)
+    }
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
@@ -73,7 +94,7 @@ test('restore checks expected hash, restores the chosen snapshot atomically and 
     const restored = restoreLatestValidBackup({ dataDir: dir, backupFileName: b1.fileName, expectedSha256: b1.sha256 })
     assert.equal(restored.restoredFrom, b1.fileName)
     assert.equal(restored.sha256, b1.sha256)
-    assert.equal(restored.schemaVersion, 3)
+    assert.equal(restored.schemaVersion, SCHEMA_VERSION)
     assert.equal(restored.rolledBack, false)
     assert.equal(restored.bytes, b1.size)
     assert.equal(sha(fs.readFileSync(main)), b1.sha256)
@@ -237,7 +258,7 @@ test('pruneBackups and removeBackup honour retention, invalid files and missing 
     const b1 = store.backup()
     store.saveSettings({ 'layout.showGrid': true }, 1)
     const b2 = store.backup()
-    store.saveLayout({ leftWidth: 300, rightWidth: 600, monitorHeight: 200, terminalHeight: 400, activeTool: 'files' })
+    store.saveLayout({ ...DEFAULT_LAYOUT, leftWidth: 300, rightWidth: 600, monitorHeight: 200, terminalHeight: 400 }, 0)
     const b3 = store.backup()
     assert.equal(new Set([b1.id, b2.id, b3.id]).size, 3)
     assert.throws(() => store.pruneBackups({ keep: 0 }), e => e.code === 'INVALID_PRUNE_OPTIONS')

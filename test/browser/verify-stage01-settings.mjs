@@ -561,7 +561,6 @@ try {
 
   // Traverse the real options-center tabs: labels, control kinds, choices and apply-boundary tags.
   const dialog = await openSettings('general')
-  assert.equal(await dialog.locator('#sd-tab-sync').count(), 0, 'removed sync group is not rendered')
   assert.deepEqual(await dialog.locator('.sd-nav [role=tab]').evaluateAll(nodes => nodes.map(n => n.id)), ['sd-tab-general', 'sd-tab-layout', 'sd-tab-terminal', 'sd-tab-transfer', 'sd-tab-monitor'])
   const seenCatalog = []
   for (const [group, keys] of Object.entries(GROUPS)) {
@@ -1162,7 +1161,7 @@ try {
   assert.deepEqual((await openTerminals()).map(t => t.terminalId), liveTerminalIdsBeforeFailure)
   console.log('PASS SET-01/2 lock released -> same draft retried: POST 200, revision ' + revisionBeforeFailure + '->' + afterRecovery.revision + ', confirmOverwrite=false->true and showGrid=false->true committed, all other 20 settings preserved; both immediate effects (border/gradient restored, reduceMotion still no transitions) live without rebuild')
 
-  // Stop the whole runtime/store and damage persisted rows using native SQLite directly (simulating damaged/legacy bad values).
+  // Stop the runtime and damage persisted rows using native SQLite directly.
   assert.deepEqual(current.errors, [], 'original browser page had no uncaught errors')
   const retainedVault = current.runtime.vaultRecords
   await stopBrowser()
@@ -1270,28 +1269,28 @@ try {
   assert.deepEqual(current.errors, [], 'no uncaught browser errors during recovery')
   console.log('PASS SET-01/2 UI repair: save monitor.refreshMs=5000 -> revision ' + beforeRepair.revision + '->' + afterSave.revision + ', warnings cleared, SQLite all 22 rows valid JSON, only monitor interval changed (other 21 incl. repaired fallbacks and valid reduceMotion/concurrent/confirmOverwrite retained); live monitor resampled after ' + immediateDelay + 'ms then periods ' + JSON.stringify(repairedGaps) + '; same terminal kept')
 
-  // Seed the legacy rows only in this disposable database, after the repair assertions.
-  const legacyKeys = ['general.unsupportedLocale', 'sync.conflictPolicy', 'sync.wifiOnly', 'terminal.linkOpen']
+  // Unknown keys can be dismissed without hiding warnings for damaged values.
+  const unknownKeys = ['general.unknown', 'custom.flag', 'custom.option', 'terminal.unknown']
   const seed = new DatabaseSync(dbPath)
   try {
     const insert = seed.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,?)')
-    for (const key of legacyKeys) insert.run(key, 'true', new Date().toISOString())
+    for (const key of unknownKeys) insert.run(key, 'true', new Date().toISOString())
     seed.prepare('UPDATE settings SET value_json=? WHERE key=?').run('9999', 'monitor.refreshMs')
   } finally { seed.close() }
-  const legacyPage = await launchPage(current.context)
-  const notice = legacyPage.locator('.sd-unknown-settings')
+  const unknownPage = await launchPage(current.context)
+  const notice = unknownPage.locator('.sd-unknown-settings')
   await notice.waitFor({ state: 'visible' })
-  for (const key of legacyKeys) assert.ok((await notice.innerText()).includes(key))
+  for (const key of unknownKeys) assert.ok((await notice.innerText()).includes(key))
   const dismiss = notice.getByRole('button', { name: '关闭并不再提示这些未知设置' })
   await dismiss.press('Enter')
   await notice.waitFor({ state: 'hidden' })
-  assert.equal(await legacyPage.locator('.sd-top button:focus').innerText(), '选项中心')
-  assert.ok((await legacyPage.locator('.sd-recovery-banner').innerText()).includes('monitor.refreshMs'))
-  await legacyPage.close()
+  assert.equal(await unknownPage.locator('.sd-top button:focus').innerText(), '选项中心')
+  assert.ok((await unknownPage.locator('.sd-recovery-banner').innerText()).includes('monitor.refreshMs'))
+  await unknownPage.close()
   const reopened = await launchPage(current.context)
   assert.equal(await reopened.locator('.sd-unknown-settings').count(), 0)
   assert.ok((await reopened.locator('.sd-recovery-banner').innerText()).includes('monitor.refreshMs'))
-  assert.equal((await bootstrap()).warnings.filter(w => w.code === 'UNKNOWN_SETTING').length, 4)
+  assert.equal((await bootstrap()).warnings.filter(w => w.code === 'UNKNOWN_SETTING').length, unknownKeys.length)
   assert.deepEqual(current.errors, [])
   console.log('BROWSER_STAGE01_SETTINGS_OK: SET-01/1 + SET-01/2 — 22 settings UI-backed SQLite/production services/real Chrome')
 } catch (error) {

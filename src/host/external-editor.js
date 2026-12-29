@@ -1560,5 +1560,14 @@ export function createExternalEditorService({
     records.clear()
   }
 
-  return { open, list, act, dispose }
+  function attention() {
+    const ids = new Set()
+    for (const [id, record] of records) {
+      if (!['conflict', 'error'].includes(syncState(record)) && !record.pendingRecovery) continue
+      const view = record.views.get(id)
+      if (view) ids.add(lookupConnection(view)?.sessionId ?? view.sessionId)
+    }
+    return ids
+  }
+  return { open, list, act, attention, dispose }
 }

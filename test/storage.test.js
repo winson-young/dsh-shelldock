@@ -5,16 +5,51 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { openShellDockStore, restoreLatestValidBackup, verifyBackupFile, DB_FILE, SCHEMA_VERSION, DEFAULT_LAYOUT } from '../src/host/storage.js'
+import { openShellDockStore, resolveDataDir, restoreLatestValidBackup, verifyBackupFile, DB_FILE, SCHEMA_VERSION, DEFAULT_LAYOUT } from '../src/host/storage.js'
 
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex')
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-storage-'))
 const clocks = () => { let n = 0; return () => new Date(Date.UTC(2026, 10, 1, 0, 0, n++)) }
 
+test('default store is isolated under DSH home; an explicit data directory is used verbatim', () => {
+  const home = path.resolve('profile')
+  const custom = path.resolve('custom')
+  assert.equal(resolveDataDir({ DSH_HOME: home }), path.join(home, 'data', 'shelldock', 'store'))
+  assert.equal(resolveDataDir({ DSH_HOME: home, SHELLDOCK_DATA_DIR: custom }), custom)
+})
+
+test('Quiet Harbor preserves saved slots, dock visibility and revisions across restarts', () => {
+  const dir = temp()
+  let store
+  try {
+    store = openShellDockStore({ dataDir: dir })
+    store.saveSettings({ 'layout.showGrid': false }, 0)
+    const layout = { ...DEFAULT_LAYOUT, dockHidden: true, leftWidth: 376, slots: { monitor: 'lt', sessions: 'lb', tools: 'bottom' } }
+    store.saveLayout(layout, 0)
+    store.close()
+    store = openShellDockStore({ dataDir: dir })
+    assert.deepEqual(store.layoutSnapshot(), { revision: 1, value: layout, warnings: [] })
+    assert.equal(store.settingsSnapshot().values['layout.showGrid'], false)
+    assert.throws(() => store.saveLayout(DEFAULT_LAYOUT, 0), { code: 'REVISION_CONFLICT' })
+    const saved = store.saveLayout({ ...DEFAULT_LAYOUT, leftWidth: 312 }, 1)
+    store.close()
+    store = openShellDockStore({ dataDir: dir })
+    assert.deepEqual(store.layoutSnapshot(), { ...saved, warnings: [] })
+  } finally { store?.close(); fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
 test('fresh SQLite store seeds defaults, persists settings/layout and keeps CAS revisions', () => {
   const dir = temp()
   try {
     let store = openShellDockStore({ dataDir: dir, clock: clocks() })
+    assert.equal(SCHEMA_VERSION, 4)
+    assert.equal(DB_FILE, 'shelldock.db')
+    assert.equal(store.db.prepare('PRAGMA user_version').get().user_version, SCHEMA_VERSION)
+    assert.equal(store.meta('schema_version'), String(SCHEMA_VERSION))
+    const tables = new Set(store.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row => row.name))
+    for (const table of ['folders', 'hosts', 'known_hosts', 'audit_log', 'workspace_mappings', 'workspace_pending', 'workspace_sync', 'workspace_backups', 'workspace_backup_parts']) assert.ok(tables.has(table), table)
+    assert.ok(store.db.prepare('PRAGMA table_info(hosts)').all().some(row => row.name === 'options_json'))
+    assert.deepEqual(store.listBackups(), [])
     assert.equal(store.settingsSnapshot().revision, 0)
     assert.equal(store.settingsSnapshot().values['layout.showGrid'], true)
     assert.deepEqual(store.layoutSnapshot().value, DEFAULT_LAYOUT)
@@ -163,24 +198,6 @@ test('newer schema is rejected without editing its bytes', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
-test('failed schema migration restores the pre-migration snapshot without quarantine', () => {
-  const dir = temp()
-  try {
-    const db = new DatabaseSync(path.join(dir, DB_FILE))
-    db.exec("CREATE TABLE settings (wrong_column TEXT); INSERT INTO settings VALUES ('legacy');")
-    db.close()
-    assert.throws(() => openShellDockStore({ dataDir: dir }), e => e.code === 'MIGRATION_FAILED')
-    assert.ok(!fs.existsSync(path.join(dir, 'quarantine')))
-    assert.ok(!fs.existsSync(path.join(dir, 'recovery-required.json')))
-    const backups = fs.readdirSync(path.join(dir, 'backups'))
-    assert.equal(backups.length, 1)
-    const check = new DatabaseSync(path.join(dir, DB_FILE), { readOnly: true })
-    assert.equal(check.prepare('PRAGMA user_version').get().user_version, 0)
-    assert.equal(check.prepare('SELECT wrong_column FROM settings').get().wrong_column, 'legacy')
-    check.close()
-  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
-})
-
 test('two handles see committed revisions and a busy writer yields STORE_BUSY-compatible error', () => {
   const dir = temp()
   try {
@@ -196,7 +213,6 @@ test('two handles see committed revisions and a busy writer yields STORE_BUSY-co
     assert.equal(b.saveSettings({ 'terminal.copyOnSelect': false }, 1).revision, 2)
     assert.equal(a.settingsSnapshot().revision, 2)
     a.close(); b.close()
-    assert.equal(SCHEMA_VERSION, 3)
     assert.ok(fs.existsSync(path.join(dir, DB_FILE)))
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })

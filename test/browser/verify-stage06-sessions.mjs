@@ -503,6 +503,34 @@ try {
   await until(async () => (await screenText(p2)).includes("tester@tester-box"), "second pane shows its own prompt")
   assert.equal(await focusedPaneId(), p2Id, "new pane takes focus")
   assert.equal(await page.locator(".sd-pane-workspace").getAttribute("data-focused-pane"), p2Id)
+  const misaligned = await page.evaluate(() => {
+    const issues = []
+    // Use a copy of the chrome so this check never resizes a live PTY.
+    const pane = document.querySelector(".sd-pane")
+    const probe = pane.cloneNode(false)
+    probe.style.cssText = "position:absolute;visibility:hidden;left:0;top:0;width:120px"
+    probe.append(pane.querySelector(".sd-pane-head").cloneNode(true))
+    pane.parentElement.append(probe)
+    try {
+      const buttons = probe.querySelectorAll("button")
+      if (buttons.length !== 5 || probe.offsetWidth !== 120) issues.push("unexpected split layout")
+      const box = probe.getBoundingClientRect()
+      for (const b of buttons) {
+        const r = b.getBoundingClientRect()
+        if (!r.width || r.left < box.left || r.right > box.right + 0.5) issues.push(b.ariaLabel)
+      }
+      for (const b of document.querySelectorAll(".sd-quick-actions button,.sd-tab-action,.sd-pane-head button")) {
+        const r = b.getBoundingClientRect()
+        const icon = b.querySelector("svg")?.getBoundingClientRect()
+        if (!icon || Math.abs(icon.left + icon.right - r.left - r.right) > 1 ||
+            Math.abs(icon.top + icon.bottom - r.top - r.bottom) > 1) issues.push(b.ariaLabel)
+      }
+      const tabs = document.querySelector(".sd-tabs-row .sd-tabs")
+      if (tabs.scrollWidth > tabs.clientWidth) issues.push("clipped tools")
+      return issues
+    } finally { probe.remove() }
+  })
+  assert.deepEqual(misaligned, [], "pane and toolbar actions fit and have centered icons")
   assert.ok((await p2.getAttribute("aria-label")).includes("焦点"), "focused pane is labelled")
   assert.ok(!(await p1.getAttribute("aria-label")).includes("焦点"), "old pane is not labelled focused")
   const focusStyles = { a: await paneStyle(p1), b: await paneStyle(p2) }
@@ -829,6 +857,7 @@ try {
   await pickToolTab("commands")
   const beforeAllOne = { p1: appears(fixture.state.shells[p1Shell].input, "whoami"), p3: appears(fixture.state.shells[p3Shell].input, "whoami"), fail: appears(fixture.state.shells[failShell].input, "whoami") }
   await page.locator('button[data-command-all="当前用户"]').click()
+  await page.locator(".xd-command-confirm").click()
   await until(async () => (await page.locator(".xd-result").innerText()).includes("已发送到 1 个会话"), "run-all reports the connected session count")
   await until(async () => appears(fixture.state.shells[p3Shell].input, "whoami") === beforeAllOne.p3 + 1, "run-all reaches the focused pane of the single connected session")
   await page.waitForTimeout(200)
@@ -876,6 +905,7 @@ try {
   await pickToolTab("commands")
   const beforeAllTwo = { p1: appears(fixture.state.shells[p1Shell].input, "whoami"), p3: appears(fixture.state.shells[p3Shell].input, "whoami"), fail: appears(fixture.state.shells[failShell].input, "whoami"), hostTwo: appears(fixture.state.shells[hostTwoShell].input, "whoami") }
   await page.locator('button[data-command-all="当前用户"]').click()
+  await page.locator(".xd-command-confirm").click()
   await until(async () => (await page.locator(".xd-result").innerText()).includes("已发送到 2 个会话"), "run-all reports both sessions")
   await until(async () => appears(fixture.state.shells[p3Shell].input, "whoami") === beforeAllTwo.p3 + 1 && appears(fixture.state.shells[hostTwoShell].input, "whoami") === beforeAllTwo.hostTwo + 1, "each connected session receives the command in its own focused pane once")
   await page.waitForTimeout(250)

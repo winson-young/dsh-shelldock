@@ -364,6 +364,18 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   }
 
   // ---- Transfer history / queue controls ---------------------------------
+  // No manifest cloning or remote calls for the workspace status line.
+  function activity() {
+    const summary = { active: 0, failed: 0, rate: 0, progress: null }
+    for (const rec of records) {
+      if (rec.state === 'failed') summary.failed++
+      if (rec.state !== 'running' && rec.state !== 'queued') continue
+      summary.active++
+      if (rec.state === 'running') summary.rate += rec.bytesPerSecond || 0
+      summary.progress = summary.active === 1 && rec.size > 0 ? Math.min(1, rec.transferred / rec.size) : null
+    }
+    return summary
+  }
   function list() { return records.map(rec => snapshot(rec)).sort((a, b) => (findRecord(a.id)?._seq || 0) - (findRecord(b.id)?._seq || 0)) }
   function get(id) {
     const rec = findRecord(id)
@@ -662,7 +674,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   }
 
   return {
-    list, get, downloadPath, localTarget, setConcurrency, getConcurrency, setDownloadPreferences, getDownloadPreferences, cancel, cancelSession, subscribe,
+    list, activity, get, downloadPath, localTarget, setConcurrency, getConcurrency, setDownloadPreferences, getDownloadPreferences, cancel, cancelSession, subscribe,
     retry, dispose, createUploadStage, getUploadStage, writeStageFile, abortUploadStage, commitUploadStage,
     previewConflicts, enqueueUpload, enqueueDownload,
   }

@@ -4,9 +4,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { DatabaseSync } from 'node:sqlite'
 import ssh2 from 'ssh2'
-import { openShellDockStore, DB_FILE, verifyBackupFile } from '../src/host/storage.js'
+import { openShellDockStore, DB_FILE } from '../src/host/storage.js'
 import { createConnectionService } from '../src/host/connections.js'
 const { Server, utils } = ssh2
 class MemoryCredentials {
@@ -23,15 +22,6 @@ function fixture(t, credentials = new MemoryCredentials()) {
   return { dir, store, service, credentials, setClock: value => { clock = value } }
 }
 const hostDraft = (overrides = {}) => ({ name: 'Prod', address: '127.0.0.1', port: 2222, username: 'alice', note: 'primary', folderId: null, authType: 'password', credential: { mode: 'none' }, ...overrides })
-
-test('schema v1 migrates additively, preserves settings/archives and accepts legacy backup files', t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelldock-v1-')); let store = openShellDockStore({ dataDir: dir }); t.after(() => { try { store.close() } catch {} fs.rmSync(dir, { recursive: true, force: true }) })
-  const saved = store.saveSettings({ 'general.reduceMotion': true }, 0); const archive = store.storeArchive({ id: 'legacy', kind: 'note', data: Buffer.from('keep me') })
-  store.close(); const db = new DatabaseSync(path.join(dir, DB_FILE)); db.exec('DROP TABLE known_hosts; DROP TABLE hosts; DROP TABLE folders; PRAGMA user_version = 1; UPDATE meta SET value=\'1\' WHERE key=\'schema_version\';'); db.close()
-  const legacyCopy = path.join(dir, 'legacy-v1.sqlite'); fs.copyFileSync(path.join(dir, DB_FILE), legacyCopy); assert.equal(verifyBackupFile(legacyCopy).schemaVersion, 1); assert.equal(verifyBackupFile(legacyCopy).ok, true)
-  store = openShellDockStore({ dataDir: dir }); assert.equal(store.meta('schema_version'), '3'); assert.equal(store.settingsSnapshot().values['general.reduceMotion'], true); assert.equal(store.settingsSnapshot().revision, saved.revision); assert.equal(store.readArchive('legacy').data.toString(), 'keep me'); assert.equal(store.readArchive('legacy').version, archive.version)
-  const tables = store.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => r.name); for (const name of ['folders', 'hosts', 'known_hosts']) assert.ok(tables.includes(name)); assert.equal(store.db.prepare('SELECT COUNT(*) AS n FROM hosts').get().n, 0)
-})
 
 test('catalogue validates names, prevents folder cycles and promotes direct children on delete', async t => {
   const { service } = fixture(t)

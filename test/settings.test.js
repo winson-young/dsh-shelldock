@@ -32,7 +32,6 @@ test('settings inventory: Stage 01–06 groups and canonical items are exposed',
   assert.throws(() => validateSettingsPatch({ 'transfer.downloadDirectory': 'x'.repeat(1025) }), e => e.code === 'INVALID_VALUE')
   assert.throws(() => validateSettingsPatch({ 'transfer.downloadDirectory': 'a\0b' }), e => e.code === 'INVALID_VALUE')
   assert.equal(validateSettingsPatch({ 'transfer.downloadDirectory': 'D:/镜像/下载' })['transfer.downloadDirectory'], 'D:/镜像/下载')
-  for (const key of ['general.unsupportedLocale','terminal.linkOpen','sync.conflictPolicy','sync.wifiOnly']) assert.equal(Object.hasOwn(DEFAULT_SETTINGS,key), false)
   assert.equal(SETTINGS.find(item => item.key === 'terminal.rightClickPaste').apply, 'immediate')
   assert.deepEqual({ ...SETTINGS.find(item => item.key === 'general.addressBarStyle'), choices: [...SETTINGS.find(item => item.key === 'general.addressBarStyle').choices] }, { key: 'general.addressBarStyle', group: 'general', label: '地址栏样式', defaultValue: 'path', type: 'enum', choices: ['path', 'breadcrumb'], apply: 'immediate' })
   assert.equal(Object.keys(DEFAULT_SETTINGS).length, 22)
@@ -56,13 +55,14 @@ test('patch validation is atomic and rejects unknown keys and bad types', () => 
 })
 
 test('persisted settings recover each bad value independently with warnings', () => {
-  const { value, warnings } = sanitizePersistedSettings({ ...DEFAULT_SETTINGS, 'terminal.cursorStyle': 'broken', 'monitor.refreshMs': 999, 'layout.showGrid': false, 'alien.key': 3, 'general.unsupportedLocale': 'zh-CN' })
+  const { value, warnings } = sanitizePersistedSettings({ ...DEFAULT_SETTINGS, 'terminal.cursorStyle': 'broken', 'monitor.refreshMs': 999, 'layout.showGrid': false, 'alien.key': 3, 'general.unknown': 'zh-CN' })
   assert.equal(value['terminal.cursorStyle'], 'block')
-  assert.equal(Object.hasOwn(value,'general.unsupportedLocale'), false)
+  assert.equal(Object.hasOwn(value, 'general.unknown'), false)
+  assert.equal(Object.hasOwn(value, 'alien.key'), false)
   assert.equal(value['monitor.refreshMs'], 2000)
   assert.equal(value['layout.showGrid'], false)
-  assert.ok(warnings.length >= 4)
-  assert.ok(warnings.some(w => w.code === 'UNKNOWN_SETTING' && w.key === 'general.unsupportedLocale'))
+  assert.deepEqual(warnings.filter(w => w.code === 'UNKNOWN_SETTING').map(w => w.key), ['alien.key', 'general.unknown'])
+  assert.deepEqual(warnings.filter(w => w.code === 'INVALID_SETTING').map(w => w.key), ['terminal.cursorStyle', 'monitor.refreshMs'])
   assert.deepEqual(sanitizePersistedSettings(null).value, DEFAULT_SETTINGS)
 })
 
@@ -79,7 +79,7 @@ function browserSettings(localStorage) {
 test('dismissal remembers only existing unknown keys, never real recovery warnings', () => {
   const entries = new Map()
   const storage = { getItem: key => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, value) }
-  const keys = ['general.unsupportedLocale', 'sync.conflictPolicy', 'sync.wifiOnly', 'terminal.linkOpen']
+  const keys = ['custom.flag', 'custom.option', 'general.unknown', 'terminal.unknown']
   const { warnings } = sanitizePersistedSettings(Object.fromEntries(keys.map(key => [key, true])))
   const t = browserSettings(storage).__test
   const fallback = '布局存档损坏，已回退默认四区尺寸'
@@ -142,11 +142,6 @@ test('browser table matches canonical settings and pure policies behave predicta
   assert.equal(t.normalizeLayoutWidths({ ...t.DEFAULT_LAYOUT, activeTool: 'files', rightWidth: 300 }).rightWidth, 420)
   assert.equal(t.normalizeLayoutWidths({ ...t.DEFAULT_LAYOUT, activeTool: 'network', rightWidth: 4000 }).rightWidth, 960)
   assert.equal(t.normalizeLayoutWidths({ ...t.DEFAULT_LAYOUT, activeTool: 'tunnels', rightWidth: 10 }).rightWidth, 340)
-  assert.deepEqual({ ...t.normalizePanelOrder(null) }, { leftSessionsFirst: false, rightToolsFirst: false })
-  assert.deepEqual({ ...t.normalizePanelOrder('{bad json') }, { leftSessionsFirst: false, rightToolsFirst: false })
-  assert.deepEqual({ ...t.normalizePanelOrder({ leftSessionsFirst: true, rightToolsFirst: 'yes', extra: true }) }, { leftSessionsFirst: true, rightToolsFirst: false })
-  assert.deepEqual({ ...t.normalizePanelOrder({ leftSessionsFirst: true, rightToolsFirst: true }) }, { leftSessionsFirst: true, rightToolsFirst: true })
-  assert.deepEqual({ ...t.normalizePanelOrder([]) }, { leftSessionsFirst: false, rightToolsFirst: false })
   const normalized = t.normalizeBootstrap({ settings: { values: { 'layout.showGrid': false } }, layout: { value: { ...t.DEFAULT_LAYOUT, rightWidth: 300 } } })
   assert.equal(normalized.layout.value.rightWidth, 420)
   assert.equal(normalized.settings.values['layout.showGrid'], false)

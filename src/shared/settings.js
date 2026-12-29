@@ -81,5 +81,3 @@ export function sanitizePersistedSettings(raw) {
   }
   return { value, warnings }
 }
-
-export const SETTINGS_SCHEMA_VERSION = 1

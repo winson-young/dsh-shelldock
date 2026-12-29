@@ -36,24 +36,6 @@ async function confirmAction(confirmed, title, message) {
     return Boolean(await answer)
   } catch { return false }
 }
-function listNames(list) { return Array.isArray(list) ? list.map(item => (item && typeof item === 'object' ? (item.name || '?') : String(item))).join(getLanguage() === 'en' ? ', ' : '、') : '' }
-function legacyResultText(result) {
-  if (!result || typeof result !== 'object') return ''
-  const parts = []
-  if (result.importId) parts.push(t('批次 {0}', result.importId))
-  if (result.status) parts.push(t('状态 {0}', result.status))
-  if (Array.isArray(result.sources)) parts.push(t('来源 {0} 个', result.sources.length))
-  if (Array.isArray(result.warnings)) parts.push(t('提示 {0} 条', result.warnings.length))
-  const labels = { cleaned: t('已清理'), alreadyCleaned: t('此前已清理'), missing: t('原文件缺失'), restored: t('已撤销恢复'), remainingCleaned: t('仍为已清理'), changed: t('已修改'), failed: t('失败') }
-  for (const key of Object.keys(labels)) {
-    if (Array.isArray(result[key]) && result[key].length) {
-      const names = listNames(result[key].map(item => (item && typeof item === 'object' ? { name: item.name || item.code || '?' } : item)))
-      parts.push(t('{0} {1} 个', labels[key], result[key].length) + (names ? t('（{0}）', names) : ''))
-    }
-  }
-  if (result.cleanupError && result.cleanupError.code) parts.push(t('清理失败 {0}', result.cleanupError.code))
-  return parts.join(' · ')
-}
 
 export function StoragePanel({ h, R, api, notify, confirmed }) {
   const [status, setStatus] = R.useState(null)
@@ -65,9 +47,6 @@ export function StoragePanel({ h, R, api, notify, confirmed }) {
   const [selectedBackupId, setSelectedBackupId] = R.useState('')
   const [verifyReport, setVerifyReport] = R.useState(null)
   const [enforceReport, setEnforceReport] = R.useState(null)
-  const [legacyDir, setLegacyDir] = R.useState('')
-  const [legacyCleanup, setLegacyCleanup] = R.useState(false)
-  const [legacyResult, setLegacyResult] = R.useState(null)
   const [auditFormat, setAuditFormat] = R.useState('json')
   const [auditLimit, setAuditLimit] = R.useState('100')
   const [auditAction, setAuditAction] = R.useState('')
@@ -194,34 +173,6 @@ export function StoragePanel({ h, R, api, notify, confirmed }) {
     })
   }
 
-  function importLegacy() {
-    act('legacy-import', async () => {
-      const payload = { cleanup: Boolean(legacyCleanup) }
-      const dir = String(legacyDir || '').trim()
-      if (dir) payload.dir = dir
-      const res = await api('/storage/import-legacy', { method: 'POST', body: payload })
-      setLegacyResult(res.imported || null)
-      await reload(false)
-      const imported = res.imported || {}
-      notifyUser(notify, imported.cleanupError ? t('旧档导入完成，但原文件清理失败：{0}', hostMessage(imported.cleanupError.message || '') || imported.cleanupError.code || '') : t('旧档导入完成'), imported.cleanupError ? 'error' : '')
-    })
-  }
-  async function cleanupLegacy(batchId, undo) {
-    const ok = await confirmAction(confirmed, undo ? t('撤销清理') : t('清理旧档原文件'), undo
-      ? t('将把该批次已归档的旧档原文件移回旧档目录，并在台账中恢复为“已导入”（不会重复导入数据）。确认继续？')
-      : t('将把该批次通过校验的旧档原文件移入私有归档区并从旧档目录移除；导入后内容被修改的文件不会被移动。确认继续？'))
-    if (!ok) return
-    await act(undo ? 'legacy-undo' : 'legacy-cleanup', async () => {
-      const body = undo ? { importId: batchId, undo: true } : { importId: batchId }
-      if (!undo) { const dir = String(legacyDir || '').trim(); if (dir) body.dir = dir }
-      const res = await api('/storage/cleanup-legacy', { method: 'POST', body })
-      const report = undo ? res.undo : res.cleanup
-      setLegacyResult(report || null)
-      await reload(false)
-      notifyUser(notify, undo ? t('已撤销清理并恢复原文件') : t('旧档清理完成'), '')
-    })
-  }
-
   async function exportAudit() {
     setBusy('audit')
     setError('')
@@ -274,16 +225,6 @@ export function StoragePanel({ h, R, api, notify, confirmed }) {
   }
 
   const backups = (status && Array.isArray(status.backups)) ? status.backups : []
-  const legacyImports = (status && Array.isArray(status.legacyImports)) ? status.legacyImports : []
-  const legacyGroups = []
-  const groupIndex = new Map()
-  for (const row of legacyImports) {
-    const key = row.batchId || row.id || 'unknown'
-    let group = groupIndex.get(key)
-    if (!group) { group = { batchId: key, rows: [], allCleaned: true }; groupIndex.set(key, group); legacyGroups.push(group) }
-    group.rows.push(row)
-    if (row.status !== 'cleaned') group.allCleaned = false
-  }
   const usage = (status && status.usage) || {}
   const capabilities = (status && status.capabilities) || {}
   const restoreInfo = (status && status.restore) || { supported: false, reason: 'UNKNOWN' }
@@ -309,8 +250,10 @@ export function StoragePanel({ h, R, api, notify, confirmed }) {
     h('div', { className: 'xd-toolbar' },
       h('label', { className: 'xd-dim' }, t('配额上限（字节，留空不限制） '), h('input', { className: 'sd-input', type: 'text', inputMode: 'numeric', value: quotaMax, placeholder: t('不限制'), disabled: busy !== '', onChange: event => setQuotaMax(event.target.value), style: { width: '150px' } })),
       h('label', { className: 'xd-dim' }, h('input', { type: 'checkbox', checked: quotaPrune, disabled: busy !== '', onChange: event => setQuotaPrune(Boolean(event.target.checked)) }), t(' 超配额时自动清理可回收备份')),
-      h('button', { type: 'button', className: 'sd-btn primary', disabled: disabled || !capabilities.quota, onClick: saveQuota }, t('保存配额')),
-      h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !capabilities.enforceQuota, onClick: enforceQuota }, t('立即清理额度')),
+      h('div', { className: 'xd-storage-actions' },
+        h('button', { type: 'button', className: 'sd-btn primary', disabled: disabled || !capabilities.quota, onClick: saveQuota }, t('保存配额')),
+        h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !capabilities.enforceQuota, onClick: enforceQuota }, t('立即清理额度')),
+      ),
     ),
     enforceReport ? h('div', { className: 'xd-hint' }, t('清理结果：{0} · 回收归档修订 {1} · 回收归档 {2} · 回收备份 {3} · 回收数据块 {4}',
       enforceReport.ok ? t('已达到配额要求') : t('未能完全达到配额要求'), enforceReport.evicted?.archiveRevisions?.length || 0,
@@ -323,11 +266,15 @@ export function StoragePanel({ h, R, api, notify, confirmed }) {
   children.push(h('section', { className: 'xd-result', key: 'backups' },
     h('div', { className: 'xd-result-head' }, h('strong', null, t('备份、校验与恢复')), h('span', { className: 'xd-dim' }, t('{0} 份备份', backups.length))),
     h('div', { className: 'xd-toolbar' },
-      h('button', { type: 'button', className: 'sd-btn primary', disabled: disabled || !capabilities.backups, onClick: createBackup }, t('创建备份')),
-      h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !capabilities.verify || !selected, onClick: verifyStore }, t('校验所选备份')),
-      h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !capabilities.verify, onClick: verifyAll }, t('校验整体完整性')),
-      h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !selected || !restoreInfo.supported, onClick: () => restore('selected') }, t('恢复所选备份')),
-      h('button', { type: 'button', className: 'sd-btn danger', disabled: disabled || !restoreInfo.supported || !backups.length, onClick: () => restore('latest') }, t('恢复最新有效备份')),
+      h('div', { className: 'xd-storage-actions' },
+        h('button', { type: 'button', className: 'sd-btn primary', disabled: disabled || !capabilities.backups, onClick: createBackup }, t('创建备份')),
+        h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !capabilities.verify || !selected, onClick: verifyStore }, t('校验所选备份')),
+        h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !capabilities.verify, onClick: verifyAll }, t('校验整体完整性')),
+      ),
+      h('div', { className: 'xd-storage-actions' },
+        h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !selected || !restoreInfo.supported, onClick: () => restore('selected') }, t('恢复所选备份')),
+        h('button', { type: 'button', className: 'sd-btn danger', disabled: disabled || !restoreInfo.supported || !backups.length, onClick: () => restore('latest') }, t('恢复最新有效备份')),
+      ),
     ),
     restoreInfo.supported ? null : h('div', { className: 'xd-hint' }, t('当前运行方式不支持在线恢复（{0}）；可先创建并校验备份，由宿主停止服务后手工恢复。', hostMessage(restoreInfo.reason || '') || 'RESTORE_UNAVAILABLE')),
     backups.length ? h('div', { className: 'xd-tablewrap' }, h('table', { className: 'xd-table' },
@@ -349,36 +296,6 @@ export function StoragePanel({ h, R, api, notify, confirmed }) {
         : t('整体校验：{0}', verifyOk ? t('通过') : t('未通过（{0} 项异常）', verifyReport.result?.errors?.length || 0)) + (verifyReport.result && verifyReport.result.checked ? ' · ' + Object.keys(verifyReport.result.checked).map(k => k + ' ' + verifyReport.result.checked[k]).join(' · ') : '')),
       !verifyOk && verifyReport.result && Array.isArray(verifyReport.result.errors) && verifyReport.result.errors.length ? h('ul', null, verifyReport.result.errors.map((item, index) => h('li', { key: index }, (item.scope || '?') + (item.fileName ? ' · ' + item.fileName : '') + (item.id ? ' · ' + String(item.id).slice(0, 24) : '') + t('：{0}', hostMessage(item.reason || '') || t('校验失败'))))) : null,
     ) : null,
-  ))
-
-  // 旧档导入与清理
-  children.push(h('section', { className: 'xd-result', key: 'legacy' },
-    h('div', { className: 'xd-result-head' }, h('strong', null, t('旧档导入与清理')), h('span', { className: 'xd-dim' }, t('共 {0} 个批次', legacyGroups.length))),
-    h('div', { className: 'xd-toolbar' },
-      h('label', { className: 'xd-dim' }, t('旧档目录（留空使用默认目录） '), h('input', { className: 'sd-input', type: 'text', value: legacyDir, placeholder: t('默认旧档目录'), disabled: busy !== '', onChange: event => setLegacyDir(event.target.value), style: { width: '220px' } })),
-      h('label', { className: 'xd-dim' }, h('input', { type: 'checkbox', checked: legacyCleanup, disabled: busy !== '', onChange: event => setLegacyCleanup(Boolean(event.target.checked)) }), t(' 导入成功后立即清理原文件')),
-      h('button', { type: 'button', className: 'sd-btn primary', disabled: disabled || !capabilities.legacyImport, onClick: importLegacy }, t('导入旧档')),
-    ),
-    h('div', { className: 'xd-hint' }, t('导入只读取旧设置、主机、布局、草稿与历史；旧凭据字段会被丢弃。清理会把与导入时一致的原文件移入私有归档区，已修改的文件保持不变。使用自定义旧档目录时，清理前请保持上方目录不变；撤销清理会把归档原文件恢复到存储的默认旧档目录。')),
-    legacyGroups.length ? h('div', { className: 'xd-tablewrap' }, h('table', { className: 'xd-table' },
-      h('thead', null, h('tr', null, h('th', null, t('批次')), h('th', null, t('来源')), h('th', null, t('类别')), h('th', null, t('状态')), h('th', null, t('导入时间')), h('th', null, t('操作')))),
-      h('tbody', null, legacyGroups.map(group => [
-        ...group.rows.map(row => h('tr', { key: String(row.id) + ':' + row.name },
-          h('td', null, group.batchId),
-          h('td', null, row.name || '—'),
-          h('td', null, row.kind || '—'),
-          h('td', null, row.status === 'cleaned' ? t('已清理') : t('已导入')),
-          h('td', null, formatTime(row.createdAt)),
-          h('td', null),
-        )),
-        h('tr', { key: 'actions:' + group.batchId },
-          h('td', { colSpan: 6 }, group.allCleaned
-            ? h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !capabilities.legacyUndo, onClick: () => cleanupLegacy(group.batchId, true) }, t('撤销清理（恢复原文件）'))
-            : h('button', { type: 'button', className: 'sd-btn ghost', disabled: disabled || !capabilities.legacyCleanup, onClick: () => cleanupLegacy(group.batchId, false) }, t('清理原文件'))),
-        ),
-      ])),
-    )) : h('div', { className: 'xd-dim' }, t('暂无旧档导入记录。')),
-    legacyResult ? h('div', { className: 'xd-hint', role: 'status' }, t('最近一次结果：{0}', legacyResultText(legacyResult))) : null,
   ))
 
   // 审计导出

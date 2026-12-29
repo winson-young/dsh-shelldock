@@ -189,7 +189,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('INVALID_HOST', '主机资料必须是对象'); const input = validateHost(raw); const id = raw.id ?? null; const saveAsNew = raw.saveAsNew === true; if (raw.saveAsNew !== undefined && typeof raw.saveAsNew !== 'boolean') fail('INVALID_HOST', 'saveAsNew 必须是布尔值')
       if (saveAsNew && id === null) fail('INVALID_HOST', '另存为新连接需要提供原主机 id')
       let old = null; if (id !== null) { if (typeof id !== 'string' || !UUID.test(id)) fail('INVALID_HOST', '主机 id 无效'); old = db.prepare('SELECT * FROM hosts WHERE id=?').get(id); if (!old) fail('HOST_NOT_FOUND', '主机不存在', 404); if (old.deleted_at && !saveAsNew) fail('HOST_DELETED', '该主机已被删除，不能以旧 ID 复活；可另存为新连接或放弃草稿', 409, { canSaveAsNew: true }) }
-      // Older editors omit exec; a metadata edit or copy must not undo a saved opt-out.
+      // A partial edit or copy must not undo a saved opt-out.
       if (old && raw.options?.exec === undefined) input.options.exec = readHostOptions(old.options_json).exec
       const targetId = old && !saveAsNew ? id : random(); if (typeof targetId !== 'string' || !UUID.test(targetId)) throw new Error('invalid id generator')
       return await withCredentialLease(targetId, async () => {

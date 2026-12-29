@@ -33,6 +33,25 @@ test('FILE-01 breadcrumbs preserve root/current, offer every ancestor and adapt 
   assert.match(fileBrowserErrorMessage({ code: 'SFTP_PERMISSION_DENIED' }).title, /无权限/)
 })
 
+test('Quiet Harbor: navigation history ignores stale loads, keeps refresh and truncates abandoned forward paths', async () => {
+  const pending = []
+  const c = createFileBrowserController({ sessionId:'history', api:() => { const item = deferred(); pending.push(item); return item.promise } })
+  const finish = async (work, path) => { pending.pop().resolve({ ok:true, path, entries:[] }); await work }
+  await finish(c.ensureLoaded(), '/home')
+  const stale = c.navigate('/stale')
+  await finish(c.navigate('/work'), '/work')
+  await finish(stale, '/stale')
+  await finish(c.refresh(), '/work')
+  assert.equal(c.getSnapshot().canBack, true)
+  await finish(c.back(), '/home')
+  assert.equal(c.getSnapshot().canBack, false)
+  assert.equal(c.getSnapshot().canForward, true)
+  await finish(c.forward(), '/work')
+  await finish(c.back(), '/home')
+  await finish(c.navigate('/new'), '/new')
+  assert.equal(c.getSnapshot().canForward, false)
+})
+
 test('FILE-01 controller: initial home, shared tree/table path, loading/error clearing and stale-response isolation', async () => {
   const requests = []; const pending = [];
   const api = (route) => { requests.push(route); const d = deferred(); pending.push(d); return d.promise }

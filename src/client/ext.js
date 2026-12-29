@@ -12,15 +12,22 @@ import { StoragePanel } from './storage-view.js'
 import brandIcon from '../../icon.svg'
 import STYLE from './ext-style.js'
 import POLISH from './polish.css'
+import QUIET from './quiet.css'
+import INSTRUMENTS from './quiet-instruments.css'
+import QUIET_TOOLS from './quiet-tools.css'
+import WELCOME_STYLE from './welcome.css'
+import { Welcome } from './welcome.js'
 import FILE_BROWSER from './file-browser.css'
 import { FILE_ICON_STYLE } from './file-icons.js'
 import { invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs } from './file-browser.js'
 
 const ToolsPane = Tools.ToolsPane
 window.__ShellDockExt = Object.freeze({
-  brandIcon, SETTINGS, DEFAULT_SETTINGS, i18n,
+  brandIcon, SETTINGS, DEFAULT_SETTINGS, i18n, Welcome,
   EditorProgramPicker,
-  MonitorPanel, TerminalPanel, ToolsPane, StoragePanel, STYLE: STYLE + '\n' + POLISH + '\n' + FILE_BROWSER + '\n' + FILE_ICON_STYLE + '\n' + APPEARANCE + '\n' + TERMINAL_THEME, invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
+  MonitorPanel, TerminalPanel, ToolsPane, StoragePanel,
+  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE].join('\n'),
+  invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
   formatBytes: Tools.formatBytes, formatRate: Tools.formatRate, normalizeTransfer: Tools.normalizeTransfer,
   joinRemote: Tools.joinRemote, parentRemote: Tools.parentRemote, arrayBufferToBase64: Tools.arrayBufferToBase64,
 })

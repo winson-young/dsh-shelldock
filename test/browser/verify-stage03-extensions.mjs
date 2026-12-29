@@ -655,9 +655,8 @@ try {
   assert.equal(await selectedSessionTab.locator('.sd-unread').count(), 0)
   await until(async () => (await page.locator('.xd-term-screen').count()) === 1 && (await page.locator('.xd-term-screen').getAttribute('data-cursor-shape')) === 'bar', 'foreground connection opens a fresh terminal for the only session')
   assert.equal((await getJson('/bootstrap')).settings.values['layout.autoSelectNewTab'], false)
-  // (7) Layout panel controls: Stage 06 replaced the legacy panel-order toggles with
-  // preset/slot/anchor controls. Full layout behavior is covered by verify-stage06-workbench.mjs;
-  // here we only confirm the panel still opens with the new controls and closes without touching the layout.
+  // (7) Check the preset and reset controls without changing the layout.
+  // verify-stage06-workbench.mjs covers the full layout behavior.
   {
     const layoutButton = page.getByRole('button', { name: '布局与尺寸', exact: true })
     await layoutButton.click()
@@ -669,8 +668,6 @@ try {
     console.log('PASS layout-panel: opens with preset and reset controls; detailed layout behavior covered by verify-stage06-workbench')
   }
 
-  // WS-07 legacy layout assertions were superseded by the Stage 06 workbench layout (default full-height terminal,
-  // docked tools and preset/slot controls); verify-stage06-workbench.mjs owns those geometry assertions now.
   await page.evaluate(verifySessionTabs)
   console.log('PASS SES-01/02/03: reorder, rename, disconnect, reconnect, duplicate, close and retain quick connect')
   assert.deepEqual(errors, [], "no uncaught page errors")

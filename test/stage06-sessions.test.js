@@ -20,6 +20,29 @@ function browserModule() {
   return registration.factory(() => React)
 }
 const t = browserModule().__test
+
+test('Quiet Harbor: execution is restricted to the exact previewed pane and channel', () => {
+  const one = { status:'connected', sessionId:'a', title:'same', username:'ops', address:'::1', port:2222, execEnabled:true }
+  const two = { ...one, sessionId:'b', address:'example.test', paneLayout:t.splitPaneLayout(t.normalizePaneLayout(null), 'primary', 'other'), activePaneId:'other' }
+  const noExec = { ...one, sessionId:'c', execEnabled:false }
+  const offline = { ...one, sessionId:'d', status:'disconnected' }
+  const list = [one, two, noExec, offline]
+  const preview = t.commandTargetsFor(list)
+  assert.equal(preview.length, 2)
+  assert.equal(t.endpoint(one), 'ops@[::1]:2222')
+  assert.equal(preview[1].blocked, true)
+  assert.throws(() => t.checkedCommandTargets(list, preview))
+  two.paneCaches = { other: { channel: { sessionId:'b', terminalId:'pty2' } } }
+  const selected = t.commandTargetsFor(list).slice(1)
+  assert.equal(selected[0].blocked, false)
+  assert.deepEqual(Array.from(t.checkedCommandTargets([...list, { ...one, sessionId:'new' }], selected), x => x.sessionId), ['b'])
+  assert.throws(() => t.checkedCommandTargets(list, selected.concat(selected)))
+  assert.throws(() => t.checkedCommandTargets([one], selected))
+  assert.throws(() => t.checkedCommandTargets([{ ...two, activePaneId:'primary' }], selected))
+  two.paneCaches.other.channel.terminalId = 'replacement'
+  assert.throws(() => t.checkedCommandTargets(list, selected))
+})
+
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
 async function waitFor(predicate, timeout = 5000) { const started = Date.now(); for (;;) { let value; try { value = predicate(); } catch { value = undefined; } if (value) return value; if (Date.now() - started > timeout) throw new Error('等待条件超时'); await delay(10); } }
 async function request(handler, route, body) {

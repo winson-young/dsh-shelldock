@@ -1,4 +1,5 @@
 import workbench from './en-workbench.js'
+import { EN_HARBOR } from './en-harbor.js'
 import connections from './en-connections.js'
 import files from './en-files.js'
 import tools from './en-tools.js'
@@ -6,7 +7,7 @@ import terminal from './en-terminal.js'
 import { localizeHostMessage } from './host-messages.js'
 
 // One locale per ShellDock window. Never walk the DOM or translate arbitrary values.
-const english = Object.freeze({ ...files, ...tools, ...terminal, ...connections, ...workbench })
+const english = Object.freeze({ ...files, ...tools, ...terminal, ...connections, ...workbench, ...EN_HARBOR })
 export function resolveLanguage(mode, systemLanguage) {
   if (mode === 'en' || mode === 'zh-CN') return mode
   return /^zh(?:[-_]|$)/i.test(systemLanguage || '') ? 'zh-CN' : 'en'

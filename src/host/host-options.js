@@ -15,7 +15,7 @@ export function readHostOptions(raw = {}) {
   let value
   try { value = typeof raw === 'string' ? JSON.parse(raw) : raw } catch { return normalizeHostOptions({}, false) }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return normalizeHostOptions({}, false)
-  // Only valid legacy records inherit the default. Salvage other fields without granting exec on corruption.
+  // Salvage usable fields but never grant exec from incomplete or corrupted records.
   try {
     return checkHostOptions(value, { stored:true })
   } catch (error) {
@@ -67,7 +67,7 @@ function checkHostOptions(raw, { stored = false } = {}) {
     if (!Number.isInteger(proxy.port) || proxy.port < 1 || proxy.port > 65535) throw new HostOptionsError('proxyPort', '代理端口必须是 1–65535 的整数', 'INVALID_PROXY_CONFIG')
     normalizedProxy = { mode, host, port:proxy.port }
   }
-  const exec = Object.hasOwn(raw, 'exec') ? raw.exec : DEFAULT_HOST_OPTIONS.exec
+  const exec = !stored && !Object.hasOwn(raw, 'exec') ? DEFAULT_HOST_OPTIONS.exec : raw.exec
   if (!exec || typeof exec !== 'object' || Array.isArray(exec) || Object.keys(exec).some(key => key !== 'enabled') || typeof exec.enabled !== 'boolean') throw new HostOptionsError('execEnabled', 'exec 通道偏好格式无效：启用值必须是布尔值', 'INVALID_EXEC_OPTIONS')
   return normalizeHostOptions({ terminal, jump, proxy: normalizedProxy }, exec.enabled)
 }

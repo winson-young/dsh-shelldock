@@ -48,7 +48,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
   const catalog = connections || createConnectionService({ store, getCredentials })
   // The managed workspace is host-local application data. Supplying editor/workspace stays
   // an explicit injection point for isolated tests; production defaults to durable copies.
-  // Protocol-only tests may omit the SQLite store and inject unrelated services; keep their legacy scope.
+  // Protocol-only tests may inject unrelated services without a SQLite store.
   // A supplied store is never silently downgraded if it cannot back the private workspace.
   const managedWorkspace = workspace || (editor ? null : store ? createManagedWorkspace({ store, ...(workspaceRoot ? { root: workspaceRoot } : {}) }) : null)
   // The external editor service reads editor.program / editor.arguments at every
@@ -104,7 +104,16 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
       if (req.method === 'GET') {
         if (route === '/bootstrap') return send(res, 200, { ok: true, schemaVersion: SCHEMA_VERSION, settings: store.settingsSnapshot(), layout: store.layoutSnapshot(), archives: store.listArchives(), backups: store.listBackups(), ...(await catalog.bootstrap(url.searchParams.get('includeDeleted') === '1')) })
         if (route === '/catalog') return send(res, 200, { ok: true, ...(await catalog.bootstrap(url.searchParams.get('includeDeleted') === '1')) })
-        if (route === '/sessions') return send(res, 200, { ok: true, sessions: catalog.getSessions() })
+        if (route === '/sessions') {
+          const sessions = catalog.getSessions()
+          const result = { ok: true, sessions }
+          if (url.searchParams.get('activity') === '1') {
+            // Piggyback on the existing session heartbeat; never send editor contents or local paths.
+            const attention = editorService.attention?.() || new Set()
+            result.activity = { ...transfers?.activity?.(), attention: sessions.map(s => s.sessionId).filter(id => attention.has(id)) }
+          }
+          return send(res, 200, result)
+        }
         if (route === '/known-hosts') return send(res, 200, { ok: true, knownHosts: catalog.listKnownHosts() })
         if (route === '/local-files') return send(res, 200, { ok: true, ...listLocalFiles(url.searchParams.get('directory')) })
         if (route === '/local-program-locations') return send(res, 200, { ok: true, ...await programLocations() })

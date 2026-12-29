@@ -769,7 +769,7 @@ try {
     await until(async () => (await snapshot(page)).ariaLabel === "关闭存储管理", "打开存储管理后初始焦点在关闭按钮")
     s = await snapshot(page)
     expect(s.insideDialog, "存储管理初始焦点位于对话框内")
-    await until(async () => { const text = await dialog.innerText().catch(() => ""); return text.includes("用量与配额") && text.includes("备份、校验与恢复") && text.includes("旧档导入与清理") }, "已挂载扩展 StoragePanel 并渲染配额/备份/旧档区域")
+    await until(async () => { const text = await dialog.innerText().catch(() => ""); return text.includes("用量与配额") && text.includes("备份、校验与恢复") && text.includes("审计导出") && text.includes("同步载荷加密") }, "已挂载扩展 StoragePanel 并渲染配额/备份/审计/加密区域")
     expectEqual(await dialog.locator(".sd-banner.error").count(), 0, "存储管理面板加载不应显示错误横幅")
     await expectRing(page, "存储管理 关闭按钮")
     await expectTextContrast(page, "存储管理 工作台主题文本（标题）", dialog.locator(".sd-dialog-head"))

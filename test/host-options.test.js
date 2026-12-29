@@ -4,8 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
-import { DatabaseSync } from 'node:sqlite'
-import { openShellDockStore, DB_FILE, SCHEMA_VERSION, verifyBackupFile } from '../src/host/storage.js'
+import { openShellDockStore } from '../src/host/storage.js'
 import { createConnectionService } from '../src/host/connections.js'
 import { DEFAULT_HOST_OPTIONS, readHostOptions, validateHostOptions, resolveTerminalOptions } from '../src/host/host-options.js'
 
@@ -30,13 +29,18 @@ test('terminal overrides reject unknown and invalid fields, and tolerate a corru
   assert.deepEqual(resolveTerminalOptions({}, { 'terminal.encoding':'bad', 'terminal.keepaliveSeconds':-1 }), { encoding:'utf-8', term:'xterm-256color', backspace:'del', keepaliveSeconds:30 })
 })
 
-test('schema v2 upgrades additively, keeps host rows and backups, and v3 stores validated overrides without secrets', async t => {
-  const { dir, store } = fixture(t); assert.equal(SCHEMA_VERSION, 3)
+test('validated host overrides persist across restarts without secrets', async t => {
+  const { dir, store } = fixture(t)
   const created = await createConnectionService({ store }).saveHost(draft({ options:{ terminal:{ encoding:'gb18030', term:'screen-256color', backspace:'ascii', keepaliveSeconds:0 } } }))
   assert.equal(created.options.terminal.encoding, 'gb18030'); assert.equal(Object.hasOwn(created.options, 'password'), false)
-  store.close(); const raw = new DatabaseSync(path.join(dir, DB_FILE)); raw.exec('ALTER TABLE hosts DROP COLUMN options_json; PRAGMA user_version = 2;'); raw.prepare("UPDATE meta SET value='2' WHERE key='schema_version'").run(); raw.close()
-  const v2 = path.join(dir, 'before-v3.sqlite'); fs.copyFileSync(path.join(dir, DB_FILE), v2); assert.equal(verifyBackupFile(v2).schemaVersion, 2); assert.equal(verifyBackupFile(v2).ok, true)
-  const reopened = openShellDockStore({ dataDir:dir }); assert.equal(reopened.meta('schema_version'), '3'); const catalog = await createConnectionService({ store:reopened }).bootstrap(); assert.equal(catalog.hosts.length, 1); assert.equal(catalog.hosts[0].name, created.name); assert.deepEqual(catalog.hosts[0].options, DEFAULT_HOST_OPTIONS); reopened.close()
+  store.close()
+  const reopened = openShellDockStore({ dataDir: dir })
+  try {
+    const catalog = await createConnectionService({ store: reopened }).bootstrap()
+    assert.equal(catalog.hosts.length, 1)
+    assert.equal(catalog.hosts[0].name, created.name)
+    assert.deepEqual(catalog.hosts[0].options, created.options)
+  } finally { reopened.close() }
 })
 
 test('new connections freeze resolved terminal settings and keepalive while edits only affect reconnect or copies', async t => {
@@ -55,7 +59,7 @@ test('new connections freeze resolved terminal settings and keepalive while edit
   await service.dispose()
 })
 
-test('proxy settings validate host and port, tolerate corrupt legacy values, and preserve no secrets', () => {
+test('proxy settings validate host and port, tolerate corrupt values, and preserve no secrets', () => {
   assert.deepEqual(DEFAULT_HOST_OPTIONS.proxy, { mode:'direct' })
   assert.deepEqual(validateHostOptions({}).proxy, { mode:'direct' })
   assert.deepEqual(validateHostOptions({ proxy:{ mode:'socks5', host:' 127.0.0.1 ', port:1080 } }).proxy, { mode:'socks5', host:'127.0.0.1', port:1080 })
@@ -70,11 +74,12 @@ test('proxy settings validate host and port, tolerate corrupt legacy values, and
   assert.throws(() => validateHostOptions({ proxy:{ mode:'direct' }, tunnel:{} }), { code:'INVALID_TERMINAL_OVERRIDE', field:'options' })
 })
 
-test('exec defaults on only for valid unconfigured hosts; corrupt records fail closed', () => {
+test('exec defaults on for new hosts, but missing or corrupt persisted permissions fail closed', () => {
   assert.deepEqual(DEFAULT_HOST_OPTIONS.exec, { enabled:true })
   for (const options of [undefined, {}, { terminal:{ term:'vt100' } }]) {
     assert.equal(validateHostOptions(options).exec.enabled, true)
-    assert.equal(readHostOptions(JSON.stringify(options)).exec.enabled, true)
+    assert.equal(readHostOptions(JSON.stringify(options)).exec.enabled, false)
+    assert.equal(readHostOptions(JSON.stringify(validateHostOptions(options))).exec.enabled, true)
   }
   for (const enabled of [true, false]) {
     assert.equal(validateHostOptions({ exec:{ enabled } }).exec.enabled, enabled)
@@ -87,7 +92,7 @@ test('exec defaults on only for valid unconfigured hosts; corrupt records fail c
   }
 })
 
-test('edits and copies from older clients without an exec field retain a saved opt-out', async t => {
+test('edits and copies without an exec field retain a saved opt-out', async t => {
   const { store } = fixture(t)
   const service = createConnectionService({ store })
   t.after(() => service.dispose())
