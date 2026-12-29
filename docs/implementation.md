@@ -4,6 +4,57 @@
 
 以下按交付批次保留原有开发记录。各批的测试数量对应当时的版本，不等于当前版本的桌面验收结果。
 
+<a id="terminal-quality"></a>
+
+## 2026-12-29 · Stage 07.5 · 终端质量回放与输入法修复
+
+基线 `e11594e`（07.4.5）。本批不增加偏好，也不勾选原始 AC；交付的是输入法缺陷修复和可重复回放。**19 项检查全过只代表下述隔离条件；真实桌面、真实系统输入法候选窗与 8 小时长稳仍未签收。**
+
+### 已修复的行为
+
+- **输入法预编辑。** [终端视图](../src/client/terminal-view.js)在组合期间把草稿显示为可见的 `.xd-term-preedit`，输入区保持透明，不再只靠隐藏 textarea 猜状态。[样式](../src/client/polish.css)给预编辑单独的背景、前景和层级。`compositionupdate` 替换草稿；`compositionstart` 清掉旧捕获。
+- **失焦误提交。** 原实现于 `compositionend` 立即发送 `event.data`。Chromium 在失焦时先发带拼音草稿的 `compositionend`，再发 `blur`，所以未确认的 `zhong` 会进入 Shell。现改为同一任务内只记下待提交文本，延后一个任务发送；`blur`、组合中 `Escape`、后续组合开始和组件卸载都会取消待提交。合成输入结束后的 `input` 与定时器按同一文本去重，每次真实提交只发送一次；非组合回退输入仍可发送。失焦同时清空隐藏捕获区。
+- **构建。** 重新生成 [client.js](../client.js)；连续两次 `npm run build:client` 的产出摘要一致。
+
+### 可重复回放
+
+[回放夹具](../test/browser/stage07-fixture.mjs)在临时数据目录启动真实 ShellDock 宿主服务、内存 vault、HTTP 与 headless Chromium（`zh-CN`、暗色、1600 × 1000）；只注入测试用 `window.__q7` 事件钩子。Chromium 通过全局 CDP 合成输入法事件，不读取桌面配置。[容器脚本](../test/browser/start-stage07-quality-container.sh)启动一次性 Alpine 3.22 OpenSSH 夹具，仅绑定 `127.0.0.1`；测试凭据 `root/quality` 只属于该容器。[回放脚本](../test/browser/verify-stage07-quality.mjs)按真实 SSH 会话逐项断言，失败时报告窗口、分屏、编码、序列与屏幕尾部；不可达端点默认 `SKIP`，`SD07_REQUIRE=1` 则失败。原始样本见[最终证据](evidence/stage07-quality-report.json)。
+
+```sh
+sh test/browser/start-stage07-quality-container.sh
+SD07_REQUIRE=1 SD07_SOAK_MINUTES=1 SD07_REPORT=.tmp-stage07-quality/report.json node test/browser/verify-stage07-quality.mjs
+```
+
+最终回放环境：Windows 10.0.19045 x64、Node v24.22.3、Chrome 159.0.8154.113 headless、i5-13400（16 线程）、32 GiB、DPR 1；基线 `e11594e` 加本批未提交改动。远端为同机 Docker 内 Alpine 3.22（Linux 6.18.58.1-microsoft-standard-WSL2 x86_64）、Vim 9.1、tmux 3.5a、htop 3.4.1。**样本是隔离回环，不是公网 RTT 或真实 DSH Desktop 验收。**
+
+### 实测结果（19/19 项通过）
+
+| 场景 | 本次观察 |
+| --- | --- |
+| 中文输入法 | CDP 合成组合：预编辑有可见背景且位于分屏内；更新替换草稿；提交只发送一次；`Escape` 与失焦均不发送；中文提交保持原字；连续两次组合各提交一次。仅覆盖浏览器事件语义，不替代真实系统 IME 候选窗复验。 |
+| 宽字符与 Emoji | 纯文本回显与 Vim 插入模式均往返 `A中😀B`；Vim 保存文件读回 UTF-8 `41e4b8adf09f9880420a`。 |
+| top / htop / tmux | top、htop 出现进程/资源栏，`q` 后回到可输入 Shell。tmux 内中文输入成功；视口 1600 × 1000 → 1180 × 800 后 PTY 92 × 53 → 118 × 39，tmux 面板 92 × 52 → 118 × 38，宽度随响应式布局增大；恢复视口后 PTY 复原；`Ctrl-b d` 后会话仍存在。 |
+| 快速输出 | `seq 1 40000` 起至看到尾部标记共 1462 ms；屏幕含 `40000` 与标记；其后持续输出中仍能输入，两次 `Ctrl+C` 取消后继续执行命令，无页面异常、仍为单分屏。 |
+| 缩放重排 | 1600 × 1000 → 1120 × 720 时 PTY 92 × 53 → 110 × 34；含 `中文😀` 的历史仍在，无替换字符，恢复视口后网格复原。 |
+| UTF-8 ↔ GB18030 | 切到 GB18030 并重连后新终端生效；键入 `中文GB` 的远端文件字节为 `d6d0cec44742`；远端发出 `中文😀GB` 的 GB18030 字节 `d6d0cec49439fc364742`，屏幕正确显示；切回 UTF-8、再次重连后中文输入输出恢复。 |
+| 真实断线 | 容器内结束匹配 `sshd-session: root@pts` 的 Shell 会话子进程后，宿主活动终端归零、标签为 `disconnected`，旧画面仍保留断线前标记与历史；点行内「重新连接」出现新终端 ID，并可继续执行命令。 |
+| 多会话与四分屏 | 逐个打开后共 10 会话/10 标签；当前标签拆为 4 分屏并新开 3 个 Shell（共 13 终端），4 个分屏均持续输出（1.5 s 内各自 `seq` 增 69–70），其余会话保持打开；高频输出下 4 个分屏在 `Ctrl+C` 后均可继续输入。 |
+
+**输入处理延迟。** 升序取第 ⌈0.95 × N⌉ 项，原始逐次样本在证据 JSON；计时从键盘 `keydown` 被页面钩子捕获到经包装的 `fetch('/terminal/input')` 发出，不含网络 RTT、远端回显或绘制完成。
+
+| 场景 | 样本 N | 超时 | P50 | P95 | 最慢 | 候选门槛 P95 ≤ 30 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 空闲单分屏 | 100 | 0 | 0.3 ms | 0.5 ms | 1.1 ms | 本次隔离样本通过；门槛未冻结 |
+| 10 会话、四分屏持续输出 | 100 | 0 | 0.3 ms | 7.5 ms | 85.7 ms | 本次隔离样本通过；最慢值明显高于 P95，不作尾延迟承诺 |
+
+**断线与多分屏其他耗时。** 连续打开其余 9 会话的循环耗时 2302 ms（含每次固定等待，不是单会话连接延迟统计）。分屏焦点点击到 `data-focused=true` 6 次为 157.97–186.45 ms，含测试固定 90 ms 等待，样本少于 100，**不能直接对应发布门槛的会话切换 P95**。
+
+**长稳只做了 1 分钟冒烟，不是 8 小时结论。** `SD07_SOAK_MINUTES=1` 在 10 会话、四分屏持续输出下每约 5 s 采样，共 11 次：Node RSS 141.8–152.9 MiB（起 142.2、末 152.9），堆 56.8–66.5 MiB，渲染进程 JS 堆 24.4–52.9 MiB，Node 活动句柄始终 24、活动请求 0，进程 CPU 1.1%–4.3%，终端始终 13、会话 10，终端 `seq` 合计 2308→3450，页面异常 0。8 键延迟探针的 P95 在 0.4–85.7 ms 间波动（8 个样本不足以作为输入门槛分位统计）。单次上升不能判定泄漏，也不能推断 8 小时趋势；8 小时内存/句柄/通道/CPU 与事件延迟曲线仍待测。
+
+### 回归
+
+`npm run check`、`npm test`、`npm run build:client` 与 `node test/browser/build.mjs` 均退出 0；`npm test` 559 项中 558 通过、0 失败、1 项 Windows 跳过 POSIX 执行位。新增回放为独立浏览器验证，不改变原始 AC 统计；真实桌面、系统输入法、8 小时长稳和公网条件仍按[发布门槛](release-gates.md)待验。
+
 <a id="sftp-performance"></a>
 
 ## 2026-12-29 · Stage 07.4.1–07.4.5 · SFTP 文件性能专项

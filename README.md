@@ -140,7 +140,7 @@ npm run build:client
 
 [开发旅程 · 交互预演](docs/shelldock-journey.html#stage-07) · [阶段与需求对照](docs/roadmap.md) · [发布门槛](docs/release-gates.md)
 
-[Stage 06](docs/stage06-status.md) 已有分屏、重连历史、中英文和明暗主题。[07.1](docs/stage07-plan.md) 已实现终端查找、暂停跟随和应用全屏还原，桌面专项仍待验。07.2 已实现分屏草稿、本机历史和多行预览。07.3 已实现排版、分屏缩放与配色预览。07.4 已实现命令栏补全、鼠标与按键设置和九种编码。[07.4.1–07.4.5 文件性能专项](docs/implementation.md#sftp-performance)已完成隔离验证。下一批 07.5 验证中文输入、交互程序和多分屏长期运行。
+[Stage 06](docs/stage06-status.md) 已有分屏、重连历史、中英文和明暗主题。[07.1](docs/stage07-plan.md) 已实现终端查找、暂停跟随和应用全屏还原，桌面专项仍待验。07.2 已实现分屏草稿、本机历史和多行预览。07.3 已实现排版、分屏缩放与配色预览。07.4 已实现命令栏补全、鼠标与按键设置和九种编码。[07.4.1–07.4.5 文件性能专项](docs/implementation.md#sftp-performance)已完成隔离验证。[07.5 终端质量回放](docs/implementation.md#terminal-quality)已修复输入法失焦误提交，并通过 19/19 项隔离检查（含 1 分钟资源冒烟）；真实桌面、系统输入法与 8 小时长稳仍待验。
 
 | 目标版本 | 计划范围（非已交付） |
 | --- | --- |

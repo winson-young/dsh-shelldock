@@ -1,6 +1,6 @@
 # Stage 07 · 终端体验与操作效率
 
-**2026-12-29 · V1.0 / P0 · 07.1–07.4 及 SFTP 性能专项已实现，下一批 07.5。** [前置可靠性复核](release-gates.md)与[隔离回环验证](implementation.md)已有结果。下表是验收口径，不表示真实桌面已全部通过。
+**2026-12-29 · V1.0 / P0 · 07.1–07.4、SFTP 性能专项已实现；07.5 终端质量回放完成隔离验证，真实桌面与 8 小时长稳待验。** [前置可靠性复核](release-gates.md)与[隔离回环验证](implementation.md)已有结果。下表是验收口径，不表示真实桌面已全部通过。
 
 [产品路线](roadmap.md) · [开发旅程第七站](shelldock-journey.html#stage-07) · [第六站已交付能力](stage06-status.md) · [原始验收](requirements/acceptance.md)
 
@@ -60,6 +60,8 @@
 ## 07.5 · 终端质量专项
 
 不是另加一组偏好。以可重复的输入与回放验证前四批：中文输入法组合与取消、宽字符和 Emoji、UTF-8 / GB18030 双向输入输出、Vim / top / htop / tmux、快速输出、窗口缩放重排、断线重连与多分屏长稳。记录每次失败的窗口、分屏、编码、输入序列与脱敏样本；性能和资源判据见[发布门槛](release-gates.md)。
+
+**2026-12-29 隔离回放：** 已修复输入法组合失焦误提交，固化[可重复回放](../test/browser/verify-stage07-quality.mjs)，最终 19/19 项通过（含 1 分钟资源冒烟），详见[实施记录](implementation.md#terminal-quality)。真实系统输入法候选窗、真实 DSH Desktop、8 小时长稳和公网条件仍未验，不能据此发布签收。
 
 ## 范围变化与追溯
 

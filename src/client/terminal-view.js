@@ -183,6 +183,17 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const writer = R.useRef(null);
   const screenRef = R.useRef(null);
   const inputRef = R.useRef(null);
+  const composing = R.useRef(false);
+  const compositionCancel = R.useRef(false);
+  const committed = R.useRef('');
+  const pendingCommit = R.useRef(null);
+  const [preedit, setPreedit] = R.useState('');
+  const cancelPendingCommit = () => {
+    if (pendingCommit.current) { clearTimeout(pendingCommit.current); pendingCommit.current = null; }
+  };
+  R.useEffect(() => () => {
+    if (pendingCommit.current) { clearTimeout(pendingCommit.current); pendingCommit.current = null; }
+  }, []);
   const gridRef = R.useRef(null);
   const probeRef = R.useRef(null);
   const commandRef = R.useRef(null);
@@ -360,7 +371,20 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   };
 
   const onKeyDown = event => {
-    if (event.keyCode === 229 || event.isComposing || event.nativeEvent?.isComposing) return;
+    if (event.keyCode === 229 || event.isComposing || event.nativeEvent?.isComposing) {
+      // The IME owns Escape while composing. Remember the cancel so a browser that
+      // reports the abandoned preedit as compositionend data cannot commit it.
+      if (event.key === 'Escape') compositionCancel.current = true;
+      return;
+    }
+    if (composing.current) {
+      // A composition that vanished without compositionend (IME switch, focus
+      // loss) must neither swallow later keys nor leave its text in capture.
+      composing.current = false; compositionCancel.current = false; committed.current = '';
+      cancelPendingCommit();
+      if (inputRef.current) inputRef.current.value = '';
+      setPreedit('');
+    }
     const input = cache.channel?.inputSettings || {};
     const bindings = input['terminal.shortcuts'];
     const key = event.key;
@@ -387,6 +411,50 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const onPaste = event => {
     event.preventDefault();
     pasteToShell(event.clipboardData?.getData('text'));
+  };
+  const clearCapture = event => { if (event.currentTarget) event.currentTarget.value = ''; };
+  const onCompositionStart = event => {
+    cancelPendingCommit();
+    composing.current = true; compositionCancel.current = false; committed.current = '';
+    clearCapture(event); setPreedit(event.data || '');
+  };
+  const onCompositionUpdate = event => {
+    // A candidate window closed with Escape may still continue composing.
+    if (event.data) compositionCancel.current = false;
+    setPreedit(event.data || '');
+  };
+  const onCompositionEnd = event => {
+    const cancelled = compositionCancel.current; const data = event.data || '';
+    composing.current = false; compositionCancel.current = false;
+    clearCapture(event); setPreedit('');
+    if (cancelled || !data) return;
+    committed.current = data;
+    // Blur while composing reports the draft as compositionend data BEFORE the
+    // blur event. Defer one task so a focus loss can still cancel that draft;
+    // a real commit (Enter, candidate, insertText) stays in the same field.
+    cancelPendingCommit();
+    pendingCommit.current = setTimeout(() => {
+      pendingCommit.current = null;
+      if (committed.current === data) committed.current = '';
+      sendInput(data);
+    }, 0);
+  };
+  const onInput = event => {
+    const native = event.nativeEvent;
+    if (composing.current || native?.isComposing) return;
+    const value = event.currentTarget.value;
+    if (!value) return;
+    clearCapture(event);
+    // Browsers that fire input after compositionend must not commit twice;
+    // a fallback insert without composition (voice input, etc.) still sends.
+    if (committed.current === value) { committed.current = ''; return; }
+    sendInput(value);
+  };
+  const onBlur = () => {
+    cancelPendingCommit();
+    composing.current = false; compositionCancel.current = false; committed.current = '';
+    if (inputRef.current) inputRef.current.value = '';
+    setPreedit('');
   };
   const hasScreen = Boolean(connected || frame);
   const active = connected && status === 'open';
@@ -514,7 +582,8 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
           : h('div', { className: 'xd-term-wait' }, active ? t("正在等待远端 Shell 输出…") : retry ? t("终端未打开。") : t("正在打开交互式终端…")),
         active && h('div', { className: 'xd-term-anchor', style: position },
           inView && cursor.visible ? h('span', { className: 'xd-term-cursor', 'aria-hidden': true }) : null,
-          h('textarea', { ref: inputRef, className: 'xd-term-capture', 'aria-label': t("终端键盘输入，焦点在此处输入命令；按 F6 离开终端，下一项为命令输入框"), title: t("终端键盘捕获 · F6 移至命令输入框"), autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, onPaste, onCompositionEnd: event => sendInput(event.data), onChange: () => {}, rows: 1 }))))
+          preedit ? h('span', { className: 'xd-term-preedit', 'aria-hidden': true, 'data-testid': 'terminal-preedit' }, preedit) : null,
+          h('textarea', { ref: inputRef, className: 'xd-term-capture', 'aria-label': t("终端键盘输入，焦点在此处输入命令；按 F6 离开终端，下一项为命令输入框"), title: t("终端键盘捕获 · F6 移至命令输入框"), autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, onPaste, onCompositionStart, onCompositionUpdate, onCompositionEnd, onChange: onInput, onBlur, rows: 1 }))))
       : h('div', { className: 'sd-screen', style: sessionStatus === 'connecting' ? display : undefined },
         h('div', { className: 'xd-term-placeholder', style: sessionStatus === 'connecting' ? { font: 'inherit', color: 'inherit' } : undefined },
           h('div', { className: 'xd-term-title' }, activeSession.title), !retry && message)),

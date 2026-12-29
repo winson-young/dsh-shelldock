@@ -464,6 +464,8 @@
 .sd-root .xd-term-line { height: var(--xd-line-height); }
 .sd-root .xd-term-cell { display: inline-block; vertical-align: top; text-align: center; }
 .sd-root .xd-term-anchor { position: absolute; width: 1ch; height: var(--xd-line-height); top: 0; left: 0; pointer-events: none; }
+.sd-root .xd-term-anchor { z-index: 1; }
+.sd-root .xd-term-preedit { position: absolute; left: 0; top: 0; z-index: 2; margin-left: -2px; padding: 0 2px; border-radius: 3px; background: #7ef4dc; color: #042027; font: inherit; line-height: var(--xd-line-height); letter-spacing: 0; white-space: pre; text-align: left; text-shadow: none; pointer-events: none; box-shadow: 0 0 0 1px rgba(126, 244, 220, .55), 0 6px 14px -8px rgba(0, 0, 0, .9); }
 .sd-root .xd-term-cursor { position: absolute; inset: 0; background: #7ef4dc; border-radius: 1px; opacity: .58; }
 .sd-root .xd-term-screen:focus-within .xd-term-cursor { animation: sd-caret 1.12s steps(1, end) infinite; }
 .sd-root [data-cursor-shape="bar"] .xd-term-cursor { width: 2px; opacity: 1; }
