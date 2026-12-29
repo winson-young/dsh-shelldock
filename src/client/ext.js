@@ -1,6 +1,7 @@
 /** Browser extension entry: bundled to an IIFE and prepended to the hand-written DSH client module by scripts/build-client.mjs. */
 import { SETTINGS, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue } from '../shared/settings.js'
 import * as i18n from './i18n.js'
+import { readDirectoryStream } from './directory-stream.js'
 import APPEARANCE from './appearance.css'
 import TERMINAL_THEME from './terminal-theme.css'
 import TERMINAL_GRID from './terminal-grid.css'
@@ -36,7 +37,7 @@ import { invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBr
 
 const ToolsPane = Tools.ToolsPane
 window.__ShellDockExt = Object.freeze({
-  brandIcon, SETTINGS, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, ENCODINGS, shortcutFor, matchesShortcut, ShortcutPreferences, TerminalPreferences, i18n, Welcome, CommandPalette,
+  readDirectoryStream, brandIcon, SETTINGS, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, ENCODINGS, shortcutFor, matchesShortcut, ShortcutPreferences, TerminalPreferences, i18n, Welcome, CommandPalette,
   EditorProgramPicker,
   MonitorPanel, TerminalPanel, ToolsPane, StoragePanel,
   STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE, COMPOSER, HISTORY, TERMINAL_GRID, TERMINAL_PREFERENCES, SHORTCUTS, COMPLETION, MOUSE].join('\n'),

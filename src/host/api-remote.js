@@ -2,6 +2,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { readDirectory } from './directory-list.js'
 import { openLocalTarget } from './local-open.js'
 import { openFreshSftp, releaseIdleDirectory, withDirectorySftp } from './directory-channel.js'
 
@@ -97,21 +99,6 @@ function sftpCall(sftp, method, ...args) {
       sftp[method](...args, (err, value) => err ? reject(err) : resolve(value))
     } catch (error) { reject(error) }
   })
-}
-
-function entryType(mode) {
-  const kind = (typeof mode === 'number' ? mode : 0) & 0o170000
-  if (kind === 0o040000) return 'directory'
-  if (kind === 0o120000) return 'symlink'
-  return 'file'
-}
-
-// FILE-02 uses this hint only for display/sorting. A target that exists but is
-// unreadable (EACCES etc.) is not a broken link; only a missing or looping target is.
-function isMissingSymlinkTarget(error) {
-  const code = error?.code
-  if (code === 2 || code === 40 || code === 'ENOENT' || code === 'ELOOP') return true
-  return /no such file|not exist|does not exist|too many levels|symbolic link loop|ELOOP|ENOENT/i.test(String(error?.message || ''))
 }
 
 function normalizeMutationDir(input) {
@@ -401,55 +388,48 @@ async function runDeleteTask(connections, task) {
   }
 }
 
-async function listFiles(connections, url) {
+async function listFiles(connections, url, onBatch, signal) {
   const sessionId = url.searchParams.get('sessionId')
   const client = requireClient(connections, sessionId)
   const requested = normalizeRemotePath(url.searchParams.get('path'), '.')
   try {
-    const raw = await withDirectorySftp(client, async sftp => {
-      let canonical = await sftpCall(sftp, 'realpath', requested)
-      if (typeof canonical !== 'string' || !canonical) throw fail(502, 'SFTP_UNAVAILABLE', '远端 SFTP 未能解析当前目录路径')
-      if (!canonical.startsWith('/')) canonical = '/' + canonical.replace(/^\.\//, '')
-      const entries = await sftpCall(sftp, 'readdir', canonical)
-      const out = []
-      const links = []
-      for (const entry of entries) {
-        if (!entry || entry.filename === '.' || entry.filename === '..') continue
-        const attrs = entry.attrs || {}
-        const type = entryType(attrs.mode)
-        const item = {
-          name: entry.filename,
-          type,
-          size: Number.isFinite(attrs.size) ? attrs.size : 0,
-          mtime: Number.isFinite(attrs.mtime) ? new Date(attrs.mtime * 1000).toISOString() : null,
-          permissions: (Number(attrs.mode) & 0o777).toString(8).padStart(3, '0'),
-        }
-        if (type === 'symlink') links.push(item)
-        out.push(item)
-      }
-      // Bound link probes to four entries (eight requests). Wait for all metadata
-      // before returning so a broken link never briefly looks selectable as a file.
-      let next = 0
-      async function probeLinks() {
-        while (next < links.length && sftp.readable !== false) {
-          const item = links[next++]
-          const linkPath = canonical.replace(/\/+$/, '') + '/' + item.name
-          const [link, target] = await Promise.allSettled([
-            sftpCall(sftp, 'readlink', linkPath),
-            sftpCall(sftp, 'stat', linkPath),
-          ])
-          if (link.status === 'fulfilled') item.linkTarget = link.value
-          if (target.status === 'fulfilled') item.targetType = entryType(target.value?.mode)
-          else if (isMissingSymlinkTarget(target.reason)) item.broken = true
-        }
-      }
-      if (links.length) await Promise.all(Array.from({ length: Math.min(links.length, 4) }, probeLinks))
-      return { path: canonical, entries: out }
+    let published = false
+    const emit = onBatch && ((batch, active) => { published = true; return onBatch(batch, active) })
+    const raw = await withDirectorySftp(client, (sftp, active) => readDirectory(sftp, requested, emit, active), {
+      signal, canRetry: () => !published,
     })
-    raw.entries.sort((a, b) => (a.type === 'directory' ? 0 : 1) - (b.type === 'directory' ? 0 : 1) || a.name.localeCompare(b.name))
     return { ok: true, path: raw.path, parent: parentRemotePath(raw.path), entries: raw.entries }
   } catch (error) {
     throw fileListError(error, requested)
+  }
+}
+
+async function streamFiles(connections, url, res, headers) {
+  if (res.destroyed || res.writableEnded) return
+  const controller = new AbortController()
+  const { signal } = controller
+  const abort = () => controller.abort()
+  res.once('close', abort)
+  res.once('error', abort)
+  try {
+    res.writeHead(200, {
+      ...headers, 'Content-Type': 'application/x-ndjson; charset=utf-8',
+      'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no', 'Content-Encoding': 'identity',
+    })
+    res.flushHeaders?.()
+    const sendBatch = async (batch, active) => {
+      active.throwIfAborted()
+      if (res.write(JSON.stringify(batch) + '\n') === false) await once(res, 'drain', { signal: active })
+    }
+    const { path, parent, entries } = await listFiles(connections, url, sendBatch, signal)
+    if (!signal.aborted) res.end(JSON.stringify({ type: 'done', path, parent, entries }) + '\n')
+  } catch (error) {
+    if (!signal.aborted && !res.destroyed && !res.writableEnded) {
+      res.end(JSON.stringify({ type: 'error', error: { code: error.code, message: error.message } }) + '\n')
+    }
+  } finally {
+    res.off('close', abort)
+    res.off('error', abort)
   }
 }
 
@@ -641,7 +621,11 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       const detail = snapshot.state === 'closed' && typeof terminal.closeDetail === 'function' ? terminal.closeDetail(id) : null
       return send(res, 200, { ok: true, ...snapshot, ...(detail || {}) }), true
     }
-    if (route === '/files/list') return send(res, 200, await listFiles(connections, url)), true
+    if (route === '/files/list') {
+      if (url.searchParams.get('stream') === '1') await streamFiles(connections, url, res, headers)
+      else send(res, 200, await listFiles(connections, url))
+      return true
+    }
     if (route === '/files/delete-status') {
       const sessionId = url.searchParams.get('sessionId')
       if (typeof sessionId !== 'string' || !sessionId) throw fail(400, 'INVALID_SESSION', '缺少有效的 sessionId')

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#061118">
-<meta name="description" content="ShellDock 远港 · 2026-12-29。Stage 01–03 约定范围 81/81；04.1–04.7 已按修订范围交付，原始 24/30、EXT-01 独立 6/6。Stage 05 修订范围已交付，原始 18/21、LINK-01R 独立 6/6。Stage 06 已有分屏、重连历史和显示偏好，布局改为 Quiet Harbor 2.0。07.1–07.4 已实现查找、输入保护、排版、补全、鼠标、编码与快捷键。下一批 07.5 验证中文输入、交互程序与长稳。新版 Stage 07–15 采用三版路线；查看只读，编辑只用外部编辑器。全仓 139 项需求，桌面成品签收 0/421。">
+<meta name="description" content="ShellDock 远港 · 2026-12-29。Stage 01–03 约定范围 81/81；04.1–04.7 已按修订范围交付，原始 24/30、EXT-01 独立 6/6。Stage 05 修订范围已交付，原始 18/21、LINK-01R 独立 6/6。Stage 06 已有分屏、重连历史和显示偏好，布局改为 Quiet Harbor 2.0。07.1–07.4 已实现查找、输入保护、排版、补全、鼠标、编码与快捷键。07.4.1–07.4.5 已实现 SFTP 并行传输、目录预览与虚拟滚动。下一批 07.5 验证中文输入、交互程序与长稳。新版 Stage 07–15 采用三版路线；查看只读，编辑只用外部编辑器。全仓 139 项需求，桌面成品签收 0/421。">
 <title>ShellDock 开发旅程 · 15 站航线与交付状态（2026-12-29）</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%2363ead0%22%2F%3E%3Cpath%20d%3D%22M20%207.5v6%22%20stroke%3D%22%2305262d%22%20stroke-width%3D%222.1%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M22%2011.2L30.2%2024.5H22V11.2ZM18%2014.8V24.5H11.4L18%2014.8Z%22%20fill%3D%22%2305262d%22%2F%3E%3Cpath%20d%3D%22M9.4%2027.2h21.2l-2.8%204.6H13.1l-3.7-4.6Z%22%20fill%3D%22%2305262d%22%2F%3E%3C%2Fsvg%3E">
 <style>
@@ -1023,6 +1023,8 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
 .demo .swatches{display:flex;gap:6px}.swatches i{width:1.3em;height:1.3em;background:var(--tone);border-radius:50%}.swatches i:nth-child(2){background:#6ba4d7}.swatches i:last-child{background:#d49568}
 .palette[data-step="0"]{--pane:#173651;--deep:#09213a;--tone:#83efff;--edge:#2d5873}.palette[data-step="1"]{--pane:#f1e8d4;--deep:#fffaf0;--sub:#645742;--tone:#8f3a18;--ink:#3c3123;--edge:#d7c9b1}.palette[data-step="1"] .app-icon{color:white}
 .palette .pane{background:linear-gradient(140deg,transparent 55%,#689ad229 55% 72%,#9fcfdb40 72%)}
+.sftp-blocks{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin:14px 0}
+.sftp-blocks i{height:15px;background:var(--tone);border-radius:4px;transform-origin:left;animation:meter .42s ease both;animation-delay:calc(var(--at)*90ms)}
 /* Stage 07: the same output, three independent reading controls. */
 .read-demo .pane pre{color:var(--ink);font-size:1.03em;line-height:1.7}.read-demo .pane pre em{font-weight:650}
 .read-demo .sample-ocean{--ink:#d5f4f1;--tone:#52e9cb;background:#032530;border-color:#205362}
@@ -1092,8 +1094,8 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     <div class="hero-copy">
       <p class="hero-kicker"><span>QUIET HARBOR 2.0</span><span class="sep"></span><span class="cn">远港 · 产品路线</span></p>
       <h1 id="heroTitle">从一行日志，<br>到<span class="hl">一次安全的修改。</span></h1>
-      <p class="hero-lead"><strong>07.4 · 终端输入与操作已实现。</strong>在命令栏用 Tab 补全远端路径，在 Shell 里把 Tab 留给程序。改好快捷键，已有分屏仍保留熟悉的粘贴方式。</p>
-      <div class="journey-links"><a href="#stage-07">演示补全与按键 ↓</a><a href="#stage-09">查看与编辑 ↓</a><a href="#delivery">交付明细 ↓</a></div>
+      <p class="hero-lead"><strong>07.4.5 · SFTP 文件性能专项已完成。</strong>单个文件也能并行传输。返回目录先看缓存，打开大目录先看首批，后台核对完成后再开放写操作。</p>
+      <div class="journey-links"><a href="#stage-07">演示文件与终端 ↓</a><a href="#stage-09">查看与编辑 ↓</a><a href="#delivery">交付明细 ↓</a></div>
     </div>
     <aside class="baseline-card" aria-label="当前交付与验收基线">
       <div class="baseline-head"><span class="eyebrow">DELIVERY / 交付与验收</span><span class="live-chip">Stage 01–03 已完成</span></div>
@@ -1109,7 +1111,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
       </div>
       <div class="baseline-stats">
         <div><strong>139</strong><span>项功能需求 · 421 条 AC</span></div>
-        <div><strong>518</strong><span>项 Node 测试通过 · 共 519 项，0 失败，1 项平台跳过</span></div>
+        <div><strong>558</strong><span>项 Node 测试通过 · 共 559 项，0 失败，1 项平台跳过</span></div>
         <div><strong>0 / 421</strong><span>真实 desktop 全量成品签收</span></div>
       </div>
     </aside>
@@ -1179,7 +1181,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     </div>
   </section>
 
-  <!-- STATUS-DATA — 2026-12-29 · Quiet Harbor 2.0 / 07.4 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
+  <!-- STATUS-DATA — 2026-12-29 · Quiet Harbor 2.0 / 07.4.5 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
   <section class="snapshot" id="delivery" aria-labelledby="snapshotTitle">
     <div class="snapshot-head">
       <h2 id="snapshotTitle">交付状态一览<small>DELIVERY SNAPSHOT · 源码侧与验收侧分开看</small></h2>
@@ -1198,8 +1200,8 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
         </ul>
       </article>
       <article class="snap-card progress" aria-labelledby="snapNext">
-        <div class="snap-top"><span class="snap-stage">STAGE 07 · 终端体验与操作效率</span><span class="snap-badge">07.4 · 已实现</span></div>
-        <h3 id="snapNext">命令栏补全不发送，Shell 按键由你掌控</h3>
+        <div class="snap-top"><span class="snap-stage">STAGE 07 · 终端体验与操作效率</span><span class="snap-badge">07.4.5 · 已实现</span></div>
+        <h3 id="snapNext">单文件并行传输，大目录分批显示</h3>
         <div class="snap-num"><b>10</b><span>项需求对照 · 原始 30 条 AC，尚非桌面签收</span></div>
         <ul>
           <li><strong>TERM-02 · 查找：</strong>Ctrl+Shift+F（Mac ⌘F）带入选区，Enter / F3 找更早的命中，加 Shift 反向。两个分屏独立计数，追加 128 行仍停在原处。</li>
@@ -1210,6 +1212,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
           <li><strong>TERM-07 / 08 · 阅读：</strong>字体与行高可预览，Ctrl / ⌘ 加 +、−、0 独立缩放。六套内置配色和本机 Ghostty 配色，可跟随明暗。</li>
           <li><strong>TERM-05 · 补全：</strong>Tab 列出远端候选，含空格的名称自动转义；换行、ESC 等控制字符禁止插入。</li>
           <li><strong>TERM-10–12 · 操作：</strong>九种编码双向收发、鼠标接管和 Shift 旁路、23 项快捷键。查找保存即用，复制粘贴从新终端生效。</li>
+          <li><strong>07.4.1–5 · SFTP：</strong>每次读取模拟延迟 80 ms，2 MiB 下载从兼容 683 提升至智能 5,477 KiB/s；不是公网测速。2 万项目录中段渲染 26 行（含占位）。<a href="implementation.md#sftp-performance">查看测试条件</a></li>
           <li><strong>下一批 07.5：</strong>中文输入法、交互程序和多分屏长稳。<a href="stage07-plan.md">分批验收</a></li>
         </ul>
       </article>
@@ -1553,89 +1556,113 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
 <template id="tpl-07">
   <div class="demo" data-step="0">
     <div class="mock-app">
-      <header><span class="app-icon">&gt;_</span><b>终端 · 从阅读到操作</b><small>api-01 / 测试</small></header>
-      <div class="input-tour" data-show="0"><div class="mock-main">
+      <header><span class="app-icon">&gt;_</span><b>文件与终端 · 操作演示</b><small>api-01 / 测试</small></header>
+      <div class="sftp-tour" data-show="0"><div class="mock-main">
+        <h4>下载 · build.tar <small>智能模式 · 示意</small></h4>
+        <div class="pane" data-focus="0"><div class="pane-bar"><b>单个文件</b><small>8 路起步 · 按响应调整</small></div>
+          <div class="sftp-blocks" aria-hidden="true"><i style="--at:1"></i><i style="--at:0"></i><i style="--at:4"></i><i style="--at:3"></i><i style="--at:5"></i><i style="--at:2"></i><i style="--at:7"></i><i style="--at:6"></i><i style="--at:10"></i><i style="--at:9"></i><i style="--at:11"></i><i style="--at:8"></i><i style="--at:13"></i><i style="--at:12"></i><i style="--at:15"></i><i style="--at:14"></i></div>
+          <div class="mock-row"><b>64 KiB / 块</b><small>按偏移写入临时文件</small></div>
+        </div><p class="hint">先收到的块先写入。全部完成，再发布文件。</p>
+      </div></div>
+      <div class="input-tour" data-show="1"><div class="mock-main">
+        <h4>返回上一级 <small>/srv / app</small></h4>
+        <div class="rows"><div class="mock-row"><b>▸ logs</b><small>文件夹</small></div>
+          <div class="mock-row"><b>↗ current</b><small>链接待核对</small></div>
+          <div class="mock-row"><b>build.tar</b><small>缓存预览</small></div></div>
+        <p class="hint">先显示上次结果，后台核对。确认前不可改名或删除。</p>
+      </div></div>
+      <div class="input-tour" data-show="2"><div class="mock-main">
+        <h4>滚动日志目录 <small>共 20,000 项</small></h4>
+        <div class="rows"><div class="mock-row"><b>log-09999</b><small>文件</small></div>
+          <div class="mock-row" data-focus="2"><b>log-10000</b><small>已选中</small></div>
+          <div class="mock-row"><b>log-10001</b><small>文件</small></div></div>
+        <p class="hint">只绘制视口附近的行，搜索和排序仍针对整个目录。</p>
+      </div></div>
+      <div class="input-tour" data-show="3"><div class="mock-main">
         <h4>补全远端路径 <small>命令栏 · Tab</small></h4>
-        <div class="pane" data-focus="0"><pre>❯ cat ./<em>▍</em></pre>
+        <div class="pane" data-focus="3"><pre>❯ cat ./<em>▍</em></pre>
           <div class="rows"><div class="mock-row"><b>日志/</b><small>目录 · 继续展开</small></div>
           <div class="mock-row"><mark>中文 name.txt</mark><small>Enter · 只填入</small></div>
           <div class="mock-row hint"><s>bad\u000afile</s><small>换行 · 不可选</small></div></div>
         </div><p class="hint">填入 <strong class="code">cat ./中文\ name.txt</strong>　·　未发送</p>
       </div></div>
-      <div class="input-tour" data-show="1"><div class="mock-main">
+      <div class="input-tour" data-show="4"><div class="mock-main">
         <h4>同一台主机，两个分屏 <small>主机覆盖 · GBK</small></h4>
-        <div class="duo"><div class="pane" data-focus="1"><div class="pane-bar"><b>Shell</b><small>右键菜单</small></div><pre>❯ echo 中文<br><em>中文</em></pre><span class="chip">复制　粘贴　查找</span></div>
+        <div class="duo"><div class="pane" data-focus="4"><div class="pane-bar"><b>Shell</b><small>右键菜单</small></div><pre>❯ echo 中文<br><em>中文</em></pre><span class="chip">复制　粘贴　查找</span></div>
         <div class="pane"><div class="pane-bar"><b>交互程序</b><small>鼠标已接管</small></div><pre>右键 → 交给程序<br><em>Shift + 右键</em></pre><span class="chip">回到本机设置</span></div></div>
         <p class="hint">编码、退格和 Delete 随 SSH 连接固定。新建分屏沿用该连接的值。</p>
       </div></div>
-      <div class="input-tour" data-show="2"><div class="mock-main">
+      <div class="input-tour" data-show="5"><div class="mock-main">
         <h4>更改快捷键 <small>选项中心 · 终端</small></h4>
         <div class="rows"><div class="mock-row"><b>查找</b><mark>Ctrl+Shift+G</mark><small>保存后立即生效</small></div>
         <div class="mock-row"><b>当前终端粘贴</b><span class="code">Ctrl+Shift+V</span><small>保留原键</small></div>
         <div class="mock-row"><b>新终端粘贴</b><span class="chip">F8</span><small>新建或重连</small></div></div>
         <p class="hint">保留 Ctrl+C 给 Shell。新键已有用途时，先确认再替换。</p>
       </div></div>
-      <div class="read-demo" data-show="3"><div class="mock-main">
+      <div class="read-demo" data-show="6"><div class="mock-main">
         <h4>字体与排版 <small>Consolas　·　连字开启</small></h4>
         <div class="duo">
           <div class="pane"><small>默认 · 13.5 px / 1×</small><pre>api-01 <em>~/src</em> $ ls<br>日志/　app.js<br>ok =&gt; true</pre></div>
-          <div class="pane zoomed" data-focus="3"><small>草稿 · 16 px / 1.3×</small><pre>api-01 <em>~/src</em> $ ls<br>日志/　app.js<br>ok =&gt; true</pre></div>
+          <div class="pane zoomed" data-focus="6"><small>草稿 · 16 px / 1.3×</small><pre>api-01 <em>~/src</em> $ ls<br>日志/　app.js<br>ok =&gt; true</pre></div>
         </div><p class="hint">Esc 撤销预览　·　应用并保存后同步其他窗口</p>
       </div></div>
-      <div class="read-demo" data-show="4"><div class="mock-main">
+      <div class="read-demo" data-show="7"><div class="mock-main">
         <h4>跟随界面外观 <small>6 套内置　·　支持本机配色</small></h4>
         <div class="duo">
           <div class="pane sample-ocean"><small>深色 · Deep Ocean</small><pre><em>✓</em> service ready</pre><div class="ansi" aria-hidden="true"><i style="--n:0;background:#7eabb5"></i><i style="--n:1;background:#ff8576"></i><i style="--n:2;background:#6ad89c"></i><i style="--n:3;background:#ffca72"></i><i style="--n:4;background:#69bbff"></i><i style="--n:5;background:#d6a2ff"></i><i style="--n:6;background:#49d8e5"></i><i style="--n:7;background:#c4e5ea"></i><i style="--n:8;background:#9ec5d1"></i><i style="--n:9;background:#ffaba3"></i><i style="--n:10;background:#a3f5c4"></i><i style="--n:11;background:#ffe69a"></i><i style="--n:12;background:#92d7ff"></i><i style="--n:13;background:#eac5ff"></i><i style="--n:14;background:#93faff"></i><i style="--n:15;background:#f2ffff"></i></div></div>
           <div class="pane sample-paper"><small>浅色 · Paper</small><pre><em>✓</em> service ready</pre><div class="ansi" aria-hidden="true"><i style="--n:0;background:#2e2924"></i><i style="--n:1;background:#982b23"></i><i style="--n:2;background:#386324"></i><i style="--n:3;background:#7c5312"></i><i style="--n:4;background:#255587"></i><i style="--n:5;background:#7b3e78"></i><i style="--n:6;background:#13625d"></i><i style="--n:7;background:#63584d"></i><i style="--n:8;background:#52483d"></i><i style="--n:9;background:#ad3529"></i><i style="--n:10;background:#407127"></i><i style="--n:11;background:#8d5908"></i><i style="--n:12;background:#285fa0"></i><i style="--n:13;background:#8f448d"></i><i style="--n:14;background:#00716b"></i><i style="--n:15;background:#726354"></i></div></div>
         </div><p class="hint">分别选择深浅主题，关闭跟随后回到固定配色。</p>
       </div></div>
-      <div class="read-demo" data-show="5"><div class="mock-main">
+      <div class="read-demo" data-show="8"><div class="mock-main">
         <h4>单独放大日志 <small>Ctrl / ⌘ 和 +、−、0</small></h4>
         <div class="duo">
           <div class="pane sample-ocean"><small>分屏 1 · 16 px</small><pre>GET /orders<br><em>200 OK</em> · 32 ms</pre></div>
           <div class="pane sample-ocean zoomed"><small>分屏 2 · 19 px</small><pre>worker-02<br><em>retry</em> 1/3 ▍</pre></div>
         </div><p class="hint">只放大当前分屏。换色保留缩放，连接继续接收输出。</p>
       </div></div>
-      <div data-show="6 7 8"><div class="mock-main">
+      <div data-show="9 10 11"><div class="mock-main">
         <h4>命令输入 <small>ops@api-01 · 测试 · 分屏 2</small></h4>
         <div class="duo">
-          <div class="pane" data-focus="6">
+          <div class="pane" data-focus="9">
             <div class="pane-bar"><b>分屏 1</b><small>草稿已保留</small></div>
             <pre>❯ tail -n 50 api.log</pre><span class="chip">未发送</span>
           </div>
-          <div class="pane" data-focus="6 7 8">
-            <div data-show="6"><div class="pane-bar"><b>分屏 2</b><small>F6 · 命令栏</small></div><pre>❯ <em>grep ▍</em></pre><span class="chip">↑ 查历史</span></div>
-            <div data-show="7"><div class="pane-bar"><b>★ 本机历史</b><small>前缀</small></div><pre>❯ <mark>grep</mark> timeout api.log</pre><span class="chip">Enter · 只填入</span></div>
-            <div data-show="8"><div class="pane-bar"><b>预览多行草稿</b><small>2 行</small></div><pre>grep timeout api.log<br>tail -n 10 worker.log</pre><span class="hint">取消　</span><span class="approve">放入草稿</span></div>
+          <div class="pane" data-focus="9 10 11">
+            <div data-show="9"><div class="pane-bar"><b>分屏 2</b><small>F6 · 命令栏</small></div><pre>❯ <em>grep ▍</em></pre><span class="chip">↑ 查历史</span></div>
+            <div data-show="10"><div class="pane-bar"><b>★ 本机历史</b><small>前缀</small></div><pre>❯ <mark>grep</mark> timeout api.log</pre><span class="chip">Enter · 只填入</span></div>
+            <div data-show="11"><div class="pane-bar"><b>预览多行草稿</b><small>2 行</small></div><pre>grep timeout api.log<br>tail -n 10 worker.log</pre><span class="hint">取消　</span><span class="approve">放入草稿</span></div>
           </div>
         </div>
       </div></div>
-      <div data-show="9 10 11">
+      <div data-show="12 13 14">
       <div class="mock-main">
         <h4>运行日志 <small>分屏独立查找　·　Aa　全词</small></h4>
         <div class="duo">
-          <div class="pane" data-focus="9 11"><div class="pane-bar"><b>A　timeout</b><small>3 / 27　↑ ↓</small></div>
-            <div data-show="9 10"><pre>14:02:10  GET  /orders<br>14:02:11  <mark>timeout</mark><br>14:02:12  retry  1/3<br>14:02:13  <em>connected</em></pre><span class="chip">↓ 128 行新输出</span></div>
-            <div data-show="11"><pre>14:05:20  GET  /orders<br>14:05:21  200  OK<br>14:05:22  <em>queue idle</em><br>14:05:23  <em>ready ▍</em></pre><span class="chip">已回到底部 · 跟随输出</span></div>
+          <div class="pane" data-focus="12 14"><div class="pane-bar"><b>A　timeout</b><small>3 / 27　↑ ↓</small></div>
+            <div data-show="12 13"><pre>14:02:10  GET  /orders<br>14:02:11  <mark>timeout</mark><br>14:02:12  retry  1/3<br>14:02:13  <em>connected</em></pre><span class="chip">↓ 128 行新输出</span></div>
+            <div data-show="14"><pre>14:05:20  GET  /orders<br>14:05:21  200  OK<br>14:05:22  <em>queue idle</em><br>14:05:23  <em>ready ▍</em></pre><span class="chip">已回到底部 · 跟随输出</span></div>
           </div>
-          <div class="pane" data-focus="10"><div class="pane-bar"><b>B　worker</b><small>1 / 4　↑ ↓</small></div><pre>14:02:07  <mark>worker</mark>-02<br>14:02:08  task #42<br>14:02:10  loaded<br>14:02:11  <em>done</em></pre><span class="chip">4 处匹配</span></div>
+          <div class="pane" data-focus="13"><div class="pane-bar"><b>B　worker</b><small>1 / 4　↑ ↓</small></div><pre>14:02:07  <mark>worker</mark>-02<br>14:02:08  task #42<br>14:02:10  loaded<br>14:02:11  <em>done</em></pre><span class="chip">4 处匹配</span></div>
         </div>
       </div>
       </div>
       <div class="app-status">
-        <b class="tone" data-show="0">Tab 补全 · 不执行草稿</b>
-        <b class="tone" data-show="1">鼠标交给程序，Shift 临时旁路</b>
-        <b class="tone" data-show="2">同一个窗口，按生效时间应用</b>
-        <b class="tone" data-show="3">对比排版，实时预览</b>
-        <b class="tone" data-show="4">16 色预览 · 明暗分别选择</b>
-        <b class="tone" data-show="5">分屏 2 放大，分屏 1 不变</b>
-        <b class="tone" data-show="6">切换分屏，各自保留草稿</b>
-        <b class="tone" data-show="7">历史只填入，不执行</b>
-        <b class="tone" data-show="8">先放入草稿，发送另行确认</b>
-        <b class="tone" data-show="9">A · 阅读历史，暂停跟随</b>
-        <b class="tone" data-show="10">B · A 的位置和计数保持不变</b>
-        <b class="tone" data-show="11">A · 主动返回最新输出</b>
-        <span>2 个分屏</span>
+        <b class="tone" data-show="0">并行收发 · 按位置写入</b>
+        <b class="tone" data-show="1">返回目录 · 预览只读</b>
+        <b class="tone" data-show="2">万行滚动 · 保留当前位置</b>
+        <b class="tone" data-show="3">Tab 补全 · 不执行草稿</b>
+        <b class="tone" data-show="4">鼠标交给程序，Shift 临时旁路</b>
+        <b class="tone" data-show="5">同一个窗口，按生效时间应用</b>
+        <b class="tone" data-show="6">对比排版，实时预览</b>
+        <b class="tone" data-show="7">16 色预览 · 明暗分别选择</b>
+        <b class="tone" data-show="8">分屏 2 放大，分屏 1 不变</b>
+        <b class="tone" data-show="9">切换分屏，各自保留草稿</b>
+        <b class="tone" data-show="10">历史只填入，不执行</b>
+        <b class="tone" data-show="11">先放入草稿，发送另行确认</b>
+        <b class="tone" data-show="12">A · 阅读历史，暂停跟随</b>
+        <b class="tone" data-show="13">B · A 的位置和计数保持不变</b>
+        <b class="tone" data-show="14">A · 主动返回最新输出</b>
+        <span>交互示意</span>
       </div>
     </div>
   </div>
@@ -2533,18 +2560,22 @@ window.STAGES = [
   },
   {
     "short": "终端体验与操作效率",
-    "headline": "同一个 Tab，在命令栏和 Shell 各做各的事。",
-    "problem": "远端文件名有空格，选中后会直接执行吗？切回交互程序，右键和快捷键听谁的？",
-    "after": "命令栏只填入转义后的候选。Shell 的 Tab 仍发给远端，程序接管鼠标时按住 Shift 可用本机操作。",
+    "headline": "下载不必逐块等，打开目录不必等到最后一项。",
+    "problem": "网络延迟高，单个文件下载慢；回到刚看过的目录，列表还得从头加载。",
+    "after": "按响应调整并发，保留最近目录的只读预览。首次打开也能先看到首批文件，链接在后台解析。",
     "gains": [
       "07.1 已实现逐屏计数、循环定位、大小写与全词；系统全屏待验。",
       "07.2 已验证草稿隔离、历史选词与多行确认。远端历史默认关闭。",
       "07.3 已验证三路 Shell 同步换色、独立缩放和取消预览。",
       "07.4 已验证路径补全、GBK 收发、鼠标接管和改键生效时点。",
+      "07.4.1–5 已验证 SSH 回环双向字节一致、缓存重验和 2 万项列表滚动。",
       "07.5 做中文输入、交互程序兼容与多分屏长稳专项。"
     ],
-    "caption": "01–03 补全与按键 · 04–06 排版与配色 · 07–09 草稿与历史 · 10–12 查找与跟随。",
+    "caption": "01–03 文件性能 · 04–06 补全与按键 · 07–09 排版与配色 · 10–12 草稿与历史 · 13–15 查找与跟随。",
     "steps": [
+      "并行传输",
+      "目录预览",
+      "虚拟滚动",
       "路径补全",
       "鼠标接管",
       "快捷键",
@@ -2648,9 +2679,9 @@ window.STAGES = [
     "itemCount": 10,
     "acCount": 30,
     "status": "progress",
-    "statusLabel": "07.4 已实现 · 下一批 07.5",
+    "statusLabel": "07.4.5 已实现 · 下一批 07.5",
     "statusShort": "进行中",
-    "statusText": "命令补全、主机编码覆盖与快捷键已在隔离环境验证。下一批 07.5 验证中文输入、Vim / tmux 和长时间运行。",
+    "statusText": "终端输入和 SFTP 性能专项已在隔离环境验证。实际公网吞吐取决于链路与服务器。下一批 07.5 验证中文输入、Vim / tmux 和长时间运行。",
     "afterLabel": "当前体验",
     "reqNote": "下列为重新归组的原始编号、优先级与条数，含调整或暂缓项，不代表本阶段承诺或签收。",
     "nav": "终端效率"

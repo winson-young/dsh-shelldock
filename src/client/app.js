@@ -152,6 +152,8 @@
 
       async function api(path, options = {}) {
         let response;
+        const streaming = typeof options.onBatch === "function" && path.startsWith("/files/list?");
+        if (streaming) path += "&stream=1";
         const rawBody = Object.hasOwn(options, "rawBody");
         const jsonBody = !rawBody && options.body !== undefined;
         const headers = { ...(jsonBody ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) };
@@ -160,6 +162,9 @@
         } catch (error) {
           if (error && error.name === "AbortError") throw error;
           throw Object.assign(new Error(t("无法连接 ShellDock 本地服务，请确认插件宿主已加载")), { code: "NETWORK_ERROR" });
+        }
+        if (streaming && response.ok && response.body && response.headers.get("content-type")?.includes("ndjson")) {
+          return window.__ShellDockExt.readDirectoryStream(response, options.onBatch);
         }
         let data = null; try { data = await response.json(); } catch { /* non-JSON gateway error */ }
         if (!response.ok || !data || data.ok === false) { const info = data && data.error ? data.error : {}; throw Object.assign(new Error(hostMessage(info.message) || t("本地服务返回错误（HTTP ") + response.status + t("）")), { rawMessage: info.message, code: info.code || "HTTP_" + response.status, status: response.status, details: info.details }); }
@@ -300,7 +305,7 @@
         const restoreDefaultProgram = () => { update(programMeta, ""); setMessage({ kind: "", get text() { return t("已恢复默认程序（草稿）：留空时 Windows 使用记事本（notepad.exe），macOS/Linux 使用系统默认程序；参数模板保持不变。点“应用并保存”后生效。"); } }); };
         const save = async () => { if (!dirty || saving || invalidDisplay) return; const patch = {}; for (const item of changedKeys) { const value = draft[item.key]; if (item.type === "integer" && (!Number.isInteger(value) || value < item.min || value > item.max)) { setMessage({ kind: "error", get text() { return t("未保存：") + t(item.label) + t(" 必须是 ") + item.min + "–" + item.max + t(" 之间的整数。"); } }); return; } if (item.type === "string" && (value.length > 1024 || value.includes("\0"))) { setMessage({ kind: "error", get text() { return t("未保存：") + t(item.label) + t(" 最多 1024 个字符，且不能包含空字符。"); } }); return; } patch[item.key] = value; } setSaving(true); setMessage({ kind: "", get text() { return t("正在提交到本地 SQLite…"); } }); try { await onSave(patch); setEdits({}); setMessage({ kind: "ok", text: "" }); } catch (error) { setMessage({ kind: "error", get text() { return t("未保存：") + errorText(error) + (previewing ? t("。预览尚未保存，可重试或关闭撤销。") : t("。旧设置保持生效，可重试或取消。")); } }); } finally { setSaving(false); } };
         const resetGroup = () => { editValues(Object.fromEntries(groupItems.map(item => [item.key, item.defaultValue]))); setMessage({ kind: "", get text() { return t("已填入本组默认值（尚未保存）"); } }); };
-        const applyLabel = item => item.apply === "immediate" ? t("立即生效") : item.apply === "next-connection" ? t("重连或新连接生效") : item.apply === "next-open" ? t("下次打开文件生效") : t("下一个新终端生效");
+        const applyLabel = item => item.apply === "immediate" ? t("立即生效") : item.apply === "next-transfer" ? t("下次传输生效") : item.apply === "next-connection" ? t("重连或新连接生效") : item.apply === "next-open" ? t("下次打开文件生效") : t("下一个新终端生效");
         return h("div", { className: "sd-overlay", role: "presentation", onMouseDown: event => { if (event.target === event.currentTarget && !saving) onClose(); } },
           h("div", { className: "sd-modal", role: "dialog", "aria-modal": "true", "aria-labelledby": "sd-settings-title", ref: dialogRef, tabIndex: -1, onMouseDown: event => event.stopPropagation() },
             h("header", { className: "sd-modal-head" }, h("div", { className: "sd-modal-title", id: "sd-settings-title" }, h(IconGear), t("选项中心")), h("button", { className: "sd-iconbtn", "aria-label": t("关闭选项中心"), onClick: onClose, disabled: saving }, actionIcon('close'))),
@@ -326,17 +331,22 @@
                         h("button", { id: "sd-editor-program-default", type: "button", className: "sd-btn ghost", disabled: saving || val === "", onClick: restoreDefaultProgram, title: t("清空程序路径（草稿）；参数模板保持不变") }, t("恢复默认"))),
                       h("div", { className: "sd-program-status", "data-program-mode": programValue ? "custom" : "default" }, t("当前草稿：") + (programValue || t("默认程序（Windows 为记事本 notepad.exe）")) + t("。在宿主电脑上打开，不是浏览器所在设备。")));
                   } else control = textInput;
-                } else control = h("select", { id, value: val, "aria-label": t(item.label), onChange: event => update(item, event.target.value) }, item.choices.map(choice => h("option", { key: String(choice), value: String(choice) }, item.type === "enum-number" ? (choice === 0 ? t("关闭（0）") : String(choice)) : settingChoice(choice))));
+                } else control = h("select", { id, value: val, "aria-label": t(item.label), onChange: event => update(item, event.target.value) }, item.choices.map(choice => h("option", { key: String(choice), value: String(choice) }, item.type === "enum-number" ? (choice === 0 ? t("关闭（0）") : String(choice)) : item.key === "transfer.mode" ? ({ auto: t('智能'), compatible: t('兼容 · 1 路'), conservative: t('保守 · 4 路'), fast: t('高速 · 32 路'), custom: t('自定义') })[choice] : settingChoice(choice))));
                   return h("div", { className: "sd-setting" + (item.key === "editor.program" ? " sd-setting-wide sd-setting-text" : item.type === "string" ? " sd-setting-text" : ""), key: item.key }, h("div", { className: "sd-setting-info" },
                     h("div", { className: "sd-setting-heading" }, h("label", { className: "sd-setting-label", htmlFor: id }, t(item.label)), h("span", { className: "sd-apply-tag " + (item.apply === "immediate" ? "" : "deferred") }, applyLabel(item))),
                     h("div", { className: "sd-setting-desc", id: item.type === "string" ? id + "-hint" : undefined }, h("code", { style: { fontSize: "9.5px", opacity: .7 } }, item.key), item.key === "general.language" ? t("。跟随系统使用浏览器报告的语言，非中文环境显示 English。切换时保留输入内容。") :
                       item.key === "general.appearance" ? t("。跟随系统时实时切换；原生标题栏和菜单由宿主管理，可能保持原外观。") :
+                      item.key === "transfer.concurrent" ? t("。控制同时运行的任务数，不是单个文件的请求数。") :
+                      item.key === "transfer.mode" ? (val === "auto" ? t("。按响应调整，下载最多 32 路、上传最多 16 路。") : t("。模式只影响新启动的传输，不会中断正在运行的任务。")) :
+                      ["transfer.downloadWindow", "transfer.uploadWindow"].includes(item.key) ? t("。只在自定义模式下使用，服务器不稳定时请降低并发。") :
+                      ["transfer.downloadKiB", "transfer.uploadKiB"].includes(item.key) ? t("。同方向的所有传输任务共享，0 表示不限速。") :
+                      item.key === "transfer.prefetch" ? t("。停留在目录上时提前读取列表，可关闭以减少远程请求。") :
                       item.key === "terminal.showHistory" ? t("。仅控制入口显示，不改变历史记录设置。") :
                       item.key === "layout.autoSelectNewTab" ? t("。关闭后，新会话不抢占已有活动会话的标签、分屏或键盘焦点；尚无活动会话时仍选中。") : item.key === "layout.confirmCloseWindow" ? t("。已有连接/连接中会话时，退出前询问数量并可取消。") : item.key === "layout.confirmCloseSession" ? t("。只关闭目标 SSH 会话及其传输，不影响其它标签。") : item.key === "terminal.keepaliveSeconds" ? t("。每跳独立发送 OpenSSH keepalive；0 关闭，连续三次最多等 15 秒无响应即断开。下一连接或重连生效。") : item.key === "transfer.downloadDirectory" ? t("。填本机绝对路径或 ~，留空用 Downloads。开始下载时才创建目录。") : item.key === "editor.program" ? t("。只影响运行 ShellDock 的宿主电脑。“浏览…”选择该机上的程序，不经过 shell。留空使用默认程序（Windows 记事本 / macOS open / Linux xdg-open）。不影响已打开的会话。启动成功只表示已交付副本并开始监看，不保证保存一定回传成功。") : item.key === "editor.arguments" ? t("。按空白分隔参数，{file} 代表副本的绝对路径。省略时自动追加路径，不经 shell 展开。") : item.key === "editor.debounceMs" ? t("。保存后等待这段时间再回传，期间多次保存只传最后一版。持续写入时最多等 2 秒或所设时长，取较长者。已打开的副本保持原设置。") : item.apply === "immediate" ? t("。保存提交后立即跨窗口生效。") : t("。不重建现有终端；保留给下一次连接/新终端使用。") )),
                     h("div", { className: "sd-setting-control" }, control));
                 }),
                 h("div", { style: { marginTop: "12px" } }, h("button", { className: "sd-btn ghost", onClick: resetGroup, disabled: saving }, t("本组恢复默认（草稿）"))))),
-            h("footer", { className: "sd-modal-foot" }, h("div", { className: "sd-modal-message " + message.kind, role: message.kind === "error" ? "alert" : "status", "aria-live": "polite" }, (invalidDisplay ? t("请检查终端字号、行高或字体名称。") : message.kind === "ok" ? t("已保存并提交。即时项立即生效；延迟项仅应用到后续重连、新连接或新终端，不重建当前终端。外部编辑设置对新建会话生效，复用中的副本保持原设置。") : message.text) || (previewing ? t("有 {0} 项未保存，正在预览终端外观。", changedKeys.length) : dirty ? t("有 {0} 项未保存，仍使用原设置。", changedKeys.length) : t("所有修改均已提交"))), h("div", { className: "sd-modal-actions" }, h("button", { className: "sd-btn ghost", onClick: () => { if (!dirty) { onClose(); return; } if (window.confirm(t('放弃未保存的设置修改？'))) onClose(); }, disabled: saving }, t("取消")), h("button", { className: "sd-btn primary", onClick: save, disabled: !dirty || invalidDisplay || saving }, saving ? t("提交中…") : t("应用并保存"))))), programPicker.open ? h(window.__ShellDockExt.EditorProgramPicker, { h, R: React, api, initialPath: programPicker.initialPath, onCancel: closeProgramPicker, onSelect: chooseProgram }) : null);
+            h("footer", { className: "sd-modal-foot" }, h("div", { className: "sd-modal-message " + message.kind, role: message.kind === "error" ? "alert" : "status", "aria-live": "polite" }, (invalidDisplay ? t("请检查终端字号、行高或字体名称。") : message.kind === "ok" ? t("已保存并提交。即时项立即生效；延迟项仅应用到后续重连、新连接、新终端或新传输，不重建当前终端。外部编辑设置对新建会话生效，复用中的副本保持原设置。") : message.text) || (previewing ? t("有 {0} 项未保存，正在预览终端外观。", changedKeys.length) : dirty ? t("有 {0} 项未保存，仍使用原设置。", changedKeys.length) : t("所有修改均已提交"))), h("div", { className: "sd-modal-actions" }, h("button", { className: "sd-btn ghost", onClick: () => { if (!dirty) { onClose(); return; } if (window.confirm(t('放弃未保存的设置修改？'))) onClose(); }, disabled: saving }, t("取消")), h("button", { className: "sd-btn primary", onClick: save, disabled: !dirty || invalidDisplay || saving }, saving ? t("提交中…") : t("应用并保存"))))), programPicker.open ? h(window.__ShellDockExt.EditorProgramPicker, { h, R: React, api, initialPath: programPicker.initialPath, onCancel: closeProgramPicker, onSelect: chooseProgram }) : null);
       }
 
       function ConfirmDialog({ request, onCancel, onConfirm }) {

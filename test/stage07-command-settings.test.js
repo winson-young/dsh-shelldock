@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { INPUT_KEYS, DISPLAY_KEYS, SETTINGS_BY_KEY, validateSettingsPatch, sanitizePersistedSettings } from '../src/shared/settings.js'
+import { PERFORMANCE_KEYS, INPUT_KEYS, DISPLAY_KEYS, SETTINGS_BY_KEY, validateSettingsPatch, sanitizePersistedSettings } from '../src/shared/settings.js'
 import { openShellDockStore, verifyBackupFile, restoreLatestValidBackup } from '../src/host/storage.js'
 
 const bar = 'terminal.commandBar'
@@ -31,7 +31,7 @@ test('a complete pre-07.2 backup restores with both switches on; partial setting
   try {
     store = openShellDockStore({ dataDir })
     const before = store.saveSettings({ 'layout.showGrid': false }, 0)
-    for (const key of [...INPUT_KEYS, ...DISPLAY_KEYS, bar, history]) store.db.prepare('DELETE FROM settings WHERE key=?').run(key)
+    for (const key of [...PERFORMANCE_KEYS, ...INPUT_KEYS, ...DISPLAY_KEYS, bar, history]) store.db.prepare('DELETE FROM settings WHERE key=?').run(key)
     store.db.prepare("INSERT INTO settings(key,value_json,updated_at) VALUES ('terminal.rightClickPaste','false',?)").run(new Date().toISOString())
     before.values['terminal.rightClickAction'] = 'ignore'
     const backup = store.backup()

@@ -453,14 +453,15 @@ try {
   await pane.getByRole("button", { name: "上一级", exact: true }).click()
   await expectPath(HOME, "up returns to parent")
   await until(async () => (await rows()).includes("notes.txt"), "parent listing restored")
-  // Large directories paint the first rows before mounting the rest. Navigation still uses all entries.
+  // Virtualized directories mount only a viewport, but navigation uses the whole model.
   const bulkNames = Array.from({ length: 160 }, (_, i) => `bulk-${String(i).padStart(3, '0')}.txt`)
   for (const name of bulkNames) fixture.files.set(HOME + '/projects/' + name, Buffer.from(name))
   await pane.locator('tr[data-file-name=projects] .xd-filename').dblclick()
   await expectPath(HOME + '/projects', 'open large directory by double-clicking its name')
   const firstBulk = pane.locator('tr[data-file-name="bulk-000.txt"]')
   await firstBulk.press('End')
-  await until(async () => (await rows()).length === bulkNames.length + 1 && await page.evaluate(() => document.activeElement?.dataset.fileName === 'readme.md'), 'all rows mount and End reaches the final file')
+  await until(async () => await page.evaluate(() => document.activeElement?.dataset.fileName === 'readme.md'), 'End reaches the final file')
+  check((await rows()).length < 96 && await pane.locator('table.xd-files-table').getAttribute('aria-rowcount') === String(bulkNames.length + 2), 'only the viewport mounts, with the full accessible row count')
   await page.keyboard.press('Home')
   check(await firstBulk.evaluate(el => el === document.activeElement), 'Home returns focus to the first row')
   for (const name of bulkNames) fixture.files.delete(HOME + '/projects/' + name)
@@ -783,7 +784,7 @@ try {
   await expectPath(SORT_ROOT, "up returns to sorted/filter fixture root")
   await waitRows(NAME_ASC, "sort choice survives ordinary navigation after filter reset")
   check((await pane.locator(".xd-file-search").count()) === 0 && (await selectedInUi()).length === 0, "ordinary navigation resets filtering and selection but keeps the sort preference")
-  // Refresh with a real held /files/list response: loading clears rows but keeps search/sort; ready restores filter and visible selection.
+  // A held refresh keeps the mounted rows, disables actions and preserves the active search/sort.
   await sortButton("size").click()
   await waitSort("size", "asc")
   await sortButton("size").click()
@@ -801,10 +802,10 @@ try {
   const refreshPattern = "**/shelldock/api/files/list**"
   await page.route(refreshPattern, async route => { await refreshGate; await route.continue() })
   await pane.locator("button.xd-files-refresh").click()
-  await pane.locator(".xd-files-loading").waitFor({ state: "visible", timeout: 5000 })
-  check((await pane.locator("table[aria-label=远端目录内容]").count()) === 0 && (await pane.locator(".xd-file-search").count()) === 1 && (await searchInput.inputValue()) === "a" && (await pane.locator(".xd-files-loading").innerText()).includes("旧目录内容已清除"), "during real in-flight refresh old rows clear while open search input and query text remain")
+  await pane.locator(".xd-files-current").getByText("正在刷新目录…").waitFor({ state: "visible", timeout: 5000 })
+  check(await downloadBtn.isDisabled() && JSON.stringify(await rows()) === JSON.stringify(FILTER_A_DESC) && (await searchInput.inputValue()) === "a", "refresh keeps the filtered rows but disables writes and downloads")
   releaseRefresh()
-  await until(async () => (await pane.locator(".xd-files-loading").count()) === 0 && JSON.stringify(await rows()) === JSON.stringify(FILTER_A_DESC), "refresh response reloads filtered rows")
+  await until(async () => await downloadBtn.isEnabled() && JSON.stringify(await rows()) === JSON.stringify(FILTER_A_DESC), "refresh response re-enables the filtered rows")
   await page.unroute(refreshPattern)
   heads = await sortState()
   check(heads.find(item => item.key === "size")?.sort === "descending" && heads.find(item => item.key === "size")?.arrow === "↓" && heads.filter(item => item.sort !== "none").length === 1, "refresh retains active size descending sort and arrow")

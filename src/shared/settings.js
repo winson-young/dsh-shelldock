@@ -35,6 +35,16 @@ const inputRows = [
 ]
 export const INPUT_KEYS = Object.freeze(inputRows.map(row => row[0]))
 
+const performanceRows = [
+  ['transfer.mode', 'transfer', '单文件加速模式', 'auto', ['auto', 'compatible', 'conservative', 'fast', 'custom'], 'next-transfer'],
+  ['transfer.downloadWindow', 'transfer', '自定义下载并发', 16, ['integer', 1, 64], 'next-transfer'],
+  ['transfer.uploadWindow', 'transfer', '自定义上传并发', 8, ['integer', 1, 64], 'next-transfer'],
+  ['transfer.downloadKiB', 'transfer', '下载限速（KiB/s）', 0, ['integer', 0, 1048576], 'immediate'],
+  ['transfer.uploadKiB', 'transfer', '上传限速（KiB/s）', 0, ['integer', 0, 1048576], 'immediate'],
+  ['transfer.prefetch', 'transfer', '预加载目录', true, 'boolean', 'immediate'],
+]
+export const PERFORMANCE_KEYS = Object.freeze(performanceRows.map(row => row[0]))
+
 const rows = [
   ['general.reduceMotion', 'general', '减少动效', false, 'boolean', 'immediate'],
   ['general.addressBarStyle', 'general', '地址栏样式', 'breadcrumb', ['path', 'breadcrumb'], 'immediate'],
@@ -55,6 +65,7 @@ const rows = [
   ...displayRows,
   ['transfer.confirmOverwrite', 'transfer', '覆盖前确认', true, 'boolean', 'immediate'],
   ['transfer.concurrent', 'transfer', '并发传输数', 2, ['enum-number', [1, 2, 3, 4]], 'immediate'],
+  ...performanceRows,
   ['transfer.downloadDirectory', 'transfer', '默认下载目录', '', 'string', 'immediate'],
   ['transfer.askDownloadLocation', 'transfer', '每次下载时询问保存位置', false, 'boolean', 'immediate'],
   ['editor.program', 'transfer', '外部编辑器程序', '', 'string', 'next-open'],

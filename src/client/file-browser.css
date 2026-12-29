@@ -308,3 +308,23 @@
   .xd-files .xd-editor-panel { gap:5px; }
   .xd-files .xd-editor-actions { gap:4px; }
 }
+
+/* Virtual rows must not change height when names, metadata or editor badges change. */
+.xd-files .xd-files-tablewrap, .xd-files .xd-tree { overflow-anchor:none; }
+.xd-files .xd-tree-row { height:29px; }
+.xd-files .xd-files-placeholder { flex:1; min-height:80px; }
+.xd-files .xd-files-tablewrap { transition:opacity 100ms ease-out; }
+.xd-files .xd-files-tablewrap[inert] { opacity:.66; pointer-events:none; }
+.xd-files .xd-files-table tr[aria-busy=true] { opacity:.72; }
+@media (prefers-reduced-motion:reduce) {
+  .xd-files .xd-files-tablewrap { transition:none; }
+}
+.sd-root .xd-files [data-virtual] .xd-files-table { table-layout:fixed; border-spacing:0; min-width:550px; }
+.sd-root .xd-files [data-virtual] .xd-files-table .xd-sort-col-size { width:82px; }
+.sd-root .xd-files [data-virtual] .xd-files-table .xd-sort-col-type { width:82px; }
+.sd-root .xd-files [data-virtual] .xd-files-table .xd-sort-col-mtime { width:152px; }
+.sd-root .xd-files [data-virtual] .xd-files-table .xd-sort-col-permissions { width:89px; }
+.sd-root .xd-files [data-virtual] .xd-files-table td { box-sizing:border-box; height:38px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sd-root .xd-files [data-virtual] .xd-files-table .xd-row-gap td { padding:0; border:0; height:0; line-height:0; pointer-events:none; }
+.sd-root .xd-files [data-virtual] .xd-files-table :is(.xd-filename,.xd-editor-mark) { display:inline-block; max-width:100%; vertical-align:middle; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sd-root .xd-files [data-virtual] .xd-files-table .xd-editing :is(.xd-filename,.xd-editor-mark) { max-width:calc(50% - 5px); }

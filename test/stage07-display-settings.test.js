@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { DEFAULT_SETTINGS, INPUT_KEYS, DISPLAY_KEYS, validateSettingsPatch, sanitizePersistedSettings } from '../src/shared/settings.js'
+import { DEFAULT_SETTINGS, PERFORMANCE_KEYS, INPUT_KEYS, DISPLAY_KEYS, validateSettingsPatch, sanitizePersistedSettings } from '../src/shared/settings.js'
 import { openShellDockStore, verifyBackupFile } from '../src/host/storage.js'
 
 test('TERM-07/08: fractional sizing, discrete weights, font stacks, safe theme ids and independent recovery', () => {
@@ -35,7 +35,7 @@ test('TERM-07/08: 07.2 snapshots, restart, atomic rejection and partial display-
   let store = openShellDockStore({ dataDir })
   t.after(() => { store.close(); rmSync(dataDir, { recursive: true, force: true }) })
   const original = store.saveSettings({ 'terminal.followAppearance': true, 'terminal.showHistory': false }, 0)
-  for (const key of [...INPUT_KEYS, ...DISPLAY_KEYS]) store.db.prepare('DELETE FROM settings WHERE key=?').run(key)
+  for (const key of [...PERFORMANCE_KEYS, ...INPUT_KEYS, ...DISPLAY_KEYS]) store.db.prepare('DELETE FROM settings WHERE key=?').run(key)
   store.db.prepare("INSERT INTO settings(key,value_json,updated_at) VALUES ('terminal.rightClickPaste','false',?)").run(new Date().toISOString())
   original.values['terminal.rightClickAction'] = 'ignore'
   const legacy = store.backup()

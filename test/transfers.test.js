@@ -339,8 +339,43 @@ test('04.6 global download queue: six jobs with concurrency 3 run three and queu
 
 test('04.6 transfer rate and ETA are reported only while running or done, stay available through list/get reads, and done retains a measured speed with ETA 0', async t => {
   const sftp = new MemorySftp().dir('/remote'); const payload = Buffer.alloc(200111, 0x3c); sftp.put('/remote/rate.bin', payload); let now = 1000; const { service } = setup(t, sftp, { clock: () => now }); let deferredReads = true; const heldReads = []; const originalCall = sftp.call.bind(sftp); sftp.call = (method, args, cb, channelState) => { if (method === 'read') { originalCall(method, args, (error, count) => { if (deferredReads) heldReads.push(() => cb(error, count)); else cb(error, count) }, channelState); return } originalCall(method, args, cb, channelState) }
+  service.setPerformance({ 'transfer.mode': 'compatible' })
   const task = service.enqueueDownload({ sessionId: 'S1', remotePath: '/remote/rate.bin', destinationDir: undefined, requiresPolicy: false }); await until(() => heldReads.length === 1, 'first chunk is held before its bytes are acknowledged'); assert.equal(service.get(task.id).state, 'running'); assert.equal(service.get(task.id).bytesPerSecond, null); assert.equal(service.get(task.id).etaSeconds, null)
   now += 1000; heldReads.shift()(); await until(() => service.get(task.id).transferred === TRANSFER_CHUNK_BYTES && heldReads.length === 1, 'first acknowledged chunk is reflected in live progress'); const first = service.get(task.id); assert.equal(first.state, 'running'); assert.equal(first.bytesPerSecond, TRANSFER_CHUNK_BYTES); assert.equal(first.etaSeconds, Math.ceil((payload.length - TRANSFER_CHUNK_BYTES) / TRANSFER_CHUNK_BYTES)); assert.equal(first.progress, Math.min(1, TRANSFER_CHUNK_BYTES / payload.length))
   now += 1000; heldReads.shift()(); await until(() => service.get(task.id).transferred === TRANSFER_CHUNK_BYTES * 2 && heldReads.length === 1, 'second acknowledged chunk updates live rate'); const second = service.get(task.id); assert.equal(second.bytesPerSecond, TRANSFER_CHUNK_BYTES); assert.equal(second.etaSeconds, Math.ceil((payload.length - TRANSFER_CHUNK_BYTES * 2) / TRANSFER_CHUNK_BYTES)); assert.ok(second.etaSeconds < first.etaSeconds); assert.equal(second.bytesPerSecond, service.list().find(item => item.id === task.id).bytesPerSecond, 'listing history does not reset progress or rate'); assert.equal(second.chunks, 2)
   deferredReads = false; for (const release of heldReads.splice(0)) release(); const done = await settle(service, task.id); assert.equal(done.state, 'done', JSON.stringify(done.error || done)); assert.equal(done.bytesPerSecond, TRANSFER_CHUNK_BYTES); assert.equal(done.etaSeconds, 0); assert.equal(done.transferred, payload.length); assert.equal(done.progress, 1); assert.equal(service.list().find(item => item.id === task.id).bytesPerSecond, TRANSFER_CHUNK_BYTES); const queued = service.enqueueDownload({ sessionId: 'S1', remotePath: '/blocked/wait.bin', destinationDir: undefined }); assert.equal(service.get(queued.id).bytesPerSecond, null); assert.ok(service.get(queued.id).etaSeconds === null || service.get(queued.id).etaSeconds === 0)
+})
+
+test('07.4.5: service applies mode per job, coalesces chunk events and emits the final snapshot', async t => {
+  const payload = Buffer.alloc(TRANSFER_CHUNK_BYTES * 12, 57)
+  const { service } = setup(t, new MemorySftp().put('/speed', payload), { clock: () => 5000 })
+  const updates = []
+  service.subscribe(row => updates.push(row))
+  service.setPerformance({ 'transfer.mode': 'compatible' })
+  const task = service.enqueueDownload({ sessionId: 'S1', remotePath: '/speed' })
+  const done = await settle(service, task.id)
+  assert.equal(done.state, 'done')
+  assert.equal(done.requestWindow, 1)
+  assert.equal(updates.filter(r => r.state === 'running' && r.transferred > 0).length, 1)
+  assert.equal(updates.at(-1).state, 'done')
+  assert.equal(updates.at(-1).transferred, payload.length)
+  service.setPerformance({ 'transfer.mode': 'custom', 'transfer.uploadWindow': 3 })
+  const { queued } = await stageUpload(service, [{ path: 'speed', data: payload }])
+  const uploaded = await settle(service, queued[0].id)
+  assert.equal(uploaded.state, 'done')
+  assert.equal(uploaded.requestWindow, 3)
+})
+
+test('07.4.5: cancelling a throttled job releases its slot without waiting for the first block', async t => {
+  const { service, sftp } = setup(t, new MemorySftp().put('/speed', Buffer.alloc(65536)))
+  service.setConcurrency(1)
+  service.setPerformance({ 'transfer.downloadKiB': 1 })
+  const run = () => service.enqueueDownload({ sessionId: 'S1', remotePath: '/speed' })
+  const first = run(), second = run()
+  await until(() => sftp.calls.some(([method]) => method === 'open'))
+  service.cancel(first.id)
+  await until(() => service.get(second.id).state === 'running')
+  assert.equal(sftp.calls.some(([method]) => method === 'read'), false)
+  service.setPerformance({ 'transfer.downloadKiB': 0 })
+  assert.equal((await settle(service, second.id)).state, 'done')
 })

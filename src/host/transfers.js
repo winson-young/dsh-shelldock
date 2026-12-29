@@ -4,6 +4,7 @@ import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
 import { openFreshSftp } from './directory-channel.js'
+import { createBandwidthGate } from './transfer-bandwidth.js'
 import {
   TRANSFER_CHUNK_BYTES, TRANSFER_POLICIES, sftpCall, normalizeRelativePath, normalizeManifest,
   manifestRoots, manifestSubtree, manifestBytes, remoteJoin, localJoin, collectRemoteConflicts,
@@ -116,6 +117,13 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   const stages = new Map()
   const listeners = new Set()
   let concurrency = TRANSFER_CONCURRENCY_DEFAULT
+  const gates = { download: createBandwidthGate(TRANSFER_CHUNK_BYTES), upload: createBandwidthGate(TRANSFER_CHUNK_BYTES) }
+  let performance = { mode: 'auto' }
+  function setPerformance(values) {
+    performance = { mode: values['transfer.mode'] || 'auto', download: values['transfer.downloadWindow'], upload: values['transfer.uploadWindow'] }
+    gates.download.setLimit(values['transfer.downloadKiB'])
+    gates.upload.setLimit(values['transfer.uploadKiB'])
+  }
   let seq = 0
   let active = 0
   let disposed = false
@@ -153,6 +161,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
       state: rec.state, createdAt: rec.createdAt, startedAt: rec.startedAt, finishedAt: rec.finishedAt,
       conflictPolicy: rec.conflictPolicy || null,
       chunks: rec.chunks || 0, chunkBytes: TRANSFER_CHUNK_BYTES,
+      ...(rec.window ? { requestWindow: rec.window, acceleration: rec.mode } : {}),
       skippedPaths: [...(rec.skippedPaths || [])],
       skippedCount: (rec.skippedPaths || []).length,
       failedItems: clone(rec.failedItems || []), failedCount: (rec.failedItems || []).length,
@@ -170,7 +179,15 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     if (rec.plan) out.plan = clone(rec.plan)
     return out
   }
+  function progress(rec) {
+    const at = Number(clock())
+    if (at >= rec.lastProgress && at - rec.lastProgress < 250) return
+    rec.lastProgress = at
+    emit(rec)
+  }
   function emit(rec) {
+    if (rec.settled) gates[rec.direction].cancel(rec)
+    if (!listeners.size) return
     const copy = snapshot(rec)
     for (const listener of [...listeners]) {
       try { listener(copy) } catch (error) { try { logger?.warn?.({ err: error }, 'transfer listener failed') } catch { /* ignore */ } }
@@ -258,10 +275,10 @@ export function createTransferService({ connections, logger = null, tempDir, clo
       next.rate = { at: Number(clock()), bytes: 0 }; next.bytesPerSecond = null; next.etaSeconds = null
       active += 1
       emit(next)
-      void runRecord(next).catch(error => {
+      next.running = runRecord(next).catch(error => {
         try { logger?.error?.({ err: error, taskId: next.id }, 'transfer runner rejected') } catch { /* ignore */ }
         finishFailure(next, error)
-      }).finally(() => { active -= 1; pump() })
+      }).finally(() => { next.running = null; active -= 1; pump() })
     }
   }
 
@@ -285,7 +302,15 @@ export function createTransferService({ connections, logger = null, tempDir, clo
       if (rec.direction === 'upload' && !fs.existsSync(rec.stageRoot)) throw transferError(409, 'TRANSFER_STAGE_MISSING', 'Staged upload bytes are no longer available')
       sftp = await acquireSftp(rec)
       if (rec.settled) return
+      const gate = gates[rec.direction]
+      rec.mode = performance.mode
       const hooks = {
+        performance: { ...performance, limited: gate.limited },
+        onWindow(n) { rec.window = n },
+        throttle(bytes, signal) {
+          hooks.checkpoint()
+          return gate.acquire(rec, bytes, signal)
+        },
         checkpoint() {
           if (rec.settled || rec.cancelled || disposed) throw Object.assign(new Error('Transfer was cancelled before the next chunk'), { code: 'TRANSFER_CANCELLED' })
         },
@@ -311,7 +336,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
           rec.transferred += count
           rec.chunks = (rec.chunks || 0) + 1
           noteRate(rec)
-          emit(rec)
+          progress(rec)
         },
       }
       let outcome
@@ -360,6 +385,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
       // cancelled upload still owns its channel while the in-flight write and temp
       // cleanup finish; close it gracefully only after the runner has unwound.
       if (rec.sftp) detachSftp(rec, false)
+      if (rec.cancelled) cleanupDownload(rec)
     }
   }
 
@@ -632,6 +658,8 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     if (!rec) throw transferError(404, 'TRANSFER_NOT_FOUND', 'Transfer not found')
     if (rec.state !== 'failed' && rec.state !== 'cancelled') throw transferError(409, 'TRANSFER_NOT_RETRYABLE', 'Only failed or cancelled transfers can be retried')
     if (!resolveConnection(rec)) throw transferError(409, 'NOT_CONNECTED', rec.ownerKey ? '所属标签的连接已断开；请重新连接后再重试' : 'Session is not connected')
+    // A cancelled upload can still be draining writes against its private part.
+    if (rec.running) await rec.running
     let policy
     try { policy = validatePolicy(options && typeof options === 'object' ? (options.conflictPolicy ?? options.policy) : undefined) } catch (error) { throw normalizeKernelError(error) }
     try {
@@ -651,6 +679,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
       rec.manifest = null
     }
     rec.state = 'queued'; rec.settled = false; rec.cancelled = false; rec.startedAt = undefined; rec.finishedAt = undefined; rec.error = undefined
+    rec.window = null; rec.lastProgress = undefined
     rec.transferred = 0; rec.chunks = 0; rec.size = rec.direction === 'upload' ? manifestBytes(rec.manifest) : 0
     rec.bytesPerSecond = null; rec.etaSeconds = null; rec.rate = null
     rec.skippedPaths = []; rec.failedItems = []; rec.items = []; rec.plan = null
@@ -666,7 +695,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     if (disposed) return
     disposed = true
     for (const rec of records) {
-      if (rec.state === 'queued' || rec.state === 'running') { rec.settled = true; rec.state = 'cancelled'; rec.finishedAt = now(clock); if (rec.sftp) detachSftp(rec, true); cleanupDownload(rec) }
+      if (rec.state === 'queued' || rec.state === 'running') { rec.settled = true; gates[rec.direction].cancel(rec); rec.state = 'cancelled'; rec.finishedAt = now(clock); if (rec.sftp) detachSftp(rec, true); cleanupDownload(rec) }
       else if (rec.direction === 'download' && rec.workRoot) cleanupDownload(rec)
     }
     stages.clear(); listeners.clear()
@@ -674,7 +703,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   }
 
   return {
-    list, activity, get, downloadPath, localTarget, setConcurrency, getConcurrency, setDownloadPreferences, getDownloadPreferences, cancel, cancelSession, subscribe,
+    list, activity, get, downloadPath, localTarget, setPerformance, setConcurrency, getConcurrency, setDownloadPreferences, getDownloadPreferences, cancel, cancelSession, subscribe,
     retry, dispose, createUploadStage, getUploadStage, writeStageFile, abortUploadStage, commitUploadStage,
     previewConflicts, enqueueUpload, enqueueDownload,
   }

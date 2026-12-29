@@ -1,7 +1,8 @@
 // Keep at most one *idle*, read-only directory channel per SSH client. Never cache
 // directory data or lend an active channel to another request (including writes).
 const idle = new WeakMap()
-const IDLE_MS = 8000
+const pools = new WeakMap()
+const IDLE_MS = 60_000
 
 function end(channel) {
   try { channel.end() } catch { /* already disconnected */ }
@@ -44,29 +45,98 @@ export function openFreshSftp(client, callback) {
   client.sftp(callback)
 }
 
-export async function withDirectorySftp(client, read, fresh = false) {
-  const reused = !fresh && idle.get(client)?.take()
-  const channel = reused || await new Promise((resolve, reject) => {
-    client.sftp((error, sftp) => error ? reject(error) : resolve(sftp))
+// Permit one spare while an earlier navigation is finishing. Waiting listings
+// share a per-client queue, not an active SSH channel or cached directory data.
+function reserve(pool, signal) {
+  signal.throwIfAborted()
+  if (pool.active < 2) { pool.active++; return }
+  return new Promise((resolve, reject) => {
+    function resume() {
+      signal.removeEventListener('abort', cancel)
+      resolve()
+    }
+    function cancel() {
+      pool.waiters.delete(resume)
+      reject(signal.reason)
+    }
+    pool.waiters.add(resume)
+    signal.addEventListener('abort', cancel, { once: true })
   })
-  let failed = false
-  const markFailed = () => { failed = true }
-  channel.once?.('close', markFailed)
-  channel.once?.('error', markFailed)
+}
+
+function release(client, pool) {
+  const [resume] = pool.waiters
+  if (resume) {
+    pool.waiters.delete(resume)
+    resume()
+  } else if (--pool.active === 0) {
+    client.off?.('close', pool.close)
+    pools.delete(client)
+  }
+}
+
+function open(client, signal) {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    const finish = (error, channel) => {
+      signal.removeEventListener('abort', abort)
+      if (signal.aborted && channel) end(channel)
+      if (error) reject(error); else resolve(channel)
+    }
+    try { client.sftp(finish) } catch (error) { finish(error) }
+  })
+}
+
+async function readChannel(client, read, signal, canRetry) {
+  signal.throwIfAborted()
+  const reused = idle.get(client)?.take()
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted()
+    const channel = (attempt === 0 && reused) || await open(client, signal)
+    const failed = new AbortController()
+    const fail = () => failed.abort(new Error('SFTP session closed'))
+    channel.once?.('close', fail)
+    channel.once?.('end', fail)
+    channel.once?.('error', fail)
+    try {
+      const active = AbortSignal.any([signal, failed.signal])
+      active.throwIfAborted()
+      const result = await read(channel, active)
+      active.throwIfAborted()
+      if (channel.readable === false) throw new Error('SFTP session closed')
+      park(client, channel)
+      return result
+    } catch (error) {
+      // Retry only a stale lease. Never repeat visible batches or access errors.
+      const interrupted = failed.signal.aborted || error?.message === 'SFTP session closed'
+        || error?.message === 'No response from server' || error?.code === 7
+      failed.abort(error)
+      end(channel)
+      if (!reused || attempt || !interrupted || signal.aborted || !canRetry()) throw error
+    } finally {
+      channel.off?.('close', fail)
+      channel.off?.('end', fail)
+      channel.off?.('error', fail)
+    }
+  }
+}
+
+export async function withDirectorySftp(client, read, { signal, canRetry = () => true } = {}) {
+  signal?.throwIfAborted()
+  let pool = pools.get(client)
+  if (!pool) {
+    const closed = new AbortController()
+    const close = () => closed.abort(new Error('SFTP session closed'))
+    pool = { active: 0, waiters: new Set(), close, signal: closed.signal }
+    client.once?.('close', close)
+    pools.set(client, pool)
+  }
+  const lifetime = signal ? AbortSignal.any([signal, pool.signal]) : pool.signal
+  await reserve(pool, lifetime)
   try {
-    const result = await read(channel)
-    if (failed || channel.readable === false) throw new Error('SFTP session closed')
-    park(client, channel)
-    return result
-  } catch (error) {
-    // ssh2 rejects outstanding requests on EOF. Decide before our own end()
-    // can emit close synchronously. Never replay a directory permission error.
-    const interrupted = failed || error?.message === 'SFTP session closed' || error?.message === 'No response from server' || error?.code === 7
-    end(channel)
-    if (reused && interrupted) return withDirectorySftp(client, read, true)
-    throw error
+    return await readChannel(client, read, lifetime, canRetry)
   } finally {
-    channel.off?.('close', markFailed)
-    channel.off?.('error', markFailed)
+    release(client, pool)
   }
 }

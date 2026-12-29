@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
-import { SETTINGS, INPUT_KEYS, DISPLAY_KEYS, validateSettingsPatch, sanitizePersistedSettings } from '../shared/settings.js'
+import { SETTINGS, PERFORMANCE_KEYS, INPUT_KEYS, DISPLAY_KEYS, validateSettingsPatch, sanitizePersistedSettings } from '../shared/settings.js'
 import { scanSecrets, redactSecrets, assertNoSecrets, SecretLeakError, SECRET_REDACTION } from './storage-secrets.js'
 import { encryptSyncPayload, decryptSyncPayload, isSyncEnvelope, SyncCryptoError, validateConflictPolicy, resolveSyncConflict, SYNC_ENVELOPE_FORMAT, SYNC_ENVELOPE_VERSION, SYNC_KEY_BYTES, SYNC_ALGORITHM, SYNC_NONCE_BYTES, SYNC_TAG_BYTES, SYNC_CONFLICT_POLICIES } from './sync-crypto.js'
 
@@ -781,10 +781,12 @@ export function verifyBackupFile(file) {
     const settingKeys = new Set(db.prepare('SELECT key FROM settings').all().map(row => row.key))
     // Only accept exact older v4 inventories, never an incomplete feature group.
     const missing = SETTINGS.filter(item => !settingKeys.has(item.key)).map(item => item.key)
-    const beforeDisplay = [...INPUT_KEYS, ...DISPLAY_KEYS]
+    const beforeInput = [...PERFORMANCE_KEYS, ...INPUT_KEYS]
+    const beforeDisplay = [...beforeInput, ...DISPLAY_KEYS]
     const beforeHistory = [...beforeDisplay, 'terminal.commandBar', 'terminal.showHistory']
-    const legacy = settingKeys.has('terminal.rightClickPaste') && [INPUT_KEYS, beforeDisplay, beforeHistory]
-      .some(keys => keys.length === missing.length && keys.every(key => missing.includes(key)))
+    const inventories = settingKeys.has('terminal.rightClickPaste')
+      ? [beforeInput, beforeDisplay, beforeHistory] : [PERFORMANCE_KEYS]
+    const legacy = inventories.some(keys => keys.length === missing.length && keys.every(key => missing.includes(key)))
     if (missing.length && !legacy) return { ok: false, reason: '设置记录不完整' }
     const blobStmt = db.prepare('SELECT data, size_bytes FROM blobs WHERE hash=?'); let checkedBlobs = 0
     for (const row of db.prepare('SELECT hash, size_bytes, data FROM blobs').all()) { const data = row.data; if (!(data instanceof Uint8Array)) return { ok: false, reason: `blob ${row.hash} 数据无效` }; const buf = Buffer.from(data.buffer, data.byteOffset, data.byteLength); if (Number(row.size_bytes) !== buf.length || sha256(buf) !== row.hash) return { ok: false, reason: `blob ${row.hash} 哈希或大小不符` }; checkedBlobs++ }

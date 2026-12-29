@@ -1,744 +1,22 @@
 /** SFTP file browser helpers and UI for Stage 04.1 (FILE-01) and Stage 04.2 (FILE-02). Paths, sorting, filtering and browsing state are session-scoped; the address bar preference is global. */
 
 import { getLanguage, hostMessage, t } from './i18n.js';
-import { ConflictDialog, FILE_TYPE_LABELS } from './transfer-dialog.js';
+import { ConflictDialog } from './transfer-dialog.js';
 import { fileIconKind } from './file-icons.js';
 import { collectSelectedFiles, collectDirectoryHandle, collectDataTransfer, collectClipboardItems } from './upload-source.js';
+import { FILE_HEIGHT, TREE_HEIGHT, useRowWindow, useDirectoryDisplay, useDirectoryIntent, currentListing, canAct } from './directory-view.js';
 
-export function remoteParent(path) {
-  const value = String(path || '/'); if (!value.startsWith('/') || value === '/') return '/';
-  const trimmed = value.replace(/\/+$/, ''); const index = trimmed.lastIndexOf('/');
-  return index <= 0 ? '/' : trimmed.slice(0, index);
-}
-export function joinRemotePath(dir, name) {
-  const base = String(dir || '/').replace(/\/+$/, ''); return (base || '') + '/' + String(name || '');
-}
-export function resolveRemotePath(input, base = '/') {
-  const raw = String(input ?? '');
-  if (raw.includes('\0')) throw Object.assign(new Error(t("远端路径包含无效字符")), { code: 'INVALID_PATH' });
-  if (raw === '') return base && String(base).startsWith('/') ? normalizeAbsolute(base) : '/';
-  const prefix = raw.startsWith('/') ? '' : (String(base || '/').startsWith('/') ? String(base) : '/');
-  return normalizeAbsolute(prefix + '/' + raw);
-}
-function normalizeAbsolute(path) {
-  const parts = []; for (const part of String(path).split('/')) {
-    if (!part || part === '.') continue;
-    if (part === '..') { parts.pop(); continue; }
-    parts.push(part);
-  }
-  return '/' + parts.join('/');
-}
-export function breadcrumbSegments(path) {
-  const canonical = normalizeAbsolute(path || '/'); if (canonical === '/') return [{ label: '/', path: '/' }];
-  const segments = [{ label: '/', path: '/' }]; let current = '';
-  for (const part of canonical.slice(1).split('/')) { current += '/' + part; segments.push({ label: part, path: current }); }
-  return segments;
-}
-export function estimateTextWidth(text) {
-  let width = 0; for (const ch of String(text || '')) width += ch.codePointAt(0) > 255 ? 13 : 7.5; return width;
-}
-function crumbWidth(segment) { return estimateTextWidth(segment.label) + 24; }
-/** Keep root, current and (when possible) parent visible. Hidden middle ancestors remain available in the overflow menu. */
-export function compactBreadcrumbs(segments, availableWidth) {
-  const all = Array.isArray(segments) ? segments : []; const limit = Math.max(0, Number(availableWidth) || 0);
-  const width = list => list.reduce((sum, item) => sum + crumbWidth(item) + 8, 0);
-  if (all.length <= 2 || width(all) <= limit) return { visible: all.slice(), overflow: [] };
-  const root = all[0], current = all[all.length - 1];
-  let used = width([root, current]) + 42; // reserve the overflow button
-  if (used > limit) return { visible: [current], overflow: all.slice(0, -1) };
-  // Keep a contiguous suffix so the menu always represents one gap after root.
-  let first = all.length - 1;
-  while (first > 1) {
-    const cost = crumbWidth(all[first - 1]) + 8;
-    if (used + cost > limit) break;
-    used += cost;
-    first -= 1;
-  }
-  return { visible: [root, ...all.slice(first)], overflow: all.slice(1, first) };
-}
-export function fileBrowserErrorMessage(error) {
-  const code = error && error.code, message = (error && error.message) || String(error || t("未知错误"));
-  if (code === 'NOT_CONNECTED') return { title: t("SSH 连接已断开"), detail: t("无法读取远端目录；请重新连接后再试。"), message };
-  if (code === 'SFTP_PERMISSION_DENIED') return { title: t("无权限读取此远端目录"), detail: t("请使用地址栏或“上一级”前往其他目录。"), message };
-  if (code === 'SFTP_NOT_FOUND') return { title: t("远端目录不存在"), detail: t("请检查路径后重试。"), message };
-  if (code === 'SFTP_NOT_DIRECTORY') return { title: t("此路径不是可读取的目录"), detail: t("请检查路径后重试。"), message };
-  if (code === 'INVALID_PATH') return { title: t("远端路径无效"), detail: t("请输入有效的绝对路径或以当前目录为基准的相对路径。"), message };
-  if (code === 'SFTP_UNAVAILABLE') return { title: t("远端 SFTP 不可用"), detail: t("该 SSH 会话无法提供 SFTP 文件服务；终端仍可使用。"), message };
-  return { title: t("远端文件读取失败"), detail: '', message };
-}
+export * from './file-browser-model.js';
+import {
+  remoteParent, joinRemotePath, breadcrumbSegments, compactBreadcrumbs,
+  fileBrowserErrorMessage, remoteEntryNameError, renameSelectionRange, editorSyncState,
+  editorCleanupPending, editorStatusIcon, showEditorInFiles, editorVisitBaseline,
+  editorTimeHighlights, matchesBaseline, externalEditorStateLabel, externalEditorMessage,
+  externalEditorOpenBlockReason, canDownloadSelection, externalEditorLinkSelection, externalEditorConflictActions,
+  externalEditorActionNotice, externalEditorActionKind, externalEditorSessionActions, externalEditorOpenFailure,
+  documentFileLocale, fileTypeLabel, remoteSize, getFileBrowserController,
+} from './file-browser-model.js';
 
-/** Stage 04.3 (FILE-06): validate names before any mutation request, matching the SFTP server guard. */
-export function remoteEntryNameError(name) {
-  if (typeof name !== 'string' || !name.trim()) return t("名称不能为空。");
-  if (name === '.' || name === '..') return t("名称不能是 . 或 ..。");
-  if (name.includes('/') || name.includes('\\')) return t("名称不能包含 / 或 \\。");
-  if (/[\u0000-\u001f\u007f]/.test(name)) return t("名称不能包含控制字符。");
-  const bytes = typeof TextEncoder === 'function' ? new TextEncoder().encode(name).length : name.length;
-  if (bytes > 255) return t("名称超过 255 字节上限。");
-  return '';
-}
-
-/** F2 selects only the extension-less stem (or the whole directory name). */
-export function renameSelectionRange(name, type = 'file') {
-  const text = String(name ?? '');
-  if (type === 'directory') return { start: 0, end: text.length };
-  const dot = text.lastIndexOf('.');
-  return { start: 0, end: dot > 0 ? dot : text.length };
-}
-
-/** Stage 04.7 (EXT-01/AC6): pure external-editor labels and entry gates shared by UI and tests. */
-export const EDITOR_STATE_LABELS = Object.freeze({ get editing() { return t("等待保存"); }, get uploading() { return t("回传中"); }, get uploaded() { return t("已回传"); }, get conflict() { return t("冲突"); }, get error() { return t("失败"); }, get ended() { return t("已结束"); } });
-const EDITOR_SYNC_LABELS = { get saved() { return t("本地已保存"); }, get queued() { return t("等待上传"); }, get uploading() { return t("上传中"); }, get uploaded() { return t("已同步"); }, get error() { return t("失败 · 需处理"); } };
-// A newer local save may be pending even when the previous upload has a receipt.
-function editorSyncState(session) { return session?.syncState || session?.state; }
-const EDITOR_ICONS = { editing: '✎', saved: '✓', queued: '◷', uploading: '↑', uploaded: '✓', offline: 'Ⅱ', error: '!', conflict: '⇄', ended: '■' };
-function editorCleanupPending(session) {
-  return editorSyncState(session) === 'uploaded' && (session.recoveryPending || session.lastUpload?.cleanupPending);
-}
-function editorStatusIcon(h, session) {
-  const icon = session.localMissing || editorCleanupPending(session) ? '!' : EDITOR_ICONS[editorSyncState(session)] || '·';
-  return h('span', { 'aria-hidden': true }, icon + ' ');
-}
-// Successful sessions stay manageable in Transfers, not as permanent file decorations.
-export function showEditorInFiles(session) {
-  if (!session) return false;
-  if (session.localMissing || session.recoveryPending || session.dirty || session.pendingSave || session.error || session.conflict) return true;
-  const state = editorSyncState(session);
-  if (state === 'ended') return Boolean(session.cleanup?.error || session.cleanup?.residual || (session.cleanup?.removed === false && !session.cleanup.preserved));
-  if (state === 'uploaded') return Boolean(session.lastUpload?.cleanupPending);
-  return true;
-}
-
-function uploadKey(session) {
-  const upload = session.lastUpload;
-  return upload?.verified === true && upload.mode !== 'recovery' ? JSON.stringify([upload.at, upload.sha256]) : null;
-}
-
-// Capture only the first poll of a directory visit. Background listings, sorting and
-// filtering keep this baseline; refresh, navigation and remount start a new visit.
-export function editorVisitBaseline(sessions) {
-  return new Map(sessions.map(session => [session.id, uploadKey(session)]));
-}
-
-export function editorTimeHighlights(sessions, initial, path) {
-  const result = new Map();
-  if (!initial) return result;
-  for (const session of sessions) {
-    const target = session.resolvedLinkTarget || session.remotePath;
-    const key = uploadKey(session);
-    if (editorSyncState(session) !== 'uploaded' || showEditorInFiles(session) || !target || remoteParent(target) !== path || !key || key === initial.get(session.id)) continue;
-    result.set(target, session.baseline);
-  }
-  return result;
-}
-
-function matchesBaseline(entry, baseline) {
-  return Boolean(entry && Number.isFinite(baseline?.mtime) && remoteMtime(entry) === baseline.mtime * 1000 && entry.size === baseline.size);
-}
-
-export function externalEditorStateLabel(session) {
-  if (!session) return '';
-  const state = editorSyncState(session);
-  if (state === 'ended') {
-    if (session.managed && session.cleanup?.removed) return t("已结束 · 本地副本已清除");
-    if (session.managed && session.localMissing) return t("已结束 · 本地缺失");
-    if (session.managed && session.cleanup?.preserved && session.dirty) return t("已结束 · 未同步修改已保留");
-    if (session.cleanup?.preserved) return session.recoveryPending ? t("已结束（本地已保留·远端待清理）") : t("已结束（本地已保留）");
-    const localFailed = session.cleanup && session.cleanup.removed === false;
-    if (session.recoveryPending === true) return localFailed ? t("已结束（清理失败·远端待清理）") : t("已结束（远端待清理）");
-    return localFailed ? t("已结束（清理失败）") : t("已结束");
-  }
-  if (session.localMissing) return state === 'conflict' ? t("冲突 · 本地缺失") : state === 'error' ? t("失败 · 本地缺失") : t("本地缺失");
-  if (state === 'offline') return session.autoRetry ? t("离线 · 等待重试") : t("离线 · 需手动重试");
-  const label = (session.syncState && EDITOR_SYNC_LABELS[state]) || EDITOR_STATE_LABELS[state] || String(state || t("未知状态"));
-  if (session.pendingSave && state === 'uploading') return label + t(" · 新版待回传");
-  if (state === 'uploaded') return label + (session.lastUpload?.nonAtomic ? t(" · 非原子") : '') + (session.recoveryPending ? t("（待清理）") : '');
-  return label;
-}
-export function externalEditorMessage(session) {
-  if (!session) return '';
-  const state = editorSyncState(session);
-  if (state === 'ended') {
-    const cleanup = session.cleanup || {};
-    if (cleanup.shared) return t("本标签已结束编辑。其他标签仍在使用该副本，将继续监看。");
-    const remotePending = session.recoveryPending === true ? t("上次回传的远端临时备份/恢复事务仍待重试清理，不会重新启动监视或再次回传本地内容。") : '';
-    if (session.managed && cleanup.residual) return t("清除未完成。本地残留文件：{0}。请在宿主电脑上核对并处理。远端文件未改动。", cleanup.residual);
-    if (session.managed && cleanup.removed) return t("已清除受管本地副本，远端文件未改动。") + remotePending;
-    if (session.managed && cleanup.preserved) {
-      const next = session.localMissing ? t("本地副本缺失，请核对原保存位置。远端文件未删除。")
-        : session.dirty ? t("未同步修改已保留，请重新打开同一路径继续处理。")
-          : session.canClear ? t("受管本地副本已保留，可重新打开或单独清除。") : t("受管本地副本已保留，可重新打开。");
-      return t("已停止监视，未关闭外部编辑器。") + next + remotePending;
-    }
-    if (cleanup.preserved) return t("已结束编辑，本地副本和待上传信息已保留。已停止监看，不会继续上传。") + remotePending;
-    if (cleanup.removed === true) return t("已结束编辑并清理临时副本。") + remotePending;
-    if (cleanup.removed === false) return t("已结束编辑，但清理临时副本失败：{0}（临时目录已保留，可再次清理）。", hostMessage(cleanup.error?.message || '') || t("未知原因")) + remotePending;
-    return t("已结束编辑。") + remotePending;
-  }
-  if (session.localMissing) {
-    const detail = hostMessage(session.conflict?.message || session.error?.message || '') || (session.recoveryPending ? t("远端临时备份仍待清理。") : '');
-    return t("本地副本缺失，不会删除远端文件。请把文件保存回原位置，或结束编辑。") + detail;
-  }
-  if (state === 'conflict') return hostMessage(session.conflict?.message || '') || t("远端内容在打开后已变化，未回传；本地副本保留。");
-  if (state === 'offline') {
-    const detail = hostMessage(session.error?.message || '') || (session.dirty ? t("本地修改已保存，尚未确认同步。") : t("同步结果尚未确认。"));
-    return detail + (session.autoRetry
-      ? t("仅在重连同一已保存连接后自动重试。将先核对远端，只同步本地最新保存的版本。")
-      : t("不会自动重试，请恢复连接后手动重试。"));
-  }
-  if (state === 'error') {
-    const detail = hostMessage(session.error?.message || '') || (session.dirty ? t("同步失败，本地副本保留。") : t("同步失败。"));
-    if (session.error?.code === 'EDITOR_AUTH_FAILED') return detail + t(" 不会自动重试。请核对鉴权凭据，重新连接后手动重试。");
-    if (session.error?.code === 'EDITOR_PERMISSION_DENIED') return detail + t(" 不会自动重试。请确认写入权限后手动重试。");
-    if (session.canFallback) return detail + t(" 已暂停自动回传。请优先恢复原子写入条件后重试，或确认风险后仅本次使用非原子回传。");
-    return detail;
-  }
-  if (state === 'saved') return t("修改已保存到本地副本，尚未上传到远端。");
-  if (state === 'queued') return t("最新保存的版本正在等待上传，上传前将核对远端内容。");
-  if (state === 'uploading' && session.pendingSave) return t("当前回传完成后，将核对并回传最新保存的版本。");
-  if (state === 'uploading') return t("正在把保存后的本地副本回传到远端原路径…");
-  if (state === 'uploaded' && session.recoveryPending === true) return t("远端内容已发布，临时备份清理待重试；不会再次回传本地内容。请保持连接后重试清理。") + (session.uploadedAt ? t("最近回传：{0}", session.uploadedAt) : '');
-  if (state === 'uploaded' && session.lastUpload?.mode === 'recovery') return t("已核对远端内容与本地保存的版本一致，未重复回传。继续观察后续保存。");
-  if (state === 'uploaded') return t("已回传远端并更新基线，继续观察后续保存。") + (session.uploadedAt ? t("最近回传：{0}", session.uploadedAt) : '');
-  return t("等待外部编辑器保存到磁盘。内容变化后约 {0} 毫秒内没有新修改，就会尝试自动回传。", session.debounceMs || 500);
-}
-/** The menu entry refuses folder / multi-select / symlink / non-regular targets and explains why. */
-export function externalEditorOpenBlockReason(selectedEntries) {
-  const entries = Array.isArray(selectedEntries) ? selectedEntries.filter(Boolean) : [];
-  if (entries.length === 0) return t("请先选中一个远端普通文件");
-  if (entries.length > 1) return t("一次只能用外部编辑器打开一个文件（当前选中 {0} 项）", entries.length);
-  const entry = entries[0];
-  if (entry.type === 'directory') return t("文件夹不能用外部编辑器打开");
-  if (entry.type === 'symlink' || entry.broken === true) return t("符号链接不能用外部编辑器打开（不跟随链接目标）");
-  if (entry.type && entry.type !== 'file') return t("只有远端普通文件可以用外部编辑器打开");
-  return '';
-}
-
-/** Use the same eligibility check for the toolbar, its menu and the action itself. */
-export function canDownloadSelection(entries) {
-  return entries.length > 0 && entries.every(entry => entry && !entry.broken &&
-    (!entry.type || entry.type === 'file' || entry.type === 'directory'));
-}
-
-/** Keep the opt-in target bound to the exact link and target shown in the menu. */
-export function externalEditorLinkSelection(selected, dir) {
-  const entry = selected.length === 1 ? selected[0] : null;
-  if (entry?.type !== 'symlink' || entry.broken || entry.targetType === 'directory' || typeof entry.linkTarget !== 'string' || !entry.linkTarget) return null;
-  return { remotePath: joinRemotePath(dir, entry.name), linkTarget: entry.linkTarget };
-}
-export function externalEditorConflictActions(session) {
-  const conflict = session?.conflict;
-  if (session?.state !== 'conflict' || !conflict?.token) return [];
-  const missing = Boolean(session.localMissing || !conflict.localSha);
-  return [
-    { action: 'saveAs', label: t("另存副本"), disabled: missing },
-    { action: 'reload', label: t("保留远端并重载本地…"), disabled: conflict.canReload !== true },
-    { action: 'overwrite', label: conflict.remoteMissing ? t("重新创建远端文件…") : t("覆盖远端…"), disabled: missing || conflict.canOverwrite !== true, className: 'danger' },
-  ];
-}
-function savedConflictCopy(session, previous) {
-  const backup = session?.backup;
-  return session?.state === 'conflict' && backup?.kind === 'saveAs' && backup.id && backup.id !== previous?.backup?.id;
-}
-function savedPreviousVersion(session, previous) {
-  const backup = session?.backup;
-  return backup?.kind === 'remote' && backup.id && backup.id !== previous?.backup?.id && backup.sha256 && backup.sha256 === previous?.previousVersion?.sha256;
-}
-/** Retry outcomes: a pending committed backup is cleanup-only; 'recovery' confirms bytes committed before a lost response. */
-export function externalEditorRetryOutcome(session, previousSession) {
-  const state = editorSyncState(session);
-  const previousCleanupOnly = previousSession?.recoveryPending === true && ['uploaded', 'ended'].includes(editorSyncState(previousSession));
-  if (state === 'ended') {
-    if (session.recoveryPending === true) return 'pending-cleanup';
-    return previousCleanupOnly ? 'cleanup-ended' : 'unsuccessful';
-  }
-  if (state !== 'uploaded') return 'unsuccessful';
-  if (session.recoveryPending === true) return 'pending-cleanup';
-  if (previousCleanupOnly) return 'cleanup';
-  if (session.lastUpload && session.lastUpload.mode === 'recovery') return 'recovery';
-  return 'uploaded';
-}
-export function externalEditorActionNotice(action, session, previousSession = null) {
-  const state = editorSyncState(session);
-  const label = externalEditorStateLabel(session);
-  if (action === 'saveAs') return savedConflictCopy(session, previousSession)
-    ? t("已另存本地冲突副本「{0}」。远端和基线未更改，会话仍处于冲突状态。", session.backup.name)
-    : t("未确认另存成功，请重新查看差异。") + externalEditorMessage(session);
-  if (action === 'revealBackup') return t("已请求在运行 ShellDock 的宿主电脑上定位备份。");
-  if (action === 'restoreBackup') return savedPreviousVersion(session, previousSession)
-    ? t("已将远端前版另存为宿主私有文件「{0}」。未改动远端或受管副本，可定位备份查看。", session.backup.name)
-    : t("未确认前版另存成功，请核对同步详情。");
-  if (action === 'clear') return state === 'ended' && session.cleanup?.removed === true
-    ? t("已清除受管本地副本，远端文件未改动。")
-    : t("未确认清除成功。") + (hostMessage(session.cleanup?.error?.message || '') || externalEditorMessage(session));
-  if (action === 'fallback') return state === 'uploaded' && session.lastUpload?.nonAtomic === true
-    ? t("已按确认完成非原子回传。") + externalEditorMessage(session)
-    : t("未确认非原子回传成功。") + externalEditorMessage(session);
-  if (action === 'overwrite') {
-    if (state === 'uploaded' && session.lastUpload?.mode === 'recovery') return externalEditorMessage(session);
-    if (state === 'uploaded' && previousSession?.conflict?.remoteMissing) return t("已用本地副本重新创建远端文件，并更新基线。");
-    if (state === 'uploaded') return t("已按确认用本地副本覆盖远端原路径，并更新基线。");
-    if (state === 'conflict' && session.conflict?.code === 'EDITOR_VERIFY_MISMATCH') return t("覆盖结果尚未确认。") + externalEditorMessage(session);
-    if (state === 'conflict') return t("未覆盖远端：会话处于冲突状态。") + externalEditorMessage(session);
-    if (state === 'error') return t("覆盖失败：{0}", externalEditorMessage(session));
-    return t("覆盖尚未确认成功（当前状态：{0}）。", label) + externalEditorMessage(session);
-  }
-  if (action === 'reload') {
-    if (state === 'editing') return t("已用远端当前内容重写本地副本并更新基线。请在外部编辑器中重新加载文件，避免把旧缓冲区写回。");
-    if (state === 'conflict') return t("重新载入未完成，会话仍处于冲突状态：{0}", externalEditorMessage(session));
-    if (state === 'error') return t("重新载入失败：{0}", externalEditorMessage(session));
-    return t("重新载入尚未确认成功（当前状态：{0}）。", label) + externalEditorMessage(session);
-  }
-  if (action === 'retry') {
-    if (state === 'uploaded' || state === 'ended') {
-      const outcome = externalEditorRetryOutcome(session, previousSession);
-      if (outcome === 'cleanup') return t("已清理上次回传留下的临时备份；远端内容保持此前已确认的回传结果，未再次回传本地内容，也未改写基线。");
-      if (outcome === 'cleanup-ended') return t("已清理上次回传留下的远端临时备份并完成恢复事务；编辑保持已结束，未重启监视，也未再次回传本地内容。");
-      if (outcome === 'recovery') return t("已确认上次已提交的回传内容与本地保存的版本一致，未再次回传本地内容。");
-      if (outcome === 'pending-cleanup') return (state === 'ended' ? t("远端临时备份清理仍待重试，编辑保持已结束；不会再次回传本地内容或重启监视。") : t("本地内容已回传并发布，但临时备份清理仍待重试；不会再次回传本地内容。"));
-      if (state === 'uploaded') return t("已重新回传并更新基线。");
-    }
-    if (state === 'conflict') return t("重试前重新检查发现远端或本地基线已变化：已转为冲突状态，未覆盖远端。");
-    if (state === 'error') return t("重试仍未成功：{0}", externalEditorMessage(session));
-    if (state === 'offline') return t("重试结果尚未确认。") + externalEditorMessage(session);
-    return t("重试尚未回传成功（当前状态：{0}）。", label) + externalEditorMessage(session);
-  }
-  if (action === 'cleanup') {
-    if (state === 'ended' && session.cleanup?.preserved) return externalEditorMessage(session);
-    if (state === 'ended' && session.cleanup && session.cleanup.removed === true) return t("已清理临时副本。");
-    if (state === 'ended' && session.cleanup && session.cleanup.removed === false) return t("清理临时副本失败：{0}（临时目录仍保留，可再次清理）。", hostMessage(session.cleanup.error?.message || '') || t("未知原因"));
-    return t("清理结果未确认（当前状态：{0}）。", label) + (state === 'ended' ? externalEditorMessage(session) : t("未收到临时副本已删除的确认。"));
-  }
-  if (state === 'ended') return externalEditorMessage(session);
-  if (action === 'end') return t("结束编辑尚未确认成功（当前状态：{0}）。", label) + externalEditorMessage(session);
-  return t("操作结果未确认（当前状态：{0}）。", label) + externalEditorMessage(session);
-}
-/** Toast severity for an editor action: only a server-confirmed terminal state clears the error style. */
-export function externalEditorActionKind(action, session, previousSession = null) {
-  const state = editorSyncState(session);
-  if (action === 'saveAs') return savedConflictCopy(session, previousSession) ? '' : 'error';
-  if (action === 'revealBackup') return '';
-  if (action === 'restoreBackup') return savedPreviousVersion(session, previousSession) ? '' : 'error';
-  if (action === 'clear') return state === 'ended' && session.cleanup?.removed === true ? '' : 'error';
-  if (action === 'fallback') return state === 'uploaded' && session.lastUpload?.nonAtomic === true && !session.recoveryPending ? '' : 'error';
-  if (action === 'overwrite') return state === 'uploaded' ? '' : 'error';
-  if (action === 'retry') return (state === 'uploaded' || state === 'ended') && session.recoveryPending !== true ? '' : 'error';
-  if (action === 'reload') return state === 'editing' ? '' : 'error';
-  if (action === 'cleanup') return state === 'ended' && session.cleanup && session.cleanup.removed === true ? '' : 'error';
-  if (action === 'end') {
-    if (state !== 'ended') return 'error';
-    return session.cleanup?.removed === false && !session.cleanup.preserved ? 'error' : '';
-  }
-  return state === 'error' || state === 'offline' || state === 'conflict' ? 'error' : '';
-}
-function editorRetryBlockedReason(session, state, cleanupOnly) {
-  if (session.localMissing && !cleanupOnly) return t("请先恢复本地副本");
-  if (session.retryBlockedReason) return session.retryBlockedReason;
-  if (session.disconnected) return t("所属连接已断开，请先在原标签重新连接再重试。");
-  if (session.canRetry === false || (state === 'offline' && !session.canRetry)) return t("暂时无法重试，请先恢复连接或等待当前操作完成。");
-  return '';
-}
-/** Pure editor action descriptors shared by the hook and unit tests; busy disabling stays in the UI hook. */
-export function externalEditorSessionActions(session) {
-  if (!session) return [];
-  const state = editorSyncState(session); const list = [];
-  if (state === 'conflict') {
-    list.push({ action: 'review', label: t("查看差异 / 处理冲突"), className: 'primary', title: t("只读比较本地副本与远端内容，选择如何处理冲突") });
-  }
-  if (session.backup?.id) list.push({ action: 'revealBackup', label: t("定位备份"), title: t("在宿主电脑上定位「{0}」", session.backup.name) });
-  if (session.previousVersion?.id) list.push({ action: 'restoreBackup', label: t("另存远端前版…"), title: t("从私有备份中恢复前版到独立本地文件，不改动远端或受管副本") });
-  if (session.canFallback === true && session.local?.sha256) list.push({ action: 'fallback', label: t("非原子回传…"), className: 'danger', title: t("先备份远端，再对本次保存降级回传，可能短暂中断访问") });
-  const cleanupOnly = session.recoveryPending === true && (state === 'uploaded' || state === 'ended');
-  if (state === 'error' || state === 'offline' || cleanupOnly) {
-    const blockedReason = editorRetryBlockedReason(session, state, cleanupOnly);
-    list.push({
-      action: 'retry', label: cleanupOnly ? t("重试清理") : t("重试回传"), className: cleanupOnly ? 'ghost' : 'primary', disabled: Boolean(blockedReason),
-      title: blockedReason || (cleanupOnly
-        ? (state === 'ended' ? t("仅重新检查并清理远端临时备份或恢复事务；编辑保持已结束，不会重启监视或再次回传本地内容") : t("仅重新检查并清理已回传内容留下的临时备份或恢复事务；不会再次回传本地内容"))
-        : t("重新读取远端基线后重试回传（远端已变化会转为冲突）")),
-    });
-  }
-  if (state === 'ended') {
-    if (!session.managed && session.cleanup?.removed === false && !session.cleanup.preserved) list.push({ action: 'cleanup', label: t("再次清理"), title: t("重新尝试删除本次本地临时副本目录") });
-  } else {
-    const waiting = Boolean(session.pendingSave && (!session.syncState || state === 'uploading'));
-    list.push({ action: 'end', label: session.managed ? t("结束监视") : t("结束编辑"), disabled: waiting, title: waiting ? t("请等待当前上传完成") : t("结束本标签的编辑，不关闭外部编辑器。最后一个标签结束后将停止监看和自动重试。") + (session.managed ? t("保留受管副本。") : '') });
-  }
-  if (session.managed && session.canClear === true && session.local?.sha256) list.push({ action: 'clear', label: t("清除本地副本…"), className: 'danger', title: t("仅删除宿主上的受管副本及可清理备份，不删除远端文件") });
-  return list;
-}
-
-/** An open failure may happen after the server already created a temporary copy; never promise it did not. */
-export function externalEditorOpenFailure(errorText) {
-  return t("打开失败：{0}", errorText ? String(errorText) : t("未知错误"));
-}
-
-/** Stage 04.2 (FILE-02): one pure ordering/filtering model shared by the controller, UI and tests. */
-export const FILE_SORT_COLUMNS = Object.freeze(['name', 'size', 'type', 'mtime', 'permissions']);
-const FILE_SORT_KEYS = new Set(FILE_SORT_COLUMNS);
-export function normalizeFileLocale(locale) {
-  return String(locale ?? '').trim().toLowerCase().startsWith('en') ? 'en' : 'zh';
-}
-export function documentFileLocale() {
-  return normalizeFileLocale(getLanguage());
-}
-const fileCollators = new Map();
-function fileCollator(locale) {
-  const key = normalizeFileLocale(locale);
-  if (!fileCollators.has(key)) fileCollators.set(key, new Intl.Collator(key === 'en' ? 'en' : 'zh-CN', { sensitivity: 'base', usage: 'sort' }));
-  return fileCollators.get(key);
-}
-export function fileTypeLabel(entry, locale = getLanguage()) {
-  const kind = entry && entry.type === 'directory' ? 'directory' : entry && entry.broken === true ? 'broken' : entry && entry.type === 'symlink' ? 'symlink' : 'file';
-  return FILE_TYPE_LABELS[normalizeFileLocale(locale)][kind];
-}
-function compareNames(a, b, locale) {
-  const x = String(a ?? ''), y = String(b ?? ''); const primary = fileCollator(locale).compare(x, y);
-  if (primary) return primary; return x < y ? -1 : x > y ? 1 : 0;
-}
-function remoteSize(entry) { const value = entry && entry.size !== null && entry.size !== undefined && entry.size !== '' ? Number(entry.size) : NaN; return Number.isFinite(value) ? value : null; }
-function remoteMtime(entry) {
-  const raw = entry && entry.mtime; if (raw === null || raw === undefined || raw === '') return null;
-  const value = raw instanceof Date ? raw.getTime() : typeof raw === 'number' ? raw : Date.parse(String(raw)); return Number.isFinite(value) ? value : null;
-}
-function remotePermissionBits(entry) {
-  const raw = entry && entry.permissions !== undefined && entry.permissions !== null && entry.permissions !== '' ? entry.permissions : entry && entry.mode;
-  if (typeof raw === 'number' && Number.isFinite(raw)) return raw & 0o777;
-  if (typeof raw === 'string' && /^[0-7]{1,4}$/.test(raw.trim())) return parseInt(raw.trim(), 8);
-  return null;
-}
-function compareOptionalNumbers(a, b, direction) {
-  if (a === null || b === null) { if (a === b) return 0; return a === null ? 1 : -1; }
-  return (a - b) * direction;
-}
-/** Directories stay first for every column; only the size column pins broken links after regular files. Ties use case-insensitive names. */
-export function compareRemoteEntries(a, b, sort = { key: 'name', dir: 'asc' }, locale = getLanguage()) {
-  const key = FILE_SORT_KEYS.has(sort && sort.key) ? sort.key : 'name'; const direction = sort && sort.dir === 'desc' ? -1 : 1;
-  const aDirectory = Boolean(a && a.type === 'directory'), bDirectory = Boolean(b && b.type === 'directory');
-  if (aDirectory !== bDirectory) return aDirectory ? -1 : 1;
-  if (key === 'name') return compareNames(a && a.name, b && b.name, locale) * direction;
-  if (key === 'size') {
-    if (aDirectory) return compareNames(a.name, b.name, locale);
-    const aBroken = Boolean(a && a.broken === true), bBroken = Boolean(b && b.broken === true);
-    if (aBroken !== bBroken) return aBroken ? 1 : -1;
-    if (aBroken) return compareNames(a.name, b.name, locale);
-    return compareOptionalNumbers(remoteSize(a), remoteSize(b), direction) || compareNames(a.name, b.name, locale);
-  }
-  if (key === 'type') {
-    const primary = fileCollator(locale).compare(fileTypeLabel(a, locale), fileTypeLabel(b, locale)) * direction;
-    return primary || compareNames(a && a.name, b && b.name, locale);
-  }
-  if (key === 'mtime') return compareOptionalNumbers(remoteMtime(a), remoteMtime(b), direction) || compareNames(a && a.name, b && b.name, locale);
-  if (key === 'permissions') return compareOptionalNumbers(remotePermissionBits(a), remotePermissionBits(b), direction) || compareNames(a && a.name, b && b.name, locale);
-  return 0;
-}
-export function sortRemoteEntries(entries, sort = { key: 'name', dir: 'asc' }, locale = getLanguage()) {
-  return (Array.isArray(entries) ? entries : []).slice().sort((a, b) => compareRemoteEntries(a, b, sort, locale));
-}
-export function remoteNameMatches(name, query) {
-  const needle = String(query ?? '').toLowerCase(); return needle === '' || String(name ?? '').toLowerCase().includes(needle);
-}
-export function filterRemoteEntries(entries, query) {
-  const needle = String(query ?? ''); return (Array.isArray(entries) ? entries : []).filter(entry => remoteNameMatches(entry && entry.name, needle));
-}
-/** First click on a different column is ascending; clicking the active column flips it. */
-export function nextFileSort(sort, key) {
-  if (!FILE_SORT_KEYS.has(key)) return sort;
-  if (sort && sort.key === key) return { key, dir: sort.dir === 'desc' ? 'asc' : 'desc' };
-  return { key, dir: 'asc' };
-}
-
-const CONTROLLERS = new Map();
-function fileControllerKey(sessionId, scopeKey) { return String(sessionId) + ':' + String(scopeKey || 'primary'); }
-export function getFileBrowserController(api, sessionId, scopeKey) {
-  if (!sessionId || typeof api !== 'function') return null;
-  const key = fileControllerKey(sessionId, scopeKey);
-  let entry = CONTROLLERS.get(key); if (!entry || entry.api !== api || entry.sessionId !== sessionId) { try { entry?.controller.dispose(); } catch {} entry = { api, sessionId, scopeKey: String(scopeKey || 'primary'), controller: createFileBrowserController({ api, sessionId, controllerKey: key }) }; CONTROLLERS.set(key, entry); }
-  return entry.controller;
-}
-export function invalidateFileBrowser(sessionId, reason = t("SSH 连接已断开")) {
-  for (const [key, entry] of [...CONTROLLERS.entries()]) {
-    if (!sessionId || entry.sessionId === sessionId || key === sessionId || (typeof key === 'string' && key.startsWith(sessionId + ':'))) { try { entry.controller.invalidate(reason); } catch {} CONTROLLERS.delete(key); }
-  }
-}
-
-export function createFileBrowserController({ api, sessionId, locale, getLocale, debounceMs = 250, timers, controllerKey } = {}) {
-  const timerApi = timers || { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id) };
-  let state = { visit: 0, status: 'idle', path: '', inputPath: '', data: null, error: null, selectedNames: [], activeName: null, treeItems: [], treeLoading: [], disconnected: false, sort: { key: 'name', dir: 'asc' }, locale: normalizeFileLocale(typeof getLocale === 'function' ? getLocale() : (locale ?? documentFileLocale())), searchOpen: false, searchText: '', filter: '', visibleEntries: [] };
-  const listeners = new Set(); let generation = 0; let treeGeneration = 0; let active = true; let disposed = false; let filterTimer = null;
-  const expanded = new Set(['/']); const loaded = new Set(); const loading = new Set();
-  const ancestorLinks = new Map(); const listedLinks = new Map();
-  // Only committed SFTP listings enter this pane’s history, never a stale response or a refresh.
-  let history = [], historyIndex = -1;
-  function visitHistory(index) {
-    if (!history[index] || state.status === 'loading') return Promise.resolve(false);
-    return navigate(history[index], { historyIndex: index });
-  }
-  const visibleEntriesOf = snapshot => sortRemoteEntries(filterRemoteEntries((snapshot.data && snapshot.data.entries) || [], snapshot.filter), snapshot.sort, snapshot.locale);
-  const cancelFilterTimer = () => { if (filterTimer !== null) { timerApi.clearTimeout(filterTimer); filterTimer = null; } };
-  const childrenOf = parent => { const set = new Set([...(ancestorLinks.get(parent) || []), ...(listedLinks.get(parent) || [])]); return Array.from(set).sort((a, b) => a.localeCompare(b)); };
-  function addLink(map, parent, child) { if (!map.has(parent)) map.set(parent, new Set()); map.get(parent).add(child); }
-  function addAncestorChain(path) { if (!path || path === '/') return; const parent = remoteParent(path); addLink(ancestorLinks, parent, path); expanded.add(parent); addAncestorChain(parent); }
-  function expandAncestors(path) { let cursor = path; while (cursor && cursor !== '/') { expanded.add(remoteParent(cursor)); cursor = remoteParent(cursor); } expanded.add('/'); }
-  function buildTreeItems() {
-    const items = []; const visit = (path, depth) => {
-      const childs = childrenOf(path); const isExpanded = expanded.has(path); const isLoading = loading.has(path); const canExpand = childs.length > 0 || !loaded.has(path);
-      items.push({ path, label: path === '/' ? '/' : path.slice(path.lastIndexOf('/') + 1), depth, expanded: isExpanded, loading: isLoading, canExpand, current: path === state.path });
-      if (isExpanded) for (const child of childs) visit(child, depth + 1);
-    }; visit('/', 0); return items;
-  }
-  const publish = patch => {
-    if (disposed) return;
-    const previous = state;
-    state = { ...state, ...patch };
-    state.canBack = historyIndex > 0 || (historyIndex >= 0 && state.status === 'error');
-    state.canForward = historyIndex + 1 < history.length;
-    state.treeItems = buildTreeItems(); state.treeLoading = Array.from(loading);
-    // Selection and draft input do not change the ordered rows. A new listing always does.
-    if (state.data !== previous.data || state.sort !== previous.sort || state.locale !== previous.locale || state.filter !== previous.filter) {
-      state.visibleEntries = visibleEntriesOf(state);
-    }
-    for (const listener of listeners) { try { listener(state); } catch {} }
-  };
-  const applyListing = (canonical, entries, keepExpansion = false) => {
-    if (!keepExpansion) { addAncestorChain(canonical); expandAncestors(canonical); }
-    loaded.add(canonical);
-    const childLinks = new Set();
-    for (const entry of entries || []) if (entry?.type === 'directory') {
-      const child = joinRemotePath(canonical, entry.name);
-      childLinks.add(child);
-      if (!keepExpansion) { addAncestorChain(child); expanded.add(canonical); }
-    }
-    listedLinks.set(canonical, childLinks);
-  };
-  function commitFilter(query, extra = {}) {
-    const matching = new Set(filterRemoteEntries((state.data && state.data.entries) || [], query).map(entry => entry.name));
-    const selectedNames = state.selectedNames.filter(name => matching.has(name));
-    const activeName = state.activeName && matching.has(state.activeName) ? state.activeName : null;
-    publish({ ...extra, filter: query, selectedNames, activeName });
-  }
-  async function navigate(target, options = {}) {
-    if (!active || disposed) return false; const preserveSearch = options.preserveSearch === true; const preserveSelection = options.preserveSelection === true; const revealName = options.revealName === undefined || options.revealName === null ? null : String(options.revealName);
-    const raw = target === undefined || target === null ? '' : String(target);
-    let requestPath = raw; let resolved = state.path || '';
-    try {
-      if (raw === '' && !state.path) { requestPath = ''; resolved = ''; }
-      else if (raw === '' && state.path) requestPath = state.path;
-      else if (raw === '' || state.path) { resolved = resolveRemotePath(raw, state.path || '/'); requestPath = resolved; }
-      if (requestPath.startsWith('/')) { requestPath = resolveRemotePath(requestPath, '/'); resolved = requestPath; }
-    } catch (error) {
-      generation += 1; const patch = { status: 'error', data: null, error: { code: error.code || 'INVALID_PATH', message: error.message }, inputPath: raw };
-      if (!preserveSelection) { patch.selectedNames = []; patch.activeName = null; }
-      if (!preserveSearch) { cancelFilterTimer(); Object.assign(patch, { searchOpen: false, searchText: '', filter: '' }); }
-      publish(patch); return false;
-    }
-    if (!preserveSearch) cancelFilterTimer();
-    const token = ++generation; const patch = { status: 'loading', path: resolved, inputPath: requestPath || raw, data: null, error: null };
-    if (!preserveSelection) { patch.selectedNames = []; patch.activeName = null; }
-    if (!preserveSearch) Object.assign(patch, { searchOpen: false, searchText: '', filter: '' });
-    const background = options.background === true;
-    if (!background) publish({ ...patch, visit: state.visit + 1 });
-    try {
-      const res = await api('/files/list?sessionId=' + encodeURIComponent(sessionId) + '&path=' + encodeURIComponent(requestPath));
-      if (token !== generation || !active || disposed) return false; const canonical = res && res.path || resolved || '/'; const entries = Array.isArray(res && res.entries) ? res.entries : [];
-      if (background && canonical !== state.path) return false;
-      applyListing(canonical, entries, background);
-      if (history[options.historyIndex] === canonical) historyIndex = options.historyIndex;
-      else if (canonical !== history[historyIndex]) {
-        history.splice(historyIndex + 1, history.length, canonical);
-        if (history.length > 100) history.shift();
-        historyIndex = history.length - 1;
-      }
-      let selectedNames = []; let activeName = null;
-      if (revealName !== null || preserveSelection) {
-        const visibleNames = new Set(filterRemoteEntries(entries, state.filter).map(entry => entry.name));
-        if (revealName !== null) { if (visibleNames.has(revealName)) { selectedNames = [revealName]; activeName = revealName; } }
-        else { selectedNames = state.selectedNames.filter(name => visibleNames.has(name)); activeName = state.activeName && visibleNames.has(state.activeName) ? state.activeName : (selectedNames[0] || null); }
-      }
-      publish({ status: 'ready', path: canonical, inputPath: background ? state.inputPath : canonical, data: { ...(res || {}), path: canonical, entries }, error: null, selectedNames, activeName }); return true;
-    } catch (error) {
-      if (background || token !== generation || !active || disposed) return false; publish({ status: 'error', path: resolved, inputPath: requestPath || raw, data: null, error: { code: error && error.code || 'REQUEST_FAILED', message: (error && error.message) || String(error) }, selectedNames: [], activeName: null }); return false;
-    }
-  }
-  async function loadTreeDirectory(path) {
-    if (!active || disposed || loaded.has(path) || loading.has(path)) return; const token = treeGeneration; loading.add(path); publish({});
-    try {
-      const res = await api('/files/list?sessionId=' + encodeURIComponent(sessionId) + '&path=' + encodeURIComponent(path));
-      if (token !== treeGeneration || !active || disposed) return; const canonical = res && res.path || path; applyListing(path, res && res.entries || []); if (canonical !== path) { loaded.add(path); listedLinks.set(path, new Set((res && res.entries || []).filter(entry => entry.type === 'directory').map(entry => joinRemotePath(path, entry.name)))); }
-    } catch { /* The right pane reports navigation errors; a failed tree expansion is retryable. */ }
-    finally { loading.delete(path); if (active && !disposed) publish({}); }
-  }
-  function toggleTree(path) {
-    if (!active) return; if (expanded.has(path)) { expanded.delete(path); publish({}); } else { expanded.add(path); publish({}); if (!loaded.has(path)) loadTreeDirectory(path); }
-  }
-  function toggleSort(key) { if (!active || disposed) return; const sort = nextFileSort(state.sort, key); if (sort === state.sort || (sort.key === state.sort.key && sort.dir === state.sort.dir)) return; publish({ sort }); }
-  function setLocale(value) { if (!active || disposed) return; const next = normalizeFileLocale(value); if (next !== state.locale) publish({ locale: next }); }
-  function openSearch() { if (!active || disposed || state.searchOpen) return; publish({ searchOpen: true }); }
-  function closeSearch() { if (!active || disposed) return; cancelFilterTimer(); commitFilter('', { searchOpen: false, searchText: '' }); }
-  function submitSearch() { if (!active || disposed) return; cancelFilterTimer(); commitFilter(state.searchText); }
-  function setSearchText(value) {
-    if (!active || disposed) return; const text = String(value ?? ''); cancelFilterTimer();
-    if (text === '') { commitFilter('', { searchOpen: true, searchText: '' }); return; }
-    publish(state.searchOpen ? { searchText: text } : { searchOpen: true, searchText: text });
-    filterTimer = timerApi.setTimeout(() => { filterTimer = null; if (active && !disposed) commitFilter(state.searchText); }, debounceMs);
-  }
-  function blurSearch() { if (active && !disposed && state.searchOpen && state.searchText === '') closeSearch(); }
-  function refresh() { return navigate(state.path || '', { preserveSearch: true, preserveSelection: true }); }
-  // The editor can outlive the files pane. Consume each confirmed change once per
-  // controller, not once per poll or mount. Re-list rather than replaying an old
-  // receipt over a more recent change from another client.
-  const editorReceipts = new Map();
-  async function afterEditorSync(sessions) {
-    if (!active || disposed || state.status !== 'ready') return;
-    const ids = new Set(sessions.map(session => session?.id));
-    for (const id of editorReceipts.keys()) if (!ids.has(id)) editorReceipts.delete(id);
-    let changed = false;
-    for (const session of sessions) {
-      const path = session?.resolvedLinkTarget || session?.remotePath;
-      if (!path || !session.id || remoteParent(path) !== state.path) continue;
-      const upload = session.lastUpload?.verified === true ? session.lastUpload : null;
-      if (!upload && !session.reloadedAt) continue;
-      const receipt = JSON.stringify([upload?.at, upload?.sha256, session.reloadedAt]);
-      if (editorReceipts.get(session.id) === receipt) continue;
-      editorReceipts.set(session.id, receipt);
-      const name = path.slice(path.lastIndexOf('/') + 1);
-      const entry = state.data.entries.find(item => item.name === name);
-      const baseline = session.baseline;
-      if (!matchesBaseline(entry, baseline)) changed = true;
-    }
-    if (!changed) return;
-    // Retry a transient list failure once, never a superseded request or the upload itself.
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const refreshListing = navigate(state.path, { preserveSearch: true, preserveSelection: true, background: true });
-      const token = generation;
-      if (await refreshListing) return true;
-      if (token !== generation) return;
-    }
-    return false;
-  }
-  function up() { return navigate(remoteParent(state.path || '/')); }
-  async function applyMutationResult(name) {
-    if (!active || disposed) return false; const target = name === undefined || name === null ? '' : String(name); if (!target) return false;
-    const currentQuery = state.searchOpen ? state.searchText : state.filter; const clearsFilter = currentQuery !== '' && !remoteNameMatches(target, currentQuery);
-    if (clearsFilter) cancelFilterTimer();
-    else if (state.searchOpen && state.searchText !== state.filter) { cancelFilterTimer(); commitFilter(state.searchText); }
-    const before = state.path; await navigate(before, { preserveSearch: !clearsFilter, preserveSelection: false, revealName: target });
-    return Boolean(active && !disposed && state.status === 'ready' && state.path === before && state.selectedNames.includes(target));
-  }
-  function rewriteTreePaths(oldPath, newPath) {
-    const rewrite = value => value === oldPath ? newPath : value.startsWith(oldPath + '/') ? newPath + value.slice(oldPath.length) : value;
-    history = history.map(rewrite);
-    const rewriteSet = set => { const next = new Set(); for (const value of set) next.add(rewrite(value)); set.clear(); for (const value of next) set.add(value); };
-    const rewriteLinks = map => {
-      const next = new Map();
-      for (const [key, children] of map) {
-        const nextKey = rewrite(key); if (!next.has(nextKey)) next.set(nextKey, new Set());
-        const target = next.get(nextKey); for (const child of children) target.add(rewrite(child));
-      }
-      map.clear(); for (const [key, children] of next) map.set(key, children);
-    };
-    for (const set of [expanded, loaded, loading]) rewriteSet(set);
-    rewriteLinks(ancestorLinks); rewriteLinks(listedLinks); addAncestorChain(newPath);
-  }
-  async function reloadTreeDirectory(targetPath) {
-    if (!active || disposed || !targetPath) return false;
-    const token = treeGeneration; loading.add(targetPath); publish({});
-    try {
-      const res = await api('/files/list?sessionId=' + encodeURIComponent(sessionId) + '&path=' + encodeURIComponent(targetPath));
-      if (token !== treeGeneration || !active || disposed) return false;
-      const canonical = res && res.path || targetPath; const entries = Array.isArray(res && res.entries) ? res.entries : [];
-      applyListing(canonical, entries);
-      if (canonical !== targetPath) { loaded.add(targetPath); listedLinks.set(targetPath, new Set(entries.filter(entry => entry.type === 'directory').map(entry => joinRemotePath(targetPath, entry.name)))); }
-      return true;
-    } catch { return false; }
-    finally { loading.delete(targetPath); if (active && !disposed) publish({}); }
-  }
-  async function afterCreate({ dir, name } = {}) {
-    if (!active || disposed) return false;
-    const target = name === undefined || name === null ? '' : String(name); if (!target) return false;
-    const parent = String(dir || state.path || '/');
-    if (parent === state.path) return applyMutationResult(target);
-    if (loaded.has(parent)) await reloadTreeDirectory(parent);
-    return Boolean(active && !disposed);
-  }
-  async function afterUpload({ dir, roots = [] } = {}) {
-    if (!active || disposed) return false;
-    const target = String(dir || state.path || '/');
-    const names = Array.from(new Set((Array.isArray(roots) ? roots : []).map(String).filter(name => name && !name.includes('/'))));
-    if (target === state.path) {
-      if (!names.length) return refresh();
-      if (state.searchOpen && state.searchText !== state.filter) await applyMutationResult(names[0]);
-      else await navigate(state.path, { preserveSearch: true, preserveSelection: false, revealName: names[0] });
-      if (!active || disposed || state.status !== 'ready') return false;
-      const visible = names.filter(name => state.visibleEntries.some(entry => entry.name === name));
-      if (!visible.length) { await applyMutationResult(names[0]); return state.selectedNames.length > 0; }
-      selectNames(visible, visible[0]); return true;
-    }
-    if (loaded.has(target)) await reloadTreeDirectory(target);
-    return Boolean(active && !disposed);
-  }
-  async function afterRename({ dir, oldName, newName } = {}) {
-    if (!active || disposed || !dir || !oldName || !newName) return false;
-    const parent = String(dir); const fromName = String(oldName); const toName = String(newName);
-    const oldPath = joinRemotePath(parent, fromName); const newPath = joinRemotePath(parent, toName);
-    const current = state.path || '/';
-    // Trust the current listing over cached ancestors. Tree-only parents may not have been listed yet.
-    const isDirectory = listedLinks.get(parent)?.has(oldPath) || (parent !== current && ancestorLinks.get(parent)?.has(oldPath));
-    if (oldPath !== newPath && isDirectory) rewriteTreePaths(oldPath, newPath);
-    if (current === oldPath || current.startsWith(oldPath + '/')) {
-      const next = current === oldPath ? newPath : newPath + current.slice(oldPath.length);
-      return navigate(next, { preserveSearch: true, preserveSelection: true });
-    }
-    if (parent === current) return applyMutationResult(toName);
-    if (loaded.has(parent)) return reloadTreeDirectory(parent);
-    return Boolean(active && !disposed);
-  }
-  async function afterDelete({ targets = [], result } = {}) {
-    if (!active || disposed) return false;
-    const removed = new Set(Array.isArray(result && result.deleted) ? result.deleted : []);
-    const keep = path => {
-      for (let dir = path; dir && dir !== '/'; dir = remoteParent(dir)) if (removed.has(dir)) return false;
-      return true;
-    };
-    historyIndex = history.slice(0, historyIndex + 1).filter(keep).length - 1;
-    history = history.filter(keep);
-    for (const target of removed) {
-      expanded.delete(target); loaded.delete(target); loading.delete(target);
-      for (const map of [ancestorLinks, listedLinks]) for (const key of Array.from(map.keys())) if (key === target || key.startsWith(target + '/')) map.delete(key);
-    }
-    for (const map of [ancestorLinks, listedLinks]) for (const children of map.values()) for (const target of removed) children.delete(target);
-    const current = state.path || '/'; let firstRemoved = null; let cursor = current;
-    while (cursor && cursor !== '/') { if (removed.has(cursor)) firstRemoved = cursor; cursor = remoteParent(cursor); }
-    if (firstRemoved) return navigate(remoteParent(firstRemoved));
-    return refresh();
-  }
-  function selectNames(names, activeName) {
-    if (!state.data) return; const valid = new Set(state.visibleEntries.map(entry => entry.name)); publish({ selectedNames: Array.from(new Set(names)).filter(name => valid.has(name)), activeName: activeName && valid.has(activeName) ? activeName : null });
-  }
-  function clickEntry(entry, { toggle = false, range = false } = {}) {
-    if (!state.data || !entry) return; const entries = state.visibleEntries; if (!entries.some(item => item.name === entry.name)) return; const names = state.selectedNames.slice(); const currentActive = state.activeName;
-    if (range && currentActive) { const a = entries.findIndex(item => item.name === currentActive), b = entries.findIndex(item => item.name === entry.name); if (a >= 0 && b >= 0) { const slice = entries.slice(Math.min(a, b), Math.max(a, b) + 1).map(item => item.name); return selectNames(toggle ? names.concat(slice) : slice, entry.name); } }
-    if (toggle) { const exists = names.includes(entry.name); return selectNames(exists ? names.filter(name => name !== entry.name) : names.concat(entry.name), entry.name); }
-    // A double click fires two click events before dblclick. Do not redraw the same selection twice.
-    if (currentActive === entry.name && names.length === 1 && names[0] === entry.name) return;
-    publish({ selectedNames: [entry.name], activeName: entry.name });
-  }
-  function keyboardMove(index, key, count) {
-    if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') return null; if (!count) return null;
-    if (key === 'Home') return 0; if (key === 'End') return count - 1; return Math.max(0, Math.min(count - 1, index + (key === 'ArrowDown' ? 1 : -1)));
-  }
-  function invalidate(reason) { if (!active && state.disconnected) return; active = false; cancelFilterTimer(); generation += 1; treeGeneration += 1; loading.clear(); publish({ status: 'error', data: null, selectedNames: [], activeName: null, inputPath: '', error: { code: 'NOT_CONNECTED', message: reason || t("SSH 连接已断开") }, disconnected: true, searchOpen: false, searchText: '', filter: '' }); }
-  function ensureLoaded() { if (active && state.status === 'idle') { const p = navigate(''); return p; } return Promise.resolve(); }
-  function dispose() { cancelFilterTimer(); disposed = true; active = false; generation += 1; treeGeneration += 1; listeners.clear(); CONTROLLERS.delete(controllerKey || sessionId); }
-    const controller = {
-    getSnapshot: () => state, subscribe(listener) { listeners.add(listener); listener(state); return () => listeners.delete(listener); },
-    back: () => visitHistory(state.status === 'error' ? historyIndex : historyIndex - 1),
-    forward: () => visitHistory(historyIndex + 1),
-    ensureLoaded, navigate, refresh, afterEditorSync, up, toggleTree, toggleSort, setLocale, openSearch, closeSearch, submitSearch, setSearchText, blurSearch, applyMutationResult, afterCreate, afterUpload, afterRename, afterDelete, clickEntry, keyboardMove, selectNames, setInput(value) { if (active) publish({ inputPath: String(value ?? '') }); }, invalidate, dispose,
-    visibleEntries() { return state.visibleEntries.slice(); },
-    selectedEntries() { const selected = new Set(state.selectedNames); return state.visibleEntries.filter(entry => selected.has(entry.name)); },
-  }; return controller;
-}
 function errorText(error) { return (error && error.message) || String(error); }
 
 // Keep local UI messages rerenderable without remounting dialogs or losing drafts.
@@ -804,12 +82,22 @@ function AddressBar({ h, R, controller, snapshot, breadcrumb }) {
     h('button', { type: 'button', className: 'sd-address-edit', 'aria-label': t("编辑远端路径"), title: t("编辑远端路径"), onClick: beginEdit }, fileGlyph(h, 'edit')));
 }
 
-function DirectoryTree({ h, controller, snapshot, onTreeContextMenu, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop }) {
+function DirectoryTree({ h, R, controller, snapshot, showProgress, intent, onTreeContextMenu, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop }) {
+  const ref = R.useRef(null);
+  const rows = useRowWindow(R, ref, snapshot.treeItems.length, TREE_HEIGHT);
+  const current = R.useMemo(() => snapshot.treeItems.findIndex(item => item.current), [snapshot.treeItems]);
+  R.useLayoutEffect(() => { if (rows.virtual) rows.reveal(current); }, [current, snapshot.path]);
   return h('aside', { className: 'xd-dir-pane', 'aria-label': t("远端目录树") }, h('div', { className: 'xd-dir-head' }, h('strong', null, t("目录")), h('span', { className: 'xd-dim' }, ' / ')),
-    h('ul', { className: 'xd-tree', role: 'tree', 'aria-label': t("远端目录树") }, snapshot.treeItems.map(item => h('li', { key: item.path, role: 'treeitem', tabIndex: -1, 'aria-level': item.depth + 1, 'aria-expanded': item.expanded, 'aria-selected': item.current, className: 'xd-tree-row' + (item.current ? ' current' : '') + (dragTarget === item.path ? ' xd-drop-target' : ''), 'data-tree-path': item.path, 'data-drop-target': dragTarget === item.path ? 'true' : undefined, style: { paddingLeft: (5 + item.depth * 13) + 'px' }, onContextMenu: event => onTreeContextMenu && onTreeContextMenu(event, item), onDragOver: event => onTreeDragOver && onTreeDragOver(event, item), onDragLeave: event => onTreeDragLeave && onTreeDragLeave(event, item), onDrop: event => onTreeDrop && onTreeDrop(event, item) },
+    h('ul', { ref, onScroll: rows.onScroll, className: 'xd-tree', role: 'tree', 'aria-label': t("远端目录树") }, rows.render(index => {
+      const item = snapshot.treeItems[index];
+      return h('li', { key: item.path,
+        onMouseEnter: event => intent.schedule(event, item.path), onMouseLeave: intent.cancel,
+        onFocus: event => intent.schedule(event, item.path), onBlur: intent.cancel,
+        role: 'treeitem', tabIndex: -1, 'aria-level': item.depth + 1, 'aria-expanded': item.expanded, 'aria-selected': item.current, className: 'xd-tree-row' + (item.current ? ' current' : '') + (dragTarget === item.path ? ' xd-drop-target' : ''), 'data-tree-path': item.path, 'data-drop-target': dragTarget === item.path ? 'true' : undefined, style: { paddingLeft: (5 + item.depth * 13) + 'px' }, onContextMenu: event => onTreeContextMenu && onTreeContextMenu(event, item), onDragOver: event => onTreeDragOver && onTreeDragOver(event, item), onDragLeave: event => onTreeDragLeave && onTreeDragLeave(event, item), onDrop: event => onTreeDrop && onTreeDrop(event, item) },
       h('button', { type: 'button', className: 'xd-tree-toggle', 'aria-label': item.expanded ? t("折叠目录 {0}", item.path) : t("展开目录 {0}", item.path), disabled: !item.canExpand && !item.loading, title: item.loading ? t("正在读取…") : item.expanded ? t("折叠") : t("展开"), onClick: () => controller.toggleTree(item.path) }, item.loading ? '…' : item.canExpand ? (item.expanded ? '▾' : '▸') : '·'),
-      h('button', { type: 'button', className: 'xd-tree-name', title: item.path, 'aria-current': item.current ? 'location' : undefined, onClick: () => controller.navigate(item.path) }, item.label)))),
-    snapshot.status === 'ready' ? null : h('div', { className: 'xd-tree-status xd-dim', role: 'status' }, snapshot.status === 'loading' ? t("正在同步目录树…") : t("目录树仅显示已验证的目录。")));
+      h('button', { type: 'button', className: 'xd-tree-name', title: item.path, 'aria-current': item.current ? 'location' : undefined, onClick: () => controller.navigate(item.path) }, item.label));
+    }, (start, height) => h('li', { key: 'gap:' + start, 'aria-hidden': true, role: 'presentation', style: { height } }))),
+    snapshot.status === 'ready' || (!showProgress && !snapshot.error) ? null : h('div', { className: 'xd-tree-status xd-dim', role: 'status' }, snapshot.status === 'loading' ? t("正在同步目录树…") : t("目录树仅显示已验证的目录。")));
 }
 
 function formatFileMtime(value) {
@@ -879,7 +167,9 @@ function EntryDialog({ h, R, dialog, entries, currentPath, api, sessionId, contr
     return '';
   }
   async function submit(event) {
-    event.preventDefault(); if (busy) return; const name = value; const invalid = validate(name);
+    event.preventDefault(); if (busy) return;
+    if (!canAct(dialog.origin, controller.getSnapshot())) { onClose(); return; }
+    const name = value; const invalid = validate(name);
     if (invalid) { setError(() => validate(name)); inputRef.current?.focus(); return; }
     setError(null); setBusy(true);
     let result;
@@ -904,7 +194,7 @@ function EntryDialog({ h, R, dialog, entries, currentPath, api, sessionId, contr
           h('label', { className: 'sd-field xd-dialog-field' }, t("名称"), h('input', { ref: inputRef, className: 'sd-input', 'aria-label': t("名称"), value, autoComplete: 'off', spellCheck: false, 'aria-invalid': Boolean(error), 'aria-describedby': error ? 'xd-entry-dialog-error' : 'xd-entry-dialog-hint', onChange: event => setValue(event.target.value), disabled: busy })),
           error ? h('div', { id: 'xd-entry-dialog-error', className: 'xd-error-inline xd-dialog-error', role: 'alert' }, error) : null,
           h('p', { id: 'xd-entry-dialog-hint', className: 'xd-dialog-hint' }, rename ? t("Esc 取消；名称不合法或与同目录现有项目重名时不会发送请求。") : t("Esc 取消；名称不能包含 / 或 \\，且不会覆盖同名项目。"))),
-        h('footer', { className: 'sd-dialog-foot xd-dialog-actions' }, h('button', { type: 'button', className: 'sd-btn ghost', onClick: requestClose, disabled: busy }, t("取消")), h('button', { type: 'submit', className: 'sd-btn primary xd-dialog-submit', disabled: busy }, busy ? t("处理中…") : actionLabel)))));
+        h('footer', { className: 'sd-dialog-foot xd-dialog-actions' }, h('button', { type: 'button', className: 'sd-btn ghost', onClick: requestClose, disabled: busy }, t("取消")), h('button', { type: 'submit', className: 'sd-btn primary xd-dialog-submit', disabled: busy || !canAct(dialog.origin, controller.getSnapshot()) }, busy ? t("处理中…") : actionLabel)))));
 }
 
 function deleteResultNotice(job, task) {
@@ -944,7 +234,9 @@ function DeleteDialog({ h, R, job, api, sessionId, controller, pollMs = 70, onCl
     }
   }
   async function start() {
-    if (phase !== 'confirm') return; setError(null); setPhase('running'); let created;
+    if (phase !== 'confirm') return;
+    if (!canAct(job.origin, controller.getSnapshot())) { onClose(null); return; }
+    setError(null); setPhase('running'); let created;
     try { created = await api('/files/delete', { method: 'POST', body: { sessionId, dir: job.dir, names: job.names } }); }
     catch (err) { if (!mounted.current) return; setPhase('confirm'); setError(() => t("删除请求未被服务器接受：{0}", errorText(err))); return; }
     if (!mounted.current) return; const initial = created && created.task;
@@ -972,7 +264,7 @@ function DeleteDialog({ h, R, job, api, sessionId, controller, pollMs = 70, onCl
         job.includesDirectory ? null : h('p', { className: 'xd-dialog-danger' }, t("所选项目删除后不可恢复。")),
         h('p', { className: 'xd-dialog-hint' }, t("此时尚未发送删除请求。取消不会删除任何内容。")),
         error ? h('div', { className: 'xd-error-inline xd-dialog-error', role: 'alert' }, error) : null),
-      h('footer', { className: 'sd-dialog-foot xd-dialog-actions' }, h('button', { type: 'button', className: 'sd-btn ghost', autoFocus: true, onClick: () => onClose(null) }, t("取消")), h('button', { type: 'button', className: 'sd-btn danger xd-delete-confirm', disabled: false, onClick: start }, t("删除"))));
+      h('footer', { className: 'sd-dialog-foot xd-dialog-actions' }, h('button', { type: 'button', className: 'sd-btn ghost', autoFocus: true, onClick: () => onClose(null) }, t("取消")), h('button', { type: 'button', className: 'sd-btn danger xd-delete-confirm', disabled: !canAct(job.origin, controller.getSnapshot()), onClick: start }, t("删除"))));
   } else if (phase === 'running') {
     body = h(R.Fragment, null,
       h('div', { className: 'sd-dialog-body xd-file-dialog-body', 'aria-busy': 'true' },
@@ -1348,6 +640,102 @@ export function LocalDirectoryPicker({ h, R, api, initialPath, onCancel, onSelec
       h('footer', { className: 'sd-dialog-foot xd-dialog-actions' }, h('button', { type: 'button', className: 'sd-btn ghost xd-directory-cancel', onClick: drop }, t("取消")), h('button', { type: 'button', className: 'sd-btn primary xd-directory-confirm', disabled: !canChoose, onClick: choose }, t("选择此目录")))));
 }
 
+function FileRow({ h, entry, index, tabIndex, selected, editorSession, highlighted, sessionId, locale, handlers, intent, directory }) {
+  const broken = entry.broken === true;
+  return h('tr', { tabIndex, 'aria-rowindex': index + 2, 'data-file-name': entry.name, 'data-file-index': index,
+    'data-file-type': entry.type || 'file', 'data-broken': broken || undefined, 'aria-busy': entry.pending || undefined,
+    'data-editor-state': editorSession?.state, 'data-editor-sync-state': editorSyncState(editorSession), 'aria-selected': selected,
+    className: (selected ? 'xd-selected' : '') + (broken ? ' xd-broken' : '') + (editorSession ? ' xd-editing' : ''),
+    onMouseEnter: event => intent.schedule(event, directory), onMouseLeave: intent.cancel,
+    onFocus: event => intent.schedule(event, directory), onBlur: intent.cancel,
+    onClick: event => handlers.current.click(event, entry),
+    onDoubleClick: () => handlers.current.enter(entry),
+    onContextMenu: event => handlers.current.menu(event, entry),
+    onKeyDown: event => handlers.current.key(event, entry, index),
+  },
+  h('td', null, h('button', { type: 'button', className: 'xd-filename', 'data-file-icon': fileIconKind(entry.name, entry.type, broken),
+    tabIndex: -1, title: entry.name + (broken ? t('（失效链接）') : entry.linkTarget ? ' → ' + entry.linkTarget : '') }, entry.name, entry.linkTarget ? ' → ' + entry.linkTarget : ''),
+    editorSession ? h('span', { className: 'xd-editor-mark', 'data-editor-state': editorSession.state, 'data-editor-sync-state': editorSyncState(editorSession),
+      'data-local-missing': editorSession.localMissing || undefined, 'data-editor-session': editorSession.id,
+      title: t("外部编辑状态：{0} · {1} · {2}", externalEditorStateLabel(editorSession), editorSession.hostId || sessionId, editorSession.remotePath),
+    }, editorStatusIcon(h, editorSession), t("外部编辑 · ") + (editorCleanupPending(editorSession) && !editorSession.localMissing ? t("待清理") : externalEditorStateLabel(editorSession)),
+    editorSession.hostId ? h('span', { className: 'sd-sr-only' }, t("，连接 {0}，远端路径 {1}", editorSession.hostId, editorSession.remotePath)) : null) : null),
+  h('td', { className: 'xd-file-size' }, entry.type === 'directory' || broken || entry.pending ? '—' : fmtBytes(entry.size)),
+  h('td', { className: 'xd-file-type' }, entry.pending ? t('正在读取…') : fileTypeLabel(entry, locale)),
+  h('td', { className: 'xd-file-mtime' + (highlighted ? ' xd-mtime-updated' : ''),
+    'aria-label': highlighted ? t('{0}，本次外部编辑已同步', formatFileMtime(entry.mtime)) : undefined,
+    title: entry.mtime ? String(entry.mtime) : undefined }, formatFileMtime(entry.mtime)),
+  h('td', { className: 'xd-file-perms' }, entry.permissions || '—'));
+}
+
+function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, openTableMenu }) {
+  const { visibleEntries, selectedNames, activeName, path, visit, filter, sort } = snapshot;
+  const active = snapshot.activeIndex ?? (activeName ? visibleEntries.findIndex(item => item.name === activeName) : -1);
+  const names = R.useMemo(() => new Set(selectedNames), [selectedNames]);
+  const Row = R.useMemo(() => R.memo?.(FileRow) || FileRow, [R]);
+  const pendingFocus = R.useRef(null);
+  const initialMount = R.useRef(true);
+  const handlers = R.useRef(null);
+  const rows = useRowWindow(R, wrapRef, visibleEntries.length, FILE_HEIGHT, {
+    owner: controller, path: JSON.stringify([path, filter]), pinned: active, partial: snapshot.partial,
+  });
+  const focusIndex = active < 0 ? rows.first : active;
+  const current = () => !frozen && currentListing(snapshot, controller.getSnapshot());
+  const enter = entry => {
+    if (!entry.pending && entry.type === 'directory' && current()) controller.navigate(joinRemotePath(path, entry.name));
+  };
+  const onRowKeyDown = (event, entry, index) => {
+    if (!current()) return;
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault(); event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect();
+      openTableMenu({ preventDefault() {}, stopPropagation() {}, clientX: rect.left + 8, clientY: rect.bottom, currentTarget: event.currentTarget }, entry); return;
+    }
+    const next = controller.keyboardMove(index, event.key, visibleEntries.length);
+    if (next !== null) {
+      event.preventDefault();
+      const nextEntry = visibleEntries[next];
+      pendingFocus.current = nextEntry.name;
+      controller.selectNames([nextEntry.name], nextEntry.name);
+      return;
+    }
+    if (event.key === ' ' || event.key === 'Spacebar') { event.preventDefault(); controller.clickEntry(entry, { toggle: true }); return; }
+    if (event.key === 'Enter') { event.preventDefault(); if (entry.type === 'directory') enter(entry); else controller.clickEntry(entry); }
+  };
+  // Keep callbacks fresh without invalidating all memoized cells on selection changes.
+  R.useLayoutEffect(() => {
+    handlers.current = {
+      click(event, entry) { if (current()) controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }); },
+      enter, menu: openTableMenu, key: onRowKeyDown,
+    };
+  });
+  R.useLayoutEffect(() => {
+    if (frozen) return;
+    // Returning to a pane restores its viewport even if the user scrolled away from the selection.
+    if (!initialMount.current || !rows.hasPosition) rows.reveal(active);
+    initialMount.current = false;
+    if (pendingFocus.current && pendingFocus.current === activeName) {
+      wrapRef.current?.querySelector('tr[data-file-index="' + active + '"]')?.focus({ preventScroll: true });
+    }
+    pendingFocus.current = null;
+  }, [path, visit, active, activeName, filter, sort?.key, sort?.dir]);
+  const sortState = snapshot.sort || { key: 'name', dir: 'asc' }; const sortDir = sortState.dir === 'desc' ? 'desc' : 'asc';
+  return h('div', { ref: wrapRef, className: 'xd-tablewrap xd-files-tablewrap', 'data-virtual': rows.virtual || undefined,
+    inert: frozen || undefined, 'aria-hidden': frozen || undefined, onScroll: rows.onScroll, onKeyDown: onTableKeyDown },
+    h('table', { className: 'xd-table xd-files-table', 'aria-label': t('远端目录内容'), 'aria-multiselectable': 'true', 'aria-rowcount': visibleEntries.length + 1 },
+      h('thead', null, h('tr', null, fileSortHeaders().map(([key, label]) => { const active = sortState.key === key; const nextDirection = active && sortDir === 'asc' ? t("降序") : t("升序"); return h('th', { key, scope: 'col', className: 'xd-sort-col xd-sort-col-' + key, 'aria-sort': active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none' },
+        h('button', { type: 'button', className: 'xd-sort-button' + (active ? ' active' : ''), 'data-sort-key': key, 'aria-label': active ? t("按{0}排序（当前{1}，点击切换为{2}）", label, sortDir === 'asc' ? t("升序") : t("降序"), nextDirection) : t("按{0}排序，点击升序", label), title: t("按{0}排序，点击切换为{1}", label, nextDirection), onClick: () => current() && controller.toggleSort(key) }, h('span', { className: 'xd-sort-label' }, label), active ? h('span', { className: 'xd-sort-arrow', 'aria-hidden': 'true' }, sortDir === 'asc' ? '↑' : '↓') : null)); }))),
+      h('tbody', null, rows.render(index => {
+        const entry = visibleEntries[index];
+        const absolute = joinRemotePath(path, entry.name);
+        const session = editorByPath.get(absolute);
+        const editorSession = showEditorInFiles(session) ? session : null;
+        return h(Row, { key: absolute, h, entry, index, intent,
+          directory: !frozen && !entry.pending && entry.type === 'directory' ? absolute : null, tabIndex: index === focusIndex ? 0 : -1, selected: names.has(entry.name),
+          editorSession, highlighted: !editorSession && matchesBaseline(entry, highlights.get(absolute)), sessionId, locale: snapshot.locale, handlers });
+      }, (start, height) => h('tr', { key: 'gap:' + start, className: 'xd-row-gap', 'aria-hidden': true },
+        h('td', { colSpan: 5, style: { height } }))))));
+}
+
 export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName = '', paneKey = 'primary', paneCwd = '' }) {
   const controller = getFileBrowserController(api, sessionId, paneKey);
   const preferCrumbs = settings?.['general.addressBarStyle'] !== 'path';
@@ -1384,10 +772,11 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
   const highlights = editorTimeHighlights(editor.sessions, editor.initial, snapshot.path);
   R.useEffect(() => {
     if (!editor.initial || snapshot.status !== 'ready') return;
+    if (snapshot.refreshing || snapshot.partial) return;
     controller?.afterEditorSync(editor.sessions).then(ok => {
       if (ok === false && mountedRef.current) notify?.(t("外部编辑已同步，但文件列表更新失败。请点击「刷新」核对修改时间。"), 'error');
     });
-  }, [controller, editor.initial, editor.sessions, snapshot.status, notify]);
+  }, [controller, editor.initial, editor.sessions, snapshot.status, snapshot.refreshing, snapshot.partial, notify]);
   R.useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   R.useEffect(() => {
     if (typeof document === 'undefined') return undefined;
@@ -1395,28 +784,11 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
     document.addEventListener('paste', onPaste); return () => document.removeEventListener('paste', onPaste);
   }, []);
   const menuSeqRef = R.useRef(0); const dialogSeqRef = R.useRef(0); const deleteSeqRef = R.useRef(0);
-  const wrapRef = R.useRef(null); const savedScrollRef = R.useRef({ path: null, top: 0 });
-  // Paint a screenful first. Keep the full sorted model for search, selection and keyboard navigation.
-  const [paintedVisit, setPaintedVisit] = R.useState(null);
-  const pendingFocus = R.useRef(null);
-  const firstRows = 64;
-  const deferRows = snapshot.status === 'ready' && snapshot.visibleEntries.length > firstRows &&
-    paintedVisit !== snapshot.visit && !snapshot.activeName &&
-    !(savedScrollRef.current.path === snapshot.path && savedScrollRef.current.top > 0);
-  R.useEffect(() => {
-    if (!deferRows) return undefined;
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => setPaintedVisit(snapshot.visit));
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [deferRows, snapshot.visit]);
-  R.useLayoutEffect(() => {
-    const target = pendingFocus.current;
-    pendingFocus.current = null;
-    if (target && target.visit === snapshot.visit && target.name === snapshot.activeName) {
-      wrapRef.current?.querySelector('tr[data-file-index="' + target.index + '"]')?.focus();
-    }
-  }, [snapshot.visit, snapshot.activeName]);
+  const wrapRef = R.useRef(null);
+  const pickerOrigin = R.useRef(null);
+  const { listing, loading, pending, showProgress } = useDirectoryDisplay(R, snapshot);
+  R.useLayoutEffect(() => { setMenu(null); setDragTarget(null); }, [snapshot.visit, snapshot.data, pending]);
+  const intent = useDirectoryIntent(R, controller, settings?.['transfer.prefetch'] !== false);
   const searchBoxRef = R.useRef(null); const searchInputRef = R.useRef(null); const searchButtonRef = R.useRef(null); const wasSearchOpenRef = R.useRef(false);
   R.useEffect(() => { if (!controller) return undefined; const unsubscribe = controller.subscribe(setSnapshot); const current = controller.getSnapshot(); if (current.status === 'idle') { const cwd = paneCwdRef.current; if (cwd) void controller.navigate(cwd); else controller.ensureLoaded(); } return unsubscribe; }, [controller]);
   R.useEffect(() => {
@@ -1438,19 +810,12 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
     const onPointerDown = event => { const box = searchBoxRef.current; if (box && box.contains(event.target)) return; controller.blurSearch(); };
     document.addEventListener('pointerdown', onPointerDown, true); return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, [controller, snapshot.searchOpen, snapshot.searchText]);
-  const revealActiveRow = () => {
-    const wrap = wrapRef.current; const activeName = snapshot.activeName; if (!wrap || !activeName) return;
-    const row = Array.from(wrap.querySelectorAll('tbody tr')).find(item => item.getAttribute('data-file-name') === activeName);
-    if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  };
-  R.useEffect(() => {
-    if (snapshot.status !== 'ready') return; const wrap = wrapRef.current; if (!wrap) return; const saved = savedScrollRef.current;
-    if (saved.path === snapshot.path && Number.isFinite(saved.top)) wrap.scrollTop = saved.top; revealActiveRow();
-  }, [snapshot.status, snapshot.filter]);
-  R.useEffect(() => { if (snapshot.status === 'ready') revealActiveRow(); }, [snapshot.sort && snapshot.sort.key, snapshot.sort && snapshot.sort.dir]);
+
   if (!controller) return h('div', { className: 'xd-tool xd-files' }, h('div', { className: 'sd-banner error', role: 'status' }, t("远端文件读取失败：缺少 SSH 会话")));
-  const loading = snapshot.status === 'loading' || snapshot.status === 'idle'; const errorInfo = snapshot.error ? fileBrowserErrorMessage(snapshot.error) : null; const entries = (snapshot.data && snapshot.data.entries) || []; const visibleEntries = snapshot.visibleEntries || [];
+  const errorInfo = snapshot.error ? fileBrowserErrorMessage(snapshot.error) : null; const entries = (snapshot.data && snapshot.data.entries) || []; const visibleEntries = snapshot.visibleEntries || [];
   const selectedEntries = controller.selectedEntries(); const selectedEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
+  const ready = canAct(snapshot) && !selectedEntries.some(entry => entry.pending);
+  const actionable = () => ready && canAct(snapshot, controller.getSnapshot());
   const canDownload = canDownloadSelection(selectedEntries);
   const clearSelection = () => {
     controller.selectNames([], snapshot.activeName);
@@ -1472,7 +837,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
   const cancelLocalUpload = () => { const op = uploadOpRef.current; if (!op || op.cancelRequested || op.phase === 'committing' || op.phase === 'accepted') return; op.cancelRequested = true; setCancelBusy(true); op.activity = { ...op.activity, phase: 'cancelling' }; if (mountedRef.current) setUploadActivity({ ...op.activity }); try { op.controller.abort(); } catch { /* the request may already have finished */ } };
   const cancelQueuedUpload = async () => { const id = (uploadOpRef.current && uploadOpRef.current.taskId) || (uploadProgress && uploadProgress.id); const current = uploadProgress; if (!id || !current || !['queued', 'running'].includes(current.state) || current.cancelRequested || cancelBusy) return; setCancelBusy(true); setUploadCancelError(null); try { await api('/transfers/cancel', { method: 'POST', body: { id } }); if (mountedRef.current) setUploadProgress(prev => prev && prev.id === id ? { ...prev, cancelRequested: true } : prev); } catch (err) { if (mountedRef.current) setUploadCancelError(() => t("取消请求未送达：{0}；任务可能仍在继续。", errorText(err))); } finally { if (mountedRef.current) setCancelBusy(false); } };
   const runStagedUpload = async (request, policy) => {
-    if (!request || !Array.isArray(request.files)) { releaseUpload(); return; }
+    if (!request || (request.origin && !canAct(request.origin, controller.getSnapshot())) || !Array.isArray(request.files)) { setConflictRequest(null); releaseUpload(); return; }
     const files = request.files, dir = request.dir, manifest = request.manifest; const roots = Array.from(new Set([...(request.roots || []), ...((request.source && request.source.roots) || [])]));
     const op = { controller: new AbortController(), cancelRequested: false, stageId: null, phase: 'creating', taskId: null, path: '', activity: { phase: 'creating', index: 0, total: files.length, path: '', sentBytes: 0, totalBytes: Number(request.source && request.source.totalBytes) || 0 } }; uploadOpRef.current = op;
     setConflictRequest(null); setUploadNotice(null); setUploadProgress(null); setUploadCancelError(null); setCancelBusy(false); setBusy('staging'); setUploadActivity({ ...op.activity });
@@ -1520,24 +885,31 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
     }
   };
   const beginUpload = async (targetDir, collect) => {
-    if (uploadRunRef.current) return; const now = controller.getSnapshot(); if (now.status !== 'ready' || !now.data || now.disconnected) return;
+    if (uploadRunRef.current || !actionable()) return;
+    const now = controller.getSnapshot();
     const dir = targetDir || now.data.path || '.'; uploadRunRef.current = true; let keepLock = false, handedOff = false; setBusy('reading'); setUploadNotice(null); setUploadProgress(null); setUploadCancelError(null); setUploadActivity(null);
     try {
       let source; try { source = await collect(); }
       catch (err) { if (err && (err.name === 'AbortError' || err.code === 'SOURCE_PICK_CANCELLED')) return; if (mountedRef.current) finishUploadIssue(() => ({ title: t("无法读取上传源"), text: errorText(err) })); return; }
-      if (!mountedRef.current || !source || !Array.isArray(source.manifest) || !source.manifest.length) return;
+      if (!mountedRef.current || !actionable() || !source || !Array.isArray(source.manifest) || !source.manifest.length) return;
       const manifest = source.manifest; if (mountedRef.current) setBusy('checking'); let preview;
       try { preview = await api('/transfers/conflicts', { method: 'POST', body: { sessionId, direction: 'upload', remoteDir: dir, manifest } }); }
       catch (err) { if (mountedRef.current) finishUploadIssue(() => ({ title: t("上传前检查失败"), text: t("未能读取当前目标以检查冲突：{0}。未发送任何暂存或写入请求，也未加入队列。", errorText(err)) })); return; }
-      if (!mountedRef.current) return; const conflicts = Array.from((preview && preview.conflicts) || []); const skipConfirmation = Boolean(settings && settings['transfer.confirmOverwrite'] === false);
-      if (preview && preview.hasConflicts && conflicts.length && !skipConfirmation) { setConflictRequest({ source, files: source.files, roots: source.roots, dir, manifest, conflicts, direction: 'upload' }); setBusy(''); keepLock = true; return; }
+      if (!mountedRef.current || !actionable()) return; const conflicts = Array.from((preview && preview.conflicts) || []); const skipConfirmation = Boolean(settings && settings['transfer.confirmOverwrite'] === false);
+      if (preview && preview.hasConflicts && conflicts.length && !skipConfirmation) { setConflictRequest({ origin: snapshot, source, files: source.files, roots: source.roots, dir, manifest, conflicts, direction: 'upload' }); setBusy(''); keepLock = true; return; }
       handedOff = true; await runStagedUpload({ source, files: source.files, roots: source.roots, dir, manifest }, skipConfirmation ? 'overwrite' : undefined);
     } finally { if (!keepLock && !handedOff) releaseUpload(); }
   };
   const cancelUploadDecision = () => { uploadRunRef.current = false; uploadOpRef.current = null; setConflictRequest(null); setBusy(''); setUploadActivity(null); setCancelBusy(false); notify(t("已取消上传：没有暂存或写入任何内容，也没有加入传输队列。"), ''); focusTransferAction(uploadButtonRef); };
-  const uploadFiles = fileList => { const selected = fileList; return beginUpload(null, () => collectSelectedFiles(selected)); };
-  const chooseUploadFiles = () => { if (!uploadUnavailable() && fileRef.current) fileRef.current.click(); };
-  const chooseUploadFolder = () => { if (uploadUnavailable()) return; if (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function') { void beginUpload(null, async () => { let handle; try { handle = await window.showDirectoryPicker({ mode: 'read' }); } catch (error) { if (error && error.name === 'AbortError') return null; throw error; } return collectDirectoryHandle(handle); }); } else if (folderRef.current) folderRef.current.click(); };
+  const uploadFiles = selected => {
+    const origin = pickerOrigin.current;
+    pickerOrigin.current = null;
+    if (origin && !canAct(origin, controller.getSnapshot())) { releaseUpload(); return; }
+    return beginUpload(null, () => collectSelectedFiles(selected));
+  };
+  const pickUpload = input => { if (input && !uploadUnavailable() && actionable()) { pickerOrigin.current = snapshot; input.click(); } };
+  const chooseUploadFiles = () => pickUpload(fileRef.current);
+  const chooseUploadFolder = () => { if (uploadUnavailable()) return; if (typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function') { void beginUpload(null, async () => { let handle; try { handle = await window.showDirectoryPicker({ mode: 'read' }); } catch (error) { if (error && error.name === 'AbortError') return null; throw error; } return collectDirectoryHandle(handle); }); } else pickUpload(folderRef.current); };
   const pasteUpload = targetDir => { if (uploadUnavailable()) return; const clipboard = typeof navigator !== 'undefined' && navigator.clipboard; if (!clipboard || typeof clipboard.read !== 'function') { finishUploadIssue(() => ({ title: t("无法读取剪贴板中的文件"), text: t("当前浏览器不提供读取剪贴板文件的接口。请复制文件后，在文件表按 Ctrl+V 或用上传按钮选择文件。") })); return; } return beginUpload(targetDir || null, async () => { let items; try { items = await clipboard.read(); } catch (cause) { throw Object.assign(new Error(t("浏览器未允许读取剪贴板文件（{0}）。请允许剪贴板访问，或复制文件后在文件表按 Ctrl+V。", errorText(cause))), { code: 'CLIPBOARD_READ_FAILED', cause }); } return collectClipboardItems(items); }); };
   const notifyDownloadProblem = (title, text) => { if (mountedRef.current) notify(t("{0}：{1}", title, text), 'error'); };
   const enqueueDownloadItems = async (items, destinationDir, policy) => {
@@ -1560,9 +932,9 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
         for (const conflict of Array.from((preview && preview.conflicts) || [])) conflicts.push(conflict);
       }
     } catch (err) { notifyDownloadProblem(t("下载前冲突检查失败"), errorText(err) + t("。未加入任何下载任务，未写入本机目标。")); return; }
-    if (!mountedRef.current) return;
+    if (!mountedRef.current || !actionable()) return;
     if (conflicts.length && (!settings || settings['transfer.confirmOverwrite'] !== false)) {
-      setDownloadConflicts({ items, destinationDir, conflicts, direction: 'download' }); return;
+      setDownloadConflicts({ origin: snapshot, items, destinationDir, conflicts, direction: 'download' }); return;
     }
     await enqueueDownloadItems(items, destinationDir, conflicts.length ? 'overwrite' : undefined);
   };
@@ -1570,25 +942,26 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
     if (downloadLockRef.current || !items.length) return; downloadLockRef.current = true; setDownloadBusy(true);
     try {
       const answer = await api('/transfers/preferences'); const preferences = (answer && answer.preferences) || {}; const directory = typeof preferences.directory === 'string' ? preferences.directory : '';
-      if (mode === 'choose' || preferences.askDownloadLocation) { if (mountedRef.current) setDownloadPicker({ items, initialPath: directory }); return; }
+      if (!mountedRef.current || !actionable()) return;
+      if (mode === 'choose' || preferences.askDownloadLocation) { if (mountedRef.current) setDownloadPicker({ origin: snapshot, items, initialPath: directory }); return; }
       if (!directory) throw Object.assign(new Error(t("服务器未解析默认下载目录")), { code: 'DOWNLOAD_DIRECTORY_UNAVAILABLE' });
       await queueDownloadItems(items, directory);
     } catch (err) { notifyDownloadProblem(t("无法开始下载"), errorText(err) + t("。未加入下载队列。")); }
     finally { downloadLockRef.current = false; if (mountedRef.current) setDownloadBusy(false); }
   };
   const downloadSelected = (mode = 'standard') => {
-    if (downloadBusy || downloadPicker || downloadConflicts) return; const now = controller.getSnapshot(); if (now.status !== 'ready' || !now.data || now.disconnected) return;
+    if (downloadBusy || downloadPicker || downloadConflicts || !actionable()) return;
     const entries = controller.selectedEntries(); if (!canDownloadSelection(entries)) return;
     const dir = currentDir(); const items = entries.map(entry => ({ name: entry.name, type: entry.type || 'file', remotePath: joinRemotePath(dir, entry.name) })); void startDownload(items, mode);
   };
   const downloadDirectoryFromTree = (path, mode) => { if (!path || path === '/' || downloadBusy || downloadPicker || downloadConflicts) return; const name = path.slice(path.lastIndexOf('/') + 1); void startDownload([{ name, type: 'directory', remotePath: path }], mode); };
-  const chooseDownloadDestination = destinationDir => { const pending = downloadPicker; if (!pending) return; setDownloadPicker(null); if (downloadLockRef.current) return; downloadLockRef.current = true; setDownloadBusy(true); void (async () => { try { await queueDownloadItems(pending.items, String(destinationDir)); } finally { downloadLockRef.current = false; if (mountedRef.current) setDownloadBusy(false); } })(); };
+  const chooseDownloadDestination = destinationDir => { const pending = downloadPicker; if (!pending) return; setDownloadPicker(null); if (!canAct(pending.origin, controller.getSnapshot()) || downloadLockRef.current) return; downloadLockRef.current = true; setDownloadBusy(true); void (async () => { try { await queueDownloadItems(pending.items, String(destinationDir)); } finally { downloadLockRef.current = false; if (mountedRef.current) setDownloadBusy(false); } })(); };
   const cancelDownloadDestination = () => { setDownloadPicker(null); focusTransferAction(downloadButtonRef); notify(t("已取消下载：未加入队列，未创建任何下载文件、文件夹或目标目录。"), ''); };
-  const chooseDownloadConflict = policy => { const pending = downloadConflicts; setDownloadConflicts(null); if (!pending || downloadLockRef.current) return; downloadLockRef.current = true; setDownloadBusy(true); void (async () => { try { await enqueueDownloadItems(pending.items, pending.destinationDir, policy); } finally { downloadLockRef.current = false; if (mountedRef.current) setDownloadBusy(false); } })(); };
+  const chooseDownloadConflict = policy => { const pending = downloadConflicts; setDownloadConflicts(null); if (!pending || !canAct(pending.origin, controller.getSnapshot()) || downloadLockRef.current) return; downloadLockRef.current = true; setDownloadBusy(true); void (async () => { try { await enqueueDownloadItems(pending.items, pending.destinationDir, policy); } finally { downloadLockRef.current = false; if (mountedRef.current) setDownloadBusy(false); } })(); };
   const cancelDownloadConflict = () => { setDownloadConflicts(null); notify(t("已取消下载：未覆盖、合并或跳过任何本机目标，未加入队列，也未创建下载文件或文件夹。"), ''); focusTransferAction(downloadButtonRef); };
   const currentDir = () => { const now = controller.getSnapshot(); return (now.data && now.data.path) || now.path || '/'; };
   const closeMenu = restoreFocus => { const trigger = menu && menu.trigger; setMenu(null); if (restoreFocus) setTimeout(() => { if (trigger && trigger.isConnected) trigger.focus?.(); }, 0); };
-  const uploadUnavailable = () => Boolean(uploadRunRef.current || ['reading', 'checking', 'staging', 'uploading'].includes(busy) || downloadBusy || downloadPicker || downloadConflicts || loading || !snapshot.data || snapshot.disconnected || conflictRequest || entryDialog || deleteJob);
+  const uploadUnavailable = () => Boolean(uploadRunRef.current || ['reading', 'checking', 'staging', 'uploading'].includes(busy) || downloadBusy || downloadPicker || downloadConflicts || !ready || conflictRequest || entryDialog || deleteJob);
   const uploadUnavailableReason = () => t("当前有目录加载、上传、下载、连接暂不可用或对话框/确认操作正在进行，请稍后重试");
   const hasFilePayload = event => { const dt = event && event.dataTransfer; return Boolean(dt && Array.from(dt.types || []).includes('Files')); };
   const acceptDrag = (event, path) => {
@@ -1610,6 +983,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
   const externalEditorPath = entry => joinRemotePath(currentDir(), entry && entry.name);
   const editorByPath = editor.byPath;
   const openExternalEditor = entry => {
+    if (!actionable() || entry?.pending) return;
     const reason = externalEditorOpenBlockReason([entry]);
     if (reason) { notify(t("无法用外部编辑器打开：{0}。未创建临时副本。", reason), 'error'); return; }
     void editor.open({ remotePath: externalEditorPath(entry) });
@@ -1617,12 +991,14 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
   const editorHint = t("把该远端文件读入运行 ShellDock 的宿主电脑私有本地副本（不是浏览器设备），用外部编辑器打开并开始监看；启动成功不表示已回传，保存后会尝试自动回传原路径，冲突或失败时本地副本保留");
   const createActions = () => [{ id: 'create-directory', label: t("新建文件夹") }, { id: 'create-file', label: t("新建文件") }];
   const openCreateMenu = event => {
+    if (!actionable()) return;
     const trigger = event.currentTarget;
     const rect = trigger.getBoundingClientRect();
     setMenu({ key: ++menuSeqRef.current, kind: 'table', items: createActions(), x: rect.left, y: rect.bottom, trigger });
   };
   const openTableMenu = (event, entry) => {
-    event.preventDefault(); event.stopPropagation(); const selectedBefore = controller.getSnapshot().selectedNames || [];
+    event.preventDefault(); event.stopPropagation(); if (!actionable() || entry?.pending) return;
+    const selectedBefore = controller.getSnapshot().selectedNames || [];
     if (entry && !selectedBefore.includes(entry.name)) controller.clickEntry(entry);
     const selected = controller.selectedEntries(); const uploadBlocked = uploadUnavailable(); const uploadReason = uploadBlocked ? uploadUnavailableReason() : '';
     const link = externalEditorLinkSelection(selected, currentDir());
@@ -1644,7 +1020,8 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
     setMenu({ key: ++menuSeqRef.current, kind: 'table', x: rect ? rect.left : event.clientX, y: rect ? rect.bottom : event.clientY, items, link, trigger: event.currentTarget });
   };
   const openTreeMenu = (event, item) => {
-    event.preventDefault(); event.stopPropagation(); const path = item.path; const uploadBlocked = uploadUnavailable(); const uploadReason = uploadBlocked ? uploadUnavailableReason() : ''; const items = [...createActions(), { id: 'paste', label: t("粘贴"), disabled: uploadBlocked, ...(uploadBlocked ? { reason: uploadReason, title: t("粘贴（不可用：{0}）", uploadReason) } : {}) }];
+    event.preventDefault(); event.stopPropagation(); if (!actionable()) return;
+    const path = item.path; const uploadBlocked = uploadUnavailable(); const uploadReason = uploadBlocked ? uploadUnavailableReason() : ''; const items = [...createActions(), { id: 'paste', label: t("粘贴"), disabled: uploadBlocked, ...(uploadBlocked ? { reason: uploadReason, title: t("粘贴（不可用：{0}）", uploadReason) } : {}) }];
     if (path !== '/') items.push({ id: 'download', label: t("下载文件夹") }, { id: 'download-to', label: t("下载文件夹到…") }, { id: 'rename', label: t("重命名") }, { id: 'delete', label: t("删除"), danger: true });
     setMenu({ key: ++menuSeqRef.current, kind: 'tree', targetPath: path, x: event.clientX, y: event.clientY, items, trigger: event.currentTarget });
   };
@@ -1652,26 +1029,26 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
     if (event.defaultPrevented) return;
     const target = event.target;
     if (target && typeof target.closest === 'function' && target.closest('tr[data-file-name],button,input,a,select,textarea,[role="dialog"],[role="alertdialog"]')) return;
-    const now = controller.getSnapshot();
-    if (now.status !== 'ready' || !now.data || now.disconnected || loading) return;
+    if (!actionable()) return;
     event.preventDefault(); event.stopPropagation();
     const uploadBlocked = uploadUnavailable(); const uploadReason = uploadBlocked ? uploadUnavailableReason() : '';
     setMenu({ key: ++menuSeqRef.current, kind: 'table', items: [...createActions(), { id: 'paste', label: t("粘贴"), disabled: uploadBlocked, ...(uploadBlocked ? { reason: uploadReason, title: t("粘贴（不可用：{0}）", uploadReason) } : {}) }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
   };
   const openUploadMenu = event => {
-    event.preventDefault(); event.stopPropagation(); const unavailable = uploadUnavailable(); const reason = unavailable ? uploadUnavailableReason() : '';
+    event.preventDefault(); event.stopPropagation(); if (!actionable()) return;
+    const unavailable = uploadUnavailable(); const reason = unavailable ? uploadUnavailableReason() : '';
     const item = (id, label) => ({ id, label, disabled: unavailable, ...(unavailable ? { reason, title: t("{0}（不可用：{1}）", label, reason) } : {}) });
     setMenu({ key: ++menuSeqRef.current, kind: 'upload', items: [item('upload-files', t("上传文件…")), item('upload-folder', t("上传文件夹…")), item('paste', t("粘贴"))], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
   };
   const openRenameForEntry = entry => {
-    const dir = currentDir(); setEntryDialog({ key: ++dialogSeqRef.current, mode: 'rename', source: 'table', dir, oldName: entry.name, type: entry.type || 'file' });
+    const dir = currentDir(); setEntryDialog({ origin: snapshot, key: ++dialogSeqRef.current, mode: 'rename', source: 'table', dir, oldName: entry.name, type: entry.type || 'file' });
   };
   const requestTableDelete = (selected, dir) => {
     if (!selected.length) return; setDeleteNotice(null);
-    setDeleteJob({ key: ++deleteSeqRef.current, source: 'table', dir, names: selected.map(entry => entry.name), rootPaths: selected.map(entry => joinRemotePath(dir, entry.name)), includesDirectory: selected.some(entry => entry.type === 'directory'), includesSymlink: selected.some(entry => entry.type === 'symlink'), targets: selected.map(entry => ({ name: entry.name, type: entry.type || 'file' })) });
+    setDeleteJob({ origin: snapshot, key: ++deleteSeqRef.current, source: 'table', dir, names: selected.map(entry => entry.name), rootPaths: selected.map(entry => joinRemotePath(dir, entry.name)), includesDirectory: selected.some(entry => entry.type === 'directory'), includesSymlink: selected.some(entry => entry.type === 'symlink'), targets: selected.map(entry => ({ name: entry.name, type: entry.type || 'file' })) });
   };
   const handleMenuAction = id => {
-    const activeMenu = menu; if (!activeMenu) return; setMenu(null); const dir = currentDir();
+    const activeMenu = menu; if (!activeMenu || !actionable()) return; setMenu(null); const dir = currentDir();
     if (id === 'upload-files') { chooseUploadFiles(); return; }
     if (id === 'upload-folder') { chooseUploadFolder(); return; }
     if (id === 'paste') { void pasteUpload(activeMenu.kind === 'tree' ? activeMenu.targetPath : null); return; }
@@ -1694,49 +1071,31 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
     }
     if (id === 'create-directory' || id === 'create-file') {
       const targetDir = activeMenu.kind === 'tree' ? activeMenu.targetPath : dir;
-      setEntryDialog({ key: ++dialogSeqRef.current, mode: id === 'create-directory' ? 'create-dir' : 'create-file', source: activeMenu.kind, dir: targetDir }); return;
+      setEntryDialog({ origin: snapshot, key: ++dialogSeqRef.current, mode: id === 'create-directory' ? 'create-dir' : 'create-file', source: activeMenu.kind, dir: targetDir }); return;
     }
     if (id === 'rename') {
       if (activeMenu.kind === 'table') { const selected = controller.selectedEntries(); if (selected.length === 1) openRenameForEntry(selected[0]); return; }
       const targetPath = activeMenu.targetPath; if (!targetPath || targetPath === '/') return;
-      setEntryDialog({ key: ++dialogSeqRef.current, mode: 'rename', source: 'tree', dir: remoteParent(targetPath), oldName: targetPath.slice(targetPath.lastIndexOf('/') + 1), type: 'directory' }); return;
+      setEntryDialog({ origin: snapshot, key: ++dialogSeqRef.current, mode: 'rename', source: 'tree', dir: remoteParent(targetPath), oldName: targetPath.slice(targetPath.lastIndexOf('/') + 1), type: 'directory' }); return;
     }
     if (id === 'delete') {
       if (activeMenu.kind === 'table') { requestTableDelete(controller.selectedEntries(), dir); return; }
       const targetPath = activeMenu.targetPath; if (!targetPath || targetPath === '/') return; const name = targetPath.slice(targetPath.lastIndexOf('/') + 1);
-      setDeleteNotice(null); setDeleteJob({ key: ++deleteSeqRef.current, source: 'tree', dir: remoteParent(targetPath), names: [name], rootPaths: [targetPath], includesDirectory: true, includesSymlink: false, targets: [{ name, type: 'directory' }] });
+      setDeleteNotice(null); setDeleteJob({ origin: snapshot, key: ++deleteSeqRef.current, source: 'tree', dir: remoteParent(targetPath), names: [name], rootPaths: [targetPath], includesDirectory: true, includesSymlink: false, targets: [{ name, type: 'directory' }] });
     }
   };
   const onTableKeyDown = event => {
-    if (event.defaultPrevented || menu || entryDialog || deleteJob) return; const target = event.target;
+    if (!currentListing(snapshot, controller.getSnapshot()) || event.defaultPrevented || menu || entryDialog || deleteJob) return; const target = event.target;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
     if (event.key === 'Escape' && selectedEntries.length) { event.preventDefault(); event.stopPropagation(); clearSelection(); return; }
+    if (!actionable()) return;
     if (event.key === 'F2') { if (selectedEntries.length === 1) { event.preventDefault(); openRenameForEntry(selectedEntries[0]); } return; }
     if ((event.key === 'Delete' && !event.ctrlKey && !event.metaKey && !event.altKey) || (event.key === 'Backspace' && event.metaKey && !event.ctrlKey && !event.altKey)) { if (selectedEntries.length > 0) { event.preventDefault(); requestTableDelete(selectedEntries, currentDir()); } }
   };
   const onEntryDone = message => { setEntryDialog(null); if (message) notify(message, ''); };
   const onDeleteClose = notice => { setDeleteJob(null); if (notice) setDeleteNotice(notice); };
   const onDeleteFinished = notice => { setDeleteJob(null); setDeleteNotice(notice); };
-  const onRowKeyDown = (event, entry, index) => {
-    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
-      event.preventDefault(); event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect();
-      openTableMenu({ preventDefault() {}, stopPropagation() {}, clientX: rect.left + 8, clientY: rect.bottom, currentTarget: event.currentTarget }, entry); return;
-    }
-    const next = controller.keyboardMove(index, event.key, visibleEntries.length);
-    if (next !== null) {
-      event.preventDefault();
-      const nextEntry = visibleEntries[next];
-      const row = event.currentTarget.parentElement?.querySelector('tr[data-file-index="' + next + '"]');
-      if (!row) pendingFocus.current = { visit: snapshot.visit, index: next, name: nextEntry.name };
-      controller.selectNames([nextEntry.name], nextEntry.name);
-      row?.focus(); return;
-    }
-    if (event.key === ' ' || event.key === 'Spacebar') { event.preventDefault(); controller.clickEntry(entry, { toggle: true }); return; }
-    if (event.key === 'Enter') { event.preventDefault(); if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); else controller.clickEntry(entry); }
-  };
-  const renderedEntries = deferRows ? visibleEntries.slice(0, firstRows) : visibleEntries;
-  const focusIndex = Math.max(0, visibleEntries.findIndex(entry => entry.name === (snapshot.activeName || visibleEntries[0]?.name)));
-  const sortState = snapshot.sort || { key: 'name', dir: 'asc' }; const sortDir = sortState.dir === 'desc' ? 'desc' : 'asc';
+
   const countText = snapshot.status === 'ready' ? (snapshot.filter ? t("共 {0} 项 · 匹配 {1} 项", entries.length, visibleEntries.length) : t("共 {0} 项", entries.length)) : '';
   const localActivity = uploadActivity && uploadActivity.phase !== 'accepted' ? uploadActivity : null;
   const taskActive = busy === 'uploading' && uploadProgress && ['queued', 'running'].includes(uploadProgress.state) ? uploadProgress : null;
@@ -1751,7 +1110,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
   const iconButton = (name, label, onClick, options = {}) => h('button', {
     type: 'button', className: 'sd-btn ghost xd-icon-action xd-files-' + name, 'aria-label': label, title: label, onClick, ...options,
   }, fileGlyph(h, name));
-  const ready = snapshot.status === 'ready' && !snapshot.disconnected;
+  const progress = !loading && showProgress ? snapshot.partial ? t('正在读取目录…已显示 {0} 项', visibleEntries.length) : t('正在刷新目录…') : '';
   return h('div', { ref: filesRef, className: 'xd-tool xd-files' + (dragTarget !== null ? ' xd-upload-dragging' : ''), 'data-upload-state': busy || 'idle', onDragOver: event => acceptDrag(event, currentDir()), onDragLeave: event => leaveDrag(event), onDrop: event => dropUpload(event, null) },
     h('div', { className: 'xd-toolbar xd-files-toolbar' },
       h('div', { className: 'xd-files-navigation', role: 'group', 'aria-label': t("目录导航与搜索") },
@@ -1761,7 +1120,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
         iconButton('up', t("上一级"), () => controller.up(), { disabled: !snapshot.path || loading, title: t("返回上级目录") }),
         h(AddressBar, { h, R, controller, snapshot, breadcrumb }),
         iconButton(breadcrumb ? 'path' : 'crumbs', breadcrumb ? t("切换到路径输入") : t("切换到面包屑"), () => setBreadcrumb(!breadcrumb)),
-        iconButton('refresh', loading ? t("载入中…") : t("刷新"), () => controller.refresh(), { ref: refreshRef, disabled: loading }),
+        iconButton('refresh', loading && showProgress ? t("载入中…") : t("刷新"), () => controller.refresh(), { ref: refreshRef, disabled: loading }),
         snapshot.searchOpen ? h('div', { ref: searchBoxRef, className: 'xd-file-search', role: 'search', 'aria-label': t("筛选当前目录文件名") },
           h('input', { ref: searchInputRef, type: 'text', className: 'sd-input xd-file-search-input', 'aria-label': t("筛选当前目录文件名"), placeholder: t("筛选当前目录文件名…"), value: snapshot.searchText || '', spellCheck: false, autoComplete: 'off', onChange: event => controller.setSearchText(event.target.value), onKeyDown: onSearchKeyDown, onBlur: event => { const box = event.currentTarget.closest('.xd-file-search'); if (box && !box.contains(event.relatedTarget)) controller.blurSearch(); } }),
           h('button', { type: 'button', className: 'sd-btn ghost xd-icon-action xd-file-search-clear', 'aria-label': t("清空筛选并收起搜索"), title: t("清空筛选并收起搜索（Esc）"), onClick: closeSearchAndFocus }, fileGlyph(h, 'close')))
@@ -1795,8 +1154,8 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
               className: 'sd-btn ghost xd-icon-action xd-files-download-to', title: t("下载到…") + ' · ' + t("右键另存：选择本机目标目录后检查冲突并加入下载队列；取消不会创建任何内容") })) : null),
         iconButton('more', t("更多文件操作"), event => openTableMenu(event, null), { ref: moreButtonRef, 'aria-haspopup': 'menu', disabled: !ready }))),
     h('div', { className: 'xd-files-main' },
-      treeVisible ? h(DirectoryTree, { h, controller, snapshot, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }) : null,
-      h('section', { className: 'xd-files-pane' + (dragTarget !== null && dragTarget === currentDir() ? ' xd-drop-target' : ''), 'data-drop-target': dragTarget !== null && dragTarget === currentDir() ? 'true' : undefined, tabIndex: -1, 'aria-label': t("当前会话文件"), onContextMenu: openCurrentDirMenu, onDragOver: event => acceptDrag(event, currentDir()), onDragLeave: event => leaveDrag(event, currentDir()), onDrop: event => dropUpload(event, null) },
+      treeVisible ? h(DirectoryTree, { h, R, controller, snapshot, showProgress, intent, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }) : null,
+      h('section', { className: 'xd-files-pane' + (dragTarget !== null && dragTarget === currentDir() ? ' xd-drop-target' : ''), 'aria-busy': pending, 'data-drop-target': dragTarget !== null && dragTarget === currentDir() ? 'true' : undefined, tabIndex: -1, 'aria-label': t("当前会话文件"), onContextMenu: openCurrentDirMenu, onDragOver: event => acceptDrag(event, currentDir()), onDragLeave: event => leaveDrag(event, currentDir()), onDrop: event => dropUpload(event, null) },
         editor.panelView(false, sessionName),
         deleteNotice ? h('div', { className: 'xd-delete-notice', role: 'status', 'data-delete-status': deleteNotice.status }, h('div', { className: 'xd-delete-notice-text' }, h('strong', null, deleteNotice.title + t("：")), h('span', null, deleteNotice.text), deleteNotice.detail ? h('span', null, ' ' + deleteNotice.detail) : null), h('button', { type: 'button', className: 'sd-btn ghost xd-delete-notice-close', 'aria-label': t("关闭删除结果提示"), onClick: () => setDeleteNotice(null) }, t("关闭"))) : null,
         uploadNotice ? h('div', { className: 'xd-transfer-notice', role: uploadNotice.status === 'failed' || uploadNotice.status === 'error' || uploadNotice.status === 'uncertain' ? 'alert' : 'status', 'data-transfer-status': uploadNotice.status },
@@ -1811,27 +1170,15 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
           h('span', { className: 'xd-upload-progress-detail' }, t("已接收 {0} / {1} 字节（{2}%） · 已写入 {3} 个文件、创建 {4} 个文件夹{5} · 跳过 {6} 项 · 失败 {7} 项。已发出的请求会完成；取消后不回滚已写入内容。", taskBytes, taskSize, taskPercent, taskDone, taskCreated, taskMerged ? t("、沿用 {0} 个已有文件夹", taskMerged) : '', Number(taskActive.skippedCount) || 0, Number(taskActive.failedCount) || 0)),
           uploadCancelError ? h('div', { className: 'sd-banner error xd-upload-cancel-error', role: 'alert' }, uploadCancelError) : null) : null,
         errorInfo ? h('div', { className: 'sd-banner error xd-files-error', role: 'status', 'data-error-code': snapshot.error.code }, h('strong', null, t("远端文件读取失败：{0}", errorInfo.title)), h('div', null, errorInfo.message), errorInfo.detail ? h('div', { className: 'xd-dim' }, errorInfo.detail) : null) : null,
-        loading ? h('div', { className: 'xd-files-state xd-files-loading', role: 'status' }, t("正在读取远端目录…旧目录内容已清除，等待 SFTP 响应。")) : null,
-        !loading && !errorInfo && snapshot.data && entries.length === 0 ? h('div', { className: 'xd-files-state xd-files-empty', role: 'status' }, t("空目录：此目录下没有文件或子目录。")) : null,
-        !loading && !errorInfo && snapshot.data && entries.length > 0 && visibleEntries.length === 0 ? h('div', { className: 'xd-files-state xd-files-nomatch', role: 'status', 'data-filter': snapshot.filter },
+        loading && showProgress ? h('div', { className: 'xd-files-state xd-files-loading', role: 'status' }, t("正在读取远端目录…旧目录内容已清除，等待 SFTP 响应。")) : null,
+        !pending && !errorInfo && snapshot.data && entries.length === 0 ? h('div', { className: 'xd-files-state xd-files-empty', role: 'status' }, t("空目录：此目录下没有文件或子目录。")) : null,
+        !pending && !errorInfo && snapshot.data && entries.length > 0 && visibleEntries.length === 0 ? h('div', { className: 'xd-files-state xd-files-nomatch', role: 'status', 'data-filter': snapshot.filter },
           h('strong', null, t("没有匹配的文件或文件夹")), h('span', null, t("当前筛选："), h('code', null, snapshot.filter), t("。按 Esc 或点 × 清空搜索并收起。"))) : null,
-        !loading && !errorInfo && snapshot.data && visibleEntries.length > 0 ? h('div', { ref: wrapRef, className: 'xd-tablewrap xd-files-tablewrap', onKeyDown: onTableKeyDown, onScroll: event => { savedScrollRef.current = { path: snapshot.path, top: event.currentTarget.scrollTop }; } }, h('table', { className: 'xd-table xd-files-table', 'aria-label': t("远端目录内容"), 'aria-multiselectable': 'true' },
-          h('thead', null, h('tr', null, fileSortHeaders().map(([key, label]) => { const active = sortState.key === key; const nextDirection = active && sortDir === 'asc' ? t("降序") : t("升序"); return h('th', { key, scope: 'col', className: 'xd-sort-col xd-sort-col-' + key, 'aria-sort': active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none' },
-            h('button', { type: 'button', className: 'xd-sort-button' + (active ? ' active' : ''), 'data-sort-key': key, 'aria-label': active ? t("按{0}排序（当前{1}，点击切换为{2}）", label, sortDir === 'asc' ? t("升序") : t("降序"), nextDirection) : t("按{0}排序，点击升序", label), title: t("按{0}排序，点击切换为{1}", label, nextDirection), onClick: () => controller.toggleSort(key) }, h('span', { className: 'xd-sort-label' }, label), active ? h('span', { className: 'xd-sort-arrow', 'aria-hidden': 'true' }, sortDir === 'asc' ? '↑' : '↓') : null)); }))),
-          h('tbody', null, renderedEntries.map((entry, index) => { const selected = snapshot.selectedNames.includes(entry.name); const broken = entry.broken === true; const path = joinRemotePath(snapshot.data.path, entry.name);
-            const session = editorByPath.get(path);
-            const editorSession = showEditorInFiles(session) ? session : null;
-            const highlighted = !editorSession && matchesBaseline(entry, highlights.get(path));
-            return h('tr', { key: entry.name, tabIndex: index === focusIndex ? 0 : -1, 'data-file-name': entry.name, 'data-file-index': index, 'data-file-type': entry.type || 'file', 'data-broken': broken ? 'true' : undefined, 'data-editor-state': editorSession?.state, 'data-editor-sync-state': editorSyncState(editorSession), 'aria-selected': selected, className: (selected ? 'xd-selected' : '') + (broken ? ' xd-broken' : '') + (editorSession ? ' xd-editing' : ''), onClick: event => controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }), onContextMenu: event => openTableMenu(event, entry), onDoubleClick: () => { if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); }, onKeyDown: event => onRowKeyDown(event, entry, index) },
-            h('td', null, h('button', { type: 'button', className: 'xd-filename', 'data-file-icon': fileIconKind(entry.name, entry.type, broken), tabIndex: -1, title: entry.name + (broken ? t("（失效链接）") : ''), onClick: event => { event.stopPropagation(); controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey }); }, onDoubleClick: event => { event.stopPropagation(); if (entry.type === 'directory') controller.navigate(joinRemotePath(snapshot.data.path, entry.name)); } }, entry.name, entry.linkTarget ? ' → ' + entry.linkTarget : ''),
-              editorSession ? h('span', { className: 'xd-editor-mark', 'data-editor-state': editorSession.state, 'data-editor-sync-state': editorSyncState(editorSession),
-                'data-local-missing': editorSession.localMissing || undefined, 'data-editor-session': editorSession.id,
-                title: t("外部编辑状态：{0} · {1} · {2}", externalEditorStateLabel(editorSession), editorSession.hostId || sessionId, editorSession.remotePath),
-              }, editorStatusIcon(h, editorSession), t("外部编辑 · ") + (editorCleanupPending(editorSession) && !editorSession.localMissing ? t("待清理") : externalEditorStateLabel(editorSession)),
-              editorSession.hostId ? h('span', { className: 'sd-sr-only' }, t("，连接 {0}，远端路径 {1}", editorSession.hostId, editorSession.remotePath)) : null) : null),
-            h('td', { className: 'xd-file-size' }, entry.type === 'directory' || broken ? '—' : fmtBytes(entry.size)), h('td', { className: 'xd-file-type' }, fileTypeLabel(entry, snapshot.locale)), h('td', { className: 'xd-file-mtime' + (highlighted ? ' xd-mtime-updated' : ''), 'aria-label': highlighted ? t("{0}，本次外部编辑已同步", formatFileMtime(entry.mtime)) : undefined, title: entry.mtime ? String(entry.mtime) : undefined }, formatFileMtime(entry.mtime)), h('td', { className: 'xd-file-perms' }, entry.permissions || '—')); })))) : null,
+        !errorInfo && listing?.visibleEntries?.length ? h(DirectoryTable, { h, R, controller, snapshot: listing, frozen: loading,
+          intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, openTableMenu }) : null,
+        pending && !listing?.visibleEntries?.length && !(loading && showProgress) ? h('div', { className: 'xd-files-placeholder', 'aria-hidden': true }) : null,
         h('div', { className: 'xd-files-current' },
-          h('span', { className: 'xd-dim', 'aria-live': 'polite' }, countText),
+          h('span', { className: 'xd-dim', 'aria-live': 'polite' }, progress || countText),
           h('strong', null, 'SFTP'),
           h('code', { 'aria-label': t("当前远端目录"), title: snapshot.path || undefined }, snapshot.path || t("等待远端解析…"))),
         h('details', { className: 'xd-hint xd-files-help' },

@@ -103,7 +103,7 @@ export default {
   " 之间的整数。": ".",
   " 最多 1024 个字符，且不能包含空字符。": " must be at most 1,024 characters with no null bytes.",
   "正在提交到本地 SQLite…": "Saving to local SQLite…",
-  "已保存并提交。即时项立即生效；延迟项仅应用到后续重连、新连接或新终端，不重建当前终端。外部编辑设置对新建会话生效，复用中的副本保持原设置。": "Saved. Immediate changes are active. Connection and terminal defaults apply on reconnect or creation. Existing terminals and editor copies are unchanged.",
+  "已保存并提交。即时项立即生效；延迟项仅应用到后续重连、新连接、新终端或新传输，不重建当前终端。外部编辑设置对新建会话生效，复用中的副本保持原设置。": "Saved. Immediate changes are active. Connection, terminal and transfer defaults apply on reconnect or creation. Existing terminals and editor copies are unchanged.",
   "。旧设置保持生效，可重试或取消。": ". Previous settings remain active. Retry or cancel.",
   "已填入本组默认值（尚未保存）": "Group defaults restored (not saved)",
   "立即生效": "Immediate",

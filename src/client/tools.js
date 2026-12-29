@@ -140,7 +140,8 @@ function TransfersTool({ h, R, api, activeSession, notify, settings, sessionName
         const raw = transfer.raw; const disconnected = raw.connected === false; const retryDisabled = Boolean(retryBusyId) || disconnected; const active = ['queued', 'running'].includes(transfer.state); const localReady = transfer.direction === 'download' && transfer.state === 'done' && Boolean(raw.localPath);
         const done = transfer.state === 'done';
         const finished = done && raw.finishedAt ? new Date(raw.finishedAt) : null;
-        const rate = transferSpeedText(raw) + ' · ' + transferEtaText(raw);
+        const rate = transferSpeedText(raw) + ' · ' + transferEtaText(raw)
+        + (raw.requestWindow && transfer.state === 'running' ? ' · ' + t('并发窗口：{0}', raw.requestWindow) : '');
         return h('tr', { key: transfer.id, className: 'xd-transfer-row xd-transfer-' + transfer.state, 'data-transfer-id': transfer.id, 'data-transfer-status': transfer.state, 'data-transfer-direction': transfer.direction, 'data-transfer-session': transfer.sessionId || '', 'data-connected': disconnected ? 'false' : 'true' },
           h('td', { className: 'xd-transfer-direction' }, transfer.direction === 'download' ? t('↓ 下载') : t('↑ 上传')),
           h('td', { className: 'xd-name' }, h('strong', { className: 'xd-transfer-title' }, transfer.name),

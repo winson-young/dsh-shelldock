@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { DEFAULT_SETTINGS, INPUT_KEYS, sanitizePersistedSettings, validateSettingsPatch } from '../src/shared/settings.js'
+import { DEFAULT_SETTINGS, PERFORMANCE_KEYS, INPUT_KEYS, sanitizePersistedSettings, validateSettingsPatch } from '../src/shared/settings.js'
 import { openShellDockStore, verifyBackupFile } from '../src/host/storage.js'
 
 const oldKey = 'terminal.rightClickPaste'
@@ -31,7 +31,7 @@ test('07.4: complete 07.3 inventory opens, upgrades on save and survives restart
   const dataDir = mkdtempSync(join(tmpdir(), 'sd-input-settings-'))
   let store = openShellDockStore({ dataDir })
   t.after(() => { store.close(); rmSync(dataDir, { recursive: true, force: true }) })
-  for (const key of INPUT_KEYS) store.db.prepare('DELETE FROM settings WHERE key=?').run(key)
+  for (const key of [...PERFORMANCE_KEYS, ...INPUT_KEYS]) store.db.prepare('DELETE FROM settings WHERE key=?').run(key)
   store.db.prepare("INSERT INTO settings(key,value_json,updated_at) VALUES (?, 'true', ?)").run(oldKey, new Date().toISOString())
   assert.equal(verifyBackupFile(store.backup().file).ok, true)
   assert.equal(store.settingsSnapshot().values[action], 'paste')
