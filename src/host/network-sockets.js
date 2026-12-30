@@ -6,6 +6,25 @@ const BEGIN = '__SHELLDOCK_NETWORK_BEGIN__'
 const END = '__SHELLDOCK_NETWORK_END__'
 const MAX_ROWS = 12_000
 
+// Keep the existing ten fields and one exec. Only enrich a numeric PID when
+// its comm agrees with procfs. Missing or ambiguous identities stay display-only.
+const OWNER = String.raw`
+  function owner(p,label,    path,s,extra,n,a) {
+    if (p !~ /^[1-9][0-9]*$/ || length(p)>7 || !length(label)) return p
+    if (!(p in ticks)) {
+      ticks[p]=""; path="/proc/" p "/stat"
+      n=(getline s < path)
+      if (n==1 && (getline extra < path)>0) n=0
+      close(path)
+      if (n==1 && match(s,"^" p " [(].*[)] ")) {
+        observed[p]=substr(s,length(p)+3,RLENGTH-length(p)-4)
+        if (split(substr(s,RLENGTH+1),a," ")>=22 && a[20] ~ /^[0-9]+$/) ticks[p]=a[20]
+      }
+    }
+    return length(ticks[p]) && ("x" observed[p])==("x" label) ? p "@" ticks[p] : p
+  }
+`
+
 // Only ten fields cross SSH. Buffer compact rows until ss has succeeded: a
 // failed ss may already have printed partial data, which must not mix with proc.
 const COMMAND = String.raw`
@@ -16,9 +35,10 @@ os=$(uname -s) || read -r os < /proc/sys/kernel/ostype
 if [ "$os" != Linux ] || ! command -v awk >/dev/null; then
   echo UNSUPPORTED
 elif command -v ss >/dev/null && { ss -tunapiHe && echo __SS_OK__; } | awk '
+${OWNER}
   BEGIN { OFS="\t" }
   function save() {
-    if (n) rows[n]=proto OFS state OFS localAddr OFS peer OFS pid OFS name OFS sk OFS ino OFS ack OFS recv
+    if (n) rows[n]=proto OFS state OFS localAddr OFS peer OFS owner(pid,name) OFS name OFS sk OFS ino OFS ack OFS recv
     pid=name=sk=ino=ack=recv=""
   }
   function owners(s,    label,id,best,who) {
@@ -69,6 +89,7 @@ else
   flags=-lnq; ls -dnq /proc/self >/dev/null || flags=-ln
   endian=$(printf '\001\000' | od -An -tu2)
   awk -v flags="$flags" -v endian="$endian" '
+${OWNER}
   function load(proto,    path,r,line,f) {
     path="/proc/net/" proto
     r=(getline line < path)
@@ -118,7 +139,7 @@ else
     if (endian+0==256) print "B"
     for (i=1;i<=n;i++) {
       p=pid["i" inode[i]]
-      print rows[i],p,comm(p),"",inode[i],"",""
+      print rows[i],owner(p,comm(p)),comm(p),"",inode[i],"",""
     }
     if (limited) print "L"
     if (cut) print "T"
@@ -186,13 +207,14 @@ function parseSocket(line, proc, bigEndian) {
   const [localIp, localPort] = proc ? procEndpoint(local, v6, bigEndian) : ssEndpoint(local, true)
   let [remoteIp, remotePort] = proc ? procEndpoint(remote, v6, bigEndian) : ssEndpoint(remote, false)
   if (!remotePort && ['*', '::', '0.0.0.0'].includes(remoteIp)) remoteIp = remotePort = null
-  const pid = id ? Number(id) : null
-  if (id && (!/^[1-9]\d{0,6}$/.test(id) || pid > 4194304)) throw invalid()
+  const [pidText, tick] = id.split('@')
+  const pid = pidText ? Number(pidText) : null
+  if (id && (!/^[1-9][0-9]{0,6}(?:@[0-9]{1,20})?$/.test(id) || pid > 4194304 || (tick && !counter(tick)))) throw invalid()
   const name = pid && label.length <= 128 ? stripVTControlCharacters(label).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').trim() || null : null
   const sk = !proc && /^[a-f0-9]{1,16}$/i.test(cookie) && cookie.toLowerCase().replace(/^0+/, '')
   const socketId = sk ? `sk:${sk}` : counter(inode) && inode !== '0' ? `ino:${inode}` : null
   const tcpInfo = !proc && proto === 'tcp' && state !== 'TIME-WAIT' && state !== 'LISTEN'
-  return { proto, state, localIp, localPort, remoteIp, remotePort, pid, name, socketId,
+  return { proto, state, localIp, localPort, remoteIp, remotePort, pid, name, socketId, ...(tick && name ? { startTime: tick } : {}),
     acked: tcpInfo ? counter(ack) : null, received: tcpInfo ? counter(recv) : null }
 }
 

@@ -1,0 +1,1480 @@
+{
+  "schemaVersion": 1,
+  "stage": "10.6",
+  "status": "passed",
+  "startedAt": "2026-12-30T08:24:04.742Z",
+  "config": {
+    "samples": 120,
+    "intervalMs": 40,
+    "sessions": 10,
+    "ptys": 13,
+    "outputPtys": 4,
+    "outputIntervalMs": 20,
+    "outputBytesPerTick": 1089
+  },
+  "scope": {
+    "transport": "real ssh2 encrypted IPv4 loopback, ephemeral in-memory host key and password",
+    "api": "production createApiHandler with in-memory request/response objects; no HTTP transport",
+    "remote": "synthetic Linux frames; production command builders, exec transport, parsers, aggregation and cancellation",
+    "ptys": "13 real SSH shell channels with accepted PTY requests; synthetic server output, no remote OS PTY",
+    "samplingCadence": "ten sessions concurrently per route; monitor, processes, network batches in order, then 20ms gap; accelerated stress load, not UI polling cadence",
+    "fixtureResponseDelayMs": {
+      "monitor": 80,
+      "processes": 8,
+      "network": 8
+    },
+    "localResources": "one Node process includes both SSH client and fixture server; no forced GC",
+    "phaseOrder": [
+      "idle",
+      "sampling"
+    ],
+    "phaseControl": "same 10 connections, 13 PTYs, first session has four continuously emitting PTYs in both phases",
+    "idleMeaning": "sampling disabled; terminal output remains enabled",
+    "latency": {
+      "write": "synchronous ssh2 PTY write call duration; excludes browser and remote round trip",
+      "echo": "PTY write to matching loopback echo received",
+      "eventLoop": "setImmediate scheduling latency during each probe",
+      "api": "mock HTTP dispatch through production API until parsed JSON response"
+    },
+    "percentile": "nearest rank: sorted sample at ceil(p*N), 1-based; failures and timeouts counted separately",
+    "notMeasured": [
+      "real Linux command execution cost",
+      "browser input/render/search/switch latency",
+      "real desktop",
+      "external RTT",
+      "8-hour stability",
+      "OS handle count",
+      "real user configuration"
+    ]
+  },
+  "phases": [
+    {
+      "name": "idle",
+      "elapsedMs": 5592.231,
+      "ptyWrite": {
+        "attempted": 120,
+        "samples": 120,
+        "failures": 0,
+        "timeouts": 0,
+        "p50Ms": 0.124,
+        "p95Ms": 0.251,
+        "maxMs": 0.323
+      },
+      "ptyEcho": {
+        "attempted": 120,
+        "samples": 120,
+        "failures": 0,
+        "timeouts": 0,
+        "p50Ms": 0.241,
+        "p95Ms": 0.477,
+        "maxMs": 0.825
+      },
+      "eventLoop": {
+        "attempted": 120,
+        "samples": 120,
+        "failures": 0,
+        "timeouts": 0,
+        "p50Ms": 0.08,
+        "p95Ms": 0.164,
+        "maxMs": 0.259
+      },
+      "api": {
+        "monitor": {
+          "attempted": 0,
+          "samples": 0,
+          "failures": 0,
+          "timeouts": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "maxMs": null
+        },
+        "processes": {
+          "attempted": 0,
+          "samples": 0,
+          "failures": 0,
+          "timeouts": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "maxMs": null
+        },
+        "network": {
+          "attempted": 0,
+          "samples": 0,
+          "failures": 0,
+          "timeouts": 0,
+          "p50Ms": null,
+          "p95Ms": null,
+          "maxMs": null
+        }
+      },
+      "cpu": {
+        "userMs": 62,
+        "systemMs": 32,
+        "percentOfOneCore": 1.681
+      },
+      "eventLoopHistogram": {
+        "resolutionMs": 10,
+        "p50Ms": 15.606,
+        "p95Ms": 16.4,
+        "maxMs": 16.974
+      },
+      "traffic": {
+        "openedChannels": 0,
+        "closedChannels": 0,
+        "execCommandBytes": 0,
+        "execOutputBytes": 0,
+        "shellReceivedBytes": 1114,
+        "shellOutputBytes": 784080,
+        "encryptedClientRxBytes": 815520,
+        "encryptedClientTxBytes": 6240,
+        "clientPtyRxBytes": 785074,
+        "outputBackpressureTicks": 0,
+        "perPtyRxBytes": [
+          196103,
+          196103,
+          196103,
+          196094,
+          74,
+          74,
+          74,
+          74,
+          75,
+          75,
+          75,
+          75,
+          75
+        ],
+        "clientRxBytesPerSecond": 145830.891,
+        "clientTxBytesPerSecond": 1115.834
+      },
+      "perSessionExecs": [
+        {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        }
+      ],
+      "channels": {
+        "peak": 13,
+        "execPeak": 0,
+        "after": 13,
+        "execAfter": 0
+      },
+      "memory": {
+        "start": {
+          "elapsedMs": 0.339,
+          "rssBytes": 76603392,
+          "heapUsedBytes": 15835880,
+          "externalBytes": 20847661,
+          "arrayBuffersBytes": 1029241,
+          "activeChannels": 13,
+          "activeExec": 0,
+          "activeConnections": 10
+        },
+        "end": {
+          "elapsedMs": 5592.227,
+          "rssBytes": 79323136,
+          "heapUsedBytes": 16207192,
+          "externalBytes": 22088951,
+          "arrayBuffersBytes": 2270491,
+          "activeChannels": 13,
+          "activeExec": 0,
+          "activeConnections": 10
+        },
+        "peakRssBytes": 79323136,
+        "peakHeapUsedBytes": 16283496,
+        "series": [
+          {
+            "elapsedMs": 0.339,
+            "rssBytes": 76603392,
+            "heapUsedBytes": 15835880,
+            "externalBytes": 20847661,
+            "arrayBuffersBytes": 1029241,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 204.496,
+            "rssBytes": 77398016,
+            "heapUsedBytes": 15823288,
+            "externalBytes": 20999389,
+            "arrayBuffersBytes": 1180929,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 408.964,
+            "rssBytes": 77447168,
+            "heapUsedBytes": 16074688,
+            "externalBytes": 21155245,
+            "arrayBuffersBytes": 1336785,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 611.078,
+            "rssBytes": 76754944,
+            "heapUsedBytes": 13221472,
+            "externalBytes": 20327971,
+            "arrayBuffersBytes": 509511,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 824.057,
+            "rssBytes": 76767232,
+            "heapUsedBytes": 13486304,
+            "externalBytes": 20484091,
+            "arrayBuffersBytes": 665631,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 1024.717,
+            "rssBytes": 76836864,
+            "heapUsedBytes": 13747992,
+            "externalBytes": 20644427,
+            "arrayBuffersBytes": 825967,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 1228.021,
+            "rssBytes": 76926976,
+            "heapUsedBytes": 14028720,
+            "externalBytes": 20796115,
+            "arrayBuffersBytes": 977655,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 1431.251,
+            "rssBytes": 76988416,
+            "heapUsedBytes": 14285072,
+            "externalBytes": 20951971,
+            "arrayBuffersBytes": 1133511,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 1632.967,
+            "rssBytes": 77242368,
+            "heapUsedBytes": 14525752,
+            "externalBytes": 21103395,
+            "arrayBuffersBytes": 1284935,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 1848.695,
+            "rssBytes": 77426688,
+            "heapUsedBytes": 14796904,
+            "externalBytes": 21259515,
+            "arrayBuffersBytes": 1441055,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 2049.132,
+            "rssBytes": 77533184,
+            "heapUsedBytes": 15051440,
+            "externalBytes": 21419851,
+            "arrayBuffersBytes": 1601391,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 2251.022,
+            "rssBytes": 77656064,
+            "heapUsedBytes": 15306968,
+            "externalBytes": 21571539,
+            "arrayBuffersBytes": 1753079,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 2455.347,
+            "rssBytes": 78082048,
+            "heapUsedBytes": 15556256,
+            "externalBytes": 21661859,
+            "arrayBuffersBytes": 1843399,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 2658.452,
+            "rssBytes": 78102528,
+            "heapUsedBytes": 15788424,
+            "externalBytes": 21813283,
+            "arrayBuffersBytes": 1994823,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 2873.625,
+            "rssBytes": 78299136,
+            "heapUsedBytes": 16032656,
+            "externalBytes": 21969403,
+            "arrayBuffersBytes": 2150943,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 3076.011,
+            "rssBytes": 78794752,
+            "heapUsedBytes": 16283496,
+            "externalBytes": 22129739,
+            "arrayBuffersBytes": 2311279,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 3279.46,
+            "rssBytes": 77545472,
+            "heapUsedBytes": 13493112,
+            "externalBytes": 20355199,
+            "arrayBuffersBytes": 536739,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 3481.502,
+            "rssBytes": 77656064,
+            "heapUsedBytes": 13723720,
+            "externalBytes": 20511055,
+            "arrayBuffersBytes": 692595,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 3682.901,
+            "rssBytes": 77787136,
+            "heapUsedBytes": 13955984,
+            "externalBytes": 20662479,
+            "arrayBuffersBytes": 844019,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 3883.097,
+            "rssBytes": 77922304,
+            "heapUsedBytes": 14203560,
+            "externalBytes": 20818599,
+            "arrayBuffersBytes": 1000139,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 4083.915,
+            "rssBytes": 78143488,
+            "heapUsedBytes": 14437408,
+            "externalBytes": 20970023,
+            "arrayBuffersBytes": 1151563,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 4286.136,
+            "rssBytes": 78233600,
+            "heapUsedBytes": 14670656,
+            "externalBytes": 21125879,
+            "arrayBuffersBytes": 1307419,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 4487.777,
+            "rssBytes": 78487552,
+            "heapUsedBytes": 14915944,
+            "externalBytes": 21277567,
+            "arrayBuffersBytes": 1459107,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 4689.457,
+            "rssBytes": 78630912,
+            "heapUsedBytes": 15148664,
+            "externalBytes": 21433423,
+            "arrayBuffersBytes": 1614963,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 4891.478,
+            "rssBytes": 78741504,
+            "heapUsedBytes": 15380976,
+            "externalBytes": 21584847,
+            "arrayBuffersBytes": 1766387,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 5094.467,
+            "rssBytes": 78884864,
+            "heapUsedBytes": 15625312,
+            "externalBytes": 21740967,
+            "arrayBuffersBytes": 1922507,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 5295.701,
+            "rssBytes": 79179776,
+            "heapUsedBytes": 15865168,
+            "externalBytes": 21892391,
+            "arrayBuffersBytes": 2073931,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 5498.745,
+            "rssBytes": 79286272,
+            "heapUsedBytes": 16096528,
+            "externalBytes": 21982711,
+            "arrayBuffersBytes": 2164251,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 5592.227,
+            "rssBytes": 79323136,
+            "heapUsedBytes": 16207192,
+            "externalBytes": 22088951,
+            "arrayBuffersBytes": 2270491,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          }
+        ]
+      }
+    },
+    {
+      "name": "sampling",
+      "elapsedMs": 5621.798,
+      "ptyWrite": {
+        "attempted": 120,
+        "samples": 120,
+        "failures": 0,
+        "timeouts": 0,
+        "p50Ms": 0.048,
+        "p95Ms": 0.274,
+        "maxMs": 0.861
+      },
+      "ptyEcho": {
+        "attempted": 120,
+        "samples": 120,
+        "failures": 0,
+        "timeouts": 0,
+        "p50Ms": 0.308,
+        "p95Ms": 1.191,
+        "maxMs": 2.159
+      },
+      "eventLoop": {
+        "attempted": 120,
+        "samples": 120,
+        "failures": 0,
+        "timeouts": 0,
+        "p50Ms": 0.093,
+        "p95Ms": 3.47,
+        "maxMs": 8.279
+      },
+      "api": {
+        "monitor": {
+          "attempted": 360,
+          "samples": 360,
+          "failures": 0,
+          "timeouts": 0,
+          "p50Ms": 95.705,
+          "p95Ms": 98.935,
+          "maxMs": 103.811
+        },
+        "processes": {
+          "attempted": 350,
+          "samples": 350,
+          "failures": 0,
+          "timeouts": 0,
+          "p50Ms": 14.039,
+          "p95Ms": 28.463,
+          "maxMs": 32.95
+        },
+        "network": {
+          "attempted": 350,
+          "samples": 350,
+          "failures": 0,
+          "timeouts": 0,
+          "p50Ms": 15.286,
+          "p95Ms": 26.94,
+          "maxMs": 31.713
+        }
+      },
+      "cpu": {
+        "userMs": 438,
+        "systemMs": 109,
+        "percentOfOneCore": 9.73
+      },
+      "eventLoopHistogram": {
+        "resolutionMs": 10,
+        "p50Ms": 15.581,
+        "p95Ms": 17.449,
+        "maxMs": 24.642
+      },
+      "traffic": {
+        "openedChannels": 1060,
+        "closedChannels": 1060,
+        "execCommandBytes": 4494610,
+        "execOutputBytes": 344680,
+        "shellReceivedBytes": 1200,
+        "shellOutputBytes": 833085,
+        "encryptedClientRxBytes": 1482580,
+        "encryptedClientTxBytes": 4647440,
+        "clientPtyRxBytes": 834165,
+        "outputBackpressureTicks": 0,
+        "perPtyRxBytes": [
+          209178,
+          208089,
+          208089,
+          208080,
+          81,
+          81,
+          81,
+          81,
+          81,
+          81,
+          81,
+          81,
+          81
+        ],
+        "clientRxBytesPerSecond": 263719.899,
+        "clientTxBytesPerSecond": 826682.14
+      },
+      "perSessionExecs": [
+        {
+          "monitor": 36,
+          "processes": 35,
+          "network": 35
+        },
+        {
+          "monitor": 36,
+          "processes": 35,
+          "network": 35
+        },
+        {
+          "monitor": 36,
+          "processes": 35,
+          "network": 35
+        },
+        {
+          "monitor": 36,
+          "processes": 35,
+          "network": 35
+        },
+        {
+          "monitor": 36,
+          "processes": 35,
+          "network": 35
+        },
+        {
+          "monitor": 36,
+          "processes": 35,
+          "network": 35
+        },
+        {
+          "monitor": 36,
+          "processes": 35,
+          "network": 35
+        },
+        {
+          "monitor": 36,
+          "processes": 35,
+          "network": 35
+        },
+        {
+          "monitor": 36,
+          "processes": 35,
+          "network": 35
+        },
+        {
+          "monitor": 36,
+          "processes": 35,
+          "network": 35
+        }
+      ],
+      "channels": {
+        "peak": 23,
+        "execPeak": 10,
+        "after": 13,
+        "execAfter": 0
+      },
+      "memory": {
+        "start": {
+          "elapsedMs": 0.122,
+          "rssBytes": 79347712,
+          "heapUsedBytes": 16307368,
+          "externalBytes": 22088951,
+          "arrayBuffersBytes": 2270491,
+          "activeChannels": 13,
+          "activeExec": 0,
+          "activeConnections": 10
+        },
+        "end": {
+          "elapsedMs": 5621.794,
+          "rssBytes": 98660352,
+          "heapUsedBytes": 16382224,
+          "externalBytes": 20640853,
+          "arrayBuffersBytes": 822393,
+          "activeChannels": 13,
+          "activeExec": 0,
+          "activeConnections": 10
+        },
+        "peakRssBytes": 101756928,
+        "peakHeapUsedBytes": 26919168,
+        "series": [
+          {
+            "elapsedMs": 0.122,
+            "rssBytes": 79347712,
+            "heapUsedBytes": 16307368,
+            "externalBytes": 22088951,
+            "arrayBuffersBytes": 2270491,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 201.709,
+            "rssBytes": 81068032,
+            "heapUsedBytes": 13245320,
+            "externalBytes": 20179135,
+            "arrayBuffersBytes": 360675,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 404.788,
+            "rssBytes": 81813504,
+            "heapUsedBytes": 16472216,
+            "externalBytes": 20983989,
+            "arrayBuffersBytes": 1165529,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 607.069,
+            "rssBytes": 85643264,
+            "heapUsedBytes": 15011104,
+            "externalBytes": 20655473,
+            "arrayBuffersBytes": 837013,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 809.997,
+            "rssBytes": 86421504,
+            "heapUsedBytes": 18901848,
+            "externalBytes": 21587101,
+            "arrayBuffersBytes": 1768641,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 1010.599,
+            "rssBytes": 85987328,
+            "heapUsedBytes": 15928000,
+            "externalBytes": 20719767,
+            "arrayBuffersBytes": 901307,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 1211.671,
+            "rssBytes": 86863872,
+            "heapUsedBytes": 20158664,
+            "externalBytes": 21716407,
+            "arrayBuffersBytes": 1897947,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 1413.004,
+            "rssBytes": 87212032,
+            "heapUsedBytes": 18555104,
+            "externalBytes": 21244191,
+            "arrayBuffersBytes": 1425731,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 1612.779,
+            "rssBytes": 85897216,
+            "heapUsedBytes": 15587008,
+            "externalBytes": 20451143,
+            "arrayBuffersBytes": 632683,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 1818.314,
+            "rssBytes": 86863872,
+            "heapUsedBytes": 18519048,
+            "externalBytes": 21248157,
+            "arrayBuffersBytes": 1429697,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 2018.545,
+            "rssBytes": 87089152,
+            "heapUsedBytes": 17692064,
+            "externalBytes": 20679208,
+            "arrayBuffersBytes": 860748,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 2220.411,
+            "rssBytes": 87851008,
+            "heapUsedBytes": 20821088,
+            "externalBytes": 21660046,
+            "arrayBuffersBytes": 1841586,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 2420.653,
+            "rssBytes": 87478272,
+            "heapUsedBytes": 17694776,
+            "externalBytes": 20795375,
+            "arrayBuffersBytes": 976915,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 2623.348,
+            "rssBytes": 88809472,
+            "heapUsedBytes": 21762832,
+            "externalBytes": 21726743,
+            "arrayBuffersBytes": 1908283,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 2826.353,
+            "rssBytes": 88272896,
+            "heapUsedBytes": 19732528,
+            "externalBytes": 21022106,
+            "arrayBuffersBytes": 1203646,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 3026.531,
+            "rssBytes": 89399296,
+            "heapUsedBytes": 22459936,
+            "externalBytes": 22011640,
+            "arrayBuffersBytes": 2193180,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 3230.666,
+            "rssBytes": 88997888,
+            "heapUsedBytes": 19125048,
+            "externalBytes": 20988227,
+            "arrayBuffersBytes": 1169767,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 3432.047,
+            "rssBytes": 89911296,
+            "heapUsedBytes": 17524568,
+            "externalBytes": 22151327,
+            "arrayBuffersBytes": 413075,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 3634.996,
+            "rssBytes": 89370624,
+            "heapUsedBytes": 20541392,
+            "externalBytes": 21156013,
+            "arrayBuffersBytes": 1337553,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 3848.558,
+            "rssBytes": 90861568,
+            "heapUsedBytes": 23242624,
+            "externalBytes": 21966419,
+            "arrayBuffersBytes": 2147959,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 4053.804,
+            "rssBytes": 90394624,
+            "heapUsedBytes": 21668168,
+            "externalBytes": 21354703,
+            "arrayBuffersBytes": 1536243,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 4256.839,
+            "rssBytes": 89878528,
+            "heapUsedBytes": 18884888,
+            "externalBytes": 20372339,
+            "arrayBuffersBytes": 553879,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 4458.461,
+            "rssBytes": 90685440,
+            "heapUsedBytes": 21526064,
+            "externalBytes": 21169353,
+            "arrayBuffersBytes": 1350893,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 4658.974,
+            "rssBytes": 91639808,
+            "heapUsedBytes": 24170688,
+            "externalBytes": 21966631,
+            "arrayBuffersBytes": 2148171,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 4860.335,
+            "rssBytes": 92278784,
+            "heapUsedBytes": 17510872,
+            "externalBytes": 21188239,
+            "arrayBuffersBytes": 1369779,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 5060.79,
+            "rssBytes": 93179904,
+            "heapUsedBytes": 20760672,
+            "externalBytes": 22180659,
+            "arrayBuffersBytes": 2362199,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 5262.09,
+            "rssBytes": 97054720,
+            "heapUsedBytes": 23411824,
+            "externalBytes": 22903489,
+            "arrayBuffersBytes": 3085029,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 5467.178,
+            "rssBytes": 101756928,
+            "heapUsedBytes": 26919168,
+            "externalBytes": 23892609,
+            "arrayBuffersBytes": 4074149,
+            "activeChannels": 23,
+            "activeExec": 10,
+            "activeConnections": 10
+          },
+          {
+            "elapsedMs": 5621.794,
+            "rssBytes": 98660352,
+            "heapUsedBytes": 16382224,
+            "externalBytes": 20640853,
+            "arrayBuffersBytes": 822393,
+            "activeChannels": 13,
+            "activeExec": 0,
+            "activeConnections": 10
+          }
+        ]
+      }
+    }
+  ],
+  "lifecycle": {
+    "singleLoginReuse": {
+      "expected": 10,
+      "observed": 10,
+      "pass": true
+    },
+    "monitorCoalescingAndClear": {
+      "calls": 2,
+      "execs": 1,
+      "execAfter": 0,
+      "pass": true
+    },
+    "processes": {
+      "duplicateStatus": 409,
+      "cancelStatus": 499,
+      "recoveredStatus": 200,
+      "execAfter": 0,
+      "pass": true
+    },
+    "network": {
+      "duplicateStatus": 409,
+      "cancelStatus": 499,
+      "recoveredStatus": 200,
+      "execAfter": 0,
+      "pass": true
+    },
+    "disconnect": {
+      "cancelledReads": 2,
+      "channelsAfter": 12,
+      "connectionsAfter": 9,
+      "pass": true
+    },
+    "dispose": {
+      "apiStatus": 409,
+      "monitorStatus": 503,
+      "execAfter": 0,
+      "pass": true
+    },
+    "cleanup": {
+      "pass": true,
+      "channels": 0,
+      "connections": 0,
+      "timers": 0,
+      "clientSockets": 0,
+      "serverSockets": 0
+    }
+  },
+  "warnings": 1,
+  "environment": {
+    "node": "v24.22.3",
+    "platform": "win32",
+    "release": "10.0.19045",
+    "arch": "x64",
+    "cpuModel": "13th Gen Intel(R) Core(TM) i5-13400",
+    "logicalCpus": 16,
+    "totalMemoryBytes": 34115715072,
+    "revision": "c92c6407f0dda65f072643eb02b7f86e68254888",
+    "dirty": true,
+    "build": "source modules; no client build",
+    "dshVersion": null,
+    "browserVersion": null
+  },
+  "warmup": {
+    "probes": 13,
+    "apiRequests": 30,
+    "excludedFromLatencySamples": true
+  },
+  "comparison": {
+    "ptyWrite": {
+      "p95DeltaMs": 0.023
+    },
+    "ptyEcho": {
+      "p95DeltaMs": 0.714
+    },
+    "eventLoop": {
+      "p95DeltaMs": 3.306
+    }
+  },
+  "beforeCleanup": {
+    "logins": 10,
+    "activeConnections": 9,
+    "activeChannels": 12,
+    "peakChannels": 23,
+    "activeExec": 0,
+    "peakExec": 10,
+    "openedChannels": 1112,
+    "closedChannels": 1100,
+    "shellChannels": 13,
+    "ptyRequests": 13,
+    "shellReceivedBytes": 2422,
+    "shellOutputBytes": 1686861,
+    "execCommandBytes": 4660035,
+    "execOutputBytes": 354647,
+    "outputBackpressureTicks": 0,
+    "fixtureErrors": 0,
+    "expectedDisconnectErrors": 2,
+    "execCounts": {
+      "monitor": 373,
+      "processes": 363,
+      "network": 363
+    },
+    "perSession": [
+      {
+        "monitor": 38,
+        "processes": 36,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 38,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 36,
+        "network": 38,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 37,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 38,
+        "processes": 36,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 36,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 36,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 36,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 36,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 38,
+        "processes": 36,
+        "network": 37,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      }
+    ],
+    "encryptedClientRxBytes": 2405868,
+    "encryptedClientTxBytes": 4841400,
+    "clientPtyRxBytes": 1689030,
+    "perPtyRxBytes": [
+      422712,
+      421623,
+      421623,
+      421605,
+      162,
+      162,
+      162,
+      162,
+      163,
+      164,
+      164,
+      164,
+      164
+    ],
+    "openClientSockets": 9,
+    "openServerSockets": 9,
+    "fixtureTimers": 12
+  },
+  "afterCleanup": {
+    "logins": 10,
+    "activeConnections": 0,
+    "activeChannels": 0,
+    "peakChannels": 23,
+    "activeExec": 0,
+    "peakExec": 10,
+    "openedChannels": 1112,
+    "closedChannels": 1112,
+    "shellChannels": 13,
+    "ptyRequests": 13,
+    "shellReceivedBytes": 2422,
+    "shellOutputBytes": 1686861,
+    "execCommandBytes": 4660035,
+    "execOutputBytes": 354647,
+    "outputBackpressureTicks": 0,
+    "fixtureErrors": 0,
+    "expectedDisconnectErrors": 2,
+    "execCounts": {
+      "monitor": 373,
+      "processes": 363,
+      "network": 363
+    },
+    "perSession": [
+      {
+        "monitor": 38,
+        "processes": 36,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 38,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 36,
+        "network": 38,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 37,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 38,
+        "processes": 36,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 36,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 36,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 36,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 37,
+        "processes": 36,
+        "network": 36,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      },
+      {
+        "monitor": 38,
+        "processes": 36,
+        "network": 37,
+        "active": {
+          "monitor": 0,
+          "processes": 0,
+          "network": 0
+        },
+        "peak": {
+          "monitor": 1,
+          "processes": 1,
+          "network": 1
+        }
+      }
+    ],
+    "encryptedClientRxBytes": 2405868,
+    "encryptedClientTxBytes": 4841400,
+    "clientPtyRxBytes": 1689030,
+    "perPtyRxBytes": [
+      422712,
+      421623,
+      421623,
+      421605,
+      162,
+      162,
+      162,
+      162,
+      163,
+      164,
+      164,
+      164,
+      164
+    ],
+    "openClientSockets": 0,
+    "openServerSockets": 0,
+    "fixtureTimers": 0
+  },
+  "elapsedMs": 11772.108,
+  "finalMemory": {
+    "rss": 99942400,
+    "heapTotal": 53587968,
+    "heapUsed": 18106760,
+    "external": 20987979,
+    "arrayBuffers": 1169519
+  }
+}

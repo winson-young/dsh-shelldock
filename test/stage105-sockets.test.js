@@ -130,6 +130,7 @@ async function sampler(t) {
   assert.equal(sh.status, 0, sh.stderr)
   const fake = script
     .replace(/^os=.+$/m, 'os=Linux')
+    .replace(/  function owner[(]p,label,.*?^  [}]/gms, '  function owner(p,label) { return p }')
     .replace(/^  flags=.+$/m, '  flags=-ln')
     .replace(/^  endian=.+$/m, '  endian=1')
     .replace('path="/proc/net/" proto', 'if (proto!="tcp") return')

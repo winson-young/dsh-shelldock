@@ -194,7 +194,7 @@
     ["terminal.lightTheme", "terminal", "\u6D45\u8272\u914D\u8272", "quiet-harbor-light", "string", "immediate"],
     ["terminal.darkTheme", "terminal", "\u6DF1\u8272\u914D\u8272", "quiet-harbor-dark", "string", "immediate"]
   ];
-  var DISPLAY_KEYS = Object.freeze(displayRows.map((row) => row[0]));
+  var DISPLAY_KEYS = Object.freeze(displayRows.map((row2) => row2[0]));
   var PREVIEW_KEYS = Object.freeze([...DISPLAY_KEYS, "terminal.followAppearance"]);
   var inputRows = [
     ["terminal.backspaceSend", "terminal", "\u9000\u683C\u952E", "del", ["del", "ascii"], "next-connection"],
@@ -205,7 +205,7 @@
     ["terminal.shortcuts", "terminal", "\u5FEB\u6377\u952E", "", "string", "immediate"],
     ["terminal.optionAsAlt", "terminal", "Option \u4F5C\u4E3A Alt", false, "boolean", "next-terminal"]
   ];
-  var INPUT_KEYS = Object.freeze(inputRows.map((row) => row[0]));
+  var INPUT_KEYS = Object.freeze(inputRows.map((row2) => row2[0]));
   var performanceRows = [
     ["transfer.mode", "transfer", "\u5355\u6587\u4EF6\u52A0\u901F\u6A21\u5F0F", "auto", ["auto", "compatible", "conservative", "fast", "custom"], "next-transfer"],
     ["transfer.downloadWindow", "transfer", "\u81EA\u5B9A\u4E49\u4E0B\u8F7D\u5E76\u53D1", 16, ["integer", 1, 64], "next-transfer"],
@@ -214,7 +214,7 @@
     ["transfer.uploadKiB", "transfer", "\u4E0A\u4F20\u9650\u901F\uFF08KiB/s\uFF09", 0, ["integer", 0, 1048576], "immediate"],
     ["transfer.prefetch", "transfer", "\u9884\u52A0\u8F7D\u76EE\u5F55", true, "boolean", "immediate"]
   ];
-  var PERFORMANCE_KEYS = Object.freeze(performanceRows.map((row) => row[0]));
+  var PERFORMANCE_KEYS = Object.freeze(performanceRows.map((row2) => row2[0]));
   var rows = [
     ["general.reduceMotion", "general", "\u51CF\u5C11\u52A8\u6548", false, "boolean", "immediate"],
     ["general.addressBarStyle", "general", "\u5730\u5740\u680F\u6837\u5F0F", "breadcrumb", ["path", "breadcrumb"], "immediate"],
@@ -2442,7 +2442,21 @@
     "\u672A\u7ED1\u5B9A AAD": "No AAD bound",
     "\u5BC6\u6587\u4FE1\u5C01": "Encrypted envelope",
     "\u590D\u5236\u5BC6\u6587\u4FE1\u5C01": "Copy encrypted envelope",
-    "\u540C\u6B65\u5BC6\u6587\u4FE1\u5C01": "Encrypted sync envelope"
+    "\u540C\u6B65\u5BC6\u6587\u4FE1\u5C01": "Encrypted sync envelope",
+    "\u9009\u53D6\u8BCA\u65AD\u6458\u8981": "Select diagnostic summary",
+    "\u5B9A\u4F4D\u6240\u5C5E\u8FDB\u7A0B": "Locate owning process",
+    "\u5B9A\u4F4D\u6240\u5C5E\u8FDE\u63A5": "Find owned sockets",
+    " \xB7 \u5F85\u6838\u5BF9": " \xB7 Awaiting verification",
+    " \xB7 \u672A\u5339\u914D\uFF0C\u76EE\u6807\u53EF\u80FD\u5DF2\u9000\u51FA\u3001\u53D7\u9650\u6216\u4E0D\u5728\u672C\u6B21\u91C7\u6837\u5185": " \xB7 No match. Target may have exited, be inaccessible or outside this sample.",
+    " \xB7 \u542F\u52A8\u65F6\u95F4\u4E00\u81F4": " \xB7 Start time verified",
+    "\u6E05\u9664\u5B9A\u4F4D": "Clear target",
+    "\u6309 CPU \u67E5\u770B\u8FDB\u7A0B": "Processes by CPU",
+    "\u6309\u5185\u5B58\u67E5\u770B\u8FDB\u7A0B": "Processes by memory",
+    "\u4E0B\u8F7D\u6392\u884C": "Top downloads",
+    "\u4E0A\u4F20\u6392\u884C": "Top uploads",
+    "\u67E5\u770B\u5168\u90E8\u7F51\u5361\u7684 TCP \u8FDE\u63A5\uFF0C\u6309\u4E0B\u8F7D\u901F\u5EA6\u6392\u5E8F": "Show TCP connections across all interfaces by download speed",
+    "\u67E5\u770B\u5168\u90E8\u7F51\u5361\u7684 TCP \u8FDE\u63A5\uFF0C\u6309\u4E0A\u4F20\u901F\u5EA6\u6392\u5E8F": "Show TCP connections across all interfaces by upload speed",
+    "\u5B9A\u4F4D\u8FDB\u7A0B PID {0}": "Locate process PID {0}"
   };
 
   // src/client/en-process-details.js
@@ -2490,6 +2504,74 @@
     "\u5F53\u524D\u5DF2\u627E\u4E0D\u5230\u6B64\u76D1\u542C\u5730\u5740\u6216\u8FDB\u7A0B\u3002": "This listener or process is no longer listed.",
     "\u5F53\u524D\u6CA1\u6709\u53EF\u663E\u793A\u7684\u8FDE\u63A5\u3002": "No connections to display.",
     "\u8BE6\u60C5\u5DF2\u622A\u65AD\uFF0C\u6700\u591A\u663E\u793A\u524D {0} \u6761\u8FDE\u63A5\u3002": "Details truncated. Only the first {0} connections are shown."
+  };
+
+  // src/client/en-diagnostic-summary.js
+  var EN_DIAGNOSTIC_SUMMARY = {
+    "\u8FD0\u884C\u65F6\u95F4\u548C\u8D1F\u8F7D": "Uptime and load",
+    "CPU": "CPU",
+    "\u5185\u5B58": "Memory",
+    "\u4EA4\u6362\u7A7A\u95F4": "Swap",
+    "\u5185\u5B58\u5360\u7528\u524D\u4E94 \xB7 RSS": "Top five memory users \xB7 RSS",
+    "\u7F51\u7EDC": "Network",
+    "\u91C7\u6837\u5EF6\u8FDF": "Sample latency",
+    "\u78C1\u76D8": "Disk",
+    "\u9009\u5B9A\u8FDB\u7A0B\u884C": "Selected process row",
+    "\u9009\u5B9A\u7F51\u7EDC\u884C": "Selected network row",
+    "\u8FD0\u884C\u79D2\u6570": "Uptime (s)",
+    "1 \u5206\u949F\u8D1F\u8F7D": "1-minute load",
+    "5 \u5206\u949F\u8D1F\u8F7D": "5-minute load",
+    "15 \u5206\u949F\u8D1F\u8F7D": "15-minute load",
+    "CPU \u4F7F\u7528\u7387 (%)": "CPU usage (%)",
+    "\u903B\u8F91\u6838\u6570": "Logical CPUs",
+    "\u4F7F\u7528\u7387 (%)": "Usage (%)",
+    "\u5DF2\u7528\u5B57\u8282": "Used bytes",
+    "\u603B\u5B57\u8282": "Total bytes",
+    "\u63A5\u6536 (B/s)": "Receive (B/s)",
+    "\u53D1\u9001 (B/s)": "Send (B/s)",
+    "\u91C7\u6837\u8017\u65F6 (ms)": "Sample duration (ms)",
+    "\u8BFB\u53D6 (B/s)": "Read (B/s)",
+    "\u5199\u5165 (B/s)": "Write (B/s)",
+    "\u6839\u5206\u533A\u4F7F\u7528\u7387 (%)": "Root filesystem usage (%)",
+    "PID / RSS (B)": "PID / RSS (B)",
+    "PID": "PID",
+    "CPU \u4F7F\u7528\u7387\uFF08\u5355\u6838 %\uFF09": "CPU usage (single-core %)",
+    "RSS (B)": "RSS (B)",
+    "CPU \u8BFB\u6570\u53E3\u5F84": "CPU measurement basis",
+    "\u534F\u8BAE": "Protocol",
+    "\u8FDE\u63A5\u7C7B\u578B": "Connection type",
+    "\u672C\u5730\u7AEF\u53E3": "Local port",
+    "\u8FDC\u7AEF\u5730\u5740\u6570": "Remote address count",
+    "\u8FDE\u63A5\u6570": "Connection count",
+    "\u7D2F\u8BA1\u53D1\u9001 (B)": "Cumulative sent (B)",
+    "\u7D2F\u8BA1\u63A5\u6536 (B)": "Cumulative received (B)",
+    "\u5DF2\u8BFB\u53D6\u8FDE\u63A5\u72B6\u6001\u8BA1\u6570": "Read connection state counts",
+    "Linux \u76D1\u63A7\u91C7\u6837": "Linux monitor sample",
+    "\u8FDB\u7A0B\u5217\u8868\u91C7\u6837": "Process list sample",
+    "\u7F51\u7EDC\u8FDE\u63A5\u91C7\u6837": "Network connection sample",
+    "\u8BCA\u65AD\u6458\u8981 \xB7 \u56FA\u5B9A\u5FEB\u7167": "Diagnostic summary \xB7 Fixed snapshot",
+    "\u6570\u636E\u6E90\uFF1A{0}": "Source: {0}",
+    "\u91C7\u6837\u65F6\u95F4\uFF1A{0}": "Sample time: {0}",
+    "\u72B6\u6001\uFF1A\u65E7\u5FEB\u7167\uFF0C\u975E\u5B9E\u65F6": "Status: Old snapshot, not live",
+    "\u72B6\u6001\uFF1A\u6253\u5F00\u65F6\u7684\u56FA\u5B9A\u5FEB\u7167\uFF0C\u975E\u5B9E\u65F6": "Status: Fixed snapshot from opening, not live",
+    "\u7F3A\u5931\u503C\u4EE5 \u2014 \u8868\u793A\uFF0C\u4E0D\u4EE3\u8868\u96F6\u3002": "Missing values are shown as \u2014, not zero.",
+    "\u5DF2\u7701\u7565\u8EAB\u4EFD\u3001\u5730\u5740\u3001\u540D\u79F0\u3001\u547D\u4EE4\u3001\u8DEF\u5F84\u3001\u73AF\u5883\u53D8\u91CF\u548C\u51ED\u636E\u3002": "Identities, addresses, names, commands, paths, environment variables and credentials are omitted.",
+    "\u91C7\u6837\u6216\u8FDE\u63A5\u660E\u7EC6\u5DF2\u622A\u65AD\uFF0C\u7EDF\u8BA1\u53EF\u80FD\u4E0D\u5B8C\u6574\u3002": "Samples or connection details were truncated; statistics may be incomplete.",
+    "\u91C7\u6837\u6743\u9650\u53D7\u9650\uFF0C\u7EDF\u8BA1\u53EF\u80FD\u4E0D\u5B8C\u6574\u3002": "Sampling permissions are limited; statistics may be incomplete.",
+    "\u7F51\u5361\u5217\u8868\u4E0D\u5B8C\u6574\uFF0C\u4EC5\u7EDF\u8BA1\u5DF2\u8BFB\u53D6\u7684\u7F51\u5361\u3002": "The interface list is incomplete; only read interfaces are counted.",
+    "\u7F51\u7EDC\u901F\u7387\u91C7\u7528\u6253\u5F00\u65F6\u4EEA\u8868\u76D8\u6240\u9009\u7F51\u5361\u7684\u7EDF\u8BA1\u8303\u56F4\u3002": "Network rates use the interfaces selected in the dashboard when opened.",
+    "\u590D\u5236\u8BCA\u65AD\u6458\u8981": "Copy diagnostic summary",
+    "\u5173\u95ED": "Close",
+    "\u624B\u52A8\u9009\u62E9\u5185\u5BB9\uFF0C\u6838\u5BF9\u56FA\u5B9A\u5FEB\u7167\u9884\u89C8\u540E\u590D\u5236\u3002\u4E0D\u4F1A\u91CD\u65B0\u91C7\u6837\u3001\u4FDD\u5B58\u6216\u53D1\u9001\u7ED9 AI\u3002": "Select content and review the fixed snapshot before copying. No resampling, saving or sending to AI.",
+    "\u9009\u62E9\u6458\u8981\u5185\u5BB9": "Select summary content",
+    "\u6CA1\u6709\u53EF\u9009\u7684\u6458\u8981\u5185\u5BB9\u3002": "No summary content is available.",
+    "\u6458\u8981\u9884\u89C8": "Summary preview",
+    "\u8BF7\u5148\u9009\u62E9\u81F3\u5C11\u4E00\u9879\u5185\u5BB9\u3002": "Select at least one item first.",
+    "\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F": "Copied to clipboard",
+    "\u590D\u5236\u5931\u8D25\uFF1A\u6D4F\u89C8\u5668\u672A\u6388\u4E88\u526A\u8D34\u677F\u6743\u9650": "Copy failed: Clipboard access was denied by the browser",
+    "\u590D\u5236\u5931\u8D25\uFF0C\u53EF\u9009\u4E2D\u9884\u89C8\u6587\u5B57\u624B\u52A8\u590D\u5236\u3002": "Copy failed. Select the preview text and copy it manually.",
+    "\u6B63\u5728\u590D\u5236\u2026": "Copying\u2026",
+    "\u590D\u5236\u6458\u8981": "Copy summary"
   };
 
   // src/client/en-command-library.js
@@ -3919,7 +4001,7 @@
   }
 
   // src/client/i18n.js
-  var english = Object.freeze({ ...en_files_default, ...en_places_default, ...en_scan_default, ...en_operations_default, ...EN_PROCESS_DETAILS, ...EN_NETWORK_DETAILS, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_shortcuts_default, ...en_completion_default, ...en_mouse_default, ...en_performance_default, ...en_connections_default, ...en_batch_default, ...en_workbench_default, ...EN_HARBOR, ...enCommandLibrary, ...enCommandDraft, ...en_commands_default });
+  var english = Object.freeze({ ...en_files_default, ...en_places_default, ...en_scan_default, ...en_operations_default, ...EN_PROCESS_DETAILS, ...EN_NETWORK_DETAILS, ...EN_DIAGNOSTIC_SUMMARY, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_shortcuts_default, ...en_completion_default, ...en_mouse_default, ...en_performance_default, ...en_connections_default, ...en_batch_default, ...en_workbench_default, ...EN_HARBOR, ...enCommandLibrary, ...enCommandDraft, ...en_commands_default });
   function resolveLanguage(mode, systemLanguage) {
     if (mode === "en" || mode === "zh-CN") return mode;
     return /^zh(?:[-_]|$)/i.test(systemLanguage || "") ? "zh-CN" : "en";
@@ -4099,7 +4181,7 @@
         button(t("\u53D6\u6D88"), () => setNotice(null))
       );
     };
-    const row = (id) => {
+    const row2 = (id) => {
       const current = shortcutFor(id, raw, platform), original = shortcutFor(id, "", platform);
       const active = recording === id, name = label(id), checked = selected.includes(id);
       const deferred = id === "copy" || id === "paste";
@@ -4186,7 +4268,7 @@
         h("th", null, t("\u5F53\u524D\u5FEB\u6377\u952E")),
         h("th", null, t("\u9ED8\u8BA4\u5FEB\u6377\u952E")),
         h("th", null, t("\u66F4\u6539\u7ED1\u5B9A"))
-      )), h("tbody", null, shortcutActions.map(row)))
+      )), h("tbody", null, shortcutActions.map(row2)))
     );
   }
 
@@ -5052,21 +5134,21 @@
           dropped += trim;
           top -= trim;
         }
-        const row = source[i];
-        if (wrap?.next !== row) {
+        const row2 = source[i];
+        if (wrap?.next !== row2) {
           dest = this._blankRow();
           rows2.push(dest);
           x = 0;
         }
         if (i === history - offset) top = rows2.length - 1;
-        wrap = this._resizeWraps.get(row);
+        wrap = this._resizeWraps.get(row2);
         const markers = points.filter((p) => p.row === i);
-        let end2 = row.length;
-        while (end2 && row[end2 - 1] === BLANK_CELL) end2--;
+        let end2 = row2.length;
+        while (end2 && row2[end2 - 1] === BLANK_CELL) end2--;
         if (wrap && wrap.next === source[i + 1]) end2 = Math.max(end2, wrap.used);
         for (const p of markers) end2 = Math.max(end2, p.col);
         for (let col = 0; col <= end2; col++) {
-          if (col < end2 && x + row[col].width > this._cols) {
+          if (col < end2 && x + row2[col].width > this._cols) {
             const next = this._blankRow();
             this._resizeWraps.set(dest, { used: x, next });
             dest = next;
@@ -5077,7 +5159,7 @@
             p.state.cursor = { x: Math.min(x, this._cols - 1), y: rows2.length - 1 };
             p.state.pendingWrap = x === this._cols;
           }
-          if (col < end2) dest[x++] = row[col];
+          if (col < end2) dest[x++] = row2[col];
         }
       }
       let end = rows2.length;
@@ -5097,15 +5179,15 @@
       main.scrollTop = 0;
       main.scrollBottom = this._rows - 1;
     }
-    _adjustRowWidth(row, newCols) {
-      if (!row) return this._blankRow();
-      if (row.length === newCols) return row;
-      if (row.length > newCols) {
-        const next2 = row.slice(0, newCols);
+    _adjustRowWidth(row2, newCols) {
+      if (!row2) return this._blankRow();
+      if (row2.length === newCols) return row2;
+      if (row2.length > newCols) {
+        const next2 = row2.slice(0, newCols);
         this._normalizeRow(next2);
         return next2;
       }
-      const next = row.slice();
+      const next = row2.slice();
       while (next.length < newCols) next.push(BLANK_CELL);
       return next;
     }
@@ -5114,7 +5196,7 @@
       for (let y = 0; y < lines.length; y++) lines[y] = this._adjustRowWidth(lines[y], newCols);
       if (screen === this._main && screen.cursor.y >= newRows) {
         const count = screen.cursor.y - newRows + 1;
-        for (const row of lines.splice(0, count)) this._pushScrollbackRow(row, false);
+        for (const row2 of lines.splice(0, count)) this._pushScrollbackRow(row2, false);
         screen.cursor.y -= count;
         if (screen.saved) screen.saved.cursor.y = Math.max(0, screen.saved.cursor.y - count);
       }
@@ -5598,16 +5680,16 @@
       s.cursor.x = Math.max(0, Math.min(this._cols - 1, col - 1));
       s.pendingWrap = false;
     }
-    _moveRow(row) {
+    _moveRow(row2) {
       const s = this._screen;
       const base = this._originMode ? s.scrollTop : 0;
       const height = this._originMode ? s.scrollBottom - s.scrollTop + 1 : this._rows;
-      const r = Math.max(1, Math.min(height, row));
+      const r = Math.max(1, Math.min(height, row2));
       s.cursor.y = base + r - 1;
       s.pendingWrap = false;
     }
-    _moveCursorTo(row, col) {
-      this._moveRow(row);
+    _moveCursorTo(row2, col) {
+      this._moveRow(row2);
       this._moveColumn(col);
     }
     _setScrollRegion(top, bottom) {
@@ -5624,15 +5706,15 @@
     // ---- erasing / editing -----------------------------------------------
     _clearLineRange(y, start, end) {
       const s = this._screen;
-      const row = s.lines[y];
-      if (!row) return;
+      const row2 = s.lines[y];
+      if (!row2) return;
       const cols = this._cols;
       let a = Math.max(0, Math.min(cols - 1, start));
       let b = Math.max(0, Math.min(cols - 1, end));
       if (a > b) return;
-      if (b + 1 < cols && row[b + 1].width === 0) b++;
-      if (a > 0 && row[a].width === 0) a--;
-      for (let x = a; x <= b; x++) row[x] = BLANK_CELL;
+      if (b + 1 < cols && row2[b + 1].width === 0) b++;
+      if (a > 0 && row2[a].width === 0) a--;
+      for (let x = a; x <= b; x++) row2[x] = BLANK_CELL;
     }
     _eraseDisplay(mode) {
       const s = this._screen;
@@ -5694,10 +5776,10 @@
       const s = this._screen;
       const cols = this._cols;
       const x = s.cursor.x;
-      const row = s.lines[s.cursor.y];
+      const row2 = s.lines[s.cursor.y];
       const del = Math.min(n, cols - x);
       if (del <= 0) return;
-      const next = row.slice(0, x).concat(row.slice(x + del));
+      const next = row2.slice(0, x).concat(row2.slice(x + del));
       while (next.length < cols) next.push(BLANK_CELL);
       this._normalizeRow(next);
       s.lines[s.cursor.y] = next;
@@ -5707,10 +5789,10 @@
       const s = this._screen;
       const cols = this._cols;
       const x = s.cursor.x;
-      const row = s.lines[s.cursor.y];
+      const row2 = s.lines[s.cursor.y];
       const add = Math.min(n, cols - x);
       if (add <= 0) return;
-      const next = row.slice(0, x).concat(new Array(add).fill(BLANK_CELL), row.slice(x, cols - add));
+      const next = row2.slice(0, x).concat(new Array(add).fill(BLANK_CELL), row2.slice(x, cols - add));
       this._normalizeRow(next);
       s.lines[s.cursor.y] = next;
       s.pendingWrap = false;
@@ -5722,29 +5804,29 @@
       s.pendingWrap = false;
     }
     // Repairs wide-character pairs after rows are sliced/shifted: orphaned halves become blanks.
-    _normalizeRow(row) {
-      for (let x = 0; x < row.length; x++) {
-        const cell3 = row[x];
+    _normalizeRow(row2) {
+      for (let x = 0; x < row2.length; x++) {
+        const cell3 = row2[x];
         if (!cell3) {
-          row[x] = BLANK_CELL;
+          row2[x] = BLANK_CELL;
           continue;
         }
         if (cell3.width === 2) {
-          const next = row[x + 1];
+          const next = row2[x + 1];
           if (next && next.width === 0 && next.text === "") x++;
-          else row[x] = BLANK_CELL;
+          else row2[x] = BLANK_CELL;
         } else if (cell3.width === 0) {
-          const prev = x > 0 ? row[x - 1] : null;
-          if (!(prev && prev.width === 2 && prev.text !== "")) row[x] = BLANK_CELL;
+          const prev = x > 0 ? row2[x - 1] : null;
+          if (!(prev && prev.width === 2 && prev.text !== "")) row2[x] = BLANK_CELL;
         }
       }
     }
     // ---- scrolling and scrollback ----------------------------------------
-    _pushScrollbackRow(row, output = true) {
+    _pushScrollbackRow(row2, output = true) {
       const limit = this._scrollbackLimit;
       if (limit <= 0) return;
       this._historyHead++;
-      this._scrollback.push(row);
+      this._scrollback.push(row2);
       if (this._scrollback.length > limit) this._scrollback.splice(0, this._scrollback.length - limit);
       if (this._reading) {
         if (output) this._unread++;
@@ -5819,8 +5901,8 @@
       const history = this._alternate ? 0 : this._scrollback.length;
       const at = (i) => i < history ? this._scrollback[i] : this._screen.lines[i - history];
       const wrap = (i) => {
-        const row = at(i);
-        const link = this._softWraps.get(row) || this._resizeWraps.get(row);
+        const row2 = at(i);
+        const link = this._softWraps.get(row2) || this._resizeWraps.get(row2);
         return link && link.next === at(i + 1) ? link : null;
       };
       const target = history - this._scrollOffset + y;
@@ -5831,9 +5913,9 @@
       }
       let text = "", offset = -1;
       for (let i = start; ; i++) {
-        const row = at(i), link = wrap(i);
-        for (let col = 0; col < (link?.used ?? row.length); col++) {
-          const cell3 = row[col];
+        const row2 = at(i), link = wrap(i);
+        for (let col = 0; col < (link?.used ?? row2.length); col++) {
+          const cell3 = row2[col];
           if (!cell3.width) continue;
           if (i === target && x >= col && x < col + cell3.width) offset = text.length;
           text += cell3.text;
@@ -5844,20 +5926,20 @@
       return offset < 0 ? null : { text, offset };
     }
     forEachSearchRow(visit) {
-      const text = (row) => this._rowToText(row);
+      const text = (row2) => this._rowToText(row2);
       if (!this._alternate) {
         const base = this._historyHead - this._scrollback.length;
         for (let i = 0; i < this._scrollback.length; i++) {
-          const row = this._scrollback[i];
-          visit(row, text, true, base + i);
+          const row2 = this._scrollback[i];
+          visit(row2, text, true, base + i);
         }
       }
       const live = this._alternate ? 0 : this._historyHead;
-      this._screen.lines.forEach((row, i) => visit(row, text, false, live + i));
+      this._screen.lines.forEach((row2, i) => visit(row2, text, false, live + i));
     }
-    revealRow(number2) {
+    revealRow(number3) {
       if (this._alternate) return;
-      const y = number2 - this.firstVisibleRow;
+      const y = number3 - this.firstVisibleRow;
       if (y < 0 || y >= this._rows) this.scroll(Math.floor(this._rows / 2) - y);
       this._reading = true;
     }
@@ -5869,16 +5951,16 @@
       }
     }
     // ---- characters ------------------------------------------------------
-    _clearForOverwrite(row, x, w) {
-      for (let i = x; i < x + w && i < row.length; i++) {
-        const cell3 = row[i];
+    _clearForOverwrite(row2, x, w) {
+      for (let i = x; i < x + w && i < row2.length; i++) {
+        const cell3 = row2[i];
         if (!cell3) continue;
         if (cell3.width === 0) {
-          const prev = row[i - 1];
-          if (prev && prev.width === 2) row[i - 1] = BLANK_CELL;
+          const prev = row2[i - 1];
+          if (prev && prev.width === 2) row2[i - 1] = BLANK_CELL;
         } else if (cell3.width === 2) {
-          const next = row[i + 1];
-          if (next && next.width === 0) row[i + 1] = BLANK_CELL;
+          const next = row2[i + 1];
+          if (next && next.width === 0) row2[i + 1] = BLANK_CELL;
         }
       }
     }
@@ -5886,10 +5968,10 @@
       const s = this._screen;
       const cols = this._cols;
       const x = s.cursor.x;
-      const row = s.lines[s.cursor.y];
+      const row2 = s.lines[s.cursor.y];
       const add = Math.min(n, cols - x);
       if (add <= 0) return;
-      const next = row.slice(0, x).concat(new Array(add).fill(BLANK_CELL), row.slice(x, cols - add));
+      const next = row2.slice(0, x).concat(new Array(add).fill(BLANK_CELL), row2.slice(x, cols - add));
       this._normalizeRow(next);
       s.lines[s.cursor.y] = next;
     }
@@ -5899,21 +5981,21 @@
       const s = this._screen;
       let x = s.pendingWrap ? this._cols - 1 : s.cursor.x - 1;
       if (x < 0) return;
-      const row = s.lines[s.cursor.y];
-      if (row[x] && row[x].width === 0) x--;
+      const row2 = s.lines[s.cursor.y];
+      if (row2[x] && row2[x].width === 0) x--;
       if (x < 0) return;
-      const cell3 = row[x];
+      const cell3 = row2[x];
       if (!cell3) return;
       const base = cell3.text;
       const join = cp === 8205 && /^\p{Extended_Pictographic}/u.test(base) || base.endsWith("\u200D") && /\p{Extended_Pictographic}/u.test(ch) || /^\p{Regional_Indicator}$/u.test(base) && /\p{Regional_Indicator}/u.test(ch);
       if (!join && !isCombiningCodePoint(cp)) return false;
       const text = base + ch;
       if (cell3.width === 1 && (cp === 65039 || cp === 8419) && /^\p{Emoji}/u.test(base)) {
-        row[x] = BLANK_CELL;
+        row2[x] = BLANK_CELL;
         s.cursor.x = x;
         s.pendingWrap = false;
         this._printGlyph(text, 2, cell3.style);
-      } else row[x] = { ...cell3, text };
+      } else row2[x] = { ...cell3, text };
       return true;
     }
     _putChar(ch) {
@@ -5928,10 +6010,10 @@
       this._printGlyph(ch, wide ? 2 : 1, this._screen.pen);
     }
     _softWrap(used) {
-      const s = this._screen, row = s.lines[s.cursor.y];
+      const s = this._screen, row2 = s.lines[s.cursor.y];
       s.cursor.x = 0;
       this._index();
-      this._softWraps.set(row, { used, next: s.lines[s.cursor.y] });
+      this._softWraps.set(row2, { used, next: s.lines[s.cursor.y] });
     }
     _printGlyph(ch, width, style) {
       const cols = this._cols;
@@ -5947,10 +6029,10 @@
       }
       if (this._insertMode) this._shiftRightForInsert(width);
       const x = s.cursor.x;
-      const row = s.lines[s.cursor.y];
-      this._clearForOverwrite(row, x, width);
-      row[x] = { text: ch, width, style };
-      if (width === 2) row[x + 1] = { text: "", width: 0, style };
+      const row2 = s.lines[s.cursor.y];
+      this._clearForOverwrite(row2, x, width);
+      row2[x] = { text: ch, width, style };
+      if (width === 2) row2[x + 1] = { text: "", width: 0, style };
       const end = x + width;
       if (end >= cols) {
         s.cursor.x = cols - 1;
@@ -6202,19 +6284,19 @@
       }
       if (p === 6) {
         const s = this._screen;
-        const row = this._originMode ? s.cursor.y - s.scrollTop + 1 : s.cursor.y + 1;
+        const row2 = this._originMode ? s.cursor.y - s.scrollTop + 1 : s.cursor.y + 1;
         const col = s.cursor.x + 1;
-        this._emitResponse(ESC + "[" + (isPrivate ? "?" : "") + row + ";" + col + "R");
+        this._emitResponse(ESC + "[" + (isPrivate ? "?" : "") + row2 + ";" + col + "R");
       }
     }
     // ---- snapshots -------------------------------------------------------
-    _rowToSpans(row, fixedCells) {
+    _rowToSpans(row2, fixedCells) {
       const spans = [];
       let current = null;
       let currentStyle = null;
       const cols = this._cols;
       for (let x = 0; x < cols; x++) {
-        const cell3 = row ? row[x] : BLANK_CELL;
+        const cell3 = row2 ? row2[x] : BLANK_CELL;
         if (!cell3 || cell3.width === 0) continue;
         const style = cell3.style || DEFAULT_STYLE;
         const fixed = fixedCells && (cell3.width !== 1 || cell3.text.length !== 1 || cell3.text.charCodeAt(0) > 127);
@@ -6252,11 +6334,11 @@
       }
       return spans;
     }
-    _rowToText(row) {
+    _rowToText(row2) {
       let text = "";
-      if (row) {
-        for (let x = 0; x < this._cols && x < row.length; x++) {
-          const cell3 = row[x];
+      if (row2) {
+        for (let x = 0; x < this._cols && x < row2.length; x++) {
+          const cell3 = row2[x];
           if (!cell3 || cell3.width === 0) continue;
           text += cell3.text;
         }
@@ -6277,8 +6359,8 @@
       const lines = new Array(this._rows);
       for (let y = 0; y < this._rows; y++) {
         const index = start + y;
-        const row = index < sbLen ? this._scrollback[index] : this._screen.lines[index - sbLen] || null;
-        lines[y] = { spans: this._rowToSpans(row, fixedCells) };
+        const row2 = index < sbLen ? this._scrollback[index] : this._screen.lines[index - sbLen] || null;
+        lines[y] = { spans: this._rowToSpans(row2, fixedCells) };
       }
       const s = this._screen;
       return {
@@ -6299,8 +6381,8 @@
       const out = [];
       for (let y = 0; y < this._rows; y++) {
         const index = start + y;
-        const row = index < sbLen ? this._scrollback[index] : this._screen.lines[index - sbLen];
-        out.push(this._rowToText(row));
+        const row2 = index < sbLen ? this._scrollback[index] : this._screen.lines[index - sbLen];
+        out.push(this._rowToText(row2));
       }
       return out.join(LF);
     }
@@ -6308,7 +6390,7 @@
     // Lines are stored as cell rows so colors and wide characters survive a reconnect.
     exportMain() {
       const main = this._main;
-      return { cols: this._cols, rows: this._rows, scrollback: this._scrollback.map((row) => row.slice()), screen: main ? main.lines.map((row) => row.slice()) : [], cursorY: main ? main.cursor.y : 0 };
+      return { cols: this._cols, rows: this._rows, scrollback: this._scrollback.map((row2) => row2.slice()), screen: main ? main.lines.map((row2) => row2.slice()) : [], cursorY: main ? main.cursor.y : 0 };
     }
     // Import a previously captured main screen as frozen scrollback rows. The live main screen is
     // cleared and ready for the new shell; history can never exceed the configured scrollback limit.
@@ -6317,9 +6399,9 @@
       const limit = this._scrollbackLimit;
       if (limit <= 0) return;
       const cols = this._cols;
-      const fit = (row) => {
+      const fit = (row2) => {
         const out = new Array(cols).fill(BLANK_CELL);
-        for (let x = 0; x < cols && x < row.length; x++) out[x] = row[x] || BLANK_CELL;
+        for (let x = 0; x < cols && x < row2.length; x++) out[x] = row2[x] || BLANK_CELL;
         return out;
       };
       const cutoff = snapshot4.cursorY == null ? snapshot4.screen.length : snapshot4.cursorY + 1;
@@ -6348,7 +6430,7 @@
       const main = this._main;
       if (!main) return [];
       const rows2 = this._scrollback.concat(main.lines.slice(0, main.cursor.y + 1));
-      return rows2.map((row) => this._rowToText(row));
+      return rows2.map((row2) => this._rowToText(row2));
     }
     // Whole buffer (scrollback + live screen), independent of the current viewport scroll offset.
     historyText() {
@@ -6619,7 +6701,7 @@
   }
   function Detail({ h, R, api, sessionId, online, notify, tab, active, missing, width, resize }) {
     const [result, setResult] = R.useState(null);
-    const { pid, startTime } = tab;
+    const { pid: pid2, startTime } = tab;
     R.useEffect(() => {
       if (!online) {
         setResult({ code: "OFFLINE" });
@@ -6639,10 +6721,10 @@
       queueMicrotask(async () => {
         if (signal.aborted) return;
         try {
-          const query = "?sessionId=" + encodeURIComponent(sessionId) + "&pid=" + pid + "&startTime=" + startTime;
+          const query = "?sessionId=" + encodeURIComponent(sessionId) + "&pid=" + pid2 + "&startTime=" + startTime;
           const { detail } = await api("/processes/detail" + query, { signal });
           if (signal.aborted) return;
-          setResult(detail?.pid === pid && detail.startTime === startTime ? { data: snapshot(detail) } : { code: "PROCESS_INVALID_OUTPUT" });
+          setResult(detail?.pid === pid2 && detail.startTime === startTime ? { data: snapshot(detail) } : { code: "PROCESS_INVALID_OUTPUT" });
         } catch (error) {
           if (!signal.aborted) setResult({ code: error?.code || "failed" });
         } finally {
@@ -6653,7 +6735,7 @@
         clearTimeout(timer);
         controller.abort();
       };
-    }, [api, sessionId, pid, startTime, online, missing, !!result]);
+    }, [api, sessionId, pid2, startTime, online, missing, !!result]);
     if (!active) return null;
     const code = !online ? "DISCONNECTED" : missing ? "PROCESS_GONE" : result?.code;
     const data = !code && result?.data;
@@ -6698,10 +6780,10 @@
     const selected = R.useRef(null);
     R.useEffect(() => {
       if (!online || !request) return;
-      const { pid, startTime, name } = request;
-      if (!Number.isSafeInteger(pid) || pid <= 0 || typeof startTime !== "string" || !/^[0-9]+$/.test(startTime)) return;
-      const id = pid + ":" + startTime;
-      const tab = { pid, startTime, id, label: pid + "-" + (clean(name) || "-") };
+      const { pid: pid2, startTime, name } = request;
+      if (!Number.isSafeInteger(pid2) || pid2 <= 0 || typeof startTime !== "string" || !/^[0-9]+$/.test(startTime)) return;
+      const id = pid2 + ":" + startTime;
+      const tab = { pid: pid2, startTime, id, label: pid2 + "-" + (clean(name) || "-") };
       setTabs((current) => current.some((item) => item.id === id) ? current : [...current, tab]);
       select(id);
     }, [request]);
@@ -6739,7 +6821,7 @@
         notify,
         width,
         resize: setWidth,
-        missing: complete && !entries.some((row) => row.pid === tab.pid && (row.startTime == null || row.startTime === tab.startTime))
+        missing: complete && !entries.some((row2) => row2.pid === tab.pid && (row2.startTime == null || row2.startTime === tab.startTime))
       }))
     );
   }
@@ -6845,17 +6927,17 @@
   }
 
   // src/client/process-model.js
-  function identity(row) {
-    return row?.startTime == null ? null : `${row.pid}:${row.startTime}`;
+  function identity(row2) {
+    return row2?.startTime == null ? null : `${row2.pid}:${row2.startTime}`;
   }
   var DEFAULT_SORT = { key: "cpu", descending: true };
   var PAGE_SIZE = 100;
   function sortBy(sort, key2) {
     return { key: key2, descending: sort.key === key2 ? !sort.descending : key2 === "rssBytes" || key2 === "cpu" };
   }
-  function processPage(entries, { query, sort, selection, page }) {
+  function processPage(entries, { query, sort, selection, page, owner }) {
     const needle = query.trim().toLowerCase();
-    const rows2 = entries.filter((row) => !needle || [row.name, row.command, row.user].some((value) => value?.toLowerCase().includes(needle)));
+    const rows2 = entries.filter((row2) => owner ? identity(row2) === owner : !needle || [row2.name, row2.command, row2.user].some((value) => value?.toLowerCase().includes(needle)));
     const { key: key2, descending } = sort;
     rows2.sort((a, b) => {
       const x = a[key2], y = b[key2];
@@ -6864,10 +6946,323 @@
       return (descending ? -cmp : cmp) || a.pid - b.pid;
     });
     const count = rows2.length, pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
-    const index = selection ? rows2.findIndex((row) => identity(row) === selection) : -1;
+    const index = selection ? rows2.findIndex((row2) => identity(row2) === selection) : -1;
     const current = index >= 0 ? Math.floor(index / PAGE_SIZE) : Math.min(page, pages - 1);
     const start = current * PAGE_SIZE;
     return { count, pages, current, selected: rows2[index], rows: rows2.slice(start, start + PAGE_SIZE) };
+  }
+
+  // src/shared/monitor-sections.js
+  var MONITOR_SECTIONS = Object.freeze(["load", "cpu", "memory", "swap", "processes", "network", "latency", "disk"]);
+
+  // src/client/diagnostic-summary.js
+  var labels2 = {
+    load: "\u8FD0\u884C\u65F6\u95F4\u548C\u8D1F\u8F7D",
+    cpu: "CPU",
+    memory: "\u5185\u5B58",
+    swap: "\u4EA4\u6362\u7A7A\u95F4",
+    processes: "\u5185\u5B58\u5360\u7528\u524D\u4E94 \xB7 RSS",
+    network: "\u7F51\u7EDC",
+    latency: "\u91C7\u6837\u5EF6\u8FDF",
+    disk: "\u78C1\u76D8",
+    process: "\u9009\u5B9A\u8FDB\u7A0B\u884C",
+    connection: "\u9009\u5B9A\u7F51\u7EDC\u884C"
+  };
+  var states = /* @__PURE__ */ new Set([
+    "ESTAB",
+    "ESTABLISHED",
+    "SYN-SENT",
+    "SYN-RECV",
+    "FIN-WAIT-1",
+    "FIN-WAIT-2",
+    "TIME-WAIT",
+    "CLOSE",
+    "CLOSED",
+    "CLOSE-WAIT",
+    "LAST-ACK",
+    "LISTEN",
+    "CLOSING",
+    "UNCONN",
+    "NEW-SYN-RECV"
+  ]);
+  var finite = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+  var number = (value) => !finite(value) ? "\u2014" : Number.isInteger(value) ? String(value) : value < 1e-3 ? "<0.001" : String(Number(value.toFixed(3)));
+  var integer = (value) => Number.isSafeInteger(value) && value >= 0 ? String(value) : "\u2014";
+  var pid = (value) => Number.isSafeInteger(value) && value > 0 ? String(value) : "\u2014";
+  var percent = (value) => finite(value) && value <= 100 ? number(value) : "\u2014";
+  var allowed = (value, list) => list.includes(value) ? value : "\u2014";
+  var timestamp = (value) => {
+    if (typeof value !== "string" || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]{1,3})?(?:Z|[+-][0-9]{2}:[0-9]{2})$/.test(value)) return "\u2014";
+    const at = Date.parse(value);
+    return Number.isFinite(at) ? new Date(at).toISOString() : "\u2014";
+  };
+  var row = (label4, value, format = number) => [label4, format(value)];
+  var memoryRows = (value) => [row("\u5DF2\u7528\u5B57\u8282", value?.usedBytes), row("\u603B\u5B57\u8282", value?.totalBytes)];
+  function createDiagnosticSnapshot(source) {
+    const kind = allowed(source?.kind, ["monitor", "process", "network"]);
+    const sample2 = source?.sample, point = source?.point, net = source?.networkPoint, entry = source?.row;
+    const sections = [];
+    const add = (key2, rows2) => sections.push(Object.freeze({
+      key: key2,
+      label: labels2[key2],
+      rows: Object.freeze(rows2.map((value) => Object.freeze(value)))
+    }));
+    if (kind === "monitor") {
+      const available = sample2?.available !== false;
+      const value = (input) => available ? input : null;
+      for (const key2 of MONITOR_SECTIONS) {
+        if (source?.visible?.[key2] === false) continue;
+        if (key2 === "load") add(key2, [
+          row("\u8FD0\u884C\u79D2\u6570", value(sample2?.uptimeSeconds)),
+          row("1 \u5206\u949F\u8D1F\u8F7D", value(point?.load)),
+          row("5 \u5206\u949F\u8D1F\u8F7D", value(sample2?.loadavg?.[1])),
+          row("15 \u5206\u949F\u8D1F\u8F7D", value(sample2?.loadavg?.[2]))
+        ]);
+        if (key2 === "cpu") add(key2, [row("CPU \u4F7F\u7528\u7387 (%)", value(point?.cpu), percent), row("\u903B\u8F91\u6838\u6570", value(sample2?.cpuCount), integer)]);
+        if (key2 === "memory" || key2 === "swap") add(key2, [row("\u4F7F\u7528\u7387 (%)", value(point?.[key2]), percent), ...memoryRows(available ? sample2?.[key2] : null)]);
+        if (key2 === "network") add(key2, [row("\u63A5\u6536 (B/s)", value(net?.rx)), row("\u53D1\u9001 (B/s)", value(net?.tx))]);
+        if (key2 === "latency") add(key2, [row("\u91C7\u6837\u8017\u65F6 (ms)", value(point?.latency))]);
+        if (key2 === "disk") add(key2, [
+          row("\u8BFB\u53D6 (B/s)", value(point?.read)),
+          row("\u5199\u5165 (B/s)", value(point?.write)),
+          row("\u6839\u5206\u533A\u4F7F\u7528\u7387 (%)", value(point?.disk), percent),
+          ...memoryRows(available ? sample2?.disk : null)
+        ]);
+        if (key2 === "processes") {
+          const top = available && Array.isArray(sample2?.topMemory) ? sample2.topMemory.slice(0, 5) : [];
+          add(key2, top.length ? top.map((item) => ["PID / RSS (B)", pid(item?.pid) + " / " + number(item?.rssBytes)]) : [["PID / RSS (B)", "\u2014"]]);
+        }
+      }
+    } else if (kind === "process") {
+      add("process", [
+        row("PID", entry?.pid, pid),
+        row("CPU \u4F7F\u7528\u7387\uFF08\u5355\u6838 %\uFF09", entry?.cpu),
+        row("RSS (B)", entry?.rssBytes),
+        ["CPU \u8BFB\u6570\u53E3\u5F84", allowed(entry?.cpuSource, ["delta", "ps", "fallback"])]
+      ]);
+    } else if (kind === "network") {
+      const statusCounts = /* @__PURE__ */ new Map();
+      if (Array.isArray(entry?.connections)) for (const item of entry.connections.slice(0, 5e3)) {
+        if (states.has(item?.state)) statusCounts.set(item.state, (statusCounts.get(item.state) || 0) + 1);
+      }
+      add("connection", [
+        row("PID", entry?.pid, pid),
+        ["\u534F\u8BAE", allowed(entry?.proto, ["tcp", "udp"])],
+        ["\u8FDE\u63A5\u7C7B\u578B", allowed(entry?.kind, ["listen", "outbound", "unknown"])],
+        row("\u672C\u5730\u7AEF\u53E3", entry?.localPort, (value) => Number.isSafeInteger(value) && value >= 0 && value <= 65535 ? String(value) : "\u2014"),
+        row("\u8FDC\u7AEF\u5730\u5740\u6570", entry?.remoteCount, integer),
+        row("\u8FDE\u63A5\u6570", entry?.connectionCount, integer),
+        row("\u53D1\u9001 (B/s)", entry?.upBps),
+        row("\u63A5\u6536 (B/s)", entry?.downBps),
+        row("\u7D2F\u8BA1\u53D1\u9001 (B)", entry?.upBytes),
+        row("\u7D2F\u8BA1\u63A5\u6536 (B)", entry?.downBytes),
+        ["\u5DF2\u8BFB\u53D6\u8FDE\u63A5\u72B6\u6001\u8BA1\u6570", [...statusCounts].sort(([a], [b]) => a.localeCompare(b)).map(([state, count]) => state + ": " + count).join(", ") || "\u2014"]
+      ]);
+    }
+    return Object.freeze({
+      kind,
+      sampledAt: timestamp(kind === "monitor" ? sample2?.sampledAt : source?.sampledAt),
+      origin: kind === "network" ? allowed(source?.origin, ["ss", "proc"]) : null,
+      truncated: source?.truncated === true || kind === "network" && (entry?.detailsTruncated === true || entry?.connections?.length > 5e3),
+      limited: source?.limited === true,
+      interfacesTruncated: kind === "monitor" && sample2?.interfacesTruncated === true,
+      sections: Object.freeze(sections)
+    });
+  }
+  function diagnosticText(snapshot4, selected, stale = false) {
+    const sections = snapshot4.sections.filter((section) => selected.includes(section.key));
+    if (!sections.length) return "";
+    const source = snapshot4.kind === "monitor" ? t("Linux \u76D1\u63A7\u91C7\u6837") : snapshot4.kind === "process" ? t("\u8FDB\u7A0B\u5217\u8868\u91C7\u6837") : t("\u7F51\u7EDC\u8FDE\u63A5\u91C7\u6837") + " \xB7 " + snapshot4.origin;
+    const lines = [
+      t("\u8BCA\u65AD\u6458\u8981 \xB7 \u56FA\u5B9A\u5FEB\u7167"),
+      t("\u6570\u636E\u6E90\uFF1A{0}", source),
+      t("\u91C7\u6837\u65F6\u95F4\uFF1A{0}", snapshot4.sampledAt),
+      stale ? t("\u72B6\u6001\uFF1A\u65E7\u5FEB\u7167\uFF0C\u975E\u5B9E\u65F6") : t("\u72B6\u6001\uFF1A\u6253\u5F00\u65F6\u7684\u56FA\u5B9A\u5FEB\u7167\uFF0C\u975E\u5B9E\u65F6"),
+      t("\u7F3A\u5931\u503C\u4EE5 \u2014 \u8868\u793A\uFF0C\u4E0D\u4EE3\u8868\u96F6\u3002"),
+      t("\u5DF2\u7701\u7565\u8EAB\u4EFD\u3001\u5730\u5740\u3001\u540D\u79F0\u3001\u547D\u4EE4\u3001\u8DEF\u5F84\u3001\u73AF\u5883\u53D8\u91CF\u548C\u51ED\u636E\u3002")
+    ];
+    if (snapshot4.truncated) lines.push(t("\u91C7\u6837\u6216\u8FDE\u63A5\u660E\u7EC6\u5DF2\u622A\u65AD\uFF0C\u7EDF\u8BA1\u53EF\u80FD\u4E0D\u5B8C\u6574\u3002"));
+    if (snapshot4.limited) lines.push(t("\u91C7\u6837\u6743\u9650\u53D7\u9650\uFF0C\u7EDF\u8BA1\u53EF\u80FD\u4E0D\u5B8C\u6574\u3002"));
+    if (snapshot4.interfacesTruncated && selected.includes("network")) lines.push(t("\u7F51\u5361\u5217\u8868\u4E0D\u5B8C\u6574\uFF0C\u4EC5\u7EDF\u8BA1\u5DF2\u8BFB\u53D6\u7684\u7F51\u5361\u3002"));
+    if (selected.includes("network") && snapshot4.kind === "monitor") lines.push(t("\u7F51\u7EDC\u901F\u7387\u91C7\u7528\u6253\u5F00\u65F6\u4EEA\u8868\u76D8\u6240\u9009\u7F51\u5361\u7684\u7EDF\u8BA1\u8303\u56F4\u3002"));
+    for (const section of sections) {
+      lines.push("", "[" + t(section.label) + "]");
+      for (const [label4, value] of section.rows) lines.push(t(label4) + ": " + value);
+    }
+    return lines.join("\n");
+  }
+  function DiagnosticSummary({ h, R, source, stale, onClose, notify }) {
+    const root = R.useRef(null);
+    const alive = R.useRef(false);
+    const copying = R.useRef(false);
+    const [snapshot4] = R.useState(() => createDiagnosticSnapshot(source));
+    const [selected, setSelected] = R.useState([]);
+    const [status, setStatus] = R.useState(null);
+    const [busy, setBusy] = R.useState(false);
+    const preview = diagnosticText(snapshot4, selected, stale);
+    R.useLayoutEffect(() => {
+      const dialog = root.current;
+      const previous = dialog.ownerDocument.activeElement;
+      alive.current = true;
+      dialog.showModal();
+      return () => {
+        alive.current = false;
+        dialog.close();
+        if (previous?.isConnected) previous.focus({ preventScroll: true });
+      };
+    }, []);
+    async function copy() {
+      if (!preview || copying.current || !alive.current) return;
+      copying.current = true;
+      setBusy(true);
+      setStatus(null);
+      let succeeded = false;
+      try {
+        await navigator.clipboard.writeText(preview);
+        succeeded = true;
+      } catch {
+      } finally {
+        copying.current = false;
+      }
+      if (!alive.current) return;
+      setBusy(false);
+      setStatus(succeeded);
+      notify?.(succeeded ? t("\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F") : t("\u590D\u5236\u5931\u8D25\uFF1A\u6D4F\u89C8\u5668\u672A\u6388\u4E88\u526A\u8D34\u677F\u6743\u9650"), succeeded ? "info" : "error");
+    }
+    return h(
+      "dialog",
+      {
+        ref: root,
+        className: "xd-diagnostic-summary",
+        "aria-label": t("\u590D\u5236\u8BCA\u65AD\u6458\u8981"),
+        onKeyDown: (event) => event.stopPropagation(),
+        onCancel: (event) => {
+          event.preventDefault();
+          onClose();
+        },
+        onClick: (event) => {
+          if (event.target === root.current) onClose();
+        }
+      },
+      h(
+        "div",
+        { className: "sd-dialog" },
+        h(
+          "header",
+          { className: "sd-dialog-head" },
+          h("strong", null, t("\u590D\u5236\u8BCA\u65AD\u6458\u8981")),
+          h("button", { type: "button", className: "sd-iconbtn", "aria-label": t("\u5173\u95ED"), onClick: onClose }, "\u2715")
+        ),
+        h(
+          "div",
+          { className: "xd-diagnostic-body" },
+          h("p", null, t("\u624B\u52A8\u9009\u62E9\u5185\u5BB9\uFF0C\u6838\u5BF9\u56FA\u5B9A\u5FEB\u7167\u9884\u89C8\u540E\u590D\u5236\u3002\u4E0D\u4F1A\u91CD\u65B0\u91C7\u6837\u3001\u4FDD\u5B58\u6216\u53D1\u9001\u7ED9 AI\u3002")),
+          h(
+            "p",
+            { className: "xd-diagnostic-snapshot", "data-stale": !!stale },
+            stale ? t("\u72B6\u6001\uFF1A\u65E7\u5FEB\u7167\uFF0C\u975E\u5B9E\u65F6") : t("\u72B6\u6001\uFF1A\u6253\u5F00\u65F6\u7684\u56FA\u5B9A\u5FEB\u7167\uFF0C\u975E\u5B9E\u65F6"),
+            " \xB7 ",
+            snapshot4.sampledAt
+          ),
+          h(
+            "fieldset",
+            null,
+            h("legend", null, t("\u9009\u62E9\u6458\u8981\u5185\u5BB9")),
+            snapshot4.sections.map((section) => h(
+              "label",
+              { key: section.key },
+              h("input", {
+                type: "checkbox",
+                checked: selected.includes(section.key),
+                disabled: busy,
+                "data-summary-section": section.key,
+                onChange: (event) => {
+                  const checked = event.currentTarget.checked;
+                  setSelected((current) => checked ? [.../* @__PURE__ */ new Set([...current, section.key])] : current.filter((key2) => key2 !== section.key));
+                  setStatus(null);
+                }
+              }),
+              t(section.label)
+            ))
+          ),
+          !snapshot4.sections.length && h("p", { role: "status" }, t("\u6CA1\u6709\u53EF\u9009\u7684\u6458\u8981\u5185\u5BB9\u3002")),
+          preview ? h(
+            "label",
+            { className: "xd-diagnostic-preview" },
+            h("span", null, t("\u6458\u8981\u9884\u89C8")),
+            h("textarea", { readOnly: true, value: preview, rows: 12, spellCheck: false, "aria-label": t("\u6458\u8981\u9884\u89C8") })
+          ) : h("p", { role: "status" }, t("\u8BF7\u5148\u9009\u62E9\u81F3\u5C11\u4E00\u9879\u5185\u5BB9\u3002"))
+        ),
+        h(
+          "footer",
+          { className: "sd-dialog-foot" },
+          status !== null && h("span", { role: status ? "status" : "alert" }, status ? t("\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F") : t("\u590D\u5236\u5931\u8D25\uFF0C\u53EF\u9009\u4E2D\u9884\u89C8\u6587\u5B57\u624B\u52A8\u590D\u5236\u3002")),
+          h("button", { type: "button", className: "sd-btn ghost", onClick: onClose }, t("\u5173\u95ED")),
+          h("button", { type: "button", className: "sd-btn", disabled: !preview || busy, onClick: copy }, busy ? t("\u6B63\u5728\u590D\u5236\u2026") : t("\u590D\u5236\u6458\u8981"))
+        )
+      )
+    );
+  }
+
+  // src/client/diagnostic-link.js
+  function diagnosticFilters(request, sessionId, tool) {
+    if (!sessionId || request?.sessionId !== sessionId || request.tool !== tool) return null;
+    const keys = tool === "processes" ? ["cpu", "rssBytes"] : ["connectionCount", "upBps", "downBps"];
+    const { key: key2, pid: pid2, startTime } = request;
+    if (!keys.includes(key2)) return null;
+    const owner = pid2 == null ? null : identity(request);
+    if (pid2 != null && (!owner || !Number.isSafeInteger(pid2) || pid2 <= 0 || typeof startTime !== "string" || !/^[0-9]{1,20}$/.test(startTime))) return null;
+    return { query: "", page: 0, sort: { key: key2, descending: true }, owner, selection: tool === "processes" ? owner : null };
+  }
+  function useDiagnosticLink(R, root, request, sessionId, tool, change) {
+    R.useLayoutEffect(() => {
+      const filters = diagnosticFilters(request, sessionId, tool);
+      if (!filters) return;
+      change(filters);
+      const scroll = root.current?.querySelector(".xd-proc-scroll");
+      if (scroll) scroll.scrollTop = scroll.scrollLeft = 0;
+      root.current?.querySelector("input[type=search]")?.focus({ preventScroll: true });
+    }, [request, sessionId, tool, change]);
+  }
+  function DiagnosticActions({ h, R, sessionId, tool, live, selected, data, filters, change, onDiagnose, notify, count }) {
+    const [preview, show] = R.useState(null);
+    const process = tool === "processes";
+    const { owner } = filters;
+    const verified = identity(selected);
+    const jump = () => {
+      if (!live || !verified) return;
+      onDiagnose(sessionId, process ? "network" : "processes", {
+        key: process ? "connectionCount" : "cpu",
+        pid: selected.pid,
+        startTime: selected.startTime
+      });
+    };
+    const open = () => {
+      const { sampledAt, truncated, limited, source } = data;
+      show({ kind: process ? "process" : "network", row: selected, sampledAt, truncated, limited, origin: source, stale: !live });
+    };
+    const clear = () => change((prev) => ({ ...prev, owner: null, selection: null, query: "", page: 0 }));
+    if (!owner && !selected && !preview) return null;
+    return h(
+      "div",
+      { className: "xd-proc-bar xd-diagnostic-actions" },
+      owner && h(
+        "span",
+        { role: "status" },
+        "PID " + owner.split(":")[0],
+        !live ? t(" \xB7 \u5F85\u6838\u5BF9") : !count ? t(" \xB7 \u672A\u5339\u914D\uFF0C\u76EE\u6807\u53EF\u80FD\u5DF2\u9000\u51FA\u3001\u53D7\u9650\u6216\u4E0D\u5728\u672C\u6B21\u91C7\u6837\u5185") : t(" \xB7 \u542F\u52A8\u65F6\u95F4\u4E00\u81F4")
+      ),
+      owner && h("button", { type: "button", className: "sd-btn ghost", onClick: clear }, t("\u6E05\u9664\u5B9A\u4F4D")),
+      selected && onDiagnose && h("button", {
+        type: "button",
+        className: "sd-btn ghost",
+        disabled: !live || !verified,
+        title: !verified ? t("\u7F3A\u5C11\u542F\u52A8\u65F6\u95F4\uFF0C\u65E0\u6CD5\u6838\u5BF9\u8FDB\u7A0B\u8EAB\u4EFD\u3002") : void 0,
+        onClick: jump
+      }, process ? t("\u5B9A\u4F4D\u6240\u5C5E\u8FDE\u63A5") : t("\u5B9A\u4F4D\u6240\u5C5E\u8FDB\u7A0B")),
+      selected && h("button", { type: "button", className: "sd-btn ghost", "aria-haspopup": "dialog", onClick: open }, t("\u9009\u53D6\u8BCA\u65AD\u6458\u8981")),
+      preview && h(DiagnosticSummary, { h, R, source: preview, stale: preview.stale || !live || !selected, notify, onClose: () => show(null) })
+    );
   }
 
   // src/client/processes.js
@@ -6887,14 +7282,14 @@
     if (bytes2 < 1024 ** 2) return `${bytes2 / 1024} KiB`;
     return bytes2 >= 1024 ** 3 ? `${(bytes2 / 1024 ** 3).toFixed(1)} GiB` : `${(bytes2 / 1024 ** 2).toFixed(1)} MiB`;
   }
-  function cell(row, key2) {
-    if (row[key2] == null) return "\u2014";
-    if (key2 === "rssBytes") return memory(row[key2]);
-    if (key2 === "cpu") return row.cpu.toFixed(1) + "%";
-    return row[key2];
+  function cell(row2, key2) {
+    if (row2[key2] == null) return "\u2014";
+    if (key2 === "rssBytes") return memory(row2[key2]);
+    if (key2 === "cpu") return row2.cpu.toFixed(1) + "%";
+    return row2[key2];
   }
   function ProcessMenu({ h, R, menu, open, close, notify }) {
-    const row = menu.row;
+    const row2 = menu.row;
     async function copy(text) {
       close();
       try {
@@ -6908,18 +7303,19 @@
     return h(
       RowMenu,
       { h, R, menu, close },
-      item(t("\u6253\u5F00\u8BE6\u60C5"), () => open(row), !identity(row)),
-      item(t("\u590D\u5236 PID"), () => copy(String(row.pid))),
-      item(t("\u590D\u5236\u547D\u4EE4\u884C"), () => copy(row.command), !row.command)
+      item(t("\u6253\u5F00\u8BE6\u60C5"), () => open(row2), !identity(row2)),
+      item(t("\u590D\u5236 PID"), () => copy(String(row2.pid))),
+      item(t("\u590D\u5236\u547D\u4EE4\u884C"), () => copy(row2.command), !row2.command)
     );
   }
-  function ProcessesTool({ h, R, api, sessionId, activeSession, onReconnect, notify }) {
+  function ProcessesTool({ h, R, api, sessionId, activeSession, onReconnect, notify, diagnostic, onDiagnose }) {
     const online = activeSession.status === "connected" && activeSession.execEnabled === true;
     const root = R.useRef(null), poll = R.useRef(null), chosen = R.useRef(null);
     const owner = activeSession.screenCache || activeSession;
     const cached = sessions.get(owner);
     const [state, update] = R.useState(() => ({ data: cached?.id === sessionId ? cached.data : null, stale: true }));
     const [filters, change] = R.useState({ query: "", sort: DEFAULT_SORT, page: 0, selection: null });
+    useDiagnosticLink(R, root, diagnostic, sessionId, "processes", change);
     const [request, inspectRow] = R.useState(null), [menu, context] = R.useState(null);
     const { data, stale, loading, error } = state;
     const entries = data?.entries || [];
@@ -6933,8 +7329,8 @@
         (patch) => {
           if (patch.data) {
             sessions.set(owner, { id: sessionId, data: patch.data });
-            context((prev) => prev && patch.data.entries.some((row) => identity(row) && identity(row) === identity(prev.row)) ? prev : null);
-            change((prev) => prev.selection && !patch.data.entries.some((row) => identity(row) === prev.selection) ? { ...prev, selection: null } : prev);
+            context((prev) => prev && patch.data.entries.some((row2) => identity(row2) && identity(row2) === identity(prev.row)) ? prev : null);
+            change((prev) => prev.selection && !patch.data.entries.some((row2) => identity(row2) === prev.selection) ? { ...prev, selection: null } : prev);
           }
           if (patch.stale) context(null);
           update((prev) => ({ ...prev, ...patch }));
@@ -6950,15 +7346,15 @@
     R.useLayoutEffect(() => {
       if (live) chosen.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, [position, current, selection, live]);
-    const select = (row) => change((prev) => ({ ...prev, selection: identity(row) }));
-    function open(row) {
+    const select = (row2) => change((prev) => ({ ...prev, selection: identity(row2) }));
+    function open(row2) {
       context(null);
-      if (!identity(row) || !live) return;
-      select(row);
-      inspectRow({ pid: row.pid, startTime: row.startTime, name: row.name });
+      if (!identity(row2) || !live) return;
+      select(row2);
+      inspectRow({ pid: row2.pid, startTime: row2.startTime, name: row2.name });
     }
     const button = (text, onClick, disabled, title2) => h("button", { type: "button", className: "sd-btn ghost", onClick, disabled, title: title2 }, text);
-    const labels2 = ["PID", t("\u540D\u79F0"), "CPU%", t("\u5185\u5B58 RSS"), t("\u7528\u6237"), t("\u547D\u4EE4\u884C"), t("\u53EF\u6267\u884C\u8DEF\u5F84")];
+    const labels3 = ["PID", t("\u540D\u79F0"), "CPU%", t("\u5185\u5B58 RSS"), t("\u7528\u6237"), t("\u547D\u4EE4\u884C"), t("\u53EF\u6267\u884C\u8DEF\u5F84")];
     const reset = () => change((prev) => ({ ...prev, sort: DEFAULT_SORT, page: 0 }));
     const turn = (page) => change((prev) => ({ ...prev, page, selection: null }));
     const sources = { ps: t("ps \u751F\u547D\u5468\u671F\u5747\u503C"), delta: t("\u76F8\u90BB\u91C7\u6837\u5DEE\u503C\uFF0C\u5355\u6838\u4E3A 100%"), fallback: t("BusyBox \u65E0\u5747\u503C\uFF0C\u9996\u6B21\u6309 0 \u663E\u793A") };
@@ -6983,7 +7379,7 @@
           value: query,
           "aria-label": t("\u7B5B\u9009\u8FDB\u7A0B"),
           placeholder: t("\u540D\u79F0\u3001\u7528\u6237\u6216\u547D\u4EE4\u884C"),
-          onChange: (e) => change({ ...filters, query: e.target.value, page: 0 })
+          onChange: (e) => change({ ...filters, query: e.target.value, owner: null, page: 0 })
         }),
         button(t("\u9ED8\u8BA4\u6392\u5E8F"), reset, sort.key === "cpu" && sort.descending, t("\u6309 CPU \u964D\u5E8F\u6392\u5217")),
         button(t("\u5237\u65B0"), () => poll.current?.refresh(), !online || loading, t("\u5237\u65B0\u8FDB\u7A0B\u5FEB\u7167"))
@@ -6998,6 +7394,7 @@
         data?.limited && h("span", { tabIndex: 0, title: missing, "aria-label": missing }, t("\u90E8\u5206\u5B57\u6BB5\u53D7\u9650")),
         data?.truncated && h("span", { className: "xd-proc-warn" }, t("\u7ED3\u679C\u5DF2\u622A\u65AD"))
       ),
+      h(DiagnosticActions, { h, R, sessionId, tool: "processes", live, selected, data, filters, change, onDiagnose, notify, count }),
       h(
         "div",
         { className: "xd-proc-scroll" },
@@ -7013,35 +7410,35 @@
             },
             h(
               "button",
-              { type: "button", title: key2 === "cpu" ? hint : labels2[i], onClick: () => change({ ...filters, sort: sortBy(sort, key2), page: 0 }) },
-              labels2[i],
+              { type: "button", title: key2 === "cpu" ? hint : labels3[i], onClick: () => change({ ...filters, sort: sortBy(sort, key2), page: 0 }) },
+              labels3[i],
               sort.key === key2 ? sort.descending ? " \u2193" : " \u2191" : ""
             )
           )))),
-          h("tbody", null, rows2.length ? rows2.map((row) => h("tr", {
-            key: identity(row) || row.pid,
+          h("tbody", null, rows2.length ? rows2.map((row2) => h("tr", {
+            key: identity(row2) || row2.pid,
             tabIndex: live ? 0 : -1,
-            "aria-selected": selected === row,
-            ref: selected === row ? chosen : null,
-            "aria-label": [row.pid, row.name, row.user].filter(Boolean).join(" \xB7 "),
-            title: identity(row) ? t("\u53CC\u51FB\u6216\u6309 Enter \u6253\u5F00\u8BE6\u60C5") : t("\u7F3A\u5C11\u542F\u52A8\u65F6\u95F4\uFF0C\u65E0\u6CD5\u6838\u5BF9\u8FDB\u7A0B\u8EAB\u4EFD\u3002"),
-            onClick: () => live && select(row),
-            onDoubleClick: () => open(row),
+            "aria-selected": selected === row2,
+            ref: selected === row2 ? chosen : null,
+            "aria-label": [row2.pid, row2.name, row2.user].filter(Boolean).join(" \xB7 "),
+            title: identity(row2) ? t("\u53CC\u51FB\u6216\u6309 Enter \u6253\u5F00\u8BE6\u60C5") : t("\u7F3A\u5C11\u542F\u52A8\u65F6\u95F4\uFF0C\u65E0\u6CD5\u6838\u5BF9\u8FDB\u7A0B\u8EAB\u4EFD\u3002"),
+            onClick: () => live && select(row2),
+            onDoubleClick: () => open(row2),
             onKeyDown: (e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                open(row);
+                open(row2);
               }
             },
             onContextMenu: (e) => {
               e.preventDefault();
               if (!live) return;
-              select(row);
-              context({ row, x: e.clientX, y: e.clientY, trigger: e.currentTarget });
+              select(row2);
+              context({ row: row2, x: e.clientX, y: e.clientY, trigger: e.currentTarget });
             }
           }, columns.map((key2) => {
-            const value = cell(row, key2);
-            return h("td", { key: key2, title: row[key2] == null ? missing : key2 === "cpu" ? sources[row.cpuSource] : String(value) }, value);
+            const value = cell(row2, key2);
+            return h("td", { key: key2, title: row2[key2] == null ? missing : key2 === "cpu" ? sources[row2.cpuSource] : String(value) }, value);
           }))) : h("tr", null, h("td", { colSpan: columns.length }, query ? t("\u6CA1\u6709\u5339\u914D\u7684\u8FDB\u7A0B") : loading ? t("\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u8FDB\u7A0B\u2026") : "\u2014")))
         )
       ),
@@ -7068,8 +7465,8 @@
       value /= 1024;
       i++;
     }
-    const number2 = i ? value.toFixed(value >= 100 ? 0 : 1) : String(Math.round(value * 10) / 10);
-    return number2 + " " + units[i] + (rate2 ? "/s" : "");
+    const number3 = i ? value.toFixed(value >= 100 ? 0 : 1) : String(Math.round(value * 10) / 10);
+    return number3 + " " + units[i] + (rate2 ? "/s" : "");
   }
   function formatEndpoint(ip, port) {
     if (!ip) return "\u2014";
@@ -7168,19 +7565,19 @@
       item(t("\u590D\u5236\u5730\u5740"), formatEndpoint(menu.ip, menu.port))
     );
   }
-  function connectionRow(h, row, selected, ref3, select, open) {
-    const { remoteIp, remotePort, state, localIp, localPort } = row;
+  function connectionRow(h, row2, selected, ref3, select, open) {
+    const { remoteIp, remotePort, state, localIp, localPort } = row2;
     function popup(e) {
       e.preventDefault();
       e.stopPropagation();
       const mouse = e.type === "contextmenu" && (e.clientX || e.clientY);
       const box = mouse ? null : e.currentTarget.getBoundingClientRect();
-      select(row.id);
+      select(row2.id);
       open({
         anchor: e.currentTarget,
         x: box ? box.left : e.clientX,
         y: box ? box.bottom : e.clientY,
-        id: row.id,
+        id: row2.id,
         ip: remoteIp,
         port: remotePort
       });
@@ -7189,22 +7586,22 @@
       remoteIp,
       remotePort ?? "\u2014",
       state,
-      formatNetworkValue(row.upBps, true),
-      formatNetworkValue(row.downBps, true),
-      formatNetworkValue(row.upBytes),
-      formatNetworkValue(row.downBytes),
+      formatNetworkValue(row2.upBps, true),
+      formatNetworkValue(row2.downBps, true),
+      formatNetworkValue(row2.upBytes),
+      formatNetworkValue(row2.downBytes),
       formatEndpoint(localIp, localPort)
     ];
     return h(
       "tr",
       {
-        key: row.id,
+        key: row2.id,
         tabIndex: 0,
         ref: selected ? ref3 : null,
         "aria-selected": selected,
         "aria-haspopup": "menu",
         title: t("\u53F3\u952E\u6216\u6309 Enter \u590D\u5236 IP \u6216\u5730\u5740"),
-        onClick: () => select(row.id),
+        onClick: () => select(row2.id),
         onContextMenu: popup,
         onKeyDown: (e) => {
           if (e.key === "Enter" || e.key === "ContextMenu" || e.shiftKey && e.key === "F10") popup(e);
@@ -7234,7 +7631,7 @@
     const rows2 = entry?.connections || [];
     const count = Math.min(rows2.length, DETAIL_LIMIT);
     const pages = Math.max(1, Math.ceil(count / PAGE_SIZE2));
-    const index = tab?.selection == null ? -1 : rows2.findIndex((row) => row.id === tab.selection);
+    const index = tab?.selection == null ? -1 : rows2.findIndex((row2) => row2.id === tab.selection);
     const selected = index >= 0 && index < count ? rows2[index] : null;
     const page = selected ? Math.floor(index / PAGE_SIZE2) : Math.min(tab?.page ?? 0, pages - 1);
     const start = page * PAGE_SIZE2;
@@ -7260,7 +7657,7 @@
     }
     const warning = stale ? t("\u65E7\u5FEB\u7167\uFF0C\u8FDE\u63A5\u72B6\u6001\u548C\u6D41\u91CF\u4E0D\u662F\u5B9E\u65F6\u6570\u636E\u3002") : truncated ? t("\u91C7\u96C6\u5DF2\u622A\u65AD\uFF0C\u90E8\u5206\u8FDE\u63A5\u53EF\u80FD\u672A\u663E\u793A\u3002") : null;
     const empty3 = !entry ? stale || truncated ? t("\u5F53\u524D\u5FEB\u7167\u672A\u5305\u542B\u6B64\u76EE\u6807\u3002") : t("\u5F53\u524D\u5DF2\u627E\u4E0D\u5230\u6B64\u76D1\u542C\u5730\u5740\u6216\u8FDB\u7A0B\u3002") : !count ? t("\u5F53\u524D\u6CA1\u6709\u53EF\u663E\u793A\u7684\u8FDE\u63A5\u3002") : null;
-    const labels2 = [t("\u8FDC\u7A0B IP"), t("\u8FDC\u7A0B\u7AEF\u53E3"), t("\u72B6\u6001"), t("\u4E0A\u4F20\u901F\u5EA6"), t("\u4E0B\u8F7D\u901F\u5EA6"), t("\u5DF2\u4E0A\u4F20"), t("\u5DF2\u4E0B\u8F7D"), t("\u672C\u5730\u5730\u5740")];
+    const labels3 = [t("\u8FDC\u7A0B IP"), t("\u8FDC\u7A0B\u7AEF\u53E3"), t("\u72B6\u6001"), t("\u4E0A\u4F20\u901F\u5EA6"), t("\u4E0B\u8F7D\u901F\u5EA6"), t("\u5DF2\u4E0A\u4F20"), t("\u5DF2\u4E0B\u8F7D"), t("\u672C\u5730\u5730\u5740")];
     return h(
       "section",
       { className: "xd-pd xd-nd", style: { flexBasis: height + "%" }, "aria-label": t("\u8FDE\u63A5\u8BE6\u60C5"), "data-stale": stale },
@@ -7293,8 +7690,8 @@
           h(
             "table",
             { "aria-label": tab.label },
-            h("thead", null, h("tr", null, labels2.map((label4) => h("th", { key: label4, scope: "col" }, label4)))),
-            h("tbody", null, rows2.slice(start, start + PAGE_SIZE2).map((row) => connectionRow(h, row, row === selected, rowRef, (id) => navigate(page, id), setMenu)))
+            h("thead", null, h("tr", null, labels3.map((label4) => h("th", { key: label4, scope: "col" }, label4)))),
+            h("tbody", null, rows2.slice(start, start + PAGE_SIZE2).map((row2) => connectionRow(h, row2, row2 === selected, rowRef, (id) => navigate(page, id), setMenu)))
           )
         ),
         validMenu && h(CopyMenu, { h, R, menu, notify, close: () => setMenu(null) })
@@ -7310,15 +7707,15 @@
   function sortBy2(previous, key2) {
     return { key: key2, descending: previous.key === key2 ? !previous.descending : columns2.indexOf(key2) >= 5 };
   }
-  function matches(row, term) {
+  function matches(row2, term) {
     if (!term) return true;
     const has = (value) => value != null && String(value).toLowerCase().includes(term);
     const endpoint = (ip, port) => ip && (has(ip + ":" + port) || ip.includes(":") && has(`[${ip}]:${port}`));
-    return has(row.name) || has(row.pid) || has(row.proto) || endpoint(row.localIp, row.localPort) || row.connections.some((c) => endpoint(c.remoteIp, c.remotePort)) || row.extraPeers?.some(has);
+    return has(row2.name) || has(row2.pid) || has(row2.proto) || endpoint(row2.localIp, row2.localPort) || row2.connections.some((c) => endpoint(c.remoteIp, c.remotePort)) || row2.extraPeers?.some(has);
   }
-  function networkPage(entries, { query = "", page = 0, selection, sort = DEFAULT_SORT2 } = {}) {
+  function networkPage(entries, { query = "", page = 0, selection, owner, sort = DEFAULT_SORT2 } = {}) {
     const term = query.trim().toLowerCase();
-    const rows2 = entries.filter((row) => matches(row, term));
+    const rows2 = entries.filter((row2) => owner ? identity(row2) === owner : matches(row2, term));
     const { key: key2, descending } = sort;
     rows2.sort((a, b) => {
       const x = a[key2], y = b[key2];
@@ -7326,7 +7723,7 @@
       const order = typeof x === "number" ? x - y : collator.compare(x, y);
       return (descending ? -order : order) || collator.compare(a.id, b.id);
     });
-    const index = selection ? rows2.findIndex((row) => row.id === selection) : -1;
+    const index = selection ? rows2.findIndex((row2) => row2.id === selection) : -1;
     const pages = Math.max(1, Math.ceil(rows2.length / PAGE_SIZE3));
     const current = index < 0 ? Math.min(page, pages - 1) : Math.floor(index / PAGE_SIZE3);
     const start = current * PAGE_SIZE3;
@@ -7344,27 +7741,28 @@
     if (code === "EXEC_DISABLED") return t("\u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED");
     return t("\u65E0\u6CD5\u8BFB\u53D6\u7F51\u7EDC\u8FDE\u63A5\uFF0C\u8BF7\u68C0\u67E5\u8FDE\u63A5\u548C\u6267\u884C\u6743\u9650\u3002");
   }
-  function cell2(row, key2) {
-    if (key2 === "localIp" && !row.localIp) return row.kind === "outbound" ? t("\u4E3B\u52A8\u5916\u8FDE") : t("\u5F52\u5C5E\u672A\u77E5");
-    if (key2 === "proto") return row.proto.toUpperCase();
-    if (key2.endsWith("Bytes") || key2.endsWith("Bps")) return formatNetworkValue(row[key2], key2.endsWith("Bps"));
-    return row[key2] ?? "\u2014";
+  function cell2(row2, key2) {
+    if (key2 === "localIp" && !row2.localIp) return row2.kind === "outbound" ? t("\u4E3B\u52A8\u5916\u8FDE") : t("\u5F52\u5C5E\u672A\u77E5");
+    if (key2 === "proto") return row2.proto.toUpperCase();
+    if (key2.endsWith("Bytes") || key2.endsWith("Bps")) return formatNetworkValue(row2[key2], key2.endsWith("Bps"));
+    return row2[key2] ?? "\u2014";
   }
   var empty = [];
-  function NetworkTool({ h, R, api, sessionId, activeSession, onReconnect, notify }) {
+  function NetworkTool({ h, R, api, sessionId, activeSession, onReconnect, notify, diagnostic, onDiagnose }) {
     const online = activeSession.status === "connected" && activeSession.execEnabled === true;
     const root = R.useRef(null), poll = R.useRef(null), chosen = R.useRef(null);
     const [state, update] = R.useState({ stale: true });
     const [filters, change] = R.useState({ query: "", sort: DEFAULT_SORT2, page: 0, selection: null });
     const [request, inspectRow] = R.useState(null), [menu, context] = R.useState(null);
+    useDiagnosticLink(R, root, diagnostic, sessionId, "network", change);
     const { query, sort, selection } = filters;
     const { data, stale, loading, error } = state;
     const live = online && !stale;
     const entries = data?.entries || empty;
     const { current, count, pages, rows: rows2, selected } = R.useMemo(() => networkPage(entries, filters), [entries, filters]);
     const warnings = R.useMemo(() => ({
-      owner: entries.some((row) => row.pid == null),
-      missing: data?.source === "ss" && entries.some((row) => row.proto === "tcp" && row.connectionCount && (row.upBps == null || row.downBps == null))
+      owner: entries.some((row2) => row2.pid == null),
+      missing: data?.source === "ss" && entries.some((row2) => row2.proto === "tcp" && row2.connectionCount && (row2.upBps == null || row2.downBps == null))
     }), [data, entries]);
     R.useEffect(() => {
       if (!online) return;
@@ -7372,7 +7770,7 @@
         (signal, reset2) => api("/network?sessionId=" + encodeURIComponent(sessionId) + (reset2 ? "&reset=1" : ""), { signal }),
         (patch) => {
           if (patch.data) {
-            const present = (id) => patch.data.entries.some((row) => row.id === id);
+            const present = (id) => patch.data.entries.some((row2) => row2.id === id);
             context((prev) => prev && present(prev.id) ? prev : null);
             change((prev) => prev.selection && !present(prev.selection) ? { ...prev, selection: null } : prev);
           }
@@ -7391,16 +7789,16 @@
     R.useLayoutEffect(() => {
       if (live) chosen.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, [position, current, selection, live]);
-    const select = (row) => change((prev) => ({ ...prev, selection: row.id }));
-    function open(row) {
+    const select = (row2) => change((prev) => ({ ...prev, selection: row2.id }));
+    function open(row2) {
       context(null);
       if (!live) return;
-      select(row);
-      const { id, kind, proto, pid, name, localIp, localPort } = row;
-      inspectRow({ id, kind, proto, pid, name, localIp, localPort });
+      select(row2);
+      const { id, kind, proto, pid: pid2, name, localIp, localPort } = row2;
+      inspectRow({ id, kind, proto, pid: pid2, name, localIp, localPort });
     }
     const button = (text, onClick, disabled, title2) => h("button", { type: "button", className: "sd-btn ghost", onClick, disabled, title: title2 }, text);
-    const labels2 = ["PID", t("\u540D\u79F0"), t("\u76D1\u542C IP"), t("\u76D1\u542C\u7AEF\u53E3"), t("\u534F\u8BAE"), t("\u8FDC\u7A0B IP \u6570"), t("\u8FDE\u63A5\u6570"), t("\u4E0A\u4F20\u901F\u5EA6"), t("\u4E0B\u8F7D\u901F\u5EA6"), t("\u5DF2\u4E0A\u4F20"), t("\u5DF2\u4E0B\u8F7D")];
+    const labels3 = ["PID", t("\u540D\u79F0"), t("\u76D1\u542C IP"), t("\u76D1\u542C\u7AEF\u53E3"), t("\u534F\u8BAE"), t("\u8FDC\u7A0B IP \u6570"), t("\u8FDE\u63A5\u6570"), t("\u4E0A\u4F20\u901F\u5EA6"), t("\u4E0B\u8F7D\u901F\u5EA6"), t("\u5DF2\u4E0A\u4F20"), t("\u5DF2\u4E0B\u8F7D")];
     const reset = () => change((prev) => ({ ...prev, sort: DEFAULT_SORT2, page: 0 }));
     const turn = (page) => change((prev) => ({ ...prev, page, selection: null }));
     const hint = t("TCP \u53D6\u5F53\u524D\u8FDE\u63A5\u7684\u5DF2\u786E\u8BA4\u53D1\u9001\u5B57\u8282\u4E0E\u6536\u5230\u5B57\u8282\u3002\u901F\u5EA6\u6309\u76F8\u90BB\u91C7\u6837\u5DEE\u5206\uFF0C\u9996\u6B21\u6216\u624B\u52A8\u5237\u65B0\u4ECE 0 \u5F00\u59CB\u3002UDP \u4E0D\u7EDF\u8BA1\u8FDE\u63A5\u6570\u548C\u6D41\u91CF\uFF0C\u7F3A\u5931\u503C\u4E3A \u2014\u3002");
@@ -7423,7 +7821,7 @@
           value: query,
           "aria-label": t("\u7B5B\u9009\u7F51\u7EDC\u8FDE\u63A5"),
           placeholder: t("\u540D\u79F0\u3001PID\u3001\u76D1\u542C\u7AEF\u53E3\u3001\u8FDC\u7A0B\u5730\u5740"),
-          onChange: (e) => change({ ...filters, query: e.target.value, selection: null, page: 0 })
+          onChange: (e) => change({ ...filters, query: e.target.value, owner: null, selection: null, page: 0 })
         }),
         button(t("\u9ED8\u8BA4\u6392\u5E8F"), reset, sort.key === "connectionCount" && sort.descending, t("\u6309\u8FDE\u63A5\u6570\u964D\u5E8F\u6392\u5217")),
         button(t("\u67E5\u770B\u8FDE\u63A5"), () => open(selected), !live || !selected),
@@ -7442,6 +7840,7 @@
         data?.limited && !warnings.owner && !warnings.missing && h("span", { className: "xd-proc-warn" }, t("\u90E8\u5206\u5B57\u6BB5\u53D7\u9650")),
         data?.truncated && h("span", { className: "xd-proc-warn" }, t("\u7ED3\u679C\u5DF2\u622A\u65AD"))
       ),
+      h(DiagnosticActions, { h, R, sessionId, tool: "network", live, selected, data, filters, change, onDiagnose, notify, count }),
       h(
         "div",
         { className: "xd-proc-scroll" },
@@ -7457,34 +7856,34 @@
             },
             h(
               "button",
-              { type: "button", "aria-label": labels2[i], title: i >= 7 ? hint : labels2[i], onClick: () => change({ ...filters, sort: sortBy2(sort, key2), page: 0 }) },
-              labels2[i],
+              { type: "button", "aria-label": labels3[i], title: i >= 7 ? hint : labels3[i], onClick: () => change({ ...filters, sort: sortBy2(sort, key2), page: 0 }) },
+              labels3[i],
               sort.key === key2 ? sort.descending ? " \u2193" : " \u2191" : ""
             )
           )))),
-          h("tbody", null, rows2.length ? rows2.map((row) => h("tr", {
-            key: row.id,
+          h("tbody", null, rows2.length ? rows2.map((row2) => h("tr", {
+            key: row2.id,
             tabIndex: live ? 0 : -1,
-            "aria-selected": selected === row,
-            ref: selected === row ? chosen : null,
-            "aria-label": [row.pid, row.name, row.localIp, row.localPort, row.proto].filter(Boolean).join(" \xB7 "),
+            "aria-selected": selected === row2,
+            ref: selected === row2 ? chosen : null,
+            "aria-label": [row2.pid, row2.name, row2.localIp, row2.localPort, row2.proto].filter(Boolean).join(" \xB7 "),
             title: t("\u53CC\u51FB\u6216\u6309 Enter \u6253\u5F00\u8BE6\u60C5"),
-            onClick: () => live && select(row),
-            onDoubleClick: () => open(row),
+            onClick: () => live && select(row2),
+            onDoubleClick: () => open(row2),
             onKeyDown: (e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                open(row);
+                open(row2);
               }
             },
             onContextMenu: (e) => {
               e.preventDefault();
               if (!live) return;
-              select(row);
-              context({ id: row.id, x: e.clientX, y: e.clientY, trigger: e.currentTarget });
+              select(row2);
+              context({ id: row2.id, x: e.clientX, y: e.clientY, trigger: e.currentTarget });
             }
           }, columns2.map((key2) => {
-            const value = cell2(row, key2);
+            const value = cell2(row2, key2);
             return h("td", { key: key2, title: String(value) }, value);
           }))) : h("tr", null, h("td", { colSpan: columns2.length }, query ? t("\u6CA1\u6709\u5339\u914D\u7684\u8FDE\u63A5") : loading ? t("\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u7F51\u7EDC\u8FDE\u63A5\u2026") : live ? t("\u6682\u65E0 TCP \u6216 UDP \u5957\u63A5\u5B57") : "\u2014")))
         )
@@ -9107,7 +9506,7 @@
       };
       if (safeRequest && matches3(safeRequest.path)) cancelSafe();
       const current = state.path;
-      const reload = operation ? state.treeItems.filter((row) => row.expanded && matches3(row.path) && (loaded.has(row.path) || loading.has(row.path))).map((row) => rewrite(row.path)) : [...parents].filter((path) => loaded.has(path) && expanded.has(path) || loading.has(path));
+      const reload = operation ? state.treeItems.filter((row2) => row2.expanded && matches3(row2.path) && (loaded.has(row2.path) || loading.has(row2.path))).map((row2) => rewrite(row2.path)) : [...parents].filter((path) => loaded.has(path) && expanded.has(path) || loading.has(path));
       for (const [path, task] of loading) if (matches3(path)) {
         task.release();
         loading.delete(path);
@@ -9360,7 +9759,7 @@
     const first = Math.min(Math.max(0, count - page), Math.max(0, Math.floor(top / stride)));
     const start = virtual ? Math.max(0, first - OVERSCAN) : 0;
     const end = virtual ? Math.min(count, first + page + 1 + OVERSCAN) : count;
-    function render(row, spacer) {
+    function render(row2, spacer) {
       const nodes = [];
       let cursor = 0;
       function fill(until) {
@@ -9369,7 +9768,7 @@
       }
       function append(index) {
         fill(index);
-        nodes.push(row(index));
+        nodes.push(row2(index));
         cursor++;
       }
       if (pinned >= 0 && pinned < start) append(pinned);
@@ -9477,9 +9876,9 @@
       if (!canAct(listing) || path === listing.path) return;
       source = event.currentTarget;
       timer = setTimeout(() => {
-        const row = source;
+        const row2 = source;
         timer = source = void 0;
-        if (row?.isConnected !== false && canAct(listing, controller.getSnapshot())) void controller.prefetch(path);
+        if (row2?.isConnected !== false && canAct(listing, controller.getSnapshot())) void controller.prefetch(path);
       }, 180);
     }
     return { schedule, cancel };
@@ -10010,13 +10409,13 @@
       const name = rules.find ? oldName.split(rules.find).join(rules.replace) : oldName;
       const dot = name.lastIndexOf(".");
       const end = dot > 0 ? dot : name.length;
-      const number2 = rules.numbered ? "-" + String(i + 1).padStart(String(names.length).length, "0") : "";
-      const generated = rules.prefix + name.slice(0, end) + rules.suffix + number2 + name.slice(end);
+      const number3 = rules.numbered ? "-" + String(i + 1).padStart(String(names.length).length, "0") : "";
+      const generated = rules.prefix + name.slice(0, end) + rules.suffix + number3 + name.slice(end);
       const newName = edits.get(oldName) ?? generated;
       counts.set(newName, (counts.get(newName) || 0) + 1);
       return { oldName, newName };
     });
-    return rows2.map((row) => ({ ...row, error: remoteEntryNameError(row.newName) || (counts.get(row.newName) > 1 ? t("\u65B0\u540D\u79F0\u91CD\u590D") : "") }));
+    return rows2.map((row2) => ({ ...row2, error: remoteEntryNameError(row2.newName) || (counts.get(row2.newName) > 1 ? t("\u65B0\u540D\u79F0\u91CD\u590D") : "") }));
   }
   function renameEditor(h, rows2, rules, edits, change, items) {
     const reviewed = new Map(items?.map((item) => [item.oldName, item]));
@@ -10102,7 +10501,7 @@
     );
   }
   function itemList(h, items) {
-    const labels2 = {
+    const labels3 = {
       ready: t("\u53EF\u79FB\u52A8"),
       merge: t("\u5C06\u5408\u5E76"),
       conflict: t("\u6587\u4EF6\u540C\u540D"),
@@ -10119,7 +10518,7 @@
         "li",
         { key: name ?? item.oldName, "data-status": status },
         h("code", null, name ?? item.oldName + " \u2192 " + item.newName),
-        status && h("strong", null, labels2[status]),
+        status && h("strong", null, labels3[status]),
         type && h("small", null, transferKindLabel(type), targetType && " \u2192 " + transferKindLabel(targetType)),
         [moved, skipped, failed].some(Number.isInteger) && h("small", null, t("\u5DF2\u79FB\u52A8 {0} \xB7 \u8DF3\u8FC7 {1} \xB7 \u5931\u8D25 {2}", moved || 0, skipped || 0, failed || 0)),
         reason && h("span", { className: "xd-op-reason" }, hostMessage(reason))
@@ -10175,8 +10574,8 @@
     const reading = phase === "reading", writing = phase === "writing", busy = reading || writing;
     const tooMany = names.length > (chmod ? 1 : 128);
     const rows2 = rename && !tooMany ? renameRows(names, rules, edits) : [];
-    const changes = rows2.filter((row) => row.newName !== row.oldName).map(({ oldName, newName }) => ({ oldName, newName }));
-    const canRead = !tooMany && names.length > 0 && (move ? destination2.startsWith("/") : chmod || changes.length > 0 && !rows2.some((row) => row.error));
+    const changes = rows2.filter((row2) => row2.newName !== row2.oldName).map(({ oldName, newName }) => ({ oldName, newName }));
+    const canRead = !tooMany && names.length > 0 && (move ? destination2.startsWith("/") : chmod || changes.length > 0 && !rows2.some((row2) => row2.error));
     const items = plan?.data.items || [];
     const conflicts = move && items.some((item) => item.status === "merge" || item.status === "conflict");
     const canWrite = plan && plan.request.sessionId === sessionId && plan.job === job && (chmod ? plan.mode !== (plan.data.mode & 511) : move ? items.some((item) => ["ready", "merge", "conflict"].includes(item.status)) : items.every((item) => item.status === "ready"));
@@ -10912,7 +11311,7 @@
     if (value === null || value === void 0 || value === "") return "\u2014";
     const date = value instanceof Date ? value : new Date(value);
     if (!Number.isFinite(date.getTime())) return "\u2014";
-    const pad = (number2) => String(number2).padStart(2, "0");
+    const pad = (number3) => String(number3).padStart(2, "0");
     return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) + " " + pad(date.getHours()) + ":" + pad(date.getMinutes()) + ":" + pad(date.getSeconds());
   }
   var fileSortHeaders = () => [["name", t("\u540D\u79F0")], ["size", t("\u5927\u5C0F")], ["type", t("\u7C7B\u578B")], ["mtime", t("\u4FEE\u6539\u65F6\u95F4")], ["permissions", t("\u6743\u9650")]];
@@ -11353,7 +11752,7 @@
       if (format.eol === "mixed") return t("\u6DF7\u5408\uFF08LF {0}\u3001CRLF {1}\u3001CR {2}\uFF09", format.lf, format.crlf, format.cr);
       return format.eol;
     };
-    const row = (key2, label4, from, to) => h(
+    const row2 = (key2, label4, from, to) => h(
       "div",
       { "data-format-change": changes.includes(key2) ? key2 : void 0 },
       label4,
@@ -11364,9 +11763,9 @@
       "div",
       { id: "xd-editor-format", className: "xd-editor-format" },
       h("strong", null, conflict.formatReference === "remote" ? t("\u6587\u672C\u683C\u5F0F\uFF1A\u8FDC\u7AEF\u5F53\u524D \u2192 \u672C\u5730\u5DF2\u4FDD\u5B58") : t("\u6587\u672C\u683C\u5F0F\uFF1A\u4E0A\u6B21\u540C\u6B65\u57FA\u7EBF \u2192 \u672C\u5730\u5DF2\u4FDD\u5B58")),
-      row("bom", "UTF-8 BOM", presence(before.bom), presence(after.bom)),
-      row("eol", reordered ? t("\u6362\u884C\u987A\u5E8F\u5DF2\u53D8\u5316") : t("\u6362\u884C\u7B26"), endings(before), endings(after)),
-      row("trailing", t("\u6587\u4EF6\u672B\u5C3E\u6362\u884C"), presence(before.trailing), presence(after.trailing)),
+      row2("bom", "UTF-8 BOM", presence(before.bom), presence(after.bom)),
+      row2("eol", reordered ? t("\u6362\u884C\u987A\u5E8F\u5DF2\u53D8\u5316") : t("\u6362\u884C\u7B26"), endings(before), endings(after)),
+      row2("trailing", t("\u6587\u4EF6\u672B\u5C3E\u6362\u884C"), presence(before.trailing), presence(after.trailing)),
       conflict.canOverwrite === true ? t("\u4EC5\u786E\u8BA4\u672C\u6B21\u4FDD\u5B58\u3002\u56DE\u4F20\u5C06\u6309\u672C\u5730\u539F\u59CB\u5B57\u8282\u5199\u5165\uFF0C\u4E0D\u8F6C\u6362\u683C\u5F0F\u3002") : t("\u5F53\u524D\u7248\u672C\u4E0D\u5141\u8BB8\u8986\u76D6\u8FDC\u7AEF\u3002")
     );
   }
@@ -14929,7 +15328,7 @@
     const total = Number(transfer.totalBytes ?? transfer.size ?? transfer.bytesTotal ?? transfer.total ?? 0) || 0;
     const transferred = Number(transfer.transferredBytes ?? transfer.bytesTransferred ?? transfer.loaded ?? transfer.transferred ?? (transfer.progress && transfer.progress.transferred) ?? 0) || 0;
     const state = transfer.state || transfer.status || "queued";
-    const percent2 = total > 0 ? Math.max(0, Math.min(100, Math.round(transferred * 100 / total))) : state === "done" ? 100 : 0;
+    const percent3 = total > 0 ? Math.max(0, Math.min(100, Math.round(transferred * 100 / total))) : state === "done" ? 100 : 0;
     const items = Array.isArray(transfer.items) ? transfer.items : [];
     const failedRoot = direction === "upload" && typeof transfer.remotePath === "string" && transfer.remotePath.startsWith("/") ? transfer.remotePath : "";
     const failedItems = Array.isArray(transfer.failedItems) ? transfer.failedItems.map((failure) => {
@@ -14942,7 +15341,7 @@
       state,
       total,
       transferred,
-      percent: percent2,
+      percent: percent3,
       // Rows are cached between polls. Resolve only the built-in fallback and host error on read.
       get name() {
         return transfer.name || transfer.filename || (transfer.remotePath ? String(transfer.remotePath).split("/").pop() : t("\u672A\u547D\u540D"));
@@ -15639,22 +16038,22 @@
   var DEFAULT_INTERVAL = 2e3;
   var KEYS = ["cpu", "memory", "swap", "load", "rx", "tx", "read", "write", "latency", "disk"];
   var baseline = Symbol("monitor numeric baseline");
-  var number = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
-  var percent = (value) => number(value) != null && value <= 100 ? value : null;
-  var timestamp = (value) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 864e13;
+  var number2 = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+  var percent2 = (value) => number2(value) != null && value <= 100 ? value : null;
+  var timestamp2 = (value) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 864e13;
   var round = (value) => Math.round(value * 1e3) / 1e3;
   function appendSample(history = [], sample2 = {}, intervalMs = DEFAULT_INTERVAL, breakBefore = false) {
-    const interval = number(intervalMs) > 0 ? intervalMs : DEFAULT_INTERVAL;
-    let records = Array.isArray(history) ? history.filter((item) => item && timestamp(item.at)) : [];
+    const interval = number2(intervalMs) > 0 ? intervalMs : DEFAULT_INTERVAL;
+    let records = Array.isArray(history) ? history.filter((item) => item && timestamp2(item.at)) : [];
     const last = records.at(-1);
     const parsedAt = typeof sample2?.sampledAt === "string" ? Date.parse(sample2.sampledAt) : NaN;
-    const timed = timestamp(parsedAt);
+    const timed = timestamp2(parsedAt);
     const fallbackAt = last ? last.at + interval : 0;
-    const at = timed ? parsedAt : timestamp(fallbackAt) ? fallbackAt : 0;
+    const at = timed ? parsedAt : timestamp2(fallbackAt) ? fallbackAt : 0;
     const previous = last?.[baseline];
-    const uptime = number(sample2?.uptimeSeconds);
-    const rxBytes = number(sample2?.network?.rxBytes);
-    const txBytes = number(sample2?.network?.txBytes);
+    const uptime = number2(sample2?.uptimeSeconds);
+    const rxBytes = number2(sample2?.network?.rxBytes);
+    const txBytes = number2(sample2?.network?.txBytes);
     const restarted = uptime != null && previous?.uptime != null && uptime < previous.uptime;
     const clockChanged = previous && previous.timed !== timed;
     const invalidTime = sample2?.sampledAt != null && !timed;
@@ -15664,7 +16063,7 @@
     if (duplicate) records = records.slice(0, -1);
     const disconnected = Boolean(breakBefore || restarted || rollback || clockChanged || invalidTime || last && at - last.at > interval * 1.75 || duplicate && last.breakBefore);
     const available = sample2?.available !== false;
-    const value = (input, isPercent = false) => available ? isPercent ? percent(input) : number(input) : null;
+    const value = (input, isPercent = false) => available ? isPercent ? percent2(input) : number2(input) : null;
     const record2 = {
       at,
       cpu: value(sample2?.cpuPercent, true),
@@ -15696,19 +16095,19 @@
   }
   function plotSeries(history = [], keys = [], ceiling) {
     const selected = Array.isArray(keys) ? [...new Set(keys.filter((key2) => KEYS.includes(key2)))] : [];
-    const records = Array.isArray(history) ? history.filter((item) => item && timestamp(item.at)) : [];
+    const records = Array.isArray(history) ? history.filter((item) => item && timestamp2(item.at)) : [];
     const end = records.at(-1)?.at ?? 0;
     const window2 = records.filter((item) => item.at >= end - WINDOW_MS && item.at <= end);
-    let max = number(ceiling) > 0 ? ceiling : 0;
+    let max = number2(ceiling) > 0 ? ceiling : 0;
     if (!max) {
-      for (const item of window2) for (const key2 of selected) max = Math.max(max, number(item[key2]) ?? 0);
+      for (const item of window2) for (const key2 of selected) max = Math.max(max, number2(item[key2]) ?? 0);
       if (!max) max = 1;
     }
     const lines = selected.map((key2) => {
       const points = [], commands = [];
       let connected = false, previousAt = null;
       for (const item of window2) {
-        const value = number(item[key2]);
+        const value = number2(item[key2]);
         if (value == null) {
           connected = false;
           previousAt = item.at;
@@ -15726,9 +16125,6 @@
     });
     return { max, lines };
   }
-
-  // src/shared/monitor-sections.js
-  var MONITOR_SECTIONS = Object.freeze(["load", "cpu", "memory", "swap", "processes", "network", "latency", "disk"]);
 
   // src/client/monitor-visibility.js
   var route = "/monitor/preferences";
@@ -15820,7 +16216,7 @@
   var ms = (n) => Number.isFinite(n) ? n + " ms" : "\u2014";
   var usage = (item) => bytes(item?.usedBytes) + " / " + bytes(item?.totalBytes);
   function sectionPicker(h, visibility, ref3) {
-    const labels2 = {
+    const labels3 = {
       load: t("\u8FD0\u884C\u65F6\u95F4\u548C\u8D1F\u8F7D"),
       cpu: "CPU",
       memory: t("\u5185\u5B58"),
@@ -15842,16 +16238,21 @@
           checked: visibility.visible[key2],
           onChange: (e) => visibility.change(key2, e.currentTarget.checked)
         }),
-        labels2[key2]
+        labels3[key2]
       ))
     );
   }
-  function systemInfo(h, sample2, identity2, open) {
+  function systemInfo(h, sample2, identity2, open, copy) {
     return h(
       "div",
       { className: "xd-mon-identity" },
       h("div", { className: "xd-monitor-id", title: identity2 }, identity2),
-      h("button", { type: "button", className: "sd-btn ghost", disabled: !open, "aria-haspopup": "dialog", onClick: open }, t("\u7CFB\u7EDF\u4FE1\u606F"))
+      h(
+        "div",
+        { className: "xd-mon-copy" },
+        copy && h("button", { type: "button", className: "sd-btn ghost", "aria-haspopup": "dialog", onClick: copy }, t("\u9009\u53D6\u8BCA\u65AD\u6458\u8981")),
+        h("button", { type: "button", className: "sd-btn ghost", disabled: !open, "aria-haspopup": "dialog", onClick: open }, t("\u7CFB\u7EDF\u4FE1\u606F"))
+      )
     );
   }
   function trace(h, history, keys, format, ceiling) {
@@ -15888,19 +16289,41 @@
       )
     );
   }
-  function dashboard(h, sample2, history, visible, stale, networkHistory = history, selector) {
+  function dashboard(h, sample2, history, visible, stale, networkHistory = history, selector, diagnose) {
     const { memory: memory2, swap, network, disk, loadavg, topMemory } = sample2 || {};
     const point = history.at(-1) || {};
     const date = new Date(sample2?.sampledAt);
     const time = Number.isFinite(date.getTime()) ? date.toLocaleString() : "\u2014";
     const cards = [];
+    function link(label4, title2, tool, key2, row2) {
+      return h("button", {
+        type: "button",
+        className: "xd-diagnose",
+        title: title2,
+        "aria-label": title2,
+        onClick: () => diagnose(tool, row2 ? { key: key2, pid: row2.pid, startTime: row2.startTime } : { key: key2 })
+      }, label4);
+    }
+    function links(key2) {
+      if (!diagnose || stale || !sample2) return null;
+      if (key2 === "cpu" || key2 === "memory") {
+        const label4 = key2 === "cpu" ? t("\u6309 CPU \u67E5\u770B\u8FDB\u7A0B") : t("\u6309\u5185\u5B58\u67E5\u770B\u8FDB\u7A0B");
+        return link(label4, label4, "processes", key2 === "cpu" ? "cpu" : "rssBytes");
+      }
+      if (key2 === "network") return h(
+        "span",
+        null,
+        link(t("\u4E0B\u8F7D\u6392\u884C"), t("\u67E5\u770B\u5168\u90E8\u7F51\u5361\u7684 TCP \u8FDE\u63A5\uFF0C\u6309\u4E0B\u8F7D\u901F\u5EA6\u6392\u5E8F"), "network", "downBps"),
+        link(t("\u4E0A\u4F20\u6392\u884C"), t("\u67E5\u770B\u5168\u90E8\u7F51\u5361\u7684 TCP \u8FDE\u63A5\uFF0C\u6309\u4E0A\u4F20\u901F\u5EA6\u6392\u5E8F"), "network", "upBps")
+      );
+    }
     function card(key2, name, value, details, chart) {
       cards.push(h(
         "section",
         { key: key2, "data-section": key2, "aria-label": name },
         h("div", { className: "xd-mon-reading" }, h("strong", null, name), h("div", { className: "sd-metric-value" }, value)),
         chart,
-        details && h("div", { className: "xd-mon-caption" }, details)
+        details && h("div", { className: "xd-mon-caption xd-mon-links" }, details, links(key2))
       ));
     }
     const pair = (a, b) => h("div", { className: "xd-mon-pair" }, h("span", null, a), " ", h("span", null, b));
@@ -15944,7 +16367,11 @@
       t("\u5185\u5B58\u5360\u7528\u524D\u4E94 \xB7 RSS"),
       null,
       null,
-      topMemory?.length ? h("ol", null, topMemory.map((p) => h("li", { key: p.pid }, h("span", null, p.pid + " \xB7 " + p.name), h("b", null, bytes(p.rssBytes))))) : h("div", { className: "xd-mon-caption" }, sample2 && !topMemory ? t("\u65E0\u6CD5\u8BFB\u53D6\u8FDB\u7A0B\uFF0C\u8BF7\u68C0\u67E5 ps \u548C awk \u662F\u5426\u53EF\u7528\u3002") : "\u2014")
+      topMemory?.length ? h("ol", null, topMemory.map((p) => {
+        const label4 = p.pid + " \xB7 " + p.name;
+        const target = diagnose && !stale && p.startTime != null;
+        return h("li", { key: p.pid }, target ? link(label4, t("\u5B9A\u4F4D\u8FDB\u7A0B PID {0}", p.pid), "processes", "rssBytes", p) : h("span", { title: p.startTime == null ? t("\u7F3A\u5C11\u542F\u52A8\u65F6\u95F4\uFF0C\u65E0\u6CD5\u6838\u5BF9\u8FDB\u7A0B\u8EAB\u4EFD\u3002") : label4 }, label4), h("b", null, bytes(p.rssBytes)));
+      })) : h("div", { className: "xd-mon-caption" }, sample2 && !topMemory ? t("\u65E0\u6CD5\u8BFB\u53D6\u8FDB\u7A0B\uFF0C\u8BF7\u68C0\u67E5 ps \u548C awk \u662F\u5426\u53EF\u7528\u3002") : "\u2014")
     );
     const missing = visible.cpu && point.cpu == null || visible.memory && point.memory == null || visible.swap && swap?.totalBytes == null || visible.disk && disk?.totalBytes == null || visible.load && (point.load == null || sample2?.uptimeSeconds == null) || visible.network && (sample2?.interfaces ? !sample2.interfaces.length : network?.rxBytes == null) || visible.latency && point.latency == null;
     const waiting = visible.network && (networkHistory.at(-1)?.rx == null || networkHistory.at(-1)?.tx == null) || visible.disk && (point.read == null || point.write == null);
@@ -16280,7 +16707,7 @@
     );
   }
   var snapshots = /* @__PURE__ */ new WeakMap();
-  function MonitorPanel({ h, R, api, activeSession, record: record2, reloadCatalog, settings, onStatus, onJump, compact = false, visibility = { visible: allVisible } }) {
+  function MonitorPanel({ h, R, api, activeSession, record: record2, reloadCatalog, settings, onStatus, onJump, onDiagnose, notify, compact = false, visibility = { visible: allVisible } }) {
     const [popup, setTrigger] = R.useState(null);
     const trigger = popup?.trigger;
     const [result, setResult] = R.useState(null);
@@ -16294,6 +16721,7 @@
     R.useEffect(() => {
       setResult(null);
       if (popup?.system && (popup.system !== sessionId || popup.hostId !== hostId || !connected || disabled)) setTrigger(null);
+      if (popup?.summary && (popup.sessionId !== sessionId || popup.hostId !== hostId || disabled)) setTrigger(null);
       if (!connected || disabled) {
         const status = activeSession?.status;
         onStatus?.({ active: false, get label() {
@@ -16419,6 +16847,16 @@
       trigger.focus({ preventScroll: true });
       onJump(tool);
     };
+    const preview = popup?.summary && matches3(popup) && !blocked;
+    const copy = () => {
+      trigger.focus({ preventScroll: true });
+      setTrigger({ sessionId, hostId, stale, summary: { kind: "monitor", sample: sample2, point: latest, networkPoint: networkHistory.at(-1), visible } });
+    };
+    const diagnose = (tool, target) => {
+      setTrigger(null);
+      trigger.focus({ preventScroll: true });
+      onDiagnose(sessionId, tool, target);
+    };
     const choose = (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -16431,9 +16869,9 @@
         className: "xd-monitor-summary",
         "data-live": available,
         "data-compact": compact,
-        onContextMenu: system ? void 0 : choose,
+        onContextMenu: system || preview ? void 0 : choose,
         onKeyDown: (e) => {
-          if (system) return;
+          if (system || preview) return;
           if (e.key === "ContextMenu" || e.shiftKey && e.key === "F10") choose(e);
         }
       },
@@ -16463,7 +16901,7 @@
       open && h(
         MonitorDetails,
         { h, R, trigger, setTrigger, stale, label: label4, picking: popup.picking, visibility },
-        systemInfo(h, sample2, identity2, canRead ? openSystem : void 0),
+        systemInfo(h, sample2, identity2, canRead ? openSystem : void 0, sample2 && Object.values(visible).some(Boolean) ? copy : void 0),
         !blocked && error && h("div", { className: "xd-monitor-id", "data-error": true }, t("\u76D1\u63A7\u5F02\u5E38\uFF1A{0}", error)),
         blocked ? execDisabledNotice(h, t("\u76D1\u63A7")) : !sample2 && connected && !error && h("div", null, label4),
         dashboard(
@@ -16473,7 +16911,8 @@
           visible,
           stale,
           networkHistory,
-          model && h(InterfacePicker, { h, R, key: sessionId, model, host: hostRecord, api, reloadCatalog, truncated: sample2.interfacesTruncated })
+          model && h(InterfacePicker, { h, R, key: sessionId, model, host: hostRecord, api, reloadCatalog, truncated: sample2.interfacesTruncated }),
+          available && onDiagnose ? diagnose : void 0
         ),
         onJump && h(
           "div",
@@ -16482,6 +16921,7 @@
           h("button", { type: "button", className: "sd-btn ghost", "aria-label": t("\u67E5\u770B\u7F51\u7EDC"), "data-monitor-jump": "network", onClick: () => jump("network") }, t("\u7F51\u7EDC"))
         )
       ),
+      preview && h(DiagnosticSummary, { h, R, key: sessionId, source: popup.summary, stale: stale || popup.stale, notify, onClose: () => setTrigger(null) }),
       system && h(SystemDialog, { h, R, api, key: sessionId, sessionId, title: activeSession.title, onClose: () => setTrigger(null) })
     );
   }
@@ -16515,18 +16955,18 @@
       const rows2 = [];
       let total = 0, selected = -1;
       const last = find.hit;
-      em.forEachSearchRow((row, text, history, number2) => {
-        let starts = history && frozen.get(row);
+      em.forEachSearchRow((row2, text, history, number3) => {
+        let starts = history && frozen.get(row2);
         if (!starts) {
-          starts = scan(text(row));
-          if (history) frozen.set(row, starts);
+          starts = scan(text(row2));
+          if (history) frozen.set(row2, starts);
         }
         if (!starts.length) return;
-        if (last?.row === number2 && last.alternate === em.alternate) {
+        if (last?.row === number3 && last.alternate === em.alternate) {
           const index = starts.indexOf(last.start);
           if (index >= 0) selected = total + index;
         }
-        rows2.push({ number: number2, starts, first: total });
+        rows2.push({ number: number3, starts, first: total });
         total += starts.length;
       });
       if (!total) {
@@ -16535,14 +16975,14 @@
       }
       if (selected < 0) selected = total - 1;
       else if (direction) selected = (selected + direction + total) % total;
-      const target = rows2.findLast((row) => row.first <= selected);
+      const target = rows2.findLast((row2) => row2.first <= selected);
       const hit2 = { row: target.number, start: target.starts[selected - target.first], alternate: em.alternate };
       if (direction !== null) em.revealRow(hit2.row);
       const visible = [];
       const top = em.firstVisibleRow;
-      for (const { number: number2, starts } of rows2) {
-        if (number2 < top || number2 >= top + em.rows) continue;
-        visible[number2 - top] = starts.map((start) => ({ start, end: start + find.query.length, active: number2 === hit2.row && start === hit2.start }));
+      for (const { number: number3, starts } of rows2) {
+        if (number3 < top || number3 >= top + em.rows) continue;
+        visible[number3 - top] = starts.map((start) => ({ start, end: start + find.query.length, active: number3 === hit2.row && start === hit2.start }));
       }
       return { total, current: selected + 1, hit: hit2, visible };
     };
@@ -17052,12 +17492,12 @@
       };
     }, [onClose]);
     R.useLayoutEffect(() => {
-      const row = selected.current;
-      if (row) (row.querySelector("mark") || row).scrollIntoView({ block: "nearest", inline: "nearest" });
+      const row2 = selected.current;
+      if (row2) (row2.querySelector("mark") || row2).scrollIntoView({ block: "nearest", inline: "nearest" });
     }, [matches3, index, word]);
-    function pick(row) {
-      if (!row || busy || confirm) return;
-      const next = insertHistory(initialText, caret, row.command, row === active ? word : -1);
+    function pick(row2) {
+      if (!row2 || busy || confirm) return;
+      const next = insertHistory(initialText, caret, row2.command, row2 === active ? word : -1);
       if (next) onPick(next.text, next.caret);
     }
     function navigate(event) {
@@ -17094,8 +17534,8 @@
       }),
       text
     );
-    const entries = R.useMemo(() => matches3.map((row, i) => {
-      const { command, favorite, remote } = row;
+    const entries = R.useMemo(() => matches3.map((row2, i) => {
+      const { command, favorite, remote } = row2;
       const part = i === index && field;
       return h(
         "div",
@@ -17122,11 +17562,11 @@
       );
     }), [matches3, index, word, busy, confirm, language2, listId]);
     function activate(event) {
-      const row = matches3[event.target.closest("[data-index]")?.dataset.index];
-      if (!row || busy || confirm) return;
-      if (!row.remote && event.target.closest("button")) {
-        request("favorite", { command: row.command, favorite: !row.favorite });
-      } else if (event.target.closest(".xd-history-value")) pick(row);
+      const row2 = matches3[event.target.closest("[data-index]")?.dataset.index];
+      if (!row2 || busy || confirm) return;
+      if (!row2.remote && event.target.closest("button")) {
+        request("favorite", { command: row2.command, favorite: !row2.favorite });
+      } else if (event.target.closest(".xd-history-value")) pick(row2);
     }
     const prompt = label4("\u641C\u7D22\u547D\u4EE4\u5386\u53F2", "Search command history");
     const clear = label4("\u6E05\u7A7A\u672C\u673A", "Clear local");
@@ -17845,7 +18285,7 @@
     clearTimer = clearTimeout
   }) {
     let timer = null, request = null, stopped = false, generation = 0, queued = null;
-    const allowed = () => !stopped && cache2.channel === channel && !channel.oscCwd && enabled();
+    const allowed2 = () => !stopped && cache2.channel === channel && !channel.oscCwd && enabled();
     function cancel() {
       generation++;
       clearTimer(timer);
@@ -17858,7 +18298,7 @@
       }
     }
     function trigger(reason = "focus") {
-      if (!allowed()) return;
+      if (!allowed2()) return;
       if (request) {
         queued = reason;
         return;
@@ -17875,7 +18315,7 @@
     };
     async function check() {
       timer = null;
-      if (!allowed() || request) return;
+      if (!allowed2() || request) return;
       const token = generation, controller = new AbortController();
       const pending = { controller, timeout: null };
       request = pending;
@@ -17890,7 +18330,7 @@
       }, 3e3);
       try {
         const result = await api("/terminal/cwd", { method: "POST", body: { sessionId, terminalId }, signal: controller.signal });
-        if (!allowed() || token !== generation || controller.signal.aborted || request !== pending) return;
+        if (!allowed2() || token !== generation || controller.signal.aborted || request !== pending) return;
         const cwd = result?.ok === true && typeof result.cwd === "string" ? result.cwd : "";
         if (!cwd.startsWith("/") || cwd.length > 4096 || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(cwd) || cwd === cache2.cwd) return;
         cache2.cwd = cwd;
@@ -18675,8 +19115,8 @@
     if (issue === "BACKUP_INVALID") return local("\u635F\u574F\u6216\u4E0D\u53EF\u8BFB", "Damaged or unreadable");
     return hostMessage(issue || "") || t("\u6821\u9A8C\u5931\u8D25");
   }
-  function backupLabel(row) {
-    return [formatTime(row.createdAt), row.fileName, shortHash(row.sha256)].join(" \xB7 ");
+  function backupLabel(row2) {
+    return [formatTime(row2.createdAt), row2.fileName, shortHash(row2.sha256)].join(" \xB7 ");
   }
   function errorText4(error) {
     return error?.rawMessage ? hostMessage(error.rawMessage) : error?.message || String(error);
@@ -18844,11 +19284,11 @@
     async function restore(kind) {
       await act("restore", async () => {
         const rows2 = kind === "latest" ? (await api("/storage/status")).status.backups : backups;
-        const target = kind === "latest" ? rows2.find((row) => row.verified) : selected;
+        const target = kind === "latest" ? rows2.find((row2) => row2.verified) : selected;
         if (!target?.verified) throw new Error(local("\u6CA1\u6709\u6821\u9A8C\u901A\u8FC7\u7684\u5907\u4EFD\uFF0C\u4E3B\u5E93\u672A\u6539\u52A8", "No valid backup. Nothing was restored."));
         const warnings = [];
         if (kind === "latest" && rows2[0] !== target) {
-          const rejected = rows2.slice(0, rows2.indexOf(target)).map((row) => row.fileName + " \xB7 " + issueLabel(row.issue));
+          const rejected = rows2.slice(0, rows2.indexOf(target)).map((row2) => row2.fileName + " \xB7 " + issueLabel(row2.issue));
           warnings.push(local("\u4EE5\u4E0B\u8F83\u65B0\u7684\u5907\u4EFD\u4E0D\u53EF\u7528\uFF0C\u786E\u8BA4\u540E\u5C06\u6062\u590D\u66F4\u65E9\u7248\u672C\uFF1A", "Newer backups are unavailable. Confirm to use an older version: ") + rejected.join("; "));
         }
         if (target.registered === false) warnings.push(local("\u6B64\u6587\u4EF6\u672A\u767B\u8BB0\uFF0C\u4EC5\u6838\u9A8C\u7ED3\u6784\uFF0C\u65F6\u95F4\u4E3A\u6587\u4EF6\u4FEE\u6539\u65F6\u95F4\u3002\u8BF7\u5148\u6838\u5B9E\u6765\u6E90\u3002", "Unregistered file. Only structure verified; time is file modification time. Check the source first."));
@@ -20092,6 +20532,12 @@
   // src/client/network-details.css
   var network_details_default = "/* Reuse the process detail tab strip, splitter and popover styles. */\n.sd-root .xd-pd.xd-nd { min-height: min(124px, 42%); }\n.sd-root .xd-nd .xd-pd-tabs [role=tab] { max-width: 28ch; }\n.sd-root .xd-nd-pane {\n  grid-column: 1 / -1; min-height: 0; display: flex; flex-direction: column; overflow: auto;\n  border-top: 1px solid var(--sd-border);\n}\n.sd-root .xd-nd-warning { padding: 2px 6px; color: var(--sd-warn, var(--sd-text)); white-space: normal; }\n.sd-root .xd-nd-scroll { min-height: 54px; overflow: auto; scrollbar-width: thin; }\n.sd-root .xd-nd table {\n  width: 100%; font: inherit; color: inherit; font-variant-numeric: tabular-nums; border-spacing: 0; white-space: nowrap;\n}\n.sd-root .xd-nd :is(th,td) { padding: 3px 7px; border-bottom: 1px solid var(--sd-border); text-align: right; }\n.sd-root .xd-nd :is(th,td):is(:first-child,:nth-child(3),:last-child) { text-align: start; }\n.sd-root .xd-nd th { position: sticky; top: 0; z-index: 1; background: var(--sd-panel); color: var(--sd-muted); }\n.sd-root .xd-nd tbody tr { cursor: context-menu; scroll-margin-top: 28px; user-select: text; }\n.sd-root .xd-nd tbody tr:hover { background: var(--sd-hover); }\n.sd-root .xd-nd tbody tr:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: -2px; }\n.sd-root .xd-nd tbody tr[aria-selected=true] td { background: color-mix(in srgb, var(--sd-accent) 22%, transparent); }\n.sd-root .xd-nd[data-stale=true] tbody { color: var(--sd-muted); }\n";
 
+  // src/client/diagnostic-link.css
+  var diagnostic_link_default = ".sd-root .xd-diagnostic-actions { color:var(--sd-muted); font-size:11px; overflow-wrap:anywhere; }\n.sd-root .xd-mon-grid .xd-diagnose { color:var(--sd-accent); background:none; border:0; padding:1px 0; font:inherit; text-align:start; cursor:pointer; }\n.sd-root .xd-mon-grid .xd-diagnose:hover { text-decoration:underline; }\n.sd-root .xd-mon-grid .xd-diagnose:focus-visible { outline:2px solid currentColor; outline-offset:1px; }\n.sd-root .xd-mon-grid li > :first-child { min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }\n.sd-root .xd-mon-links { display:flex; flex-wrap:wrap; justify-content:space-between; gap:3px 10px; align-items:baseline; }\n.sd-root .xd-mon-links > span { display:inline-flex; gap:10px; flex-wrap:wrap; }\n.sd-root .xd-mon-copy { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }\n";
+
+  // src/client/diagnostic-summary.css
+  var diagnostic_summary_default = ".xd-diagnostic-summary { box-sizing: border-box; width: min(660px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--sd-border); border-radius: 12px; color: var(--sd-text); background: var(--sd-panel, var(--sd-bg)); }\n.xd-diagnostic-summary::backdrop { background: #0008; }\n.xd-diagnostic-summary .sd-dialog { width: 100%; min-width: 0; max-height: calc(100dvh - 26px); display: flex; flex-direction: column; overflow: hidden; }\n.xd-diagnostic-summary .sd-dialog-head, .xd-diagnostic-summary .sd-dialog-foot { flex: 0 0 auto; flex-wrap: wrap; gap: 8px; }\n.xd-diagnostic-summary .sd-dialog-head strong { flex: 1; }\n.xd-diagnostic-body { padding: 0 16px 12px; overflow: auto; min-height: 0; }\n.xd-diagnostic-body p { overflow-wrap: anywhere; font-size: 12px; line-height: 1.6; }\n.xd-diagnostic-snapshot { color: var(--sd-muted); }\n.xd-diagnostic-snapshot[data-stale=true] { color: var(--sd-warning, #b57517); }\n.xd-diagnostic-body fieldset { display: flex; flex-wrap: wrap; gap: 10px 16px; padding: 12px; border: 1px solid var(--sd-border); border-radius: 8px; min-width: 0; }\n.xd-diagnostic-body fieldset label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }\n.xd-diagnostic-body input { accent-color: var(--sd-accent); }\n.xd-diagnostic-preview { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; font-size: 12px; }\n.xd-diagnostic-preview textarea { box-sizing: border-box; display: block; width: 100%; min-width: 0; min-height: 100px; resize: vertical; padding: 10px; border: 1px solid var(--sd-border); border-radius: 6px; background: var(--sd-bg); color: var(--sd-text); font-family: var(--sd-mono, monospace); font-size: 12px; line-height: 1.6; }\n.xd-diagnostic-summary .sd-dialog-foot > span { flex: 1 1 180px; overflow-wrap: anywhere; font-size: 12px; }\n.xd-diagnostic-summary :focus-visible { outline: 2px solid var(--sd-accent); outline-offset: 2px; }\n@media (max-width: 400px) { .xd-diagnostic-body { padding: 0 10px 10px; } .xd-diagnostic-body fieldset { gap: 10px; } }\n";
+
   // src/client/welcome.css
   var welcome_default = '.sd-welcome {\n  container: sd-welcome / size;\n  position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden;\n  color: var(--sd-text); background: var(--sd-bg);\n}\n.sd-harbor { position: absolute; inset: 0; pointer-events: none; user-select: none; }\n.sd-harbor img {\n  width: 100%; height: 100%; object-fit: fill;\n  mask-image: linear-gradient(to right, transparent 31%, var(--sd-bg) 49%);\n}\n.sd-root[data-theme="light"] .sd-harbor img { filter: invert(1) hue-rotate(180deg); opacity: .8; }\n.sd-harbor-route {\n  position: absolute; width: 60%; height: 72%; top: 14%; right: 0;\n  color: var(--sd-accent); font: 600 16px ui-monospace, monospace; letter-spacing: .08em;\n}\n.sd-harbor-compass { position: absolute; width: min(7cqw, 11cqh); right: 6%; bottom: 9%; color: var(--sd-muted); }\n.sd-harbor-pulse { opacity: 0; transform-origin: 0 0; }\n@media (prefers-reduced-motion: no-preference) {\n  .sd-root:not([data-reduce-motion="true"]) .sd-harbor-pulse { animation: sd-harbor-beacon 4.8s ease-out infinite; }\n}\n@keyframes sd-harbor-beacon {\n  from { transform: scale(.22); opacity: .8; }\n  80%, to { transform: scale(1.12); opacity: 0; }\n}\n\n.sd-welcome-scroll {\n  position: relative; height: 100%; overflow: auto; overscroll-behavior: contain;\n  display: flex; flex-direction: column; padding: 4cqh 8.3cqw;\n}\n.sd-welcome-copy {\n  flex: none; width: min(100%, clamp(366px, 30cqw, 470px)); margin-block: auto;\n  font-size: clamp(14px, 1.08cqw, 17px); line-height: 1.5; overflow-wrap: anywhere;\n}\n.sd-welcome h2 {\n  margin: clamp(12px, 2.2cqh, 22px) 0; font-size: clamp(32px, 2.8cqw, 44px);\n  letter-spacing: -.035em; font-weight: 680; line-height: 1.15; text-wrap: balance;\n}\n.sd-root[lang="en"] .sd-welcome h2 { font-size: clamp(29px, 2.6cqw, 42px); }\n.sd-welcome h3 { margin: 0; font-size: 1em; font-weight: 650; }\n.sd-welcome p { color: var(--sd-muted); margin: 0; font-size: 1.08em; }\n.sd-welcome-line, .sd-welcome-actions, .sd-welcome-hint, .sd-welcome-kicker, .sd-welcome button {\n  display: flex; align-items: center; gap: .65em;\n}\n.sd-welcome-line { justify-content: space-between; flex-wrap: wrap; }\n.sd-welcome-kicker { font-weight: 700; letter-spacing: .25em; font-size: .86em; color: var(--sd-accent); }\n.sd-welcome-kicker::before { content: ""; background: currentColor; height: 2px; width: 2.3em; }\n.sd-welcome button { appearance: none; background: transparent; color: inherit; border: 0; padding: 0; }\n.sd-welcome button:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 3px; }\n.sd-welcome button svg, .sd-welcome-hint svg { flex: none; }\n.sd-welcome .sd-welcome-link { font-size: max(13px, .82em); min-height: 32px; color: var(--sd-accent); }\n.sd-welcome-line:first-child .sd-welcome-link { color: var(--sd-muted); }\n.sd-welcome .sd-welcome-link:hover { color: var(--sd-text); text-decoration: underline; text-underline-offset: .3em; }\n.sd-welcome-actions { gap: .9em; flex-wrap: wrap; margin-block: clamp(16px, 4cqh, 40px) clamp(24px, 7cqh, 70px); }\n.sd-welcome[data-first=true] .sd-welcome-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }\n.sd-welcome-actions button {\n  justify-content: center; min-width: 0; max-width: 100%; min-height: 40px; padding: 8px; border-radius: 7px;\n  font-size: 14px; line-height: 1.4; overflow-wrap: anywhere;\n  background: var(--sd-panel); border: 1px solid var(--sd-border);\n}\n.sd-welcome-actions button:first-child {\n  color: var(--sd-bg); background: var(--sd-accent); border-color: var(--sd-accent); font-weight: 650;\n}\n.sd-welcome-actions button:hover { border-color: var(--sd-accent); background: var(--sd-panel2); }\n.sd-welcome-actions button:first-child:hover { background: color-mix(in srgb, var(--sd-accent) 82%, var(--sd-text)); }\n\n.sd-welcome .sd-welcome-search {\n  width: 100%; min-height: 44px; padding: 8px 14px; text-align: start; line-height: 1.5;\n  background: var(--sd-field); border: 1px solid var(--sd-border); border-radius: 8px;\n  color: var(--sd-muted); margin: 0 0 clamp(14px, 3cqh, 28px); font-size: 14px;\n}\n.sd-welcome .sd-welcome-search:hover { color: var(--sd-text); border-color: var(--sd-accent); }\n.sd-welcome[data-first=false] .sd-welcome-actions { margin: clamp(16px, 3cqh, 28px) 0 0; gap: 8px; }\n.sd-welcome[data-first=false] .sd-welcome-actions button {\n  font-size: 13px; font-weight: 500; padding: 6px 12px; min-width: 0; min-height: 34px;\n  border-radius: 6px; color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-border);\n}\n.sd-welcome[data-first=false] .sd-welcome-actions button:hover { background: var(--sd-hover); color: var(--sd-accent); }\n\n.sd-welcome ul { padding: 0; margin: 1em 0 0; border-top: 1px solid var(--sd-border); list-style: none; }\n.sd-welcome li { margin: 0; padding: 0; border-bottom: 1px solid var(--sd-border); }\n.sd-welcome .sd-welcome-server { width: 100%; text-align: start; gap: 1em; min-height: clamp(56px, 8cqh, 68px); }\n.sd-welcome-server:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--sd-accent) 7%, transparent); }\n.sd-welcome-glyph {\n  width: 2.5em; height: 2.5em; border-radius: .6em; flex: none; display: grid; place-items: center;\n  color: var(--sd-accent); background: color-mix(in srgb, currentColor 10%, transparent);\n}\n.sd-welcome-identity { min-width: 0; flex: 1; }\n.sd-welcome-identity > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.sd-welcome-identity bdi { font-weight: 650; }\n.sd-welcome-identity small { font-size: max(12px, .78em); color: var(--sd-muted); }\n.sd-welcome-server time, .sd-welcome-server > svg, .sd-welcome-hint { color: var(--sd-muted); font-size: max(13px, .82em); }\n.sd-welcome-server time { font-variant-numeric: tabular-nums; }\n.sd-welcome-hint { padding-top: 20px; margin-top: 16px; border-top: 1px solid var(--sd-border); }\n\n@container sd-welcome (max-width: 1080px) {\n  .sd-welcome-scroll { padding-inline: 5cqw; }\n  .sd-harbor-route { width: 48%; }\n  .sd-harbor img { mask-image: linear-gradient(to right, transparent 45%, var(--sd-bg) 67%); }\n}\n@container sd-welcome (max-width: 780px) {\n  .sd-welcome-copy { margin-inline: auto; width: min(100%, 420px); }\n  .sd-harbor svg { display: none; }\n  .sd-harbor img { object-fit: cover; object-position: right; opacity: .13; }\n  .sd-root[data-theme="light"] .sd-harbor img { opacity: .15; }\n}\n@container sd-welcome (max-width: 420px) {\n  .sd-root[lang=en] .sd-welcome[data-first=true] .sd-welcome-actions { grid-template-columns: minmax(0, 1fr); }\n  .sd-welcome-actions button { flex: 1 1 auto; }\n  .sd-welcome .sd-welcome-server { gap: .55em; }\n  .sd-welcome-kicker::before { display: none; }\n}\n@container sd-welcome (max-width: 340px) {\n  .sd-welcome[data-first=true] .sd-welcome-actions { grid-template-columns: minmax(0, 1fr); }\n  .sd-welcome-server time { display: none; }\n}\n@container sd-welcome (max-height: 580px) {\n  .sd-welcome-actions { margin-block: 16px 20px; }\n  .sd-welcome-hint { margin-top: 20px; }\n  .sd-welcome ul { margin-top: .5em; }\n  .sd-welcome .sd-welcome-server { min-height: 54px; }\n}\n';
 
@@ -20694,7 +21140,7 @@
       node.showModal();
       return () => node.close();
     }, []);
-    const count = (status) => entries.filter((row) => row.status === status).length;
+    const count = (status) => entries.filter((row2) => row2.status === status).length;
     return h(
       "dialog",
       {
@@ -20758,7 +21204,7 @@
       });
       setBatch({ entries, done: false });
       const validate = (host2) => {
-        const latest = catalogRef.current.hosts.find((row) => host2.id === row.id && !row.deletedAt);
+        const latest = catalogRef.current.hosts.find((row2) => host2.id === row2.id && !row2.deletedAt);
         if (!latest || host2.revision !== latest.revision || (marks[host2.id]?.env || "") !== (currentMarks.current[host2.id]?.env || "")) {
           throw new Error(t("\u4E3B\u673A\u6216\u73AF\u5883\u6807\u8BB0\u5DF2\u66F4\u6539\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002"));
         }
@@ -20805,27 +21251,27 @@
   }
 
   // src/client/catalog-batch.js
-  var key = (row) => row.kind + ":" + row.node.id;
-  var parent = (row) => row.kind === "host" ? row.node.folderId : row.node.parentId;
+  var key = (row2) => row2.kind + ":" + row2.node.id;
+  var parent = (row2) => row2.kind === "host" ? row2.node.folderId : row2.node.parentId;
   var ref = ({ kind, node }) => ({ kind, id: node.id, baseRevision: node.revision });
-  var production = (row) => row.mark?.env === "prod";
-  var host = (row) => row.kind === "host";
-  var stamp = (row) => JSON.stringify([ref(row), parent(row), row.node.name, row.node.address, row.node.port, row.node.username]);
+  var production = (row2) => row2.mark?.env === "prod";
+  var host = (row2) => row2.kind === "host";
+  var stamp = (row2) => JSON.stringify([ref(row2), parent(row2), row2.node.name, row2.node.address, row2.node.port, row2.node.username]);
   function indexCatalog(catalog, marks) {
     const normalized = normalizeMarks(marks);
     const index = /* @__PURE__ */ new Map();
     for (const [kind, nodes] of [["folder", catalog.folders], ["host", catalog.hosts]]) {
       for (const node of nodes) {
         if (node.deletedAt) continue;
-        const row = { kind, node, mark: kind === "host" && Object.hasOwn(normalized, node.id) ? normalized[node.id] : null };
-        index.set(key(row), row);
+        const row2 = { kind, node, mark: kind === "host" && Object.hasOwn(normalized, node.id) ? normalized[node.id] : null };
+        index.set(key(row2), row2);
       }
     }
     return index;
   }
-  function ancestors(row, index) {
+  function ancestors(row2, index) {
     const path = [], seen = /* @__PURE__ */ new Set();
-    let folder = index.get("folder:" + parent(row));
+    let folder = index.get("folder:" + parent(row2));
     while (folder && !seen.has(folder)) {
       seen.add(folder);
       path.push(folder);
@@ -20833,19 +21279,19 @@
     }
     return path.reverse();
   }
-  function label3(row, index) {
-    const name = [...ancestors(row, index), row].map((r) => r.node.name).join(" / ");
-    const n = row.node;
-    return host(row) ? name + " \xB7 " + n.username + "@" + n.address + ":" + n.port : name;
+  function label3(row2, index) {
+    const name = [...ancestors(row2, index), row2].map((r) => r.node.name).join(" / ");
+    const n = row2.node;
+    return host(row2) ? name + " \xB7 " + n.username + "@" + n.address + ":" + n.port : name;
   }
   function scope(action, selected, index, visible) {
     const moving = action === "move";
-    const folders = new Set(selected.filter((row) => !host(row)));
-    const covered = (row) => ancestors(row, index).some((ancestor) => folders.has(ancestor));
-    const items = moving ? selected.filter((row) => !covered(row)) : selected.filter(host);
-    const affected = moving && folders.size ? [...index.values()].filter((row) => covered(row)) : [];
+    const folders = new Set(selected.filter((row2) => !host(row2)));
+    const covered = (row2) => ancestors(row2, index).some((ancestor) => folders.has(ancestor));
+    const items = moving ? selected.filter((row2) => !covered(row2)) : selected.filter(host);
+    const affected = moving && folders.size ? [...index.values()].filter((row2) => covered(row2)) : [];
     const blocked = /* @__PURE__ */ new Set([...items, ...affected]);
-    const hidden = new Set(selected.filter((row) => !visible.has(key(row))));
+    const hidden = new Set(selected.filter((row2) => !visible.has(key(row2))));
     const prod = [...blocked].filter(production);
     return { action, selected, items, hidden, prod, blocked, index };
   }
@@ -20853,12 +21299,12 @@
     if (!target) return position === "inside";
     if (plan.blocked.has(target)) return false;
     if (position === "inside") return !host(target);
-    return plan.items.every((row) => row.kind === target.kind);
+    return plan.items.every((row2) => row2.kind === target.kind);
   }
-  function hit(e, row) {
+  function hit(e, row2) {
     const { top, height } = e.currentTarget.getBoundingClientRect();
     const ratio = (e.clientY - top) / height;
-    if (!host(row) && ratio >= 0.25 && ratio <= 0.75) return "inside";
+    if (!host(row2) && ratio >= 0.25 && ratio <= 0.75) return "inside";
     return ratio < 0.5 ? "before" : "after";
   }
   var markActions = { star: "\u6536\u85CF", unstar: "\u53D6\u6D88\u6536\u85CF", env: "\u73AF\u5883\u6807\u8BC6", add: "\u6DFB\u52A0\u6807\u7B7E", remove: "\u79FB\u9664\u6807\u7B7E", replace: "\u66FF\u6362\u5168\u90E8\u6807\u7B7E", clear: "\u6E05\u7A7A\u6807\u7B7E" };
@@ -20870,8 +21316,8 @@
     if (tags && !tags.tags.length) return { error: t("\u8BF7\u586B\u5199\u6807\u7B7E\uFF0C\u7528\u9017\u53F7\u5206\u9694\u3002") };
     const remove = new Set(tags?.tags.map((tag) => tag.toLowerCase()));
     const changes = [], preview = /* @__PURE__ */ new Map();
-    for (const row of items) {
-      const { mark, node } = row;
+    for (const row2 of items) {
+      const { mark, node } = row2;
       const before = mark?.tags || [];
       let patch, previous, next;
       if (op === "star" || op === "unstar") {
@@ -20896,7 +21342,7 @@
       } else return { error: t("\u8BF7\u9009\u62E9\u6807\u8BB0\u64CD\u4F5C\u3002") };
       if (previous !== next) {
         changes.push({ id: node.id, patch });
-        preview.set(row, (previous || "\u2014") + " \u2192 " + (next || "\u2014"));
+        preview.set(row2, (previous || "\u2014") + " \u2192 " + (next || "\u2014"));
       }
     }
     return { changes, preview };
@@ -20904,7 +21350,7 @@
   function moveResults(plan, response) {
     const ids = (rows2) => new Set(rows2.map(({ kind, id }) => kind + ":" + id));
     const moved = ids(response.moved), skipped = ids(response.skipped);
-    return new Map(plan.items.map((row) => [row, moved.has(key(row)) ? t("\u5DF2\u79FB\u52A8") : skipped.has(key(row)) ? t("\u5DF2\u8DF3\u8FC7") : t("\u5931\u8D25")]));
+    return new Map(plan.items.map((row2) => [row2, moved.has(key(row2)) ? t("\u5DF2\u79FB\u52A8") : skipped.has(key(row2)) ? t("\u5DF2\u8DF3\u8FC7") : t("\u5931\u8D25")]));
   }
   function markFields(h, draft, update) {
     const { op, value } = draft;
@@ -20937,17 +21383,17 @@
         "select",
         { className: "sd-input", value: target ? key(target) : "", onChange: (e) => update({ target: plan.index.get(e.target.value) || null }) },
         h("option", { value: "" }, t("\u6839\u76EE\u5F55\uFF08\u4E0D\u653E\u5165\u6587\u4EF6\u5939\uFF09")),
-        [...plan.index.values()].filter((row) => accepts(plan, row, "inside")).map((row) => h("option", { key: key(row), value: key(row) }, label3(row, plan.index)))
+        [...plan.index.values()].filter((row2) => accepts(plan, row2, "inside")).map((row2) => h("option", { key: key(row2), value: key(row2) }, label3(row2, plan.index)))
       )
     );
   }
   function changed2(plan, index, visible) {
-    if (plan.selected.some((row) => !visible.has(key(row)) !== plan.hidden.has(row))) return true;
+    if (plan.selected.some((row2) => !visible.has(key(row2)) !== plan.hidden.has(row2))) return true;
     if (plan.index === index) return false;
     if (plan.index.size !== index.size) return true;
-    for (const [id, row] of plan.index) {
+    for (const [id, row2] of plan.index) {
       const current = index.get(id);
-      if (!current || stamp(row) !== stamp(current) || JSON.stringify(row.mark) !== JSON.stringify(current.mark)) return true;
+      if (!current || stamp(row2) !== stamp(current) || JSON.stringify(row2.mark) !== JSON.stringify(current.mark)) return true;
     }
     return false;
   }
@@ -20969,7 +21415,7 @@
     };
     const update = (fields2) => setDraft({ ...draft, ...fields2, checked: false });
     const included = new Set(items), explicit = new Set(selected);
-    const extras = prod.filter((row) => !explicit.has(row));
+    const extras = prod.filter((row2) => !explicit.has(row2));
     return h(
       "dialog",
       { ref: dialogRef, className: "sd-batch-dialog", "aria-label": title2, onCancel: (e) => {
@@ -20991,15 +21437,15 @@
         marking && markFields(h, draft, update)
       ),
       marking && h("small", null, t("\u6807\u8BB0\u53EA\u4FDD\u5B58\u5728\u672C\u673A\u6D4F\u89C8\u5668\uFF0C\u4E0D\u4F1A\u540C\u6B65\u3002")),
-      h("ul", { tabIndex: 0 }, [...selected, ...extras].map((row) => {
-        const ignored = !included.has(row);
-        const status = ignored ? moving ? t("\u968F\u7236\u6587\u4EF6\u5939\u79FB\u52A8") : t("\u4E0D\u53C2\u4E0E") : result ? result.get(row) : marking && !edit.error ? edit.preview.get(row) || t("\u65E0\u53D8\u5316") : null;
+      h("ul", { tabIndex: 0 }, [...selected, ...extras].map((row2) => {
+        const ignored = !included.has(row2);
+        const status = ignored ? moving ? t("\u968F\u7236\u6587\u4EF6\u5939\u79FB\u52A8") : t("\u4E0D\u53C2\u4E0E") : result ? result.get(row2) : marking && !edit.error ? edit.preview.get(row2) || t("\u65E0\u53D8\u5316") : null;
         return h(
           "li",
-          { key: key(row) },
-          production(row) && h("strong", { className: "sd-batch-warning" }, t("\u751F\u4EA7\u73AF\u5883")),
-          hidden.has(row) && h("span", null, t("\u5DF2\u9690\u85CF")),
-          h("bdi", null, label3(row, index)),
+          { key: key(row2) },
+          production(row2) && h("strong", { className: "sd-batch-warning" }, t("\u751F\u4EA7\u73AF\u5883")),
+          hidden.has(row2) && h("span", null, t("\u5DF2\u9690\u85CF")),
+          h("bdi", null, label3(row2, index)),
           status && h("span", null, status)
         );
       })),
@@ -21031,12 +21477,12 @@
     const [drop, setDrop] = R.useState(null);
     const dialogRef = R.useRef(null), anchor = R.useRef(null), drag2 = R.useRef(null), pending = R.useRef(false);
     const index = R.useMemo(() => indexCatalog(catalog, marks), [catalog, marks]);
-    const visible = new Set(rows2.filter((row) => !row.deleted && index.has(key(row))).map(key));
-    const selected = (row) => !row.deleted && index.has(key(row)) && selection.has(key(row));
+    const visible = new Set(rows2.filter((row2) => !row2.deleted && index.has(key(row2))).map(key));
+    const selected = (row2) => !row2.deleted && index.has(key(row2)) && selection.has(key(row2));
     const ids = [...visible].filter((id) => selection.has(id)).concat([...selection.keys()].filter((id) => !visible.has(id) && index.has(id)));
     const chosen = ids.map((id) => index.get(id));
     const count = chosen.length, hostCount = chosen.filter(host).length, hidden = ids.filter((id) => !visible.has(id)).length;
-    const stale = chosen.some((row) => stamp(row) !== selection.get(key(row)));
+    const stale = chosen.some((row2) => stamp(row2) !== selection.get(key(row2)));
     const locked = !!(busy || draft);
     R.useEffect(() => {
       if (selection.size !== count) setSelection(new Map(ids.map((id) => [id, selection.get(id)])));
@@ -21060,8 +21506,8 @@
       }
       setSelection(next);
     }
-    function toggle(row, shift) {
-      const id = key(row);
+    function toggle(row2, shift) {
+      const id = key(row2);
       if (locked || !visible.has(id)) return;
       if (shift && visible.has(anchor.current)) {
         const order = [...visible], start2 = order.indexOf(anchor.current), end = order.indexOf(id);
@@ -21074,7 +21520,7 @@
     function open(plan, target = null, position = "inside", dropped = false) {
       if (locked || !plan.items.length) return;
       if (plan.action === "connect" && plan.items.length <= 10 && !plan.prod.length && !plan.hidden.size) {
-        onConnectMany(plan.items.map((row) => row.node));
+        onConnectMany(plan.items.map((row2) => row2.node));
         return;
       }
       setDraft({ plan, target, position, dropped, checked: false, working: false, op: "star", value: "" });
@@ -21089,7 +21535,7 @@
       const { items, action } = plan;
       if (action === "connect") {
         setDraft(null);
-        onConnectMany(items.map((row) => row.node));
+        onConnectMany(items.map((row2) => row2.node));
         return;
       }
       pending.current = true;
@@ -21101,13 +21547,13 @@
           result = moveResults(plan, response);
         } else {
           await onMarkMany(edit.changes);
-          result = new Map(items.map((row) => [row, edit.preview.has(row) ? t("\u5DF2\u66F4\u65B0") : t("\u65E0\u53D8\u5316")]));
+          result = new Map(items.map((row2) => [row2, edit.preview.has(row2) ? t("\u5DF2\u66F4\u65B0") : t("\u65E0\u53D8\u5316")]));
         }
         setDraft({ ...draft, result });
         clear();
       } catch (error) {
         const failed = error?.message || t("\u64CD\u4F5C\u5931\u8D25\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002");
-        setDraft({ ...draft, failed, result: new Map(items.map((row) => [row, edit?.preview && !edit.preview.has(row) ? t("\u65E0\u53D8\u5316") : t("\u5931\u8D25")])) });
+        setDraft({ ...draft, failed, result: new Map(items.map((row2) => [row2, edit?.preview && !edit.preview.has(row2) ? t("\u65E0\u53D8\u5316") : t("\u5931\u8D25")])) });
       } finally {
         pending.current = false;
       }
@@ -21116,11 +21562,11 @@
       drag2.current = null;
       setDrop(null);
     }
-    function rowProps(row) {
-      const id = key(row), active = selected(row);
+    function rowProps(row2) {
+      const id = key(row2), active = selected(row2);
       const draggable = !locked && visible.has(id) && !(active && stale);
       function landing(e) {
-        const plan = drag2.current, target = plan.index.get(id), position = hit(e, row);
+        const plan = drag2.current, target = plan.index.get(id), position = hit(e, row2);
         return !locked && visible.has(id) && target && accepts(plan, target, position) ? position : "invalid";
       }
       return {
@@ -21130,7 +21576,7 @@
         onClick: (e) => {
           if (e.ctrlKey || e.metaKey || e.shiftKey) {
             e.stopPropagation();
-            toggle(row, e.shiftKey);
+            toggle(row2, e.shiftKey);
           } else if (visible.has(id)) anchor.current = id;
         },
         onDragStart: (e) => {
@@ -21160,25 +21606,25 @@
         onDragEnd: finishDrag
       };
     }
-    function checkbox(row) {
+    function checkbox(row2) {
       return h("input", {
         type: "checkbox",
         className: "sd-batch-check",
-        "aria-label": t("\u9009\u62E9\u300C{0}\u300D", row.node.name),
-        checked: selected(row),
-        disabled: locked || !visible.has(key(row)),
+        "aria-label": t("\u9009\u62E9\u300C{0}\u300D", row2.node.name),
+        checked: selected(row2),
+        disabled: locked || !visible.has(key(row2)),
         onClick: (e) => e.stopPropagation(),
-        onChange: (e) => toggle(row, e.nativeEvent.shiftKey)
+        onChange: (e) => toggle(row2, e.nativeEvent.shiftKey)
       });
     }
-    function onKey(e, row) {
+    function onKey(e, row2) {
       const target = e.target;
       if (e.nativeEvent?.isComposing || e.keyCode === 229 || e.altKey || draft) return false;
       if (!target?.matches?.(".sd-batch-check") && target?.closest?.("input, textarea, select, [contenteditable], .sd-host-filters, .qh-mark, [role=menu]")) return false;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") select(visible);
       else if (e.key === "Enter" && count && (!target?.closest?.("button") || target.closest(".sd-name-cell"))) {
         if (!e.repeat) connectSelected();
-      } else if (e.key === " " && row && !target?.closest?.("input, button")) toggle(row, e.shiftKey);
+      } else if (e.key === " " && row2 && !target?.closest?.("input, button")) toggle(row2, e.shiftKey);
       else if (e.key === "Escape" && count && !busy) clear();
       else return false;
       e.preventDefault();
@@ -21204,16 +21650,16 @@
   // src/client/host-actions.js
   var ref2 = (host2) => ({ id: host2.id, baseRevision: host2.revision });
   function copyChain(host2, hosts) {
-    const active = new Map(hosts.filter((row) => !row.deletedAt).map((row) => [row.id, row]));
+    const active = new Map(hosts.filter((row2) => !row2.deletedAt).map((row2) => [row2.id, row2]));
     const chain = [], seen = /* @__PURE__ */ new Set();
-    for (let row = host2; row; ) {
-      if (seen.has(row.id) || !active.has(row.id)) return null;
-      chain.push(row);
-      seen.add(row.id);
-      const jump = row.options?.jump?.hostId;
+    for (let row2 = host2; row2; ) {
+      if (seen.has(row2.id) || !active.has(row2.id)) return null;
+      chain.push(row2);
+      seen.add(row2.id);
+      const jump = row2.options?.jump?.hostId;
       if (!jump) break;
-      row = active.get(jump);
-      if (!row) return null;
+      row2 = active.get(jump);
+      if (!row2) return null;
     }
     return chain;
   }
@@ -21233,7 +21679,7 @@
     const [error, setError] = R.useState("");
     const folder = catalog.folders.find((f) => f.id === host2.folderId && !f.deletedAt);
     const affected = clone ? chain || [] : [host2, ...dependents || []];
-    const production2 = affected.filter((row) => marks[row.id]?.env === "prod").map((row) => row.id).join(",");
+    const production2 = affected.filter((row2) => marks[row2.id]?.env === "prod").map((row2) => row2.id).join(",");
     const post = (route2, fields2) => api("/hosts/" + route2, { method: "POST", body: { ...ref2(host2), ...fields2 } });
     R.useLayoutEffect(() => {
       const el = dialog.current;
@@ -21309,12 +21755,12 @@
       destructive && h("p", null, purge ? t("\u5C06\u6C38\u4E45\u79FB\u9664\u8FDE\u63A5\u53CA\u5176\u5DF2\u4FDD\u5B58\u7684\u5BC6\u7801\u6216\u53E3\u4EE4\uFF0C\u4E0D\u53EF\u6062\u590D\u3002\u4E0D\u4F1A\u5220\u9664\u79C1\u94A5\u6587\u4EF6\u3002") : t("\u79FB\u5165\u56DE\u6536\u7AD9\uFF0C\u4FDD\u7559\u5DF2\u4FDD\u5B58\u7684\u51ED\u636E\u3002\u547D\u4EE4\u5386\u53F2\u4F1A\u6E05\u9664\uFF0C\u6062\u590D\u65F6\u4E0D\u4F1A\u627E\u56DE\u3002")),
       destructive && !dependents && !error && h("p", { role: "status" }, t("\u6B63\u5728\u68C0\u67E5\u8DF3\u677F\u4F9D\u8D56\u2026")),
       dependents?.length > 0 && h("strong", { className: "sd-batch-warning" }, t("\u4EE5\u4E0B\u8FDE\u63A5\u76F4\u63A5\u6216\u95F4\u63A5\u4F9D\u8D56\u6B64\u8DF3\u677F\uFF0C\u5220\u9664\u540E\u5C06\u65E0\u6CD5\u8FDE\u63A5\u3002\u5176\u914D\u7F6E\u4E0D\u4F1A\u81EA\u52A8\u66F4\u6539\u3002")),
-      list?.length > 0 && h("ul", { tabIndex: 0 }, list.map((row) => h(
+      list?.length > 0 && h("ul", { tabIndex: 0 }, list.map((row2) => h(
         "li",
-        { key: row.id },
-        marks[row.id]?.env === "prod" && h("strong", { className: "sd-batch-warning" }, t("\u751F\u4EA7\u73AF\u5883")),
-        h("bdi", null, row.name),
-        clone && h("span", null, row.credential?.error ? t("\u51ED\u636E\u72B6\u6001\u672A\u77E5") : row.credential?.configured ? t("\u5DF2\u6709\u51ED\u636E") : t("\u65E0\u5DF2\u4FDD\u5B58\u51ED\u636E"))
+        { key: row2.id },
+        marks[row2.id]?.env === "prod" && h("strong", { className: "sd-batch-warning" }, t("\u751F\u4EA7\u73AF\u5883")),
+        h("bdi", null, row2.name),
+        clone && h("span", null, row2.credential?.error ? t("\u51ED\u636E\u72B6\u6001\u672A\u77E5") : row2.credential?.configured ? t("\u5DF2\u6709\u51ED\u636E") : t("\u65E0\u5DF2\u4FDD\u5B58\u51ED\u636E"))
       ))),
       clone && chain && h("label", { className: "sd-batch-fields" }, h("input", {
         type: "checkbox",
@@ -21469,7 +21915,7 @@
     const [result, setResult] = useState(null);
     const ref3 = useRef(null);
     const alive = useRef(true);
-    const labels2 = { skipped: t("\u5DF2\u8DF3\u8FC7"), ready: t("\u53EF\u5BFC\u5165"), existing: t("\u5DF2\u5B58\u5728"), duplicate: t("\u6587\u4EF6\u5185\u91CD\u590D"), invalid: t("\u4E0D\u53EF\u5BFC\u5165") };
+    const labels3 = { skipped: t("\u5DF2\u8DF3\u8FC7"), ready: t("\u53EF\u5BFC\u5165"), existing: t("\u5DF2\u5B58\u5728"), duplicate: t("\u6587\u4EF6\u5185\u91CD\u590D"), invalid: t("\u4E0D\u53EF\u5BFC\u5165") };
     useEffect(() => {
       alive.current = true;
       const prior = document.activeElement;
@@ -21499,7 +21945,7 @@
         setSave(false);
         setRequest(nextRequest);
         setPreview(data);
-        setSelected(new Set(data.rows.filter((row) => row.status === "ready").map((row) => row.index)));
+        setSelected(new Set(data.rows.filter((row2) => row2.status === "ready").map((row2) => row2.index)));
         setPhase("preview");
       } catch (failure) {
         if (alive.current) {
@@ -21558,8 +22004,8 @@
         return next;
       });
     }
-    const readyRows = preview ? preview.rows.filter((row) => row.status === "ready") : [];
-    const allSelected = readyRows.length > 0 && readyRows.every((row) => selected.has(row.index));
+    const readyRows = preview ? preview.rows.filter((row2) => row2.status === "ready") : [];
+    const allSelected = readyRows.length > 0 && readyRows.every((row2) => selected.has(row2.index));
     async function commit() {
       if (!request || !preview || !selected.size || busy) return;
       setBusy(true);
@@ -21600,22 +22046,22 @@
         }
       }
     }
-    const rowReason = (row) => {
-      if (row.error) return hostMessage(row.error);
-      const notes = [row.needsKey ? t("\u5F85\u9009\u79C1\u94A5") : t("\u5BC6\u7801\u8BA4\u8BC1") + (row.hasPassword ? " \u2022\u2022\u2022\u2022\u2022\u2022" : "")];
-      if (row.privateKeyPath) notes.push(t("\u79C1\u94A5\u6587\u4EF6\uFF1A") + row.privateKeyPath);
-      if (row.execEnabled === false) notes.push(t("\u76D1\u63A7\u53CA\u6267\u884C\u901A\u9053\u5DF2\u5173\u95ED"));
-      if (row.jumpAlias) notes.push((row.jumpId || selected.has(row.jumpIndex) ? t("\u8DF3\u677F\uFF1A") : t("\u8DF3\u677F\u672A\u9009\u4E2D\u3001\u65E0\u6CD5\u552F\u4E00\u5339\u914D\u6216\u6210\u73AF\uFF0C\u6539\u4E3A\u76F4\u8FDE\uFF1A")) + row.jumpAlias);
-      if (row.newFolderNames?.length) notes.push(t("\u5C06\u65B0\u5EFA\u6587\u4EF6\u5939\uFF1A") + row.newFolderNames.join(" / "));
-      if (row.warnings) notes.push(...row.warnings.map(hostMessage));
-      if (row.note) notes.push(row.note);
+    const rowReason = (row2) => {
+      if (row2.error) return hostMessage(row2.error);
+      const notes = [row2.needsKey ? t("\u5F85\u9009\u79C1\u94A5") : t("\u5BC6\u7801\u8BA4\u8BC1") + (row2.hasPassword ? " \u2022\u2022\u2022\u2022\u2022\u2022" : "")];
+      if (row2.privateKeyPath) notes.push(t("\u79C1\u94A5\u6587\u4EF6\uFF1A") + row2.privateKeyPath);
+      if (row2.execEnabled === false) notes.push(t("\u76D1\u63A7\u53CA\u6267\u884C\u901A\u9053\u5DF2\u5173\u95ED"));
+      if (row2.jumpAlias) notes.push((row2.jumpId || selected.has(row2.jumpIndex) ? t("\u8DF3\u677F\uFF1A") : t("\u8DF3\u677F\u672A\u9009\u4E2D\u3001\u65E0\u6CD5\u552F\u4E00\u5339\u914D\u6216\u6210\u73AF\uFF0C\u6539\u4E3A\u76F4\u8FDE\uFF1A")) + row2.jumpAlias);
+      if (row2.newFolderNames?.length) notes.push(t("\u5C06\u65B0\u5EFA\u6587\u4EF6\u5939\uFF1A") + row2.newFolderNames.join(" / "));
+      if (row2.warnings) notes.push(...row2.warnings.map(hostMessage));
+      if (row2.note) notes.push(row2.note);
       return notes.join(" \xB7 ");
     };
     const done = phase === "done";
-    const report = done ? preview.rows.filter((row) => !selected.has(row.index)) : preview?.rows || [];
+    const report = done ? preview.rows.filter((row2) => !selected.has(row2.index)) : preview?.rows || [];
     const pages = Math.ceil(report.length / PAGE);
     const paged = report.slice(page * PAGE, (page + 1) * PAGE);
-    const passwordCount = readyRows.filter((row) => row.hasPassword && selected.has(row.index)).length;
+    const passwordCount = readyRows.filter((row2) => row2.hasPassword && selected.has(row2.index)).length;
     const pager = pages > 1 && h(
       "div",
       { className: "sd-import-summary" },
@@ -21632,7 +22078,7 @@
         h("thead", null, h(
           "tr",
           { key: "head" },
-          !done && h("th", { key: "all", scope: "col" }, h("input", { type: "checkbox", "aria-label": t("\u9009\u62E9\u5168\u90E8\u53EF\u5BFC\u5165\u8FDE\u63A5"), checked: allSelected, disabled: !readyRows.length || busy, onChange: () => setSelected(allSelected ? /* @__PURE__ */ new Set() : new Set(readyRows.map((row) => row.index))) })),
+          !done && h("th", { key: "all", scope: "col" }, h("input", { type: "checkbox", "aria-label": t("\u9009\u62E9\u5168\u90E8\u53EF\u5BFC\u5165\u8FDE\u63A5"), checked: allSelected, disabled: !readyRows.length || busy, onChange: () => setSelected(allSelected ? /* @__PURE__ */ new Set() : new Set(readyRows.map((row2) => row2.index))) })),
           h("th", { key: "line", scope: "col" }, t("\u6765\u6E90 / \u884C")),
           h("th", { key: "status", scope: "col" }, t("\u72B6\u6001")),
           h("th", { key: "name", scope: "col" }, t("\u540D\u79F0")),
@@ -21640,27 +22086,27 @@
           h("th", { key: "username", scope: "col" }, t("\u7528\u6237\u540D")),
           h("th", { key: "folder", scope: "col" }, t("\u6587\u4EF6\u5939 / \u8BF4\u660E"))
         )),
-        h("tbody", null, paged.map((row) => h(
+        h("tbody", null, paged.map((row2) => h(
           "tr",
           {
-            key: row.index,
-            "data-status": row.status,
+            key: row2.index,
+            "data-status": row2.status,
             onDoubleClick: (event) => {
-              if (!done && row.status === "ready" && event.target.tagName !== "INPUT") toggle(row.index);
+              if (!done && row2.status === "ready" && event.target.tagName !== "INPUT") toggle(row2.index);
             }
           },
-          !done && h("td", { key: "choose" }, row.status === "ready" ? h("input", { type: "checkbox", "aria-label": t("\u9009\u62E9\u7B2C ") + row.line + t(" \u884C ") + (row.name || ""), checked: selected.has(row.index), disabled: busy, onKeyDown: (event) => {
+          !done && h("td", { key: "choose" }, row2.status === "ready" ? h("input", { type: "checkbox", "aria-label": t("\u9009\u62E9\u7B2C ") + row2.line + t(" \u884C ") + (row2.name || ""), checked: selected.has(row2.index), disabled: busy, onKeyDown: (event) => {
             if (event.key === "Enter") {
               event.preventDefault();
-              toggle(row.index);
+              toggle(row2.index);
             }
-          }, onChange: () => toggle(row.index) }) : h("span", { "aria-hidden": true, style: { opacity: 0.4 } }, "\u2014")),
-          h("td", { key: "line" }, row.source + ":" + row.line),
-          h("td", { key: "status" }, h("span", { className: "sd-import-status " + row.status }, done && row.status === "ready" ? t("\u672A\u52FE\u9009") : labels2[row.status] || row.status)),
-          h("td", { key: "name" }, row.name || "\u2014"),
-          h("td", { key: "address", style: { fontFamily: "ui-monospace,Consolas,monospace", overflowWrap: "anywhere" } }, row.address ? (row.address.includes(":") ? "[" + row.address + "]" : row.address) + ":" + row.port : "\u2014"),
-          h("td", { key: "username" }, row.username || "\u2014"),
-          h("td", { key: "folder" }, row.folderPath ? h("div", { key: "path" }, row.folderPath) : null, h("div", { key: "why", className: row.error ? "sd-import-reason invalid" : "sd-import-reason" }, row.status === "ready" ? rowReason(row) : hostMessage(row.error) || rowReason(row)))
+          }, onChange: () => toggle(row2.index) }) : h("span", { "aria-hidden": true, style: { opacity: 0.4 } }, "\u2014")),
+          h("td", { key: "line" }, row2.source + ":" + row2.line),
+          h("td", { key: "status" }, h("span", { className: "sd-import-status " + row2.status }, done && row2.status === "ready" ? t("\u672A\u52FE\u9009") : labels3[row2.status] || row2.status)),
+          h("td", { key: "name" }, row2.name || "\u2014"),
+          h("td", { key: "address", style: { fontFamily: "ui-monospace,Consolas,monospace", overflowWrap: "anywhere" } }, row2.address ? (row2.address.includes(":") ? "[" + row2.address + "]" : row2.address) + ":" + row2.port : "\u2014"),
+          h("td", { key: "username" }, row2.username || "\u2014"),
+          h("td", { key: "folder" }, row2.folderPath ? h("div", { key: "path" }, row2.folderPath) : null, h("div", { key: "why", className: row2.error ? "sd-import-reason invalid" : "sd-import-reason" }, row2.status === "ready" ? rowReason(row2) : hostMessage(row2.error) || rowReason(row2)))
         )))
       )
     ) : null;
@@ -22296,7 +22742,7 @@
     TerminalPanel,
     ToolsPane: ToolsPane2,
     StoragePanel,
-    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, monitor_dashboard_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default, host_directory_default, connection_batch_default, catalog_batch_default, file_view_default, file_places_default, file_scan_default, file_operations_default, command_library_default, command_draft_default, commands_default, processes_default, process_details_default, network_default, network_details_default].join("\n"),
+    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, monitor_dashboard_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default, host_directory_default, connection_batch_default, catalog_batch_default, file_view_default, file_places_default, file_scan_default, file_operations_default, command_library_default, command_draft_default, commands_default, processes_default, process_details_default, network_default, network_details_default, diagnostic_link_default, diagnostic_summary_default].join("\n"),
     selectedRemotePath,
     disposeFilePane,
     invalidateFileBrowser,
@@ -23502,6 +23948,7 @@
         const [paneMaxByTab, setPaneMaxByTab] = useState({});
         const [paneCwdTick, setPaneCwdTick] = useState(0);
         const [locateRequest, setLocateRequest] = useState(null);
+        const [diagnostic, setDiagnostic] = useState(null);
         const finishLocate = useCallback(request => setLocateRequest(current => current === request ? null : current), []);
         const [terminalFullscreen, setTerminalFullscreen] = useState(false);
         const [drawer, setDrawer] = useState(false);
@@ -23585,10 +24032,17 @@
         };
         const openTool = id => {
           if (!isTool(id)) return;
+          setDiagnostic(null);
           if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); }
           if (welcome) showLanding(false);
           setDrawer(false); setPeek(true);
           updateLayout(prev => ({ ...prev, activeTool:id, dockHidden:plan.mode === 'wide' ? false : prev.dockHidden }));
+        };
+        const diagnose = (sessionId, tool, target) => {
+          const tab = tabsRef.current.find(item => item.key === activeTabRef.current);
+          if (!sessionId || tab?.sessionId !== sessionId || tab.status !== 'connected' || tab.execEnabled !== true) return;
+          openTool(tool);
+          setDiagnostic({ ...target, sessionId, tool });
         };
         const toggleLeft = () => plan.drawer ? setDrawer(v => !v) : updateLayout(prev => ({ ...prev, leftHidden:!prev.leftHidden }));
         const [shellFocus, setShellFocus] = useState(null);
@@ -23998,6 +24452,10 @@
         const screen = activePane === 'primary' ? activeSession?.screenCache : activeSession?.paneCaches?.[activePane];
         const locating = locateRequest && locateRequest.sessionId === activeSession?.sessionId && locateRequest.paneId === activePane && plan.showTool && layout.activeTool === 'files';
         useEffect(() => { if (locateRequest && !locating) finishLocate(locateRequest); }, [locateRequest, locating]);
+        useEffect(() => {
+          if (diagnostic && (!plan.showTool || diagnostic.tool !== layout.activeTool || diagnostic.sessionId !== activeSession?.sessionId
+            || activeSession.status !== 'connected')) setDiagnostic(null);
+        }, [diagnostic, plan.showTool, layout.activeTool, activeSession?.sessionId, activeSession?.status]);
         const em = screen?.channel?.emulator;
         // Consume a click only when the selected pane has a writable Shell, not on SSH handshake.
         const focusPending = shellFocus && shellFocus.key === activeTab && activeSession && isActiveSession(activeSession);
@@ -24058,7 +24516,7 @@
           try { window.localStorage.setItem(markKey, JSON.stringify(next)); } catch { notify(() => t('标记仅在当前窗口生效。')); }
         };
         const monitorHost = activeSession?.hostId ? catalog.hosts.find(row => row.id === activeSession.hostId) : null;
-        const monitorZone = h(window.__ShellDockExt.MonitorPanel, { h, R:React, api, activeSession:activeSession?.status === 'empty' ? null : activeSession, settings, record:monitorHost, reloadCatalog, visibility:monitorVisibility, onStatus:setMonitorStatus, onJump:openTool });
+        const monitorZone = h(window.__ShellDockExt.MonitorPanel, { h, R:React, api, activeSession:activeSession?.status === 'empty' ? null : activeSession, settings, record:monitorHost, reloadCatalog, visibility:monitorVisibility, onStatus:setMonitorStatus, onJump:openTool, onDiagnose:diagnose, notify });
         const sessionTabs = tabs.length > 0 && h(SessionTabs, { tabs, marks, attention, activeTab, splitTab, activeSession, renameRequest, onRename: (tab, value) => renameTab(tab, value), onRestoreName: restoreTabName, onSelect:selectTab, onClose: closeTab, onToggleSplit: toggleSplit, onReorder: (source, target, edge) => setTabs(prev => reorderTabs(prev, source, target, edge)), onOpenMenu: (tab, point, trigger) => setTabMenu({ tabKey: tab.key, ...point, trigger }), onOpenBlankMenu: point => { setTabMenu(null); setBlankMenu(point); } });
         const serverPane = h('aside', { key:'catalog', className:'qh-catalog', 'aria-label':t('服务器'), 'data-drawer':plan.drawer, hidden:!plan.left },
           h(QuickConnect, { hosts:catalog.hosts, folders:catalog.folders, tabs, marks, markHost, activeId:activeSession?.hostId, onSelectTab:selectTab, onConnect:startConnect, onNew:() => openEditor(null, {}), onManager:() => setManagerOpen(true), onImport:openImportNotice, onClearRecent:clearRecent }));
@@ -24090,7 +24548,7 @@
         const toolsZone = h(Zone, { block:'tools', bodyClass:'sd-tools-body', className:'sd-zone-tools', title:t(activeTool.label), subtitle:activeSession && tabLabel(activeSession), actions:h(React.Fragment, null,
           plan.mode !== 'single' && iconButton(maximized ? 'restore' : 'maximize', maximized ? t('还原面板') : t('放大面板'), toggleMaximize, { 'data-testid':'tools-maximize', 'aria-pressed':maximized }),
           iconButton('close', t('收起工具面板'), hideTool, { 'data-action':'hide-dock' })), },
-          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, onReconnect:reconnectTab, environmentKey:mark?.env, environment:envName(mark), productionTargets, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, followCwd, onFollowChange:changeFollow, locateRequest:locating ? locateRequest : null, onLocated:finishLocate, draftRequest, onDraftConsumed:nonce => setDraftRequest(prev => prev?.nonce === nonce ? null : prev), onEscape:focusFromDraft, onInsert: insertCommandToTerminal, commandSnapshot, commandTargets: commandRoster(tabs, marks), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache?.channel?.sessionId === activeSession.sessionId ? cache.cwd || '' : ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
+          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, onReconnect:reconnectTab, environmentKey:mark?.env, environment:envName(mark), productionTargets, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, diagnostic, onDiagnose:diagnose, followCwd, onFollowChange:changeFollow, locateRequest:locating ? locateRequest : null, onLocated:finishLocate, draftRequest, onDraftConsumed:nonce => setDraftRequest(prev => prev?.nonce === nonce ? null : prev), onEscape:focusFromDraft, onInsert: insertCommandToTerminal, commandSnapshot, commandTargets: commandRoster(tabs, marks), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache?.channel?.sessionId === activeSession.sessionId ? cache.cwd || '' : ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
         // Keep the same terminal subtree mounted through resize, focus mode and tool changes.
         const columns = [plan.left && !plan.drawer && plan.leftWidth + 'px 6px', 'minmax(0,1fr)', plan.side && '6px ' + plan.dockWidth + 'px', plan.rail && DOCK_STRIP_WIDTH + 'px'].filter(Boolean).join(' ');
         const gridNodes = h('div', { className:'sd-grid qh-grid', 'data-mode':plan.mode, ref:stageRef, 'data-testid':'workspace-grid', style:{ gridTemplateColumns:columns } },

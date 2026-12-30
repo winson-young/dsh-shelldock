@@ -200,7 +200,8 @@ function sampleShape(value) {
   assert.notEqual(value.latencyMs, null)
   assert.ok(Array.isArray(value.topMemory) && value.topMemory.length > 0 && value.topMemory.length <= 5)
   for (const row of value.topMemory) {
-    assert.deepEqual(Object.keys(row).sort(), ['name', 'pid', 'rssBytes'])
+    assert.deepEqual(Object.keys(row).sort(), ['name', 'pid', 'rssBytes', ...(row.startTime == null ? [] : ['startTime'])])
+    if (row.startTime != null) assert.match(row.startTime, /^\d+$/)
     assert.ok(Number.isSafeInteger(row.pid) && row.pid > 0)
     assert.equal(typeof row.name, 'string')
     assert.ok(Number.isSafeInteger(row.rssBytes) && row.rssBytes >= 0)
@@ -377,6 +378,8 @@ test('10.5 Linux sockets: controlled loopback sends, receives, UDP and forced pr
   const reader = createInterface({ input:stream })
   const lines = reader[Symbol.asyncIterator]()
   const [pid, port, udp] = JSON.parse((await lines.next()).value)
+  const process = (await readProcessList(f.client)).entries.find(row => row.pid === pid)
+  assert.match(process?.startTime, /^\d+$/)
   async function sample(source, reset = false) {
     if (source === 'proc') f.inject('proc')
     const frame = await readNetworkSockets(f.client)
@@ -388,6 +391,8 @@ test('10.5 Linux sockets: controlled loopback sends, receives, UDP and forced pr
     assert.equal(tcp.connectionCount, 1); assert.equal(tcp.remoteCount, 1)
     assert.equal(tcp.connections[0].remoteIp, '127.0.0.1')
     assert.equal(datagram?.pid, pid, source + ': UDP owner')
+    assert.equal(tcp.startTime, process.startTime, source + ': TCP and process identities agree')
+    assert.equal(datagram.startTime, process.startTime, source + ': UDP and process identities agree')
     assert.equal(datagram.connectionCount, null); assert.equal(datagram.upBytes, null)
     return tcp
   }

@@ -1,0 +1,8 @@
+.sd-root .xd-diagnostic-actions { color:var(--sd-muted); font-size:11px; overflow-wrap:anywhere; }
+.sd-root .xd-mon-grid .xd-diagnose { color:var(--sd-accent); background:none; border:0; padding:1px 0; font:inherit; text-align:start; cursor:pointer; }
+.sd-root .xd-mon-grid .xd-diagnose:hover { text-decoration:underline; }
+.sd-root .xd-mon-grid .xd-diagnose:focus-visible { outline:2px solid currentColor; outline-offset:1px; }
+.sd-root .xd-mon-grid li > :first-child { min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }
+.sd-root .xd-mon-links { display:flex; flex-wrap:wrap; justify-content:space-between; gap:3px 10px; align-items:baseline; }
+.sd-root .xd-mon-links > span { display:inline-flex; gap:10px; flex-wrap:wrap; }
+.sd-root .xd-mon-copy { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }

@@ -2,6 +2,7 @@ import { getLanguage, t } from './i18n.js'
 import { ProcessDetails } from './process-details.js'
 import { DEFAULT_SORT, identity, sortBy, processPage } from './process-model.js'
 import { createPoller, watch, RowMenu } from './tool-poll.js'
+import { DiagnosticActions, useDiagnosticLink } from './diagnostic-link.js'
 
 const sessions = new WeakMap() // keyed by tab screen cache, replaced on reconnect
 const columns = ['pid', 'name', 'cpu', 'rssBytes', 'user', 'command', 'exe']
@@ -43,13 +44,14 @@ function ProcessMenu({ h, R, menu, open, close, notify }) {
     item(t('复制命令行'), () => copy(row.command), !row.command))
 }
 
-export function ProcessesTool({ h, R, api, sessionId, activeSession, onReconnect, notify }) {
+export function ProcessesTool({ h, R, api, sessionId, activeSession, onReconnect, notify, diagnostic, onDiagnose }) {
   const online = activeSession.status === 'connected' && activeSession.execEnabled === true
   const root = R.useRef(null), poll = R.useRef(null), chosen = R.useRef(null)
   const owner = activeSession.screenCache || activeSession
   const cached = sessions.get(owner)
   const [state, update] = R.useState(() => ({ data: cached?.id === sessionId ? cached.data : null, stale: true }))
   const [filters, change] = R.useState({ query: '', sort: DEFAULT_SORT, page: 0, selection: null })
+  useDiagnosticLink(R, root, diagnostic, sessionId, 'processes', change)
   const [request, inspectRow] = R.useState(null), [menu, context] = R.useState(null)
   const { data, stale, loading, error } = state
   const entries = data?.entries || []
@@ -97,7 +99,7 @@ export function ProcessesTool({ h, R, api, sessionId, activeSession, onReconnect
       !online && onReconnect && button(t('重新连接'), () => onReconnect(activeSession))),
     h('div', { className:'xd-proc-bar' },
       h('input', { type:'search', className:'sd-input', value:query, 'aria-label':t('筛选进程'), placeholder:t('名称、用户或命令行'),
-        onChange:e => change({ ...filters, query:e.target.value, page:0 }) }),
+        onChange:e => change({ ...filters, query:e.target.value, owner:null, page:0 }) }),
       button(t('默认排序'), reset, sort.key === 'cpu' && sort.descending, t('按 CPU 降序排列')),
       button(t('刷新'), () => poll.current?.refresh(), !online || loading, t('刷新进程快照'))),
     h('div', { className:'xd-proc-info' },
@@ -107,6 +109,7 @@ export function ProcessesTool({ h, R, api, sessionId, activeSession, onReconnect
       h('span', { tabIndex:0, title:hint, 'aria-label':hint }, t('CPU 口径'), ' ⓘ'),
       data?.limited && h('span', { tabIndex:0, title:missing, 'aria-label':missing }, t('部分字段受限')),
       data?.truncated && h('span', { className:'xd-proc-warn' }, t('结果已截断'))),
+    h(DiagnosticActions, { h, R, sessionId, tool:'processes', live, selected, data, filters, change, onDiagnose, notify, count }),
     h('div', { className:'xd-proc-scroll' },
       h('table', { 'aria-label':t('远端进程快照') },
         h('thead', null, h('tr', null, columns.map((key,i) => h('th', { key, scope:'col',

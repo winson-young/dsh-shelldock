@@ -11,6 +11,7 @@ export const EXTRA_MARKERS = Object.freeze({
 })
 
 const MAX_DEVICES = 256
+const MAX_PID = 4194304
 const MAX_COUNTER = (1n << 64n) - 1n
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER)
 
@@ -41,17 +42,55 @@ export function extraSampleLines() {
     '  [ "$sd_bad" -ne 0 ] || printf "ok %s\n" "$sd_count"',
     ') 2>/dev/null || :',
     `printf '\n${EXTRA_MARKERS.top}\n'`,
+    // ps selects candidates only. Re-read RSS between matching stat identities,
+    // so even a reused PID cannot attach its tick to a stale RSS measurement.
+    // Prefix ticks with @ for exact awk string comparison and unambiguous old names.
     "( { ps -eo pid=,rss=,comm= 2>/dev/null || printf '\nfailed\n'; } | awk '",
+    '  function start(pid,expected,    path,s,n,part,extra,name,j) {',
+    '    path="/proc/" pid "/stat"',
+    '    n=(getline s < path)',
+    '    if (n == 1 && (getline extra < path) != 0) n=0',
+    '    close(path)',
+    '    if (n != 1 || index(s,pid " (") != 1 || !match(s,/^[0-9]+ [(].*[)] /)) return ""',
+    '    name=substr(s,length(pid)+3,RLENGTH-length(pid)-4)',
+    '    if (split(substr(s,RLENGTH+1),part," ") < 22 || part[1] !~ /^[A-Za-z]$/) return ""',
+    '    for (j=2; j<=22; j++) if (part[j] !~ /^-?[0-9]+$/) return ""',
+    '    gsub(/[[:cntrl:]]/, "?", name); sub(/^ +/, "", name)',
+    '    if ("#" name != "#" expected || part[20] !~ /^(0|[1-9][0-9]*)$/ || length(part[20]) > 20) return ""',
+    '    return "@" part[20]',
+    '  }',
+    '  function resident(pid,    path,s,part,value) {',
+    '    path="/proc/" pid "/status"',
+    '    while ((getline s < path) > 0) {',
+    '      if (s ~ /^VmRSS:/ && split(s,part," ") == 3 && part[2] ~ /^[0-9]+$/ && part[3] == "kB") { value=part[2]; break }',
+    '    }',
+    '    close(path); return value',
+    '  }',
     '  NR > 131072 { bad=1; exit }',
     '  NF == 0 { next }',
-    '  $1 !~ /^[0-9]+$/ || $2 !~ /^[0-9]+$/ || NF < 3 { bad=1; next }',
+    `  $1 !~ /^[1-9][0-9]*$/ || $1+0 > ${MAX_PID} || NF < 3 { bad=1; next }`,
     '  {',
-    '    pid=$1; rss=$2; name=$0; sub(/^[[:space:]]*[0-9]+[[:space:]]+[0-9]+[[:space:]]+/, "", name)',
+    '    pid=$1; rss=$2; name=$0; sub(/^[[:space:]]*[0-9]+[[:space:]]+[^[:space:]]+[[:space:]]+/, "", name)',
+    '    if (rss ~ /^[0-9]+[mMgGtT]$/) { rss=resident(pid); if (rss == "") next }',
+    '    if (rss !~ /^[0-9]+$/) { bad=1; next }',
     '    gsub(/[[:cntrl:]]/, "?", name); name=substr(name, 1, 128)',
     '    pos=6; for (i=1; i<=5; i++) if (p[i] == "" || rss+0 > r[i]+0 || (rss+0 == r[i]+0 && pid+0 < p[i]+0)) { pos=i; break }',
     '    if (pos <= 5) { for (i=5; i>pos; i--) { p[i]=p[i-1]; r[i]=r[i-1]; n[i]=n[i-1] }; p[pos]=pid; r[pos]=rss; n[pos]=name }',
     '  }',
-    '  END { if (!bad) { count=0; for (i=1; i<=5; i++) if (p[i] != "") { print p[i], r[i], n[i]; count++ }; print "ok", count } }',
+    '  END {',
+    '    if (bad) exit',
+    '    count=0',
+    '    for (i=1; i<=5 && p[i] != ""; i++) {',
+    '      tick=start(p[i],n[i]); rss=r[i]',
+    '      if (tick != "") {',
+    '        current=resident(p[i])',
+    '        if (current != "" && tick == start(p[i],n[i])) rss=current',
+    '        else tick=""',
+    '      }',
+    '      print p[i], rss tick, n[i]; count++',
+    '    }',
+    '    print "ok", count',
+    '  }',
     "') 2>/dev/null || :",
   ]
 }
@@ -136,12 +175,17 @@ function processes(lines) {
   if (!count || rows.length !== count) return null
   const result = [], ids = new Set()
   for (const row of rows) {
-    const match = /^(\d+)\s+(\d+)\s+(.+)$/.exec(row)
+    const match = /^(\d+)\s+(\d+)(?:@(\S*))?\s+(.+)$/.exec(row)
     if (!match) return null
     const pid = integer(match[1]), rssBytes = bytes(match[2])
-    const name = match[3].replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 128)
+    const name = match[4].replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 128)
     if (!pid || pid < 0 || rssBytes === null || !name || ids.has(pid)) return null
-    ids.add(pid); result.push({ pid, name, rssBytes })
+    const entry = { pid, name, rssBytes }
+    const tick = match[3]
+    if (pid <= MAX_PID && String(pid) === match[1] && /^(?:0|[1-9]\d{0,19})$/.test(tick) && counter(tick) !== null) {
+      entry.startTime = tick
+    }
+    ids.add(pid); result.push(entry)
   }
   return result.sort((a, b) => b.rssBytes - a.rssBytes || a.pid - b.pid)
 }

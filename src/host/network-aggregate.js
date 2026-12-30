@@ -41,10 +41,11 @@ function uniqueSockets(sockets) {
   return unique
 }
 
-function makeGroup(id, kind, { proto, pid, name, localIp, localPort }) {
+function makeGroup(id, kind, { proto, pid, name, startTime, localIp, localPort }) {
   const listen = kind === 'listen'
   const entry = {
     id, kind, proto, pid, name: pid == null ? null : name,
+    startTime: pid == null ? null : startTime ?? null,
     localIp: listen ? localIp : null, localPort: listen ? localPort : null,
     remoteCount: proto === 'tcp' ? 0 : null, connectionCount: proto === 'tcp' ? 0 : null,
     connections: [], detailsTruncated: false,
@@ -151,7 +152,7 @@ export function networkSnapshot(client, frame, { reset = false, now = Date.now()
   for (const [key, socket] of unique) {
     if (socket.pid == null) limited = true
     if (socket.state !== (socket.proto === 'tcp' ? 'LISTEN' : 'UNCONN')) continue
-    const id = `${key}/${socket.pid}`
+    const id = `${key}/${socket.pid}/${socket.startTime ?? ""}`
     groups.set(id, makeGroup(id, 'listen', socket))
   }
   const listeners = listenerIndex(groups)
@@ -161,11 +162,11 @@ export function networkSnapshot(client, frame, { reset = false, now = Date.now()
     if (!group) {
       const pid = group === null ? null : socket.pid
       const kind = pid == null ? 'unknown' : 'outbound'
-      const id = JSON.stringify([kind, socket.proto, pid, pid == null ? null : socket.name])
+      const id = JSON.stringify([kind, socket.proto, pid, pid == null ? null : socket.name, pid == null ? null : socket.startTime])
       if (!groups.has(id)) groups.set(id, makeGroup(id, kind, { ...socket, pid }))
       group = groups.get(id)
     }
-    const id = `${key}/${socket.pid}`
+    const id = `${key}/${socket.pid}/${socket.startTime ?? ""}`
     const values = source === 'ss' && socket.proto === 'tcp'
       ? changes(socket, id, group.entry.id, previous, samples) : null
     addConnection(group, socket, id, values, elapsed)

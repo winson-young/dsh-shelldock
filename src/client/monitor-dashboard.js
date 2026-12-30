@@ -19,10 +19,12 @@ export function sectionPicker(h, visibility, ref) {
         onChange: e => visibility.change(key, e.currentTarget.checked) }), labels[key])));
 }
 
-export function systemInfo(h, sample, identity, open) {
+export function systemInfo(h, sample, identity, open, copy) {
   return h('div', { className: 'xd-mon-identity' },
     h('div', { className: 'xd-monitor-id', title: identity }, identity),
-    h('button', { type: 'button', className: 'sd-btn ghost', disabled: !open, 'aria-haspopup': 'dialog', onClick: open }, t('系统信息')));
+    h('div', { className: 'xd-mon-copy' },
+      copy && h('button', { type: 'button', className: 'sd-btn ghost', 'aria-haspopup':'dialog', onClick:copy }, t('选取诊断摘要')),
+      h('button', { type: 'button', className: 'sd-btn ghost', disabled: !open, 'aria-haspopup': 'dialog', onClick: open }, t('系统信息'))));
 }
 
 function trace(h, history, keys, format, ceiling) {
@@ -41,16 +43,30 @@ function trace(h, history, keys, format, ceiling) {
         points.length > 0 && h('circle', { cx: points.at(-1)[0], cy: points.at(-1)[1], r: 2, fill: 'currentColor' })))));
 }
 
-export function dashboard(h, sample, history, visible, stale, networkHistory = history, selector) {
+export function dashboard(h, sample, history, visible, stale, networkHistory = history, selector, diagnose) {
   const { memory, swap, network, disk, loadavg, topMemory } = sample || {};
   const point = history.at(-1) || {};
   const date = new Date(sample?.sampledAt);
   const time = Number.isFinite(date.getTime()) ? date.toLocaleString() : '—';
   const cards = [];
+  function link(label, title, tool, key, row) {
+    return h('button', { type:'button', className:'xd-diagnose', title, 'aria-label':title,
+      onClick:() => diagnose(tool, row ? { key, pid:row.pid, startTime:row.startTime } : { key }) }, label);
+  }
+  function links(key) {
+    if (!diagnose || stale || !sample) return null;
+    if (key === 'cpu' || key === 'memory') {
+      const label = key === 'cpu' ? t('按 CPU 查看进程') : t('按内存查看进程');
+      return link(label, label, 'processes', key === 'cpu' ? 'cpu' : 'rssBytes');
+    }
+    if (key === 'network') return h('span', null,
+      link(t('下载排行'), t('查看全部网卡的 TCP 连接，按下载速度排序'), 'network', 'downBps'),
+      link(t('上传排行'), t('查看全部网卡的 TCP 连接，按上传速度排序'), 'network', 'upBps'));
+  }
   function card(key, name, value, details, chart) {
     cards.push(h('section', { key, 'data-section': key, 'aria-label': name },
       h('div', { className: 'xd-mon-reading' }, h('strong', null, name), h('div', { className: 'sd-metric-value' }, value)),
-      chart, details && h('div', { className: 'xd-mon-caption' }, details)));
+      chart, details && h('div', { className: 'xd-mon-caption xd-mon-links' }, details, links(key))));
   }
   const pair = (a, b) => h('div', { className: 'xd-mon-pair' }, h('span', null, a), ' ', h('span', null, b));
   if (visible.cpu) card('cpu', 'CPU', pct(point.cpu), t('逻辑核数：{0}', sample?.cpuCount ?? '—'), trace(h, history, ['cpu'], pct, 100));
@@ -70,7 +86,12 @@ export function dashboard(h, sample, history, visible, stale, networkHistory = h
     trace(h, history, ['swap'], pct, 100));
   if (visible.latency) card('latency', t('采样延迟'), ms(point.latency), t('采样耗时（含远端执行）'), trace(h, history, ['latency'], ms));
   if (visible.processes) card('processes', t('内存占用前五 · RSS'), null, null,
-    topMemory?.length ? h('ol', null, topMemory.map(p => h('li', { key: p.pid }, h('span', null, p.pid + ' · ' + p.name), h('b', null, bytes(p.rssBytes)))))
+    topMemory?.length ? h('ol', null, topMemory.map(p => {
+      const label = p.pid + ' · ' + p.name;
+      const target = diagnose && !stale && p.startTime != null;
+      return h('li', { key:p.pid }, target ? link(label, t('定位进程 PID {0}', p.pid), 'processes', 'rssBytes', p)
+        : h('span', { title:p.startTime == null ? t('缺少启动时间，无法核对进程身份。') : label }, label), h('b', null, bytes(p.rssBytes)));
+    }))
       : h('div', { className: 'xd-mon-caption' }, sample && !topMemory ? t('无法读取进程，请检查 ps 和 awk 是否可用。') : '—'));
   const missing = (visible.cpu && point.cpu == null) || (visible.memory && point.memory == null) || (visible.swap && swap?.totalBytes == null)
     || (visible.disk && disk?.totalBytes == null) || (visible.load && (point.load == null || sample?.uptimeSeconds == null))

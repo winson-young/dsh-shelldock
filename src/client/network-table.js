@@ -1,3 +1,5 @@
+import { identity } from './process-model.js'
+
 export const columns = ['pid', 'name', 'localIp', 'localPort', 'proto', 'remoteCount', 'connectionCount', 'upBps', 'downBps', 'upBytes', 'downBytes']
 export const DEFAULT_SORT = { key:'connectionCount', descending:true }
 const PAGE_SIZE = 100
@@ -15,9 +17,9 @@ function matches(row, term) {
     row.connections.some(c => endpoint(c.remoteIp, c.remotePort)) || row.extraPeers?.some(has)
 }
 
-export function networkPage(entries, { query = '', page = 0, selection, sort = DEFAULT_SORT } = {}) {
+export function networkPage(entries, { query = '', page = 0, selection, owner, sort = DEFAULT_SORT } = {}) {
   const term = query.trim().toLowerCase()
-  const rows = entries.filter(row => matches(row, term))
+  const rows = entries.filter(row => owner ? identity(row) === owner : matches(row, term))
   const { key, descending } = sort
   rows.sort((a, b) => {
     const x = a[key], y = b[key]

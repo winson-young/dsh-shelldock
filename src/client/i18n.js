@@ -9,6 +9,7 @@ import operations from './en-operations.js'
 import tools from './en-tools.js'
 import { EN_PROCESS_DETAILS } from './en-process-details.js'
 import { EN_NETWORK_DETAILS } from './en-network-details.js'
+import { EN_DIAGNOSTIC_SUMMARY } from './en-diagnostic-summary.js'
 import { enCommandLibrary } from './en-command-library.js'
 import { enCommandDraft } from './en-command-draft.js'
 import commands from './en-commands.js'
@@ -21,7 +22,7 @@ import performanceStrings from './en-performance.js'
 import { localizeHostMessage } from './host-messages.js'
 
 // One locale per ShellDock window. Never walk the DOM or translate arbitrary values.
-const english = Object.freeze({ ...files, ...places, ...scan, ...operations, ...EN_PROCESS_DETAILS, ...EN_NETWORK_DETAILS, ...tools, ...terminal, ...display, ...shortcuts, ...completion, ...mouse, ...performanceStrings, ...connections, ...batch, ...workbench, ...EN_HARBOR, ...enCommandLibrary, ...enCommandDraft, ...commands })
+const english = Object.freeze({ ...files, ...places, ...scan, ...operations, ...EN_PROCESS_DETAILS, ...EN_NETWORK_DETAILS, ...EN_DIAGNOSTIC_SUMMARY, ...tools, ...terminal, ...display, ...shortcuts, ...completion, ...mouse, ...performanceStrings, ...connections, ...batch, ...workbench, ...EN_HARBOR, ...enCommandLibrary, ...enCommandDraft, ...commands })
 export function resolveLanguage(mode, systemLanguage) {
   if (mode === 'en' || mode === 'zh-CN') return mode
   return /^zh(?:[-_]|$)/i.test(systemLanguage || '') ? 'zh-CN' : 'en'

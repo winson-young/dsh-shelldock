@@ -1,8 +1,50 @@
 # ShellDock · 实现细节与验证记录
 
-[返回首页](../README.md) · [10.5 网络连接](#network-connections) · [10.4 只读进程管理器](#process-manager) · [10.3 多网卡与系统信息](#monitor-interfaces) · [10.2 服务器监控仪表盘](#monitor-dashboard) · [10.1 监控采集与可靠性](#monitor-sampling) · [09.6 多目标发送与传输实测](#command-delivery) · [09.5 快捷命令与共享草稿](#command-workspace) · [09.4 外部编辑安全增强](#editor-safety) · [09.3 文件管理增强](#file-operations) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
+[返回首页](../README.md) · [10.6 排障联动与实测](#diagnostic-links) · [10.5 网络连接](#network-connections) · [10.4 只读进程管理器](#process-manager) · [10.3 多网卡与系统信息](#monitor-interfaces) · [10.2 服务器监控仪表盘](#monitor-dashboard) · [10.1 监控采集与可靠性](#monitor-sampling) · [09.6 多目标发送与传输实测](#command-delivery) · [09.5 快捷命令与共享草稿](#command-workspace) · [09.4 外部编辑安全增强](#editor-safety) · [09.3 文件管理增强](#file-operations) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
 
 以下按交付批次保留原有开发记录。各批的测试数量对应当时的版本，不等于当前版本的桌面验收结果。
+
+<a id="diagnostic-links"></a>
+
+## 2026-12-30 · Stage 10.6 · 故障排查联动与性能验收
+
+[第十站六批计划](roadmap.md#stage10-plan)的最后一批。复用当前 SSH 登录、监控与只读列表。以下是隔离环境的结果，不替代真实 DSH Desktop 验收。
+
+### 从指标找到进程和连接
+
+- [监控详情](../src/client/monitor-dashboard.js)可按 CPU 或 RSS 降序打开进程页，按下载或上传速度降序打开网络页。后者是全会话连接排行，不按监控选定的网卡过滤，不把网卡合计当成进程流量。无吞吐读数的行排在后面。
+- 内存前五中可核对身份的行可直接定位进程。进程和网络页选中一行后，可互相定位。**PID 与启动 tick 必须同时相同**，不按名称、端口或 PID 子串查找。网络页匹配监听或外连汇总行的归属，不枚举每个接收连接的工作进程。
+- [监控采集](../src/host/monitor-extra.js)用 `ps` 选候选，在读取 RSS 前后比对 `/proc/<pid>/stat` 的进程名与启动时间。[网络采集](../src/host/network-sockets.js)在原有 `ss` 或 `/proc` 命令中按 PID 缓存启动 tick，名称一致才附带。两者都未新开采样通道；旧帧仍可读。分次读取不是系统级原子快照。
+- [定位请求](../src/client/diagnostic-link.js)只传排序列和可选身份，绑定当前会话与目标工具，重置旧筛选、滚动和页码。缺少启动时间时不提供精确跳转；退出、复用、权限不足或截断时可出现「未匹配」，不自动选中同 PID 新进程。输入筛选或点 **清除定位** 可解除限制。失效快照不提供定位。
+
+### 手动选取诊断摘要
+
+在监控详情或进程、网络选中行点 **选取诊断摘要**。[摘要](../src/client/diagnostic-summary.js)打开时冻结数值，所有复选框默认不选。监控仅列出未隐藏的分区，网络速率取当时选定网卡的合计。预览列出采样时间、来源、缺失项和受限或截断提示，采样失败或断开后注明旧快照。
+
+复制内容与预览相同。允许保留 PID、端口、字节数、协议和连接状态计数等诊断信息；不带主机标识、IP、名称、账号、完整命令、路径、环境变量或凭据。复制失败可手动选中预览。打开摘要不触发额外采样，不落库，不发给 AI。
+
+### 十会话短时实测
+
+复现：`npm run --silent bench:monitor`。见[运行脚本](../scripts/bench-stage106.mjs)、[回环夹具](../scripts/stage106-fixture.mjs)、[本次原始数据](evidence/stage106-monitor.json)。Windows x64、i5-13400、Node v24.22.3，基于 `c92c640` 加本批未提交源码。真实加密 SSH 回环，10 次登录，13 个接受 PTY 请求的 shell 通道，其中同一登录的 4 路持续输出。两阶段均维持输出；第一阶段只关闭采样，第二阶段对 10 个会话并发发起同类请求，依次轮换监控、进程、网络，轮间隔 20 ms。
+
+| 预热后，每阶段 120 个探针 | 不采样 | 加速采样 |
+| --- | ---: | ---: |
+| SSH 写入调用 P95 | 0.251 ms | 0.274 ms |
+| 写入至回环回显 P95 | 0.477 ms | 1.191 ms |
+| `setImmediate` 调度 P95 | 0.164 ms | 3.470 ms |
+| CPU（单核口径） | 1.681% | 9.730% |
+| RSS 采样峰值 | 75.65 MiB | 97.04 MiB |
+| 活动通道峰值 / 阶段结束 | 13 / 13 | 23 / 13 |
+
+监控、进程、网络分别完成 360、350、350 次请求，探针与请求均无失败、无超时。验证监控请求合并、进程与网络同类互斥、取消后恢复、断开和销毁时取消在途读取。含预热和取消测试，1,112 个通道全部关闭，最终活动连接、通道、夹具计时器及双端套接字均为零。
+
+**范围**：经正式 API 处理器和 SSH 通道，HTTP 请求对象、远端 Linux 帧与输出为模拟数据，无远端系统 PTY。CPU 和 RSS 包含同进程的夹具服务端。加速负载并非界面实际刷新周期，写入调用不代表按键到显示的时间。真实主机采样成本、桌面输入和切换、系统句柄、8 小时长稳仍须按[发布门槛](release-gates.md)验证。
+
+### 验证
+
+- 隔离浏览器 + 临时库 + SSH 回环：按 CPU 和下载速度降序，内存前五 → PID 42 → TCP 443 监听行 → PID 42，模拟同名同 PID 启动时间变化后显示 0 行。三类摘要的内存剪贴板与预览一致，未写入系统剪贴板；监控失败时仍标明上次有效时间和非实时状态。未向终端输入命令或触发进程详情读取。
+- `SHELLDOCK_LINUX_MONITOR_TEST=1 node --test test/monitor.test.js test/monitor-view.test.js test/stage03-exec.test.js test/stage101-*.test.js test/stage102-*.test.js test/stage103-*.test.js test/stage104-*.test.js test/stage105-*.test.js test/stage106-*.test.js` **206/206**。真实 Linux 普通用户 SSH 分别验证 `ss`、`/proc` 的 TCP 与 UDP 启动时间和进程列表一致。
+- 客户端双构建 SHA-256 相同（`82ca1d56…`），`node test/browser/build.mjs` 通过。首次 `npm run check` 超出 Windows 命令长度上限，改按源码、测试和脚本分组，保留原有 182 条检查并新增 8 条；重测通过。`npm test` 共 **1,133 项，1,126 通过、0 失败、7 跳过**（Windows POSIX 执行位、可选 Linux 工作目录和五项 Linux 监控；五项监控在上述专项已运行）。
 
 <a id="network-connections"></a>
 

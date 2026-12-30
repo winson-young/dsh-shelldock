@@ -9,9 +9,9 @@ export function sortBy(sort, key) {
   return { key, descending: sort.key === key ? !sort.descending : key === 'rssBytes' || key === 'cpu' }
 }
 
-export function processPage(entries, { query, sort, selection, page }) {
+export function processPage(entries, { query, sort, selection, page, owner }) {
   const needle = query.trim().toLowerCase()
-  const rows = entries.filter(row => !needle || [row.name, row.command, row.user].some(value => value?.toLowerCase().includes(needle)))
+  const rows = entries.filter(row => owner ? identity(row) === owner : !needle || [row.name, row.command, row.user].some(value => value?.toLowerCase().includes(needle)))
   const { key, descending } = sort
   rows.sort((a, b) => {
     const x = a[key], y = b[key]

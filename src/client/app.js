@@ -1186,6 +1186,7 @@
         const [paneMaxByTab, setPaneMaxByTab] = useState({});
         const [paneCwdTick, setPaneCwdTick] = useState(0);
         const [locateRequest, setLocateRequest] = useState(null);
+        const [diagnostic, setDiagnostic] = useState(null);
         const finishLocate = useCallback(request => setLocateRequest(current => current === request ? null : current), []);
         const [terminalFullscreen, setTerminalFullscreen] = useState(false);
         const [drawer, setDrawer] = useState(false);
@@ -1269,10 +1270,17 @@
         };
         const openTool = id => {
           if (!isTool(id)) return;
+          setDiagnostic(null);
           if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); }
           if (welcome) showLanding(false);
           setDrawer(false); setPeek(true);
           updateLayout(prev => ({ ...prev, activeTool:id, dockHidden:plan.mode === 'wide' ? false : prev.dockHidden }));
+        };
+        const diagnose = (sessionId, tool, target) => {
+          const tab = tabsRef.current.find(item => item.key === activeTabRef.current);
+          if (!sessionId || tab?.sessionId !== sessionId || tab.status !== 'connected' || tab.execEnabled !== true) return;
+          openTool(tool);
+          setDiagnostic({ ...target, sessionId, tool });
         };
         const toggleLeft = () => plan.drawer ? setDrawer(v => !v) : updateLayout(prev => ({ ...prev, leftHidden:!prev.leftHidden }));
         const [shellFocus, setShellFocus] = useState(null);
@@ -1682,6 +1690,10 @@
         const screen = activePane === 'primary' ? activeSession?.screenCache : activeSession?.paneCaches?.[activePane];
         const locating = locateRequest && locateRequest.sessionId === activeSession?.sessionId && locateRequest.paneId === activePane && plan.showTool && layout.activeTool === 'files';
         useEffect(() => { if (locateRequest && !locating) finishLocate(locateRequest); }, [locateRequest, locating]);
+        useEffect(() => {
+          if (diagnostic && (!plan.showTool || diagnostic.tool !== layout.activeTool || diagnostic.sessionId !== activeSession?.sessionId
+            || activeSession.status !== 'connected')) setDiagnostic(null);
+        }, [diagnostic, plan.showTool, layout.activeTool, activeSession?.sessionId, activeSession?.status]);
         const em = screen?.channel?.emulator;
         // Consume a click only when the selected pane has a writable Shell, not on SSH handshake.
         const focusPending = shellFocus && shellFocus.key === activeTab && activeSession && isActiveSession(activeSession);
@@ -1742,7 +1754,7 @@
           try { window.localStorage.setItem(markKey, JSON.stringify(next)); } catch { notify(() => t('标记仅在当前窗口生效。')); }
         };
         const monitorHost = activeSession?.hostId ? catalog.hosts.find(row => row.id === activeSession.hostId) : null;
-        const monitorZone = h(window.__ShellDockExt.MonitorPanel, { h, R:React, api, activeSession:activeSession?.status === 'empty' ? null : activeSession, settings, record:monitorHost, reloadCatalog, visibility:monitorVisibility, onStatus:setMonitorStatus, onJump:openTool });
+        const monitorZone = h(window.__ShellDockExt.MonitorPanel, { h, R:React, api, activeSession:activeSession?.status === 'empty' ? null : activeSession, settings, record:monitorHost, reloadCatalog, visibility:monitorVisibility, onStatus:setMonitorStatus, onJump:openTool, onDiagnose:diagnose, notify });
         const sessionTabs = tabs.length > 0 && h(SessionTabs, { tabs, marks, attention, activeTab, splitTab, activeSession, renameRequest, onRename: (tab, value) => renameTab(tab, value), onRestoreName: restoreTabName, onSelect:selectTab, onClose: closeTab, onToggleSplit: toggleSplit, onReorder: (source, target, edge) => setTabs(prev => reorderTabs(prev, source, target, edge)), onOpenMenu: (tab, point, trigger) => setTabMenu({ tabKey: tab.key, ...point, trigger }), onOpenBlankMenu: point => { setTabMenu(null); setBlankMenu(point); } });
         const serverPane = h('aside', { key:'catalog', className:'qh-catalog', 'aria-label':t('服务器'), 'data-drawer':plan.drawer, hidden:!plan.left },
           h(QuickConnect, { hosts:catalog.hosts, folders:catalog.folders, tabs, marks, markHost, activeId:activeSession?.hostId, onSelectTab:selectTab, onConnect:startConnect, onNew:() => openEditor(null, {}), onManager:() => setManagerOpen(true), onImport:openImportNotice, onClearRecent:clearRecent }));
@@ -1774,7 +1786,7 @@
         const toolsZone = h(Zone, { block:'tools', bodyClass:'sd-tools-body', className:'sd-zone-tools', title:t(activeTool.label), subtitle:activeSession && tabLabel(activeSession), actions:h(React.Fragment, null,
           plan.mode !== 'single' && iconButton(maximized ? 'restore' : 'maximize', maximized ? t('还原面板') : t('放大面板'), toggleMaximize, { 'data-testid':'tools-maximize', 'aria-pressed':maximized }),
           iconButton('close', t('收起工具面板'), hideTool, { 'data-action':'hide-dock' })), },
-          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, onReconnect:reconnectTab, environmentKey:mark?.env, environment:envName(mark), productionTargets, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, followCwd, onFollowChange:changeFollow, locateRequest:locating ? locateRequest : null, onLocated:finishLocate, draftRequest, onDraftConsumed:nonce => setDraftRequest(prev => prev?.nonce === nonce ? null : prev), onEscape:focusFromDraft, onInsert: insertCommandToTerminal, commandSnapshot, commandTargets: commandRoster(tabs, marks), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache?.channel?.sessionId === activeSession.sessionId ? cache.cwd || '' : ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
+          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, onReconnect:reconnectTab, environmentKey:mark?.env, environment:envName(mark), productionTargets, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, diagnostic, onDiagnose:diagnose, followCwd, onFollowChange:changeFollow, locateRequest:locating ? locateRequest : null, onLocated:finishLocate, draftRequest, onDraftConsumed:nonce => setDraftRequest(prev => prev?.nonce === nonce ? null : prev), onEscape:focusFromDraft, onInsert: insertCommandToTerminal, commandSnapshot, commandTargets: commandRoster(tabs, marks), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache?.channel?.sessionId === activeSession.sessionId ? cache.cwd || '' : ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
         // Keep the same terminal subtree mounted through resize, focus mode and tool changes.
         const columns = [plan.left && !plan.drawer && plan.leftWidth + 'px 6px', 'minmax(0,1fr)', plan.side && '6px ' + plan.dockWidth + 'px', plan.rail && DOCK_STRIP_WIDTH + 'px'].filter(Boolean).join(' ');
         const gridNodes = h('div', { className:'sd-grid qh-grid', 'data-mode':plan.mode, ref:stageRef, 'data-testid':'workspace-grid', style:{ gridTemplateColumns:columns } },
