@@ -1,6 +1,6 @@
 # ShellDock · 实现细节与验证记录
 
-[返回首页](../README.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
+[返回首页](../README.md) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
 
 以下按交付批次保留原有开发记录。各批的测试数量对应当时的版本，不等于当前版本的桌面验收结果。
 
@@ -35,7 +35,7 @@
 
 基线 `4afeade`。对应 [AUTH-06](requirements/acceptance.md#auth-06)、[AUTH-07](requirements/acceptance.md#auth-07) 和 [AUTH-08](requirements/acceptance.md#auth-08)。
 
-- [Agent](../src/host/ssh-agent.js) / [连接服务](../src/host/connections.js)：保留 schema 4 的约束，Agent 使用公钥认证行（`privateKey`、空私钥路径、`options.agent.address`），对外 `authType: agent`。配置损坏时拒绝认证，不回退到文件或密码。`POST /hosts/agent-keys` 仅返回公钥类型、SHA-256 指纹和注释。每次认证重新获取有序身份，由本地 Agent 签名，禁用转发，跳板与目标分别处理。仅支持 OpenSSH Agent 协议，不调用 Pageant 或系统命令。
+- [Agent](../src/host/ssh-agent.js) / [连接服务](../src/host/connections.js)：保留 schema 4 的约束，Agent 使用公钥认证行（`privateKey`、`private_key_path IS NULL`，区别于待选私钥的空字符串、`options.agent.address`），对外 `authType: agent`。配置损坏时拒绝认证，不回退到文件或密码。`POST /hosts/agent-keys` 仅返回公钥类型、SHA-256 指纹和注释。每次认证重新获取有序身份，由本地 Agent 签名，禁用转发，跳板与目标分别处理。仅支持 OpenSSH Agent 协议，不调用 Pageant 或系统命令。
 - [登录命令](../src/client/login-command.js)：在浏览器本地快捷命令库为旧项补稳定 ID。主机及会话快照只有 `loginCommandId`，不存正文。SSH 通道申请与 Shell 就绪分开；[终端服务](../src/host/terminal.js) 在绑定通道后发 `ready`，也通知迟到的 SSE 订阅者。首分屏按会话去重，写入前复查命令和目标；失效、已删除或结果不确定不重放。使用交互终端编码和原有目录跟随路径，不启用额外 exec，也不写本地输入历史。
 - [编辑器](../src/client/host-access.js) / [主机选项](../src/host/host-options.js)：显示终端生效值，重置后不持久化 `inherit` 覆盖项；分屏使用会话快照。命令工具默认保留单窗执行结果；关闭末行回车时必须有就绪的交互终端，不降级到独立 exec。
 
@@ -145,7 +145,7 @@ SD07_REQUIRE=1 SD07_SOAK_MINUTES=1 SD07_REPORT=.tmp-stage07-quality/report.json 
 
 **断线与多分屏其他耗时。** 连续打开其余 9 会话的循环耗时 2302 ms（含每次固定等待，不是单会话连接延迟统计）。分屏焦点点击到 `data-focused=true` 6 次为 157.97–186.45 ms，含测试固定 90 ms 等待，样本少于 100，**不能直接对应发布门槛的会话切换 P95**。
 
-**长稳只做了 1 分钟冒烟，不是 8 小时结论。** `SD07_SOAK_MINUTES=1` 在 10 会话、四分屏持续输出下每约 5 s 采样，共 11 次：Node RSS 141.8–152.9 MiB（起 142.2、末 152.9），堆 56.8–66.5 MiB，渲染进程 JS 堆 24.4–52.9 MiB，Node 活动句柄始终 24、活动请求 0，进程 CPU 1.1%–4.3%，终端始终 13、会话 10，终端 `seq` 合计 2308→3450，页面异常 0。8 键延迟探针的 P95 在 0.4–85.7 ms 间波动（8 个样本不足以作为输入门槛分位统计）。单次上升不能判定泄漏，也不能推断 8 小时趋势；8 小时内存/句柄/通道/CPU 与事件延迟曲线仍待测。
+**长稳只做了 1 分钟冒烟，不是 8 小时结论。** `SD07_SOAK_MINUTES=1` 在[停止四路负载后](../test/browser/verify-stage07-quality.mjs#L565-L577)保持 10 个会话、13 个终端，仅在活动分屏持续输出，每约 5 s 采样，共 11 次：Node RSS 141.8–152.9 MiB（起 142.2、末 152.9），堆 56.8–66.5 MiB，渲染进程 JS 堆 24.4–52.9 MiB，Node 活动句柄始终 24、活动请求 0，进程 CPU 1.1%–4.3%，终端始终 13、会话 10，终端 `seq` 合计 2308→3450，页面异常 0。8 键延迟探针的 P95 在 0.4–85.7 ms 间波动（8 个样本不足以作为输入门槛分位统计）。单次上升不能判定泄漏，也不能推断 8 小时趋势；8 小时内存/句柄/通道/CPU 与事件延迟曲线仍待测。
 
 ### 回归
 
@@ -155,7 +155,7 @@ SD07_REQUIRE=1 SD07_SOAK_MINUTES=1 SD07_REPORT=.tmp-stage07-quality/report.json 
 
 ## 2026-12-29 · Stage 07.4.1–07.4.5 · SFTP 文件性能专项
 
-基线 `5ed745d`（07.4）。这五批是对既有文件功能的改进，不增加原始需求或桌面签收数。下一批是 [07.5 终端质量专项](stage07-plan.md)。
+基线 `5ed745d`（07.4）。这五批是对既有文件功能的改进，不增加原始需求或桌面签收数。后续已完成 [07.5 终端质量专项](stage07-plan.md)。
 
 ### 已实现的行为和限制
 

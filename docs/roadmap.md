@@ -1,8 +1,8 @@
 # ShellDock 产品路线 · Stage 07–15
 
-**2026-12-29 · 规划基线，非交付记录。** ShellDock 是 DSH 内的 SSH 工作台。先让用户能在正确的服务器上找到问题、修改文件、验证结果，再让用户自主选择把哪些上下文交给 AI。
+**2026-12-29 规划基线 · 2026-12-30 更新至 08.6。** ShellDock 是 DSH 内的 SSH 工作台。先让用户能在正确的服务器上找到问题、修改文件、验证结果，再让用户自主选择把哪些上下文交给 AI。
 
-[开发旅程](shelldock-journey.html) · [当前交付状态](implementation.md) · [Stage 07 分批计划](stage07-plan.md) · [发布门槛](release-gates.md) · [原始验收清单](requirements/acceptance.md)
+[开发旅程](shelldock-journey.html) · [当前交付状态](implementation.md) · [Stage 07 分批计划](stage07-plan.md) · [Stage 08 交付对照](stage08-status.md) · [发布门槛](release-gates.md) · [原始验收清单](requirements/acceptance.md)
 
 ## 主线决策：文件只有「查看」和「编辑」两条路径
 
@@ -48,6 +48,8 @@
 ## Stage 08 · 服务器与连接管理
 
 [V1.0 · P0 · 原始 12 项 / 37 条 AC](shelldock-journey.html#stage-08)。让用户迅速连上目标主机，并始终分清生产与测试环境。
+
+**08.1–08.6 已分批实现，非 37/37 签收。** [逐批证据与待验项](stage08-status.md)区分第八站原始需求、新增临时直连和第十四站提前提供的手动导入。
 
 | 原始编号 | 决策 | 当前范围 |
 | --- | --- | --- |

@@ -61,7 +61,9 @@
 
 不是另加一组偏好。以可重复的输入与回放验证前四批：中文输入法组合与取消、宽字符和 Emoji、UTF-8 / GB18030 双向输入输出、Vim / top / htop / tmux、快速输出、窗口缩放重排、断线重连与多分屏长稳。记录每次失败的窗口、分屏、编码、输入序列与脱敏样本；性能和资源判据见[发布门槛](release-gates.md)。
 
-**2026-12-29 隔离回放：** 已修复输入法组合失焦误提交，固化[可重复回放](../test/browser/verify-stage07-quality.mjs)，最终 19/19 项通过（含 1 分钟资源冒烟），详见[实施记录](implementation.md#terminal-quality)。真实系统输入法候选窗、真实 DSH Desktop、8 小时长稳和公网条件仍未验，不能据此发布签收。
+**2026-12-29 隔离回放：** 已修复输入法组合失焦误提交，固化[可重复回放](../test/browser/verify-stage07-quality.mjs)。[原始报告](evidence/stage07-quality-report.json)记录 19/19 项通过：输入法用浏览器合成事件验证；四分屏同时输出用于短时负载测试，随后 1 分钟资源冒烟仅一个分屏持续输出。详见[实施记录](implementation.md#terminal-quality)。
+
+**待验**：真实 DSH Desktop、系统输入法候选窗、连续 8 小时长稳和公网条件。隔离结果不能代替发布签收。
 
 ## 范围变化与追溯
 

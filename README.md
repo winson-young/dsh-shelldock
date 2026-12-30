@@ -184,11 +184,13 @@ npm run build:client
 
 ## 产品路线
 
-[开发旅程 · 交互预演](docs/shelldock-journey.html#stage-07) · [阶段与需求对照](docs/roadmap.md) · [发布门槛](docs/release-gates.md)
+[开发旅程 · 交互预演](docs/shelldock-journey.html#stage-08) · [阶段与需求对照](docs/roadmap.md) · [发布门槛](docs/release-gates.md)
 
 [Stage 06](docs/stage06-status.md) 已有分屏、重连历史、中英文和明暗主题。[07.1](docs/stage07-plan.md) 已实现终端查找、暂停跟随和应用全屏还原，桌面专项仍待验。07.2 已实现分屏草稿、本机历史和多行预览。07.3 已实现排版、分屏缩放与配色预览。07.4 已实现命令栏补全、鼠标与按键设置和九种编码。[07.4.1–07.4.5 文件性能专项](docs/implementation.md#sftp-performance)已完成隔离验证。[07.5 终端质量回放](docs/implementation.md#terminal-quality)已修复输入法失焦误提交，并通过 19/19 项隔离检查（含 1 分钟资源冒烟）；真实桌面、系统输入法与 8 小时长稳仍待验。
 
-| 目标版本 | 计划范围（非已交付） |
+[Stage 08 · 服务器与连接管理](docs/stage08-status.md) 已实现临时直连、目录筛选与生产提醒、批量操作、复制与回收站、SSH Agent 和主机级设置。[08.6](docs/implementation.md#connection-import) 可预览并导入 Xshell、FinalShell、OpenSSH 和文本表格，跳过重复连接。真实客户端版本兼容性和桌面验收仍待复核，XLSX 暂缓。
+
+| 目标版本 | 目标范围（不代表全量签收） |
 | --- | --- |
 | V1.0 · 专业 SSH 工作台 | 07–10：终端效率、服务器管理、文件与命令、故障排查 |
 | V1.5 · 智能 SSH 工作台 | 11–13：经确认的 AI 协作、高级连接与隧道、工作空间 |
