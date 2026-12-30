@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" fill="none">
+  <title>安装</title>
+  <rect x="1" y="1" width="38" height="38" rx="11" fill="#0b2430" stroke="#68e5cd" stroke-opacity=".45"/>
+  <g stroke="#68e5cd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 8v15m-6-6 6 6 6-6M9 23v5a3 3 0 0 0 3 3h16a3 3 0 0 0 3-3v-5"/>
+  </g>
+</svg>
