@@ -1,6 +1,7 @@
 /** SFTP file browser helpers and UI for Stage 04.1 (FILE-01) and Stage 04.2 (FILE-02). Paths, sorting, filtering and browsing state are session-scoped; the address bar preference is global. */
 
 import { getLanguage, hostMessage, t } from './i18n.js';
+import { FileView } from './file-view.js';
 import { ConflictDialog, useProductionCheck } from './transfer-dialog.js';
 import { fileIconKind } from './file-icons.js';
 import { collectSelectedFiles, collectDirectoryHandle, collectDataTransfer, collectClipboardItems } from './upload-source.js';
@@ -45,6 +46,7 @@ const FILE_GLYPHS = {
   upload: 'M5 15v5h14v-5M12 15V4M6 10l6-6 6 6',
   folder: 'M3 6V4h7l2 3h9v13H3zM12 17V10m-3 3 3-3 3 3',
   create: 'M4 12h16M12 4v16',
+  view: 'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0',
   edit: 'M4 16l-1 5 5-1 13-13-4-4zM14 6l4 4',
   close: 'M6 6l12 12M18 6L6 18',
   download: 'M3 15v5h18v-5M12 3v12m-6-6 6 6 6-6',
@@ -683,7 +685,7 @@ function FileRow({ h, entry, index, tabIndex, selected, editorSession, highlight
   h('td', { className: 'xd-file-perms' }, entry.permissions || '—'));
 }
 
-function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, openTableMenu }) {
+function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, openTableMenu, openView }) {
   const { visibleEntries, selectedNames, activeName, path, visit, filter, sort } = snapshot;
   const active = snapshot.activeIndex ?? (activeName ? visibleEntries.findIndex(item => item.name === activeName) : -1);
   const names = R.useMemo(() => new Set(selectedNames), [selectedNames]);
@@ -698,6 +700,7 @@ function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, s
   const current = () => !frozen && currentListing(snapshot, controller.getSnapshot());
   const enter = entry => {
     if (!entry.pending && entry.type === 'directory' && current()) controller.navigate(joinRemotePath(path, entry.name));
+    else if (current()) openView(entry);
   };
   const onRowKeyDown = (event, entry, index) => {
     if (!current()) return;
@@ -714,7 +717,7 @@ function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, s
       return;
     }
     if (event.key === ' ' || event.key === 'Spacebar') { event.preventDefault(); controller.clickEntry(entry, { toggle: true }); return; }
-    if (event.key === 'Enter') { event.preventDefault(); if (entry.type === 'directory') enter(entry); else controller.clickEntry(entry); }
+    if (event.key === 'Enter') { event.preventDefault(); if (entry.type === 'directory' || entry.type === 'file') enter(entry); else controller.clickEntry(entry); }
   };
   // Keep callbacks fresh without invalidating all memoized cells on selection changes.
   R.useLayoutEffect(() => {
@@ -778,6 +781,8 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
   const fileRef = R.useRef(null); const folderRef = R.useRef(null); const uploadButtonRef = R.useRef(null); const uploadRunRef = R.useRef(false); const uploadOpRef = R.useRef(null); const mountedRef = R.useRef(true); const pasteHandlerRef = R.useRef(null);
   const [busy, setBusy] = R.useState(''); const [conflictRequest, setConflictRequest] = R.useState(null); const [uploadNotice, setUploadNotice] = useLocalizedValue(R); const [uploadProgress, setUploadProgress] = R.useState(null);
   const [uploadActivity, setUploadActivity] = R.useState(null); const [dragTarget, setDragTarget] = R.useState(null); const [cancelBusy, setCancelBusy] = R.useState(false); const [uploadCancelError, setUploadCancelError] = useLocalizedValue(R);
+  const [view, setView] = R.useState(null);
+  R.useLayoutEffect(() => setView(null), [controller]);
   const [menu, setMenu] = R.useState(null); const [entryDialog, setEntryDialog] = R.useState(null); const [deleteJob, setDeleteJob] = R.useState(null); const [deleteNotice, setDeleteNotice] = useLocalizedValue(R);
   const [downloadPicker, setDownloadPicker] = R.useState(null); const [downloadConflicts, setDownloadConflicts] = R.useState(null); const [downloadBusy, setDownloadBusy] = R.useState(false);
   const downloadButtonRef = R.useRef(null); const moreButtonRef = R.useRef(null); const downloadLockRef = R.useRef(false);
@@ -977,7 +982,7 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
   const cancelDownloadConflict = () => { setDownloadConflicts(null); notify(t("已取消下载：未覆盖、合并或跳过任何本机目标，未加入队列，也未创建下载文件或文件夹。"), ''); focusTransferAction(downloadButtonRef); };
   const currentDir = () => { const now = controller.getSnapshot(); return (now.data && now.data.path) || now.path || '/'; };
   const closeMenu = restoreFocus => { const trigger = menu && menu.trigger; setMenu(null); if (restoreFocus) setTimeout(() => { if (trigger && trigger.isConnected) trigger.focus?.(); }, 0); };
-  const uploadUnavailable = () => Boolean(uploadRunRef.current || ['reading', 'checking', 'staging', 'uploading'].includes(busy) || downloadBusy || downloadPicker || downloadConflicts || !ready || conflictRequest || entryDialog || deleteJob);
+  const uploadUnavailable = () => Boolean(uploadRunRef.current || ['reading', 'checking', 'staging', 'uploading'].includes(busy) || downloadBusy || downloadPicker || downloadConflicts || !ready || conflictRequest || view || entryDialog || deleteJob);
   const uploadUnavailableReason = () => t("当前有目录加载、上传、下载、连接暂不可用或对话框/确认操作正在进行，请稍后重试");
   const hasFilePayload = event => { const dt = event && event.dataTransfer; return Boolean(dt && Array.from(dt.types || []).includes('Files')); };
   const acceptDrag = (event, path) => {
@@ -991,10 +996,14 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
     void beginUpload(targetDir || null, () => collectDataTransfer(dt));
   };
   pasteHandlerRef.current = event => {
-    if (!event || event.defaultPrevented || menu || entryDialog || deleteJob || conflictRequest) return; const target = event.target;
+    if (!event || event.defaultPrevented || view || menu || entryDialog || deleteJob || conflictRequest) return; const target = event.target;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable) || (target && typeof target.closest === 'function' && target.closest('[role="dialog"],[role="alertdialog"]'))) return;
     const dt = event.clipboardData; if (!dt || (!Array.from(dt.types || []).includes('Files') && !(dt.files && dt.files.length))) return;
     event.preventDefault(); if (uploadUnavailable()) return; void beginUpload(null, () => collectDataTransfer(dt));
+  };
+  const viewable = entry => entry?.type === 'file' && !entry.pending;
+  const openView = entry => {
+    if (actionable() && viewable(entry)) setView({ controller, path: joinRemotePath(currentDir(), entry.name) });
   };
   const externalEditorPath = entry => joinRemotePath(currentDir(), entry && entry.name);
   const editorByPath = editor.byPath;
@@ -1024,6 +1033,7 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
       { id: 'upload-files', label: t("上传文件…"), disabled: uploadBlocked, reason: uploadReason },
       { id: 'upload-folder', label: t("上传文件夹…"), disabled: uploadBlocked, reason: uploadReason });
     items.push({ id: 'paste', label: t("粘贴"), disabled: uploadBlocked, reason: uploadReason });
+    if (selected.length === 1 && viewable(selected[0])) items.push({ id: 'view', label: t('只读查看') });
     if (selected.length > 0) {
       const reason = externalEditorOpenBlockReason(selected);
       const editorReason = editRestriction || reason || (editor.busy ? t("另有外部编辑操作正在进行，请稍后再试") : '');
@@ -1068,6 +1078,11 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
     if (id === 'upload-files') { chooseUploadFiles(); return; }
     if (id === 'upload-folder') { chooseUploadFolder(); return; }
     if (id === 'paste') { void pasteUpload(activeMenu.kind === 'tree' ? activeMenu.targetPath : null); return; }
+    if (id === 'view') {
+      const selected = controller.selectedEntries();
+      if (selected.length === 1) openView(selected[0]);
+      return;
+    }
     if (id === 'external-edit-target') {
       const link = externalEditorLinkSelection(controller.selectedEntries(), dir);
       if (!link || link.remotePath !== activeMenu.link?.remotePath || link.linkTarget !== activeMenu.link.linkTarget) {
@@ -1159,6 +1174,9 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
           h('div', { className: 'xd-selection-info' },
             iconButton('close', t("清除选择"), clearSelection, { title: t("清除选择") + ' (Esc)', className: 'sd-btn ghost xd-icon-action xd-files-clear-selection' }),
             h('span', { role: 'status', 'aria-atomic': true }, t("已选 {0} 项", selectedEntries.length))),
+          viewable(selectedEntry) ? h('button', { type: 'button', className: 'sd-btn ghost xd-files-view',
+            title: t('只读查看'), 'aria-label': t('只读查看'), disabled: !ready, onClick: () => openView(selectedEntry) },
+            fileGlyph(h, 'view'), h('span', null, t('只读查看'))) : null,
           selectedEntry && !externalEditorOpenBlockReason(selectedEntries) ? h('button', { type: 'button', className: 'sd-btn ghost xd-files-edit',
             title: editRestriction || editorHint, 'aria-label': t("外部编辑"), disabled: !!editRestriction || !ready || Boolean(editor.busy), onClick: () => openExternalEditor(selectedEntry) },
             fileGlyph(h, 'edit'), h('span', null, t("外部编辑"))) : null,
@@ -1192,7 +1210,7 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
         !pending && !errorInfo && snapshot.data && entries.length > 0 && visibleEntries.length === 0 ? h('div', { className: 'xd-files-state xd-files-nomatch', role: 'status', 'data-filter': snapshot.filter },
           h('strong', null, t("没有匹配的文件或文件夹")), h('span', null, t("当前筛选："), h('code', null, snapshot.filter), t("。按 Esc 或点 × 清空搜索并收起。"))) : null,
         !errorInfo && listing?.visibleEntries?.length ? h(DirectoryTable, { h, R, controller, snapshot: listing, frozen: loading,
-          intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, openTableMenu }) : null,
+          intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, openTableMenu, openView }) : null,
         pending && !listing?.visibleEntries?.length && !(loading && showProgress) ? h('div', { className: 'xd-files-placeholder', 'aria-hidden': true }) : null,
         h('div', { className: 'xd-files-current' },
           h('span', { className: 'xd-dim', 'aria-live': 'polite' }, progress || countText),
@@ -1204,6 +1222,7 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
           h('div', null, t("Ctrl/⌘ 多选，Shift 连选，Esc 清除选择。右键文件或目录树可新建、重命名、删除。")),
           h('div', null, t("F2 重命名，Delete（macOS ⌘⌫）删除。根目录不可改名或删除。")),
           h('div', null, t("外部编辑同步后，修改时间会变色，刷新或离开目录后恢复。到「传输」查看记录、结束编辑或管理副本。"))))),
+    view && view.controller === controller ? h(FileView, { R, api, sessionId, sessionName, path: view.path, onClose: () => setView(null) }) : null,
     menu ? h(FileContextMenu, { h, R, menu, onClose: closeMenu, onAction: handleMenuAction }) : null,
     entryDialog ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: (snapshot.data && snapshot.data.path) || snapshot.path || '/', api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
     deleteJob ? h(DeleteDialog, { key: deleteJob.key, h, R, job: deleteJob, api, sessionId, controller, environmentKey, environment, sessionName, onClose: onDeleteClose, onFinished: onDeleteFinished }) : null,

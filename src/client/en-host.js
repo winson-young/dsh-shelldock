@@ -1,6 +1,23 @@
 // ShellDock host messages only. Named fields in the source determine how to match
 // each argument; the translation refers to the captures by their zero-based index.
 export default {
+  "远端文件已变化，请重新打开预览": "The remote file changed. Reopen the preview.",
+  "此文件不是可预览的 UTF-8 文本": "This file cannot be previewed as UTF-8 text.",
+  "图片头无效或不支持此图片格式": "Invalid image header or unsupported format.",
+  "预览路径必须是规范的远端普通文件绝对路径": "Use the absolute normalized path of a regular remote file.",
+  "预览页码必须是非负安全整数": "The segment index must be a nonnegative safe integer.",
+  "分页预览必须提供有效的文件版本": "A valid file version is required to navigate segments.",
+  "仅支持预览普通文件，不支持符号链接、目录或特殊文件": "Only regular files can be previewed, not symlinks, directories or special files.",
+  "远端文件元数据无效，无法安全预览": "Invalid remote file metadata. The file cannot be previewed safely.",
+  "无权限读取远端文件": "Permission denied reading the remote file.",
+  "远端文件不存在": "Remote file not found.",
+  "SSH 连接已断开，无法预览远端文件": "Cannot preview the remote file: SSH disconnected.",
+  "远端文件预览失败，请稍后重试": "Could not preview the remote file. Try again later.",
+  "图片超过 1600 万像素预览上限": "Image exceeds the 16 megapixel preview limit.",
+  "文件预览已取消": "File preview canceled.",
+  "文件预览超时，请稍后重试": "File preview timed out. Try again later.",
+  "图片超过 4 MiB 预览上限": "Image exceeds the 4 MiB preview limit.",
+  "预览页码超出文件范围": "Requested segment is outside the file.",
   "无法识别会话认证方式；请手动配置": "Unknown authentication method. Configure it manually.",
   "缺少用户名，请填写默认用户名后重新预览": "Username missing. Enter a default username and preview again.",
   "已有相同地址、端口和用户名的连接": "The same address, port and user already exist.",

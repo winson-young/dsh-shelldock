@@ -1272,6 +1272,31 @@
 
   // src/client/en-files.js
   var en_files_default = {
+    "\u53EA\u8BFB\u67E5\u770B": "View only",
+    "\u5173\u95ED\u67E5\u770B": "Close viewer",
+    "JSON \u5C42\u7EA7\u8FC7\u6DF1\u6216\u5C55\u5F00\u8FC7\u5927\uFF0C\u5DF2\u4FDD\u7559\u539F\u6587\u3002": "JSON is too deeply nested or too large to format. Showing the original.",
+    "\u4E0D\u662F\u6709\u6548\u7684 JSON\uFF0C\u5DF2\u4FDD\u7559\u539F\u6587\u3002": "Invalid JSON. Showing the original.",
+    "\u641C\u7D22\u5F53\u524D\u6BB5": "Search this segment",
+    "\u641C\u7D22\u6587\u672C": "Search text",
+    "\u4E0A\u4E00\u5904\u5339\u914D": "Previous match",
+    "\u4E0B\u4E00\u5904\u5339\u914D": "Next match",
+    "\u81EA\u52A8\u6362\u884C": "Wrap lines",
+    "\u683C\u5F0F\u5316 JSON": "Format JSON",
+    "\u663E\u793A\u539F\u6587": "Show original",
+    "\u7A7A\u6587\u4EF6": "Empty file",
+    "\u56FE\u7247\u65E0\u6CD5\u89E3\u7801\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u5185\u5BB9\u3002": "Unable to decode the image. Check the file contents.",
+    "\u9002\u5E94\u7A97\u53E3": "Fit to window",
+    "\u6309\u539F\u59CB\u5C3A\u5BF8\u67E5\u770B": "View at original size",
+    "\u9996\u6BB5": "First",
+    "\u4E0A\u4E00\u6BB5": "Previous",
+    "\u4E0B\u4E00\u6BB5": "Next",
+    "\u672B\u6BB5": "Last",
+    "\u8F93\u5165\u6BB5\u53F7\uFF0C\u6309\u56DE\u8F66\u8DF3\u8F6C": "Enter a segment number and press Enter",
+    "\u5B57\u8282 {0}\u2013{1} / {2}": "Bytes {0}\u2013{1} / {2}",
+    "{0} \u5B57\u8282": "{0} bytes",
+    "\u4EC5\u641C\u7D22\u672C\u6BB5 \xB7 \u4E0D\u76D1\u542C\u3001\u4E0D\u56DE\u4F20": "Search this segment only \xB7 No watching or upload",
+    "\u4E0D\u76D1\u542C\u3001\u4E0D\u56DE\u4F20": "No watching or upload",
+    "\u91CD\u65B0\u8BFB\u53D6": "Reload",
     "\u73AF\u5883\uFF1A{0}": "Environment: {0}",
     "\u8FDC\u7AEF\u76EE\u6807\uFF1A{0}": "Remote target: {0}",
     "\u6211\u5DF2\u6838\u5BF9\u751F\u4EA7\u73AF\u5883\u7684\u670D\u52A1\u5668\u548C\u76EE\u6807\u8DEF\u5F84": "I verified the production server and target path.",
@@ -2367,6 +2392,23 @@
 
   // src/client/en-host.js
   var en_host_default = {
+    "\u8FDC\u7AEF\u6587\u4EF6\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u9884\u89C8": "The remote file changed. Reopen the preview.",
+    "\u6B64\u6587\u4EF6\u4E0D\u662F\u53EF\u9884\u89C8\u7684 UTF-8 \u6587\u672C": "This file cannot be previewed as UTF-8 text.",
+    "\u56FE\u7247\u5934\u65E0\u6548\u6216\u4E0D\u652F\u6301\u6B64\u56FE\u7247\u683C\u5F0F": "Invalid image header or unsupported format.",
+    "\u9884\u89C8\u8DEF\u5F84\u5FC5\u987B\u662F\u89C4\u8303\u7684\u8FDC\u7AEF\u666E\u901A\u6587\u4EF6\u7EDD\u5BF9\u8DEF\u5F84": "Use the absolute normalized path of a regular remote file.",
+    "\u9884\u89C8\u9875\u7801\u5FC5\u987B\u662F\u975E\u8D1F\u5B89\u5168\u6574\u6570": "The segment index must be a nonnegative safe integer.",
+    "\u5206\u9875\u9884\u89C8\u5FC5\u987B\u63D0\u4F9B\u6709\u6548\u7684\u6587\u4EF6\u7248\u672C": "A valid file version is required to navigate segments.",
+    "\u4EC5\u652F\u6301\u9884\u89C8\u666E\u901A\u6587\u4EF6\uFF0C\u4E0D\u652F\u6301\u7B26\u53F7\u94FE\u63A5\u3001\u76EE\u5F55\u6216\u7279\u6B8A\u6587\u4EF6": "Only regular files can be previewed, not symlinks, directories or special files.",
+    "\u8FDC\u7AEF\u6587\u4EF6\u5143\u6570\u636E\u65E0\u6548\uFF0C\u65E0\u6CD5\u5B89\u5168\u9884\u89C8": "Invalid remote file metadata. The file cannot be previewed safely.",
+    "\u65E0\u6743\u9650\u8BFB\u53D6\u8FDC\u7AEF\u6587\u4EF6": "Permission denied reading the remote file.",
+    "\u8FDC\u7AEF\u6587\u4EF6\u4E0D\u5B58\u5728": "Remote file not found.",
+    "SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u65E0\u6CD5\u9884\u89C8\u8FDC\u7AEF\u6587\u4EF6": "Cannot preview the remote file: SSH disconnected.",
+    "\u8FDC\u7AEF\u6587\u4EF6\u9884\u89C8\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5": "Could not preview the remote file. Try again later.",
+    "\u56FE\u7247\u8D85\u8FC7 1600 \u4E07\u50CF\u7D20\u9884\u89C8\u4E0A\u9650": "Image exceeds the 16 megapixel preview limit.",
+    "\u6587\u4EF6\u9884\u89C8\u5DF2\u53D6\u6D88": "File preview canceled.",
+    "\u6587\u4EF6\u9884\u89C8\u8D85\u65F6\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5": "File preview timed out. Try again later.",
+    "\u56FE\u7247\u8D85\u8FC7 4 MiB \u9884\u89C8\u4E0A\u9650": "Image exceeds the 4 MiB preview limit.",
+    "\u9884\u89C8\u9875\u7801\u8D85\u51FA\u6587\u4EF6\u8303\u56F4": "Requested segment is outside the file.",
     "\u65E0\u6CD5\u8BC6\u522B\u4F1A\u8BDD\u8BA4\u8BC1\u65B9\u5F0F\uFF1B\u8BF7\u624B\u52A8\u914D\u7F6E": "Unknown authentication method. Configure it manually.",
     "\u7F3A\u5C11\u7528\u6237\u540D\uFF0C\u8BF7\u586B\u5199\u9ED8\u8BA4\u7528\u6237\u540D\u540E\u91CD\u65B0\u9884\u89C8": "Username missing. Enter a default username and preview again.",
     "\u5DF2\u6709\u76F8\u540C\u5730\u5740\u3001\u7AEF\u53E3\u548C\u7528\u6237\u540D\u7684\u8FDE\u63A5": "The same address, port and user already exist.",
@@ -5865,6 +5907,270 @@
     return alt ? ESC + seq : seq;
   }
 
+  // src/client/file-view-model.js
+  var MAX_JSON_LENGTH = 512 * 1024;
+  var MAX_JSON_DEPTH = 64;
+  function fail(code) {
+    throw Object.assign(new Error(code), { code });
+  }
+  function formatJson(text) {
+    if (typeof text !== "string") fail("INVALID_JSON");
+    if (text.length > MAX_JSON_LENGTH) fail("JSON_LIMIT");
+    try {
+      JSON.parse(text);
+    } catch {
+      fail("INVALID_JSON");
+    }
+    const tokens = /"(?:[^"\\]|\\.)*"|[a-zA-Z0-9.+-]+|\S/g;
+    const parts = [];
+    let previous = "", depth = 0, length = 0;
+    let match;
+    while (match = tokens.exec(text)) {
+      const token = match[0];
+      const afterOpen = previous === "{" || previous === "[";
+      const closing = token === "}" || token === "]";
+      if (closing) depth--;
+      const newline = closing ? !afterOpen : afterOpen || previous === ",";
+      const prefix = newline ? "\n" + "  ".repeat(depth) : previous === ":" ? " " : "";
+      length += prefix.length + token.length;
+      if (length > MAX_JSON_LENGTH) fail("JSON_LIMIT");
+      parts.push(prefix, token);
+      if (token === "{" || token === "[") {
+        if (++depth > MAX_JSON_DEPTH) fail("JSON_LIMIT");
+      }
+      previous = token;
+    }
+    return parts.join("");
+  }
+  function foldCase(value) {
+    if (/^[\x00-\x7f]*$/.test(value)) return value.toLowerCase();
+    return value.replace(/\p{Cased}/gu, (ch) => {
+      const lower = ch.toLowerCase();
+      if (lower.length !== ch.length) return ch;
+      return lower === "\u03C2" ? "\u03C3" : lower;
+    });
+  }
+  function findMatches(text, query, caseSensitive = false) {
+    if (typeof text !== "string" || typeof query !== "string" || !query || query.length > text.length) return [];
+    if (!caseSensitive) {
+      text = foldCase(text);
+      query = foldCase(query);
+    }
+    const prefix = new Uint32Array(query.length);
+    for (let i = 1, j = 0; i < query.length; i++) {
+      while (j && query[i] !== query[j]) j = prefix[j - 1];
+      if (query[i] === query[j]) j++;
+      prefix[i] = j;
+    }
+    const matches2 = [];
+    for (let i = 0, j = 0; i < text.length; i++) {
+      while (j && text[i] !== query[j]) j = prefix[j - 1];
+      if (text[i] === query[j]) j++;
+      if (j === query.length) {
+        matches2.push({ start: i + 1 - j, end: i + 1 });
+        j = 0;
+      }
+    }
+    return matches2;
+  }
+
+  // src/client/file-view.js
+  var imageTypes = /* @__PURE__ */ new Set(["image/png", "image/jpeg", "image/webp"]);
+  function TextView({ R, data, query, setQuery, exact: exact2, setExact, searchRef }) {
+    const { createElement: h, useState, useMemo, useRef, useLayoutEffect } = R;
+    const [pretty, setPretty] = useState(null);
+    const [notice, setNotice] = useState("");
+    const [wrap, setWrap] = useState(true);
+    const [index, setIndex] = useState(0);
+    const hit2 = useRef(null);
+    const text = pretty ?? data.text;
+    const matches2 = useMemo(() => findMatches(text, query, exact2), [text, query, exact2]);
+    const current = matches2[index];
+    const step = (delta) => {
+      if (matches2.length) setIndex((i) => (i + delta + matches2.length) % matches2.length);
+    };
+    useLayoutEffect(() => {
+      hit2.current?.scrollIntoView({ block: "center", inline: "nearest" });
+    }, [current, wrap]);
+    function toggleJson() {
+      setNotice("");
+      setIndex(0);
+      if (pretty !== null) {
+        setPretty(null);
+        return;
+      }
+      try {
+        setPretty(formatJson(data.text));
+      } catch (error) {
+        setNotice(error.code === "JSON_LIMIT" ? t("JSON \u5C42\u7EA7\u8FC7\u6DF1\u6216\u5C55\u5F00\u8FC7\u5927\uFF0C\u5DF2\u4FDD\u7559\u539F\u6587\u3002") : t("\u4E0D\u662F\u6709\u6548\u7684 JSON\uFF0C\u5DF2\u4FDD\u7559\u539F\u6587\u3002"));
+      }
+    }
+    const prompt = data.pages > 1 ? t("\u641C\u7D22\u5F53\u524D\u6BB5") : t("\u641C\u7D22\u6587\u672C");
+    return h(
+      R.Fragment,
+      null,
+      h(
+        "div",
+        { className: "xd-view-tools" },
+        h("input", {
+          className: "sd-input",
+          ref: searchRef,
+          type: "search",
+          value: query,
+          placeholder: prompt,
+          "aria-label": prompt,
+          autoComplete: "off",
+          spellCheck: false,
+          maxLength: 1024,
+          onChange: (e) => {
+            setQuery(e.target.value);
+            setIndex(0);
+          },
+          onKeyDown: (e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+              e.preventDefault();
+              step(e.shiftKey ? -1 : 1);
+            }
+          }
+        }),
+        h("button", { className: "sd-btn ghost", "aria-label": t("\u533A\u5206\u5927\u5C0F\u5199"), title: t("\u533A\u5206\u5927\u5C0F\u5199"), "aria-pressed": exact2, onClick: () => {
+          setExact(!exact2);
+          setIndex(0);
+        } }, "Aa"),
+        h("span", { role: "status" }, query ? `${current ? index + 1 : 0} / ${matches2.length}` : "\u2014"),
+        h("button", { className: "sd-btn ghost", disabled: !current, "aria-label": t("\u4E0A\u4E00\u5904\u5339\u914D"), title: t("\u4E0A\u4E00\u5904\u5339\u914D") + " (Shift+Enter)", onClick: () => step(-1) }, "\u2191"),
+        h("button", { className: "sd-btn ghost", disabled: !current, "aria-label": t("\u4E0B\u4E00\u5904\u5339\u914D"), title: t("\u4E0B\u4E00\u5904\u5339\u914D") + " (Enter)", onClick: () => step(1) }, "\u2193"),
+        h("button", { className: "sd-btn ghost", "aria-pressed": wrap, onClick: () => setWrap(!wrap) }, t("\u81EA\u52A8\u6362\u884C")),
+        data.pages === 1 && data.text ? h("button", { className: "sd-btn ghost", "aria-pressed": pretty !== null, onClick: toggleJson }, pretty === null ? t("\u683C\u5F0F\u5316 JSON") : t("\u663E\u793A\u539F\u6587")) : null
+      ),
+      notice ? h("div", { role: "alert", className: "xd-view-note" }, notice) : null,
+      !text ? h("div", { className: "xd-view-state" }, t("\u7A7A\u6587\u4EF6")) : (
+        // Render untrusted markup literally. Highlight just the active hit even on dense logs.
+        h(
+          "pre",
+          { className: "xd-view-text", tabIndex: 0, style: { whiteSpace: wrap ? "pre-wrap" : "pre" } },
+          current ? [text.slice(0, current.start), h("mark", { key: "hit", ref: hit2 }, text.slice(current.start, current.end)), text.slice(current.end)] : text
+        )
+      )
+    );
+  }
+  function ImageView({ R, data, path }) {
+    const { createElement: h, useState } = R;
+    const [failed, setFailed] = useState(false);
+    const [actual, setActual] = useState(false);
+    if (failed || !imageTypes.has(data.mime)) return h("div", { role: "alert", className: "xd-view-state" }, t("\u56FE\u7247\u65E0\u6CD5\u89E3\u7801\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u5185\u5BB9\u3002"));
+    return h(
+      "div",
+      { className: "xd-view-image" },
+      h(
+        "button",
+        { className: actual ? "actual" : "", onClick: () => setActual(!actual), "aria-label": actual ? t("\u9002\u5E94\u7A97\u53E3") : t("\u6309\u539F\u59CB\u5C3A\u5BF8\u67E5\u770B") },
+        h("img", { src: `data:${data.mime};base64,${data.base64}`, alt: path, draggable: false, onError: () => setFailed(true) })
+      )
+    );
+  }
+  function Pages({ R, data, go }) {
+    const { createElement: h } = R;
+    const { page, pages } = data;
+    return h(
+      "form",
+      { className: "xd-view-pages", onSubmit: (event) => {
+        event.preventDefault();
+        go(Number(event.currentTarget.elements.segment.value) - 1);
+      } },
+      h("button", { className: "sd-btn ghost", type: "button", disabled: !page, onClick: () => go(0) }, t("\u9996\u6BB5")),
+      h("button", { className: "sd-btn ghost", type: "button", disabled: !page, onClick: () => go(page - 1) }, t("\u4E0A\u4E00\u6BB5")),
+      h("input", { className: "sd-input", type: "number", name: "segment", min: 1, max: pages, required: true, defaultValue: page + 1, "aria-label": t("\u8F93\u5165\u6BB5\u53F7\uFF0C\u6309\u56DE\u8F66\u8DF3\u8F6C") }),
+      h("span", null, "/ " + pages),
+      h("button", { className: "sd-btn ghost", type: "button", disabled: page + 1 === pages, onClick: () => go(page + 1) }, t("\u4E0B\u4E00\u6BB5")),
+      h("button", { className: "sd-btn ghost", type: "button", disabled: page + 1 === pages, onClick: () => go(pages - 1) }, t("\u672B\u6BB5"))
+    );
+  }
+  function FileView({ R, api, sessionId, path, sessionName, onClose }) {
+    const { createElement: h, useState, useEffect, useRef, useLayoutEffect } = R;
+    const root = useRef(null);
+    const searchRef = useRef(null);
+    const [request, setRequest] = useState({ page: 0 });
+    const [result, setResult] = useState(null);
+    const [query, setQuery] = useState("");
+    const [exact2, setExact] = useState(false);
+    useLayoutEffect(() => {
+      const dialog = root.current;
+      dialog.showModal();
+      return () => dialog.close();
+    }, []);
+    useEffect(() => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      api("/files/view", { method: "POST", signal, body: { sessionId, path, ...request } }).then(
+        (data2) => {
+          if (!signal.aborted) setResult({ data: data2 });
+        },
+        (error2) => {
+          if (!signal.aborted) setResult({ error: error2 });
+        }
+      );
+      return () => controller.abort();
+    }, [api, sessionId, path, request]);
+    function load(page, version) {
+      setResult(null);
+      setRequest({ page, version });
+    }
+    function keyDown(e) {
+      e.stopPropagation();
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && searchRef.current) {
+        e.preventDefault();
+        searchRef.current.focus();
+        searchRef.current.select();
+      }
+    }
+    const { data, error } = result || {};
+    const segmented = data?.pages > 1;
+    const title = sessionName ? `${sessionName} \xB7 ${path}` : path;
+    return h(
+      "dialog",
+      {
+        className: "xd-view",
+        ref: root,
+        "aria-label": t("\u53EA\u8BFB\u67E5\u770B"),
+        onKeyDown: keyDown,
+        onCancel: (e) => {
+          e.preventDefault();
+          onClose();
+        },
+        onClick: (e) => {
+          if (e.target === root.current) onClose();
+        },
+        onDragOver: (e) => e.preventDefault(),
+        onDrop: (e) => e.preventDefault()
+      },
+      h(
+        "div",
+        { className: "sd-dialog xd-view-panel" },
+        h(
+          "header",
+          { className: "sd-dialog-head" },
+          h("strong", null, t("\u53EA\u8BFB\u67E5\u770B")),
+          h("bdi", { title }, title),
+          h("button", { className: "sd-iconbtn", "aria-label": t("\u5173\u95ED\u67E5\u770B"), onClick: onClose }, "\u2715")
+        ),
+        !result ? h("div", { className: "xd-view-state", role: "status" }, t("\u6B63\u5728\u8BFB\u53D6\u2026")) : error ? h("div", { className: "xd-view-state", role: "alert" }, hostMessage(error.rawMessage) || error.message) : data.kind === "image" ? h(ImageView, { R, data, path }) : h(TextView, { R, data, query, setQuery, exact: exact2, setExact, searchRef }),
+        h(
+          "footer",
+          { className: "sd-dialog-foot" },
+          h(
+            "div",
+            { className: "xd-view-meta" },
+            data ? h("span", null, data.mime || "UTF-8", " \xB7 ", segmented ? t("\u5B57\u8282 {0}\u2013{1} / {2}", data.start + 1, data.end, data.size) : t("{0} \u5B57\u8282", data.size)) : null,
+            h("span", null, segmented ? t("\u4EC5\u641C\u7D22\u672C\u6BB5 \xB7 \u4E0D\u76D1\u542C\u3001\u4E0D\u56DE\u4F20") : t("\u4E0D\u76D1\u542C\u3001\u4E0D\u56DE\u4F20"))
+          ),
+          segmented ? h(Pages, { R, data, go: (page) => load(page, data.version) }) : null,
+          result ? h("button", { className: "sd-btn ghost", onClick: () => load(0) }, t("\u91CD\u65B0\u8BFB\u53D6")) : null
+        )
+      )
+    );
+  }
+
   // src/client/transfer-dialog.js
   function useProductionCheck(R, h, operation) {
     const [confirmed, setConfirmed] = R.useState(null);
@@ -7802,6 +8108,7 @@
     upload: "M5 15v5h14v-5M12 15V4M6 10l6-6 6 6",
     folder: "M3 6V4h7l2 3h9v13H3zM12 17V10m-3 3 3-3 3 3",
     create: "M4 12h16M12 4v16",
+    view: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
     edit: "M4 16l-1 5 5-1 13-13-4-4zM14 6l4 4",
     close: "M6 6l12 12M18 6L6 18",
     download: "M3 15v5h18v-5M12 3v12m-6-6 6 6 6-6",
@@ -8994,7 +9301,7 @@
       h("td", { className: "xd-file-perms" }, entry.permissions || "\u2014")
     );
   }
-  function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, openTableMenu }) {
+  function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, openTableMenu, openView }) {
     const { visibleEntries, selectedNames, activeName, path, visit, filter, sort } = snapshot;
     const active = snapshot.activeIndex ?? (activeName ? visibleEntries.findIndex((item) => item.name === activeName) : -1);
     const names = R.useMemo(() => new Set(selectedNames), [selectedNames]);
@@ -9012,6 +9319,7 @@
     const current = () => !frozen && currentListing(snapshot, controller.getSnapshot());
     const enter = (entry) => {
       if (!entry.pending && entry.type === "directory" && current()) controller.navigate(joinRemotePath(path, entry.name));
+      else if (current()) openView(entry);
     };
     const onRowKeyDown = (event, entry, index) => {
       if (!current()) return;
@@ -9039,7 +9347,7 @@
       }
       if (event.key === "Enter") {
         event.preventDefault();
-        if (entry.type === "directory") enter(entry);
+        if (entry.type === "directory" || entry.type === "file") enter(entry);
         else controller.clickEntry(entry);
       }
     };
@@ -9153,6 +9461,8 @@
     const [dragTarget, setDragTarget] = R.useState(null);
     const [cancelBusy, setCancelBusy] = R.useState(false);
     const [uploadCancelError, setUploadCancelError] = useLocalizedValue(R);
+    const [view, setView] = R.useState(null);
+    R.useLayoutEffect(() => setView(null), [controller]);
     const [menu, setMenu] = R.useState(null);
     const [entryDialog, setEntryDialog] = R.useState(null);
     const [deleteJob, setDeleteJob] = R.useState(null);
@@ -9655,7 +9965,7 @@
         if (trigger && trigger.isConnected) trigger.focus?.();
       }, 0);
     };
-    const uploadUnavailable = () => Boolean(uploadRunRef.current || ["reading", "checking", "staging", "uploading"].includes(busy) || downloadBusy || downloadPicker || downloadConflicts || !ready || conflictRequest || entryDialog || deleteJob);
+    const uploadUnavailable = () => Boolean(uploadRunRef.current || ["reading", "checking", "staging", "uploading"].includes(busy) || downloadBusy || downloadPicker || downloadConflicts || !ready || conflictRequest || view || entryDialog || deleteJob);
     const uploadUnavailableReason = () => t("\u5F53\u524D\u6709\u76EE\u5F55\u52A0\u8F7D\u3001\u4E0A\u4F20\u3001\u4E0B\u8F7D\u3001\u8FDE\u63A5\u6682\u4E0D\u53EF\u7528\u6216\u5BF9\u8BDD\u6846/\u786E\u8BA4\u64CD\u4F5C\u6B63\u5728\u8FDB\u884C\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
     const hasFilePayload = (event) => {
       const dt = event && event.dataTransfer;
@@ -9687,7 +9997,7 @@
       void beginUpload(targetDir || null, () => collectDataTransfer(dt));
     };
     pasteHandlerRef.current = (event) => {
-      if (!event || event.defaultPrevented || menu || entryDialog || deleteJob || conflictRequest) return;
+      if (!event || event.defaultPrevented || view || menu || entryDialog || deleteJob || conflictRequest) return;
       const target = event.target;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable) || target && typeof target.closest === "function" && target.closest('[role="dialog"],[role="alertdialog"]')) return;
       const dt = event.clipboardData;
@@ -9695,6 +10005,10 @@
       event.preventDefault();
       if (uploadUnavailable()) return;
       void beginUpload(null, () => collectDataTransfer(dt));
+    };
+    const viewable = (entry) => entry?.type === "file" && !entry.pending;
+    const openView = (entry) => {
+      if (actionable() && viewable(entry)) setView({ controller, path: joinRemotePath(currentDir(), entry.name) });
     };
     const externalEditorPath = (entry) => joinRemotePath(currentDir(), entry && entry.name);
     const editorByPath = editor.byPath;
@@ -9731,6 +10045,7 @@
         { id: "upload-folder", label: t("\u4E0A\u4F20\u6587\u4EF6\u5939\u2026"), disabled: uploadBlocked, reason: uploadReason }
       );
       items.push({ id: "paste", label: t("\u7C98\u8D34"), disabled: uploadBlocked, reason: uploadReason });
+      if (selected.length === 1 && viewable(selected[0])) items.push({ id: "view", label: t("\u53EA\u8BFB\u67E5\u770B") });
       if (selected.length > 0) {
         const reason = externalEditorOpenBlockReason(selected);
         const editorReason = editRestriction || reason || (editor.busy ? t("\u53E6\u6709\u5916\u90E8\u7F16\u8F91\u64CD\u4F5C\u6B63\u5728\u8FDB\u884C\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5") : "");
@@ -9802,6 +10117,11 @@
       }
       if (id === "paste") {
         void pasteUpload(activeMenu.kind === "tree" ? activeMenu.targetPath : null);
+        return;
+      }
+      if (id === "view") {
+        const selected = controller.selectedEntries();
+        if (selected.length === 1) openView(selected[0]);
         return;
       }
       if (id === "external-edit-target") {
@@ -9992,6 +10312,19 @@
               iconButton("close", t("\u6E05\u9664\u9009\u62E9"), clearSelection, { title: t("\u6E05\u9664\u9009\u62E9") + " (Esc)", className: "sd-btn ghost xd-icon-action xd-files-clear-selection" }),
               h("span", { role: "status", "aria-atomic": true }, t("\u5DF2\u9009 {0} \u9879", selectedEntries.length))
             ),
+            viewable(selectedEntry) ? h(
+              "button",
+              {
+                type: "button",
+                className: "sd-btn ghost xd-files-view",
+                title: t("\u53EA\u8BFB\u67E5\u770B"),
+                "aria-label": t("\u53EA\u8BFB\u67E5\u770B"),
+                disabled: !ready,
+                onClick: () => openView(selectedEntry)
+              },
+              fileGlyph(h, "view"),
+              h("span", null, t("\u53EA\u8BFB\u67E5\u770B"))
+            ) : null,
             selectedEntry && !externalEditorOpenBlockReason(selectedEntries) ? h(
               "button",
               {
@@ -10082,7 +10415,8 @@
             editorByPath,
             highlights,
             onTableKeyDown,
-            openTableMenu
+            openTableMenu,
+            openView
           }) : null,
           pending && !listing?.visibleEntries?.length && !(loading && showProgress) ? h("div", { className: "xd-files-placeholder", "aria-hidden": true }) : null,
           h(
@@ -10103,6 +10437,7 @@
           )
         )
       ),
+      view && view.controller === controller ? h(FileView, { R, api, sessionId, sessionName, path: view.path, onClose: () => setView(null) }) : null,
       menu ? h(FileContextMenu, { h, R, menu, onClose: closeMenu, onAction: handleMenuAction }) : null,
       entryDialog ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: snapshot.data && snapshot.data.path || snapshot.path || "/", api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
       deleteJob ? h(DeleteDialog, { key: deleteJob.key, h, R, job: deleteJob, api, sessionId, controller, environmentKey, environment, sessionName, onClose: onDeleteClose, onFinished: onDeleteFinished }) : null,
@@ -17026,6 +17361,9 @@
 .sd-root .xd-files [data-virtual] .xd-files-table .xd-editing :is(.xd-filename,.xd-editor-mark) { max-width:calc(50% - 5px); }
 `;
 
+  // src/client/file-view.css
+  var file_view_default = ".xd-files .xd-view { position:fixed; inset:0; margin:auto; padding:0; border:none; background:none; max-width:none; max-height:none; overflow:visible; }\n.xd-files .xd-view::backdrop { background:rgba(2,9,15,.7); backdrop-filter:blur(5px); }\n.sd-root .xd-view .xd-view-panel { display:flex; flex-direction:column; width:min(940px,calc(100vw - 28px)); height:min(740px,90vh); max-width:none; overflow:auto; }\n.xd-view .sd-dialog-head strong { flex:none; color:var(--sd-accent); }\n.xd-view .sd-dialog-head bdi { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:13px; font-weight:500; }\n.xd-view .sd-dialog-head .sd-iconbtn { flex:none; }\n.xd-view :is(.xd-view-tools,.xd-view-pages,.sd-dialog-foot) { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; font-variant-numeric:tabular-nums; }\n.xd-view .xd-view-tools { padding:10px 16px; border-bottom:1px solid var(--sd-border); }\n.sd-root .xd-view .sd-btn { flex:none; font-size:12px; min-height:30px; padding:4px 9px; }\n.sd-root .xd-view button[aria-pressed=true] { color:var(--sd-accent); background:var(--sd-selected); }\n.xd-view .xd-view-tools .sd-input { flex:1 1 180px; min-width:90px; }\n.xd-view .xd-view-tools span { min-width:54px; text-align:center; }\n.xd-view :is(.xd-view-meta,.xd-view-tools span,.xd-view-state) { color:var(--sd-muted); }\n.xd-view .xd-view-meta { display:flex; flex-direction:column; gap:2px; margin-inline-end:auto; }\n.xd-view .xd-view-pages .sd-input { width:85px; font-size:12px; }\n.xd-view :is(.xd-view-text,.xd-view-image,.xd-view-state) { flex:1 1 0; min-height:100px; min-width:0; overflow:auto; overscroll-behavior:contain; background:var(--sd-panel2); }\n.xd-view .xd-view-text { margin:0; padding:16px 20px; font:13px/1.65 ui-monospace,Consolas,monospace; color:var(--sd-text); tab-size:4; user-select:text; cursor:text; overflow-wrap:anywhere; }\n.xd-view .xd-view-text mark { background:#ffdb75; color:#252112; }\n.xd-view .xd-view-state { display:grid; place-items:center; overflow-wrap:anywhere; text-align:center; }\n.xd-view .xd-view-note, .xd-view .xd-view-state { padding:12px 18px; }\n.xd-view .xd-view-image button { display:flex; width:100%; height:100%; padding:0; border:none; background:none; cursor:zoom-in; }\n.xd-view .xd-view-image img { flex:none; margin:auto; max-width:100%; max-height:100%; object-fit:contain; }\n.xd-view .xd-view-image .actual { cursor:zoom-out; }\n.xd-view .xd-view-image .actual img { max-width:none; max-height:none; }\n.xd-view :focus-visible { outline:2px solid var(--sd-accent); outline-offset:-2px; }\n@container files (max-width:460px) {\n  .xd-files .xd-files-toolbar .sd-btn.xd-files-view { width:27px; padding:0; }\n  .xd-files .xd-files-toolbar .xd-files-view span { display:none; }\n}\n";
+
   // src/client/ext.js
   var ToolsPane2 = ToolsPane;
   window.__ShellDockExt = Object.freeze({
@@ -17055,7 +17393,7 @@
     TerminalPanel,
     ToolsPane: ToolsPane2,
     StoragePanel,
-    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default, host_directory_default, connection_batch_default, catalog_batch_default].join("\n"),
+    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default, host_directory_default, connection_batch_default, catalog_batch_default, file_view_default].join("\n"),
     invalidateFileBrowser,
     resolveRemotePath,
     breadcrumbSegments,

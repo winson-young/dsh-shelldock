@@ -6,6 +6,7 @@ import { once } from 'node:events'
 import { readDirectory } from './directory-list.js'
 import { openLocalTarget } from './local-open.js'
 import { openFreshSftp, releaseIdleDirectory, withDirectorySftp } from './directory-channel.js'
+import { readRemoteFileView, validateFileViewRequest } from './file-view.js'
 
 export const MAX_TRANSFER_BYTES = 32 * 1024 * 1024
 export const SFTP_DELETE_CONCURRENCY = 16
@@ -547,6 +548,24 @@ async function readDownload(transfers, id, res) {
 
 export async function handleRemoteApi({ req, res, route, url, method, send, readJson, logger, connections, terminal, transfers, monitor, pendingExec, editor = null, openLocal = openLocalTarget }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
+  if (route === '/files/view') {
+    if (method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 POST')
+    const body = await readJson(req, 16 * 1024)
+    const input = validateFileViewRequest(body)
+    const client = requireClient(connections, body.sessionId)
+    const controller = new AbortController()
+    const cancel = () => controller.abort()
+    req.once?.('aborted', cancel)
+    res.once?.('close', cancel)
+    if (req.aborted || res.destroyed) cancel()
+    try {
+      const result = await readRemoteFileView(client, input, { signal: controller.signal })
+      return send(res, 200, { ok: true, ...result }), true
+    } finally {
+      req.off?.('aborted', cancel)
+      res.off?.('close', cancel)
+    }
+  }
   // Live transfer conflict discovery, raw streaming staging and retry are method-specific operations, not GET reads.
   // Keep this dispatch before the GET/POST branches so PUT /transfers/upload-stage/file reaches the raw-body handler.
     if (route === '/transfers/conflicts') {
