@@ -1,0 +1,29 @@
+.sd-root .sd-batch-bar { display:flex; flex:none; flex-wrap:wrap; align-items:center; gap:4px; padding:5px 12px; font-size:12px; border-bottom:1px solid var(--sd-border); background:var(--sd-panel2); }
+.sd-root .sd-batch-bar .sd-btn { padding:3px 7px; min-height:26px; font-size:12px; }
+.sd-root .sd-batch-bar [role=status] { margin-inline:6px auto; color:var(--sd-muted); }
+.sd-root .sd-name-cell .sd-batch-check, .sd-root .sd-batch-dialog input[type=checkbox] { flex:none; width:14px; min-width:0; height:14px; margin:2px; accent-color:var(--sd-accent); cursor:pointer; }
+.sd-root .sd-table tr[draggable=true] { cursor:grab; user-select:none; }
+.sd-root .sd-table tr[data-batch-selected=true] td { background:var(--sd-selected); }
+.sd-root .sd-table tr[data-batch-drop=before] td { box-shadow:inset 0 3px var(--sd-accent); }
+.sd-root .sd-table tr[data-batch-drop=after] td { box-shadow:inset 0 -3px var(--sd-accent); }
+.sd-root .sd-table tr[data-batch-drop=inside] td { color:var(--sd-accent); background:var(--sd-selected); box-shadow:inset 0 1px var(--sd-accent), inset 0 -1px var(--sd-accent); }
+.sd-root .sd-table tr[data-batch-drop=invalid] td { opacity:.48; cursor:not-allowed; text-decoration:line-through; }
+
+.sd-root .sd-batch-dialog { box-sizing:border-box; width:min(600px,94vw); max-height:90vh; padding:18px; color:var(--sd-text); background:var(--sd-panel); border:1px solid var(--sd-border); border-radius:12px; font:13px/1.5 system-ui,sans-serif; overflow-wrap:anywhere; }
+.sd-root .sd-batch-dialog::backdrop { background:#020b1777; }
+.sd-root .sd-batch-dialog header, .sd-root .sd-batch-dialog footer, .sd-root .sd-batch-dialog li, .sd-root .sd-batch-fields, .sd-root label.sd-batch-warning { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.sd-root .sd-batch-dialog header { justify-content:space-between; font-size:15px; }
+.sd-root .sd-batch-dialog p { margin:8px 0; }
+.sd-root .sd-batch-dialog fieldset { margin:0; padding:0; min-width:0; border:0; }
+.sd-root .sd-batch-fields .sd-input { flex:1 1 160px; min-width:0; width:100%; font-size:13px; }
+.sd-root .sd-batch-dialog ul { max-height:min(34vh,330px); overflow:auto; padding:0; list-style:none; border-block:1px solid var(--sd-border); }
+.sd-root .sd-batch-dialog li { padding:6px 4px; gap:4px 8px; }
+.sd-root .sd-batch-dialog li + li { border-top:1px solid var(--sd-border); }
+.sd-root .sd-batch-dialog li bdi { min-width:0; flex:1 1 210px; }
+.sd-root .sd-batch-dialog li span, .sd-root .sd-batch-dialog small { color:var(--sd-muted); }
+.sd-root .sd-batch-dialog .sd-batch-warning { color:var(--sd-warn,#f5b860); font-weight:600; }
+.sd-root[data-theme=light] .sd-batch-dialog .sd-batch-warning { color:#92400e; }
+.sd-root .sd-batch-dialog footer { justify-content:flex-end; margin-top:14px; }
+.sd-root .sd-table .sd-name-cell:has(.sd-search-path) { flex-wrap:wrap; row-gap:2px; }
+.sd-root .sd-table .sd-name-cell .sd-search-path { flex-basis:100%; min-width:0; max-width:100%; padding-inline-start:23px; font-size:11px; color:var(--sd-muted); }
+.sd-root .sd-table .sd-name-cell button { text-align:start; max-width:100%; }

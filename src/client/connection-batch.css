@@ -1,0 +1,11 @@
+.sd-root .sd-connect-progress { background:var(--sd-panel); color:var(--sd-text); border:1px solid var(--sd-border); border-radius:12px; padding:0; width:min(560px,92vw); max-height:84vh; font-size:13px; }
+.sd-root .sd-connect-progress::backdrop { background:#020b1773; }
+.sd-root .sd-connect-progress :is(header,footer,li) { display:flex; align-items:center; gap:8px 16px; justify-content:space-between; flex-wrap:wrap; padding:12px 16px; }
+.sd-root .sd-connect-progress ol { max-height:55vh; overflow:auto; padding:0; margin:0; border-block:1px solid var(--sd-border); }
+.sd-root .sd-connect-progress li + li { border-top:1px solid var(--sd-border); }
+.sd-root .sd-connect-progress li > div { flex:1; min-width:0; overflow-wrap:anywhere; }
+.sd-root .sd-connect-progress li small { display:block; color:var(--sd-muted); margin-top:3px; overflow-wrap:anywhere; }
+.sd-root .sd-connect-progress li > small { flex-basis:100%; }
+.sd-root .sd-connect-progress [data-result=failed] :is(span,small.sd-error-text) { color:var(--sd-danger); }
+.sd-root .sd-connect-progress [data-result=connected] > span { color:var(--sd-accent); }
+.sd-root .sd-connect-progress footer button { margin-inline-start:auto; }

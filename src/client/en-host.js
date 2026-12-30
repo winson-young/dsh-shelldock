@@ -1,6 +1,11 @@
 // ShellDock host messages only. Named fields in the source determine how to match
 // each argument; the translation refers to the captures by their zero-based index.
 export default {
+  "批量移动参数无效，请重新选择项目和目标位置": "Invalid move. Reselect the items and destination.",
+  "只能将同类项目移到目标之前或之后": "Only items of the same type can move before or after this target.",
+  "目标不能是已选项目": "The destination cannot be a selected item.",
+  "移动项目或目标已更新，请刷新后重试": "The source or destination has changed. Refresh and try again.",
+  "主机已更新，请刷新后重新连接": "The server has changed. Refresh and reconnect.",
   "指纹确认已过期，请重新连接并核对指纹": "Fingerprint confirmation expired. Reconnect and verify the fingerprint.",
   "服务器密钥与本次确认的指纹不同，已阻止登录；没有发送凭据": "The server key differs from the fingerprint you just verified. Login was blocked before any credentials were sent.",
   "临时连接的指纹只能随本次连接确认，不能保存到 known_hosts": "Temporary trust is valid only for this connection and cannot be saved to known_hosts.",

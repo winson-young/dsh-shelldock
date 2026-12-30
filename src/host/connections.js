@@ -128,9 +128,12 @@ export function createConnectionService({ store, getCredentials = null, vault = 
   }
   function activeFolder(id) { return db.prepare('SELECT * FROM folders WHERE id=? AND deleted_at IS NULL').get(id) }
   function activeHost(id) { return db.prepare('SELECT * FROM hosts WHERE id=? AND deleted_at IS NULL').get(id) }
+  function assertCurrent(row, baseRevision, message, required = 'baseRevision 必须是非负整数') {
+    if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) fail('REVISION_REQUIRED', required)
+    if (row.revision !== baseRevision) fail('REVISION_CONFLICT', message, 409)
+  }
   function assertRevision(row, baseRevision, label) {
-    if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) fail('REVISION_REQUIRED', `保存${label}需要提供有效的 baseRevision`)
-    if (row.revision !== baseRevision) fail('REVISION_CONFLICT', `${label}已被其他窗口更新；请重新载入后再保存，当前草稿未覆盖存档`, 409)
+    assertCurrent(row, baseRevision, `${label}已被其他窗口更新；请重新载入后再保存，当前草稿未覆盖存档`, `保存${label}需要提供有效的 baseRevision`)
   }
   function nameTaken(kind, nameKey, parentId, excludeId = null) {
     if (kind === 'folder') return !!db.prepare('SELECT id FROM folders WHERE deleted_at IS NULL AND parent_id IS ? AND name_key=? AND id IS NOT ?').get(parentId, nameKey, excludeId)
@@ -260,6 +263,99 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     }, 'catalog-move'))
   }
 
+  async function moveNodes(raw) {
+    return serial(() => store._tx(() => {
+      const invalid = () => fail('INVALID_MOVE', '批量移动参数无效，请重新选择项目和目标位置')
+      const only = (obj, keys) => obj && typeof obj === 'object' && !Array.isArray(obj) && Object.keys(obj).every(key => keys.includes(key))
+      if (!only(raw, ['items', 'target', 'position']) || !Array.isArray(raw.items) || !raw.items.length) invalid()
+      const { position } = raw
+      if (!['inside', 'before', 'after'].includes(position)) invalid()
+      const lookup = {
+        folder: db.prepare('SELECT id, name_key, parent_id AS parent, revision FROM folders WHERE id=? AND deleted_at IS NULL'),
+        host: db.prepare('SELECT id, name_key, folder_id AS parent, revision FROM hosts WHERE id=? AND deleted_at IS NULL'),
+      }
+      function resolve(ref) {
+        if (!only(ref, ['kind', 'id', 'baseRevision']) || !['folder', 'host'].includes(ref.kind) || typeof ref.id !== 'string' || !UUID.test(ref.id)) invalid()
+        const row = lookup[ref.kind].get(ref.id)
+        if (!row && ref.kind === 'folder') fail('FOLDER_NOT_FOUND', '文件夹不存在或已删除', 404)
+        if (!row) fail('HOST_NOT_FOUND', '主机不存在或已删除', 404)
+        assertCurrent(row, ref.baseRevision, '移动项目或目标已更新，请刷新后重试')
+        return { kind: ref.kind, ...row }
+      }
+      // Validate even descendants that will travel implicitly with their selected ancestor.
+      const selected = { folder: new Set(), host: new Set() }
+      const nodes = []
+      for (const ref of raw.items) {
+        const node = resolve(ref)
+        if (selected[node.kind].has(node.id)) invalid()
+        selected[node.kind].add(node.id)
+        nodes.push(node)
+      }
+      const target = raw.target === null ? null : resolve(raw.target)
+      const inside = position === 'inside'
+      if (inside ? target && target.kind !== 'folder' : !target) invalid()
+      if (!inside && selected[target.kind].has(target.id)) fail('INVALID_MOVE', '目标不能是已选项目')
+      const parent = inside ? target?.id ?? null : target.parent
+
+      // Memoize shared paths, but reject damaged ancestry rather than dropping every node in a cycle.
+      const covered = new Map([[null, false]])
+      function underSelection(id) {
+        const path = new Set()
+        while (!covered.has(id)) {
+          if (path.has(id)) fail('FOLDER_CYCLE', '文件夹层级数据异常，已停止移动', 409)
+          path.add(id)
+          const folder = lookup.folder.get(id)
+          if (!folder) fail('FOLDER_NOT_FOUND', '目标文件夹不存在或已删除', 404)
+          id = folder.parent
+        }
+        let found = covered.get(id)
+        for (const ancestor of [...path].reverse()) {
+          found ||= selected.folder.has(ancestor)
+          covered.set(ancestor, found)
+        }
+        return found
+      }
+      if (underSelection(parent)) fail('FOLDER_CYCLE', '不能把文件夹移入自身或其后代', 409)
+      const moved = [], skipped = []
+      const groups = { folder: [], host: [] }
+      for (const node of nodes) {
+        const { kind, id } = node
+        if (underSelection(node.parent)) { skipped.push({ kind, id }); continue }
+        if (!inside && kind !== target.kind) fail('INVALID_MOVE', '只能将同类项目移到目标之前或之后')
+        groups[kind].push(node)
+        moved.push({ kind, id })
+      }
+
+      // Each kind has its own name and order space. Plan both partitions before writing either.
+      const plans = []
+      for (const [kind, table, col] of [['folder', 'folders', 'parent_id'], ['host', 'hosts', 'folder_id']]) {
+        const incoming = groups[kind]
+        if (!incoming.length) continue
+        const siblings = db.prepare(`SELECT id, name_key, sort_order FROM ${table} WHERE ${col} IS ? AND deleted_at IS NULL ORDER BY sort_order,created_at,id`).all(parent)
+          .filter(row => !selected[kind].has(row.id))
+        const names = new Set(siblings.map(row => row.name_key))
+        for (const node of incoming) {
+          if (names.has(node.name_key)) fail('NAME_CONFLICT', kind === 'folder' ? '目标位置已有同名文件夹（不区分大小写）；请重命名或选择其他位置' : '目标位置已有同名连接（不区分大小写）；请重命名或选择其他文件夹', 409)
+          names.add(node.name_key)
+        }
+        let index = inside ? siblings.length : siblings.findIndex(row => row.id === target.id)
+        if (index < 0) invalid()
+        if (position === 'after') index++
+        plans.push({ table, col, rows: siblings.slice(0, index).concat(incoming, siblings.slice(index)) })
+      }
+      const stamp = now()
+      for (const { table, col, rows } of plans) {
+        const move = db.prepare(`UPDATE ${table} SET ${col}=?,sort_order=?,revision=revision+1,updated_at=? WHERE id=?`)
+        const shift = db.prepare(`UPDATE ${table} SET sort_order=? WHERE id=?`)
+        for (const [index, row] of rows.entries()) {
+          if (row.kind) move.run(parent, index, stamp, row.id)
+          else if (row.sort_order !== index) shift.run(index, row.id)
+        }
+      }
+      return { moved, skipped }
+    }, 'catalog-move-many'))
+  }
+
   async function clearRecent() {
     return serial(async () => store._tx(() => {
       const result = db.prepare('UPDATE hosts SET last_connect_at=NULL WHERE last_connect_at IS NOT NULL').run()
@@ -379,6 +475,14 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('INVALID_HOST', '连接请求必须是对象')
     const temporary = Object.hasOwn(raw, 'quickTarget')
     const tabKey = typeof raw.transferKey === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.transferKey) ? raw.transferKey : null
+    const checkVersion = !temporary && Object.hasOwn(raw, 'baseRevision')
+    const baseRevision = raw.baseRevision
+    function checkTarget(row) {
+      if (!checkVersion) return
+      const current = row ?? activeHost(host.id)
+      if (!current) fail('HOST_DELETED', '主机在握手期间已被删除；会话未创建', 409)
+      assertCurrent(current, baseRevision, '主机已更新，请刷新后重新连接')
+    }
     let host
     if (temporary) {
       const allowed = new Set(['quickTarget', 'password', 'attemptId', 'transferKey', 'challengeId'])
@@ -392,6 +496,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     } else {
       if (Object.hasOwn(raw, 'challengeId')) fail('HOST_KEY_CHALLENGE_INVALID', '已保存主机须通过主机指纹确认接口建立信任', 409)
       const id = raw.id; if (typeof id !== 'string' || !UUID.test(id)) fail('INVALID_HOST', '主机 id 无效'); host = activeHost(id); if (!host) fail('HOST_NOT_FOUND', '主机不存在或已删除', 404)
+      checkTarget(host)
     }
     const attemptId = raw.attemptId === undefined ? random() : raw.attemptId; if (typeof attemptId !== 'string' || !UUID.test(attemptId)) fail('INVALID_ATTEMPT', '连接尝试 id 必须是 UUID')
     if (cancelledAttempts.has(attemptId)) { const expiry = cancelledAttempts.get(attemptId); cancelledAttempts.delete(attemptId); if (expiry > Date.now()) fail('CONNECT_CANCELLED', '连接已取消；未创建会话', 409) }
@@ -426,6 +531,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
         let auth
         try { auth = temporary ? { password:raw.password } : await resolveAuth(hop, isTarget ? raw : {}) } catch (error) { if (isTarget) throw error; throw new ConnectionError(error.code || 'JUMP_AUTH_FAILED', prefix + error.message, error.status || 502, { ...(error.details || {}), hopId:hop.id, hopName:hop.name, stage:'resolve-auth' }) }
         if (attempt.cancelled || disposed) fail('CONNECT_CANCELLED', '连接已取消；未发送认证信息或创建会话', 409)
+        checkTarget()
         const terminal = resolveTerminalOptions(hop.options_json, store.settingsSnapshot().values); const proxy = readHostOptions(hop.options_json).proxy; if (isTarget) { targetTerminal = terminal; targetProxy = proxy }
         let sock = null
         const forward = (toHost, toPort) => new Promise((resolve, reject) => {
@@ -459,6 +565,9 @@ export function createConnectionService({ store, getCredentials = null, vault = 
           catch (error) { try { carrier?.destroy?.() } catch {} if (attempt.cancelled || disposed) fail('CONNECT_CANCELLED', '连接已取消；未发送认证信息或创建会话', 409); throw proxyFailure(error) }
         }
         if (sock && (attempt.cancelled || disposed)) { try { sock.destroy?.() } catch {} fail('CONNECT_CANCELLED', '连接已取消；未发送认证信息或创建会话', 409) }
+        if (sock) {
+          try { checkTarget() } catch (error) { try { sock.destroy?.() } catch {} throw error }
+        }
         const client = sshClientFactory(); attempt.chain.push(client); let refusal = null; let sshError = null
         const config = { host:hop.address, port:hop.port, username:hop.username, readyTimeout, ...(sock ? { sock } : {}), hostVerifier:key => { try { const decision = hostKeyDecision(hop, key, temporaryTrust, tabKey); if (!decision.ok) refusal = decision.refusal; return decision.ok } catch { refusal = { code:'HOST_KEY_INVALID', message:'服务器返回的主机密钥无法识别，已停止连接', status:502 }; return false } }, ...auth }
         const result = await new Promise(resolve => {
@@ -492,7 +601,13 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       // Keep the original tab ID for fingerprint checks; scope transfer ownership to this target.
       const transferKey = temporary && tabKey ? `quick:${sha256(host.target)}:${tabKey}` : tabKey
       session = { client:previous, chain:attempt.chain, attemptId, sessionId, hostId:host.id, temporary, title:host.name, address:host.address, port:host.port, username:host.username, connectedAt, keepalives:attempt.keepalives, transferKey, snapshot:Object.freeze({ name:host.name, address:host.address, port:host.port, username:host.username, authType:host.auth_type, privateKeyPath:host.private_key_path, terminal:Object.freeze(targetTerminal), proxy:Object.freeze({ ...targetProxy }), jumps, execEnabled:readHostOptions(host.options_json).exec.enabled }) }
-      if (!temporary) store._tx(() => { const latest = db.prepare('SELECT MAX(last_connect_at) AS value FROM hosts').get()?.value; if (typeof latest === 'string' && latest >= connectedAt) { const next = Date.parse(latest); if (Number.isFinite(next)) connectedAt = new Date(next + 1).toISOString() } const result = db.prepare('UPDATE hosts SET last_connect_at=? WHERE id=? AND deleted_at IS NULL').run(connectedAt, host.id); if (Number(result.changes) !== 1) fail('HOST_DELETED', '主机在握手期间已被删除；会话未创建', 409) }, 'host-connected')
+      if (!temporary) store._tx(() => {
+        checkTarget()
+        const latest = db.prepare('SELECT MAX(last_connect_at) AS value FROM hosts').get()?.value
+        if (typeof latest === 'string' && latest >= connectedAt) { const next = Date.parse(latest); if (Number.isFinite(next)) connectedAt = new Date(next + 1).toISOString() }
+        const result = db.prepare('UPDATE hosts SET last_connect_at=? WHERE id=? AND deleted_at IS NULL').run(connectedAt, host.id)
+        if (Number(result.changes) !== 1) fail('HOST_DELETED', '主机在握手期间已被删除；会话未创建', 409)
+      }, 'host-connected')
       session.connectedAt = connectedAt
       sessions.set(sessionId, session)
       emitSession({ type:'session', status:'connected', sessionId, hostId:session.hostId, ...(temporary ? { temporary:true } : {}), at:session.connectedAt })
@@ -592,6 +707,6 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     sessionListeners.clear()
     for (const session of sessions.values()) closeSession(session)
   }
-  return { bootstrap, saveFolder, deleteFolder, saveHost, deleteHost, moveNode, trustHostKey, storePassphrase, clearRecent, previewImport, commitImport, connect, cancel, disconnect, dispose, listKnownHosts, getSessions: () => [...sessions.values()].map(publicSession), getSessionClient: sessionId => sessions.get(sessionId)?.client || null, getSessionHostId: sessionId => sessions.get(sessionId)?.hostId || null, getTransferOwner: sessionId => sessions.get(sessionId)?.transferKey || null, getTransferConnection: ownerKey => { if (!ownerKey) return null; const match = [...sessions.values()].filter(session => session.transferKey === ownerKey).at(-1); return match ? { sessionId: match.sessionId, client: match.client } : null }, isExecEnabled: sessionId => sessions.get(sessionId)?.snapshot.execEnabled === true, onSessionEvent: listener => { sessionListeners.add(listener); return () => sessionListeners.delete(listener) }, getCredentialStatus: async () => ({ available: await creds.probe() }), validateHost, loadPrivateKey }
+  return { bootstrap, saveFolder, deleteFolder, saveHost, deleteHost, moveNode, moveNodes, trustHostKey, storePassphrase, clearRecent, previewImport, commitImport, connect, cancel, disconnect, dispose, listKnownHosts, getSessions: () => [...sessions.values()].map(publicSession), getSessionClient: sessionId => sessions.get(sessionId)?.client || null, getSessionHostId: sessionId => sessions.get(sessionId)?.hostId || null, getTransferOwner: sessionId => sessions.get(sessionId)?.transferKey || null, getTransferConnection: ownerKey => { if (!ownerKey) return null; const match = [...sessions.values()].filter(session => session.transferKey === ownerKey).at(-1); return match ? { sessionId: match.sessionId, client: match.client } : null }, isExecEnabled: sessionId => sessions.get(sessionId)?.snapshot.execEnabled === true, onSessionEvent: listener => { sessionListeners.add(listener); return () => sessionListeners.delete(listener) }, getCredentialStatus: async () => ({ available: await creds.probe() }), validateHost, loadPrivateKey }
 }
 export const connectionInternals = { parseKeyBlob, UUID }
