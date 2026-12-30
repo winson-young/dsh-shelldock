@@ -1,20 +1,14 @@
-/**
- * ShellDock 远端会话监控采样。
- *
- * 每次采样只通过一条 exec 通道运行一段 POSIX sh 脚本，批量读取 /proc 指标：
- *   - /proc/stat 读取两次（间隔极短，默认 80ms，上限 250ms），用于计算 CPU 增量；
- *   - /proc/meminfo、/proc/loadavg、/proc/uptime、/proc/net/dev；
- *   - hostname 与 hostname -I。
- * 同一会话的 CPU/网络基线会被缓存；并发调用同一会话共享同一次采样。
- * 非 Linux 或远端命令失败时返回 available:false 的安全默认值，只有未连接或服务已释放才抛错。
- */
+// One bounded, read-only command on the session SSH connection. No daemon or extra login.
 import net from 'node:net'
-import { releaseIdleDirectory } from './directory-channel.js'
+import { executeMonitor } from './monitor-exec.js'
+import { EXTRA_MARKERS, extraSampleLines, parseExtras } from './monitor-extra.js'
 
-export const MONITOR_DEFAULTS = Object.freeze({ timeoutMs: 8000, maxOutputBytes: 1024 * 1024, statIntervalMs: 80 })
+export const MONITOR_DEFAULTS = Object.freeze({ timeoutMs: 10000, maxOutputBytes: 1024 * 1024, statIntervalMs: 80 })
 const MAX_STAT_INTERVAL_MS = 250
 
 export const MONITOR_MARKERS = Object.freeze({
+  os: '__SHELLDOCK_MON_OS__',
+  ...EXTRA_MARKERS,
   statA: '__SHELLDOCK_MON_STAT_A__',
   mem: '__SHELLDOCK_MON_MEM__',
   load: '__SHELLDOCK_MON_LOAD__',
@@ -26,17 +20,7 @@ export const MONITOR_MARKERS = Object.freeze({
   end: '__SHELLDOCK_MON_END__',
 })
 
-const MARKER_SECTIONS = new Map([
-  [MONITOR_MARKERS.statA, 'statA'],
-  [MONITOR_MARKERS.mem, 'mem'],
-  [MONITOR_MARKERS.load, 'load'],
-  [MONITOR_MARKERS.uptime, 'uptime'],
-  [MONITOR_MARKERS.host, 'host'],
-  [MONITOR_MARKERS.ips, 'ips'],
-  [MONITOR_MARKERS.statB, 'statB'],
-  [MONITOR_MARKERS.net, 'net'],
-  [MONITOR_MARKERS.end, 'end'],
-])
+const MARKER_SECTIONS = new Map(Object.entries(MONITOR_MARKERS).map(([name, marker]) => [marker, name]))
 
 function normalizeInterval(value) {
   const n = Number(value)
@@ -50,6 +34,8 @@ export function buildMonitorSampleCommand(statIntervalMs = MONITOR_DEFAULTS.stat
   const m = MONITOR_MARKERS
   const lines = [
     'LC_ALL=C; export LC_ALL',
+    `printf '\\n${m.os}\\n'; os=$(uname -s 2>/dev/null); printf '%s\\n' "$os"`,
+    `case "$os" in Linux|'') ;; *) printf '\\n${m.end}\\n'; exit 0 ;; esac`,
     `printf '\\n${m.statA}\\n'; cat /proc/stat 2>/dev/null`,
     `printf '\\n${m.mem}\\n'; cat /proc/meminfo 2>/dev/null`,
     `printf '\\n${m.load}\\n'; cat /proc/loadavg 2>/dev/null`,
@@ -61,6 +47,7 @@ export function buildMonitorSampleCommand(statIntervalMs = MONITOR_DEFAULTS.stat
   lines.push(
     `printf '\\n${m.statB}\\n'; cat /proc/stat 2>/dev/null`,
     `printf '\\n${m.net}\\n'; cat /proc/net/dev 2>/dev/null`,
+    ...extraSampleLines(),
     `printf '\\n${m.end}\\n'`,
     'exit 0',
   )
@@ -83,14 +70,15 @@ function clampPercent(value) {
 }
 
 function parseSections(stdout) {
-  const sections = { statA: [], mem: [], load: [], uptime: [], host: [], ips: [], statB: [], net: [] }
+  const sections = Object.fromEntries([...MARKER_SECTIONS.values()].map(name => [name, []]))
   let current = null
   for (const rawLine of String(stdout ?? '').split(/\r?\n/)) {
     const key = MARKER_SECTIONS.get(rawLine.trim())
-    if (key) { current = key === 'end' ? null : key; continue }
+    if (key === 'end') return sections
+    if (key) { current = key; continue }
     if (current) sections[current].push(rawLine)
   }
-  return sections
+  return null // A lost channel may contain a plausible but incomplete snapshot.
 }
 
 // /proc/stat：聚合行 cpu 给出 total/idle；cpuN 行数即逻辑核数。guest/guest_nice 已计入 user/nice，不重复相加。
@@ -101,21 +89,21 @@ function parseProcStat(lines) {
     const match = /^cpu(\d*)\s+(.+)$/.exec(String(raw).trim())
     if (!match) continue
     const nums = match[2].trim().split(/\s+/).slice(0, 8).map(Number)
-    if (nums.length < 4 || nums.some(n => !Number.isFinite(n) || n < 0)) continue
+    if (nums.length < 4 || nums.some(n => !Number.isSafeInteger(n) || n < 0)) continue
     const [user, nice, system, idle, iowait = 0, irq = 0, softirq = 0, steal = 0] = nums
     const total = user + nice + system + idle + iowait + irq + softirq + steal
     const idleAll = idle + iowait
     if (match[1] === '') cpu = { total, idle: idleAll }
     else cpuCount += 1
   }
-  return cpu ? { cpu, cpuCount } : null
+  return cpu ? { cpu, cpuCount: cpuCount || null } : null
 }
 
 function computeCpuPercent(previous, current) {
-  if (!previous || !current) return 0
+  if (!previous || !current) return null
   const totalDelta = current.total - previous.total
-  if (!(totalDelta > 0)) return 0
-  const idleDelta = Math.min(totalDelta, Math.max(0, current.idle - previous.idle))
+  const idleDelta = current.idle - previous.idle
+  if (totalDelta <= 0 || idleDelta < 0 || idleDelta > totalDelta) return null
   return clampPercent(((totalDelta - idleDelta) / totalDelta) * 100)
 }
 
@@ -123,57 +111,55 @@ function computeCpuPercent(previous, current) {
 function parseMemory(lines) {
   const info = new Map()
   for (const raw of lines) {
-    const match = /^([A-Za-z0-9_()]+):\s+(\d+)/.exec(String(raw).trim())
-    if (!match) continue
-    const kb = Number(match[2])
-    if (Number.isFinite(kb) && kb >= 0) info.set(match[1], kb)
+    const match = /^([A-Za-z0-9_()]+):\s+(\d+)\s+kB$/.exec(raw.trim())
+    if (match && Number.isSafeInteger(Number(match[2]) * 1024)) info.set(match[1], Number(match[2]) * 1024)
   }
-  const toBytes = kb => (Number.isFinite(kb) && kb > 0 ? Math.round(kb) * 1024 : 0)
-  const totalBytes = toBytes(info.get('MemTotal') ?? 0)
-  const availableKb = info.has('MemAvailable')
-    ? info.get('MemAvailable')
-    : (info.get('MemFree') ?? 0) + (info.get('Buffers') ?? 0) + (info.get('Cached') ?? 0)
-  const availableBytes = Math.min(totalBytes, toBytes(availableKb))
-  const usedBytes = Math.max(0, totalBytes - availableBytes)
-  const percent = totalBytes > 0 ? clampPercent((usedBytes / totalBytes) * 100) : 0
-  return { totalBytes, availableBytes, usedBytes, percent }
+  const usage = (total, free) => {
+    const totalBytes = total ?? null
+    const availableBytes = totalBytes != null && free != null ? Math.min(totalBytes, free) : null
+    const usedBytes = availableBytes == null ? null : totalBytes - availableBytes
+    const percent = totalBytes && usedBytes != null ? clampPercent(100 * usedBytes / totalBytes) : null
+    return { totalBytes, availableBytes, usedBytes, percent }
+  }
+  const fallback = ['MemFree', 'Buffers', 'Cached'].map(key => info.get(key))
+  const available = info.get('MemAvailable') ?? (fallback.every(Number.isFinite) ? fallback.reduce((a, b) => a + b) : null)
+  return { memory: usage(info.get('MemTotal') || null, available), swap: usage(info.get('SwapTotal'), info.get('SwapFree')) }
 }
 
 // /proc/net/dev：排除 lo；每行 rx bytes 是第 1 列、tx bytes 是第 9 列。
-function parseNetDev(lines) {
-  let rxBytes = 0
-  let txBytes = 0
-  let seen = false
-  for (const raw of lines) {
-    const at = raw.indexOf(':')
-    if (at < 0) continue
-    const iface = raw.slice(0, at).trim()
-    if (!iface || iface === 'lo') continue
-    const cols = raw.slice(at + 1).trim().split(/\s+/).map(Number)
-    if (cols.length < 9 || !Number.isFinite(cols[0]) || !Number.isFinite(cols[8])) continue
-    if (cols[0] < 0 || cols[8] < 0) continue
-    rxBytes += cols[0]
-    txBytes += cols[8]
-    seen = true
+function parseNetDev(lines, previous, at) {
+  const devices = new Map()
+  let rxBytes = 0, txBytes = 0, complete = true
+  for (const line of lines) {
+    const index = line.lastIndexOf(':')
+    if (index < 1) continue
+    const name = line.slice(0, index).trim()
+    if (name === 'lo') continue
+    const fields = line.slice(index + 1).trim().split(/\s+/)
+    const rx = Number(fields[0]), tx = Number(fields[8])
+    if (!name || devices.has(name) || ![rx, tx].every(n => Number.isSafeInteger(n) && n >= 0)) { complete = false; break }
+    rxBytes += rx; txBytes += tx
+    devices.set(name, { rx, tx })
   }
-  return { rxBytes: Math.round(rxBytes), txBytes: Math.round(txBytes), seen }
+  const valid = complete && devices.size && Number.isSafeInteger(rxBytes) && Number.isSafeInteger(txBytes)
+  const baseline = valid ? { devices, rxBytes, txBytes, at } : null
+  // An interface reset can be masked by traffic on another one, so compare individually.
+  const comparable = baseline && previous && at > previous.at && devices.size === previous.devices.size &&
+    [...devices].every(([name, { rx, tx }]) => {
+      const last = previous.devices.get(name)
+      return last && rx >= last.rx && tx >= last.tx
+    })
+  const rate = key => comparable ? round2(1000 * (baseline[key] - previous[key]) / (at - previous.at)) : null
+  const network = { rxBytes: baseline?.rxBytes ?? null, txBytes: baseline?.txBytes ?? null, rxBps: rate('rxBytes'), txBps: rate('txBytes') }
+  return { network, baseline }
 }
 
-function parseLoadavg(lines) {
-  const text = lines.join(' ').trim()
-  const nums = text ? text.split(/\s+/).slice(0, 3).map(Number) : []
-  const out = []
-  for (let i = 0; i < 3; i += 1) {
-    const n = nums[i]
-    out.push(Number.isFinite(n) && n > 0 ? round2(n) : 0)
-  }
-  return out
-}
-
-function parseUptime(lines) {
-  const first = lines.join(' ').trim().split(/\s+/)[0]
-  const n = Number(first)
-  return Number.isFinite(n) && n > 0 ? round2(n) : 0
+function numbers(lines, count) {
+  const fields = lines.join(' ').trim().split(/\s+/)
+  return Array.from({ length: count }, (_, i) => {
+    const n = Number(fields[i])
+    return /^\d+(?:\.\d+)?$/.test(fields[i]) && n <= Number.MAX_SAFE_INTEGER ? round2(n) : null
+  })
 }
 
 function parseHostname(lines) {
@@ -192,6 +178,7 @@ function parseIps(lines) {
     const bare = token.replace(/%.*$/, '')
     if (!net.isIP(token) && !net.isIP(bare)) continue
     if (!ips.includes(token)) ips.push(token)
+    if (ips.length >= 64) break
   }
   return ips
 }
@@ -213,134 +200,8 @@ function disposedError() {
   return monitorError('MONITOR_DISPOSED', '监控服务已释放，采样已取消', 503)
 }
 
-function unavailable(reason, sampledAt) {
-  return {
-    available: false,
-    reason,
-    platform: 'unknown',
-    hostname: '',
-    ips: [],
-    cpuCount: 0,
-    cpuPercent: 0,
-    loadavg: [0, 0, 0],
-    memory: { totalBytes: 0, availableBytes: 0, usedBytes: 0, percent: 0 },
-    network: { rxBytes: 0, txBytes: 0, rxBps: 0, txBps: 0 },
-    uptimeSeconds: 0,
-    sampledAt,
-  }
-}
-
-/* ------------------------------ 默认 exec 通道 ------------------------------ */
-
-/**
- * 通过 ssh2 风格的 client.exec(command, cb) 采集 stdout。
- * - stdout 上限 maxOutputBytes（超出后截断并标记 truncated）；
- * - 处理 channel/stdout 的 error 与 close；超时/abort 时关闭通道并 reject；
- * - 只监听 exec 返回的 stream，不触碰 client 上已有的监听器。
- */
-function execOnClient(client, command, { timeoutMs, maxOutputBytes, signal }) {
-  return new Promise((resolve, reject) => {
-    if (!client || typeof client.exec !== 'function') {
-      reject(monitorError('MONITOR_UNSUPPORTED', '当前连接不支持远程命令执行', 501))
-      return
-    }
-    let settled = false
-    let channel = null
-    let timer = null
-    const chunks = []
-    let bytes = 0
-    let truncated = false
-
-    const onAbort = () => finish(disposedError())
-
-    function release() {
-      clearTimeout(timer)
-      if (signal) signal.removeEventListener?.('abort', onAbort)
-      try { channel?.close?.() } catch {}
-      try { if (typeof channel?.destroy === 'function' && !channel.destroyed) channel.destroy() } catch {}
-    }
-
-    function finish(error, value) {
-      if (settled) return
-      settled = true
-      release()
-      if (error) reject(error)
-      else resolve(value)
-    }
-
-    function succeed() {
-      finish(null, { stdout: Buffer.concat(chunks, bytes).toString('utf8'), truncated })
-    }
-
-    function fail(error) {
-      finish(monitorError('MONITOR_EXEC_FAILED', `远端采样执行失败：${error?.message || error || '未知错误'}`, 502))
-    }
-
-    if (signal) {
-      if (signal.aborted) { reject(disposedError()); return }
-      signal.addEventListener('abort', onAbort, { once: true })
-    }
-    timer = setTimeout(() => finish(monitorError('MONITOR_TIMEOUT', `远端采样超时（${timeoutMs}ms）`, 504)), timeoutMs)
-
-    function attach(stream) {
-      if (!stream || typeof stream.on !== 'function') return
-      if (settled) { try { stream.close?.() } catch {}; return }
-      if (channel) return
-      channel = stream
-      const stdout = stream.stdout || stream
-      stream.on?.('error', fail)
-      stream.on?.('close', succeed)
-      if (stdout !== stream) {
-        stdout.on?.('error', fail)
-        stdout.on?.('close', succeed)
-      }
-      // 兼容两种流形态：channel.stdout 子流，或 channel 自身直接产出数据。
-      stdout.on?.('data', chunk => {
-        if (settled) return
-        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8')
-        if (bytes + buf.length > maxOutputBytes) {
-          const remain = Math.max(0, maxOutputBytes - bytes)
-          if (remain > 0) { chunks.push(buf.subarray(0, remain)); bytes += remain }
-          truncated = true
-          return
-        }
-        chunks.push(buf)
-        bytes += buf.length
-      })
-      if (stream.stderr && stream.stderr !== stream && stream.stderr !== stdout) {
-        stream.stderr.on?.('error', () => {})
-        stream.stderr.on?.('data', () => {})
-      }
-    }
-
-    try {
-      // ssh2 1.x: exec() 返回的是 Client 自身（EventEmitter），真正的 exec 通道只通过回调交付。
-      // 仅以回调参数为准；若回调同步交付则 attach 会立即绑定，返回的 Client 不可误当通道。
-      const onOpen = (error, stream) => {
-        if (error) { fail(error); return }
-        attach(stream)
-      }
-      client.exec(command, (error, stream) => {
-        // Periodic samples should not evict the directory channel on every tick.
-        // A numeric ssh2 OPEN_FAILURE means the server never started this command.
-        if (!settled && Number.isInteger(error?.reason) && releaseIdleDirectory(client)) {
-          try { client.exec(command, onOpen) } catch (retryError) { fail(retryError) }
-          return
-        }
-        onOpen(error, stream)
-      })
-    } catch (error) {
-      fail(error)
-    }
-  })
-}
-
-function normalizeExecResult(result) {
-  if (typeof result === 'string') return { stdout: result, truncated: false }
-  if (Buffer.isBuffer(result)) return { stdout: result.toString('utf8'), truncated: false }
-  const stdout = result?.stdout
-  const text = typeof stdout === 'string' ? stdout : Buffer.isBuffer(stdout) ? stdout.toString('utf8') : ''
-  return { stdout: text, truncated: result?.truncated === true }
+function unavailable(reason, sampledAt, retry = true) {
+  return { available: false, reason, sampledAt, retry }
 }
 
 /* ------------------------------ 服务 ------------------------------ */
@@ -358,7 +219,7 @@ export function createMonitorService({
   const effectiveMaxBytes = Number.isFinite(Number(maxOutputBytes)) && Number(maxOutputBytes) > 0 ? Math.floor(Number(maxOutputBytes)) : MONITOR_DEFAULTS.maxOutputBytes
   const command = buildMonitorSampleCommand(statIntervalMs)
 
-  const cache = new Map() // sessionId -> { cpu: {total, idle}, net: {rxBytes, txBytes, at} }
+  const cache = new Map() // Only counter baselines, never command output or process lists.
   const inflight = new Map() // sessionId -> { task, controller }
   let disposed = false
 
@@ -379,107 +240,58 @@ export function createMonitorService({
     return client
   }
 
-  const raceAbort = (promise, signal) => {
-    if (signal.aborted) return Promise.reject(disposedError())
-    return new Promise((resolve, reject) => {
-      const onAbort = () => reject(disposedError())
-      signal.addEventListener('abort', onAbort, { once: true })
-      promise.then(
-        value => { signal.removeEventListener('abort', onAbort); resolve(value) },
-        error => { signal.removeEventListener('abort', onAbort); reject(error) },
-      )
-    })
-  }
-
-  const execCommand = (client, text, signal) => {
-    if (typeof execFactory === 'function') {
-      // 测试注入：(client, command) => Promise<{stdout, stderr?}>
-      const pending = Promise.resolve().then(() => {
-        signal.throwIfAborted()
-        return execFactory(client, text)
-      }).then(normalizeExecResult)
-      return raceAbort(pending, signal)
-    }
-    return execOnClient(client, text, { timeoutMs: effectiveTimeout, maxOutputBytes: effectiveMaxBytes, signal })
-  }
-
   const collect = async (sessionId, signal) => {
     const client = getClient(sessionId)
     if (typeof connections.isExecEnabled === 'function' && connections.isExecEnabled(sessionId) !== true) {
-      return unavailable('此主机的 exec 通道已关闭，监控已停用。请在连接编辑器中启用后重新连接。', sampledAtNow())
+      cache.delete(sessionId)
+      return unavailable('此主机的 exec 通道已关闭，监控已停用。请在连接编辑器中启用后重新连接。', sampledAtNow(), false)
     }
+    const started = now()
     let result
     try {
-      result = await execCommand(client, command, signal)
+      result = await executeMonitor(client, command, { timeoutMs: effectiveTimeout, maxOutputBytes: effectiveMaxBytes, signal, execFactory })
     } catch (error) {
       signal.throwIfAborted()
-      if (error?.code === 'MONITOR_DISPOSED') throw error
-      warn(`sample exec failed: ${error?.message || error}`)
-      return unavailable(`远端采样失败：${error?.message || error || '未知错误'}`, sampledAtNow())
+      cache.delete(sessionId)
+      warn(`sample exec failed: ${error.code}`)
+      if (error.code === 'MONITOR_UNSUPPORTED') return unavailable('远端采样失败：当前连接不支持远程命令执行', sampledAtNow(), false)
+      const reason = error.code === 'MONITOR_TIMEOUT' ? `远端采样失败：远端采样超时（${effectiveTimeout}ms）` : '远端采样失败：请检查 SSH 执行权限和连接状态。'
+      return unavailable(reason, sampledAtNow())
     }
     signal.throwIfAborted()
-
     const readAt = now()
     const sampledAt = new Date(readAt).toISOString()
+    const previous = cache.get(sessionId)
+    cache.delete(sessionId) // Errors and incomplete frames break the next rate interval.
     if (result.truncated) {
       warn(`sample output exceeded ${effectiveMaxBytes} bytes`)
       return unavailable(`远端采样输出超过 ${effectiveMaxBytes} 字节上限，已放弃本次采样`, sampledAt)
     }
 
     const sections = parseSections(result.stdout)
+    if (!sections) return unavailable('未收到完整的 Linux 监控数据，请检查远端命令执行权限。', sampledAt)
+    const os = sections.os[0]?.trim()
+    if (os && os !== 'Linux') return unavailable('仅支持 Linux 主机监控。', sampledAt, false)
     const first = parseProcStat(sections.statA)
-    if (!first) return unavailable('无法读取 /proc/stat，远端主机可能不是 Linux', sampledAt)
     const second = parseProcStat(sections.statB)
-    const memory = parseMemory(sections.mem)
-    const netNow = parseNetDev(sections.net)
-    const loadavg = parseLoadavg(sections.load)
-    const uptimeSeconds = parseUptime(sections.uptime)
-    const hostname = parseHostname(sections.host)
-    const ips = parseIps(sections.ips)
-
-    const previous = cache.get(sessionId)
-    let cpuPercent = 0
-    let cpuBaseline = first.cpu
-    if (previous?.cpu) {
-      // 后续采样：与上次脚本末尾的累计值差分，覆盖两次采样之间的整段区间。
-      cpuPercent = computeCpuPercent(previous.cpu, first.cpu)
-      if (second) cpuBaseline = second.cpu
-    } else if (second) {
-      // 首次采样：使用同一次脚本内间隔极短的两次 /proc/stat 读数。
-      cpuPercent = computeCpuPercent(first.cpu, second.cpu)
-      cpuBaseline = second.cpu
+    const { memory, swap } = parseMemory(sections.mem)
+    const loadavg = numbers(sections.load, 3)
+    const [uptimeSeconds] = numbers(sections.uptime, 1)
+    const prior = previous && readAt > previous.at && readAt - previous.at <= 30000 &&
+      !(uptimeSeconds != null && previous.uptimeSeconds != null && uptimeSeconds < previous.uptimeSeconds) ? previous : null
+    const { network, baseline: net } = parseNetDev(sections.net, prior?.net, readAt)
+    const { disk, topMemory, baseline: io } = parseExtras(sections, prior?.io, readAt)
+    if (!first && !second && memory.totalBytes == null && !net && uptimeSeconds == null && loadavg[0] == null && disk.totalBytes == null && !io && !topMemory?.length) {
+      return unavailable('无法读取系统指标，请检查 /proc 访问权限和远端工具。', sampledAt)
     }
-
-    let rxBps = 0
-    let txBps = 0
-    let netBaseline = previous?.net || null
-    if (previous?.net) {
-      const elapsedMs = readAt - previous.net.at
-      if (elapsedMs > 0) {
-        const seconds = elapsedMs / 1000
-        // 计数器回绕/接口消失导致的负增量按 0 处理。
-        rxBps = round2(Math.max(0, netNow.rxBytes - previous.net.rxBytes) / seconds)
-        txBps = round2(Math.max(0, netNow.txBytes - previous.net.txBytes) / seconds)
-        if (netNow.seen) netBaseline = { rxBytes: netNow.rxBytes, txBytes: netNow.txBytes, at: readAt }
-      }
-    } else if (netNow.seen) {
-      // 首次采样没有速率基线，本次速率保持 0。
-      netBaseline = { rxBytes: netNow.rxBytes, txBytes: netNow.txBytes, at: readAt }
-    }
-    cache.set(sessionId, { cpu: cpuBaseline, net: netBaseline })
-
+    const cpuCount = first?.cpuCount ?? second?.cpuCount ?? null
+    const cpuPercent = prior?.cpu && prior.cpuCount === cpuCount && first
+      ? computeCpuPercent(prior.cpu, first.cpu) : computeCpuPercent(first?.cpu, second?.cpu)
+    cache.set(sessionId, { cpu: second?.cpu ?? first?.cpu, cpuCount, uptimeSeconds, net, io, at: readAt })
     return {
-      available: true,
-      platform: 'linux',
-      hostname,
-      ips,
-      cpuCount: first.cpuCount,
-      cpuPercent,
-      loadavg,
-      memory,
-      network: { rxBytes: netNow.rxBytes, txBytes: netNow.txBytes, rxBps, txBps },
-      uptimeSeconds,
-      sampledAt,
+      available: true, platform: 'linux', sampledAt, latencyMs: readAt >= started ? readAt - started : null,
+      hostname: parseHostname(sections.host), ips: parseIps(sections.ips), uptimeSeconds, loadavg,
+      cpuCount, cpuPercent, memory, swap, network, disk, topMemory,
     }
   }
 

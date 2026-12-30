@@ -72,6 +72,12 @@
   white-space: normal; overflow-wrap: anywhere; color: var(--sd-muted); font-size: 12px;
 }
 .sd-root[data-theme] .xd-monitor .xd-monitor-id[data-error=true] { color: var(--sd-warn); }
+.sd-root .xd-sample { color: var(--sd-muted); font-size: 12px; overflow-wrap: anywhere; }
+.sd-root .xd-sample-at[data-stale=true] { color: var(--sd-warn); font-weight: 600; }
+.sd-root .xd-sample dl { margin: 6px 0; }
+.sd-root .xd-sample dl div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 8px; padding-block: 1px; }
+.sd-root .xd-sample dd { margin: 0 0 0 auto; font-variant-numeric: tabular-nums; color: var(--sd-text); }
+.sd-root .xd-sample summary { color: var(--sd-accent); cursor: pointer; }
 .sd-root .xd-monitor .xd-monitor-jumps { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; margin: 0; padding-top: 10px; border-top: 1px solid var(--sd-border); }
 .sd-root[data-theme] .xd-monitor .xd-monitor-jumps .sd-btn.ghost { min-height: 28px; padding: 3px 10px; font-size: 12px; }
 

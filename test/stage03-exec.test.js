@@ -207,14 +207,16 @@ test('SES-03: 失联、主动断开只清理目标会话的终端、传输、监
 
 test('SES-03: 会话清理后不沿用旧 CPU 基线，未连接不是关闭开关', async t => {
   let counter = 10
+  let time = 0
   const monitor = createMonitorService({
+    clock: () => ++time,
     connections: { getSessionClient: id => id === 'active' ? {} : null, isExecEnabled: id => id === 'active' },
     execFactory: () => [M.statA, `cpu ${counter++} 0 0 1`, M.end].join('\n'),
   })
   t.after(() => monitor.dispose())
   await assert.rejects(monitor.sample('closed'), { code: 'NOT_CONNECTED' })
-  assert.equal((await monitor.sample('active')).cpuPercent, 0)
+  assert.equal((await monitor.sample('active')).cpuPercent, null)
   assert.equal((await monitor.sample('active')).cpuPercent, 100)
   monitor.clearSession('active')
-  assert.equal((await monitor.sample('active')).cpuPercent, 0)
+  assert.equal((await monitor.sample('active')).cpuPercent, null)
 })

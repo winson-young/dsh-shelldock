@@ -1,8 +1,39 @@
 # ShellDock · 实现细节与验证记录
 
-[返回首页](../README.md) · [09.6 多目标发送与传输实测](#command-delivery) · [09.5 快捷命令与共享草稿](#command-workspace) · [09.4 外部编辑安全增强](#editor-safety) · [09.3 文件管理增强](#file-operations) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
+[返回首页](../README.md) · [10.1 监控采集与可靠性](#monitor-sampling) · [09.6 多目标发送与传输实测](#command-delivery) · [09.5 快捷命令与共享草稿](#command-workspace) · [09.4 外部编辑安全增强](#editor-safety) · [09.3 文件管理增强](#file-operations) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
 
 以下按交付批次保留原有开发记录。各批的测试数量对应当时的版本，不等于当前版本的桌面验收结果。
+
+<a id="monitor-sampling"></a>
+
+## 2026-12-30 · Stage 10.1 · 监控采集与可靠性增强
+
+对应 [MON-01](requirements/acceptance.md#mon-01)，见[第十站分批计划](roadmap.md#stage10-plan)。已完成独立验证，未签收真实 DSH Desktop。
+
+### 采样范围
+
+- [采样服务](../src/host/monitor.js)通过已有 SSH 连接执行一次只读脚本。每次新开短命 exec 通道并关闭，不复用已经结束的通道、不借用交互终端，不额外登录、安装或提权。主机的 exec 关闭时不执行，明确非 Linux 时提示并停止轮询。
+- CPU 为全机平均忙碌比例，逻辑核数另列。`/proc/stat` 前八列求和，idle 和 iowait 计为空闲，guest 不重复计入；首次用脚本内两次读数（默认间隔 80 ms），之后优先对比上次末值与本次首值。`/proc/loadavg` 为 1、5、15 分钟负载，不是百分比。
+- 内存取 `MemTotal − MemAvailable`，后者缺失时仅在 MemFree、Buffers、Cached 全部可读时用三者之和估算。Swap 单列；总量为零表示未配置。`/proc/net/dev` 为非 lo 接口合计字节差分，可能包含虚拟接口，不等同公网流量。
+- [磁盘与进程采集](../src/host/monitor-extra.js)：容量取 `df -Pk /`，使用率按 df 报告，保留块会影响百分比。读写速率汇总 `/sys/block` 可见底层整盘，以 512 字节扇区计，排除分区、叠加设备、loop、ram、zram 及 NVMe 多路径成员，包含非根盘。最多遍历 1,024 项、纳入 256 块盘。远端用 ps 和 awk 取可见进程 RSS 前五，只回传 PID、进程名和 RSS，不取参数。
+- 时间为本地宿主收到采样的时间；耗时含通道建立、脚本和传输，**不是 ping**。速率以两次采样完成的时间差估算；首样、计数倒退、接口或设备变化、时间倒退、间隔超过 30 秒、检测到重启和整次失败后重新建立基线。
+
+### 故障与恢复
+
+- [通道](../src/host/monitor-exec.js)从请求打开起限时 10 秒，stdout 上限 1 MiB，丢弃 stderr，不展示底层异常原文。同会话合并并发采样；取消和超时关闭当前或迟到通道。只有打开失败且释放了空闲目录通道时才重试一次，执行后出错不重放。
+- [底栏](../src/client/monitor-view.js)只轮询当前会话。设置为 1 / 2 / 5 秒，默认 2 秒，等待本次完成再调度。隐藏窗口页面或底栏离开可见区域暂停新请求，恢复可见时刷新；收起详情不影响底栏。断线停止，标签切换和重连隔离结果。
+- 缺项返回 `null`，显示 `—`，不画零点；局部失败仍更新可读项。输出不完整、超限、超时或非零退出等整次失败时不返回假指标，底栏不再报实时数字。上次有效快照只在对应标签内存里，详情显示时间与「非实时」；恢复后断开旧趋势，不跨故障插值。
+
+### 验证与边界
+
+```sh
+SHELLDOCK_LINUX_MONITOR_TEST=1 node --test test/monitor.test.js test/monitor-view.test.js test/stage03-exec.test.js test/stage101-*.test.js
+```
+
+- [真实 Linux 回环](../test/stage101-linux.test.js)需预装 OpenSSH、Python 3、有 UID 1000 的普通用户及可启动隔离 sshd 的环境。本轮使用 WSL Ubuntu，临时密钥、固定主机指纹、仅回环监听。临时服务由 root 启动，实际 SSH 登录和采集是普通用户。
+- 上述专项 **62/62**，含[通道](../test/stage101-exec.test.js)、[设备与 RSS](../test/stage101-extra.test.js)、[统计](../test/stage101-monitor.test.js)、[可见性和快照](../test/stage101-view.test.js)及已有回归。主场景仅登录一次，1 条 PTY + 6 次 exec，峰值 1 次采样；12 秒阻塞在 10,016 ms 超时，期间 PTY 可用，非零退出及超时后均能恢复。服务端关闭日志稍晚到达，限时等待核实 6 次关闭，仅 PTY 留存。
+- 隔离浏览器 + ssh2 合成读数：CPU 25%、内存 75%，首次网速 `—`，下一次显示收发速率；缺内存和 ps 时其他指标继续，整次失败可看带时间的旧快照。断开时计数停在 35，同标签重连第 36 次不沿用原速率。
+- `npm run build:client` 连续两次 SHA-256 一致，`node test/browser/build.mjs`、`npm run check` 通过。`npm test` 共 989 项，985 通过、0 失败、4 跳过（Windows 的 POSIX 执行位、09.2 可选 Linux SSH、10.1 两项可选 Linux 回环；后两项已在专项启用）。桌面和多会话长稳开销未验。
 
 <a id="command-delivery"></a>
 

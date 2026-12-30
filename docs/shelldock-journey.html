@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#061118">
-<meta name="description" content="ShellDock 远港 · 2026-12-30。09.6 支持多目标确认和逐台回执，含 12 组加密传输实测。09.5 支持快捷命令分组收藏、参数模板和共享草稿，终端选区只转存不执行。09.4 外部编辑遇到 BOM、换行格式或尾换行变化先暂停回传。09.3 支持递归搜索、权限调整、批量改名和移动合并预览。09.2 支持终端目录跟随、选区反查与路径草稿。09.1 已实现文件只读查看、日志查找、JSON 与图片预览。07.5 终端质量回放 19/19。08.1–08.6 已实现临时直连、目录与生产提醒、批量管理、复制与回收站、SSH Agent 和配置导入，支持 Xshell、FinalShell、OpenSSH 与文本表格。15 站共 139 项原始需求、421 条验收标准；隔离验证不等于桌面签收。">
+<meta name="description" content="ShellDock 远港 · 2026-12-30。10.1 Linux 监控区分缺失、过期和实时读数。09.6 支持多目标确认和逐台回执，含 12 组加密传输实测。09.5 支持快捷命令分组收藏、参数模板和共享草稿，终端选区只转存不执行。09.4 外部编辑遇到 BOM、换行格式或尾换行变化先暂停回传。09.3 支持递归搜索、权限调整、批量改名和移动合并预览。09.2 支持终端目录跟随、选区反查与路径草稿。09.1 已实现文件只读查看、日志查找、JSON 与图片预览。07.5 终端质量回放 19/19。08.1–08.6 已实现临时直连、目录与生产提醒、批量管理、复制与回收站、SSH Agent 和配置导入，支持 Xshell、FinalShell、OpenSSH 与文本表格。15 站共 139 项原始需求、421 条验收标准；隔离验证不等于桌面签收。">
 <title>ShellDock 开发旅程 · 15 站航线与交付状态（2026-12-30）</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%2363ead0%22%2F%3E%3Cpath%20d%3D%22M20%207.5v6%22%20stroke%3D%22%2305262d%22%20stroke-width%3D%222.1%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M22%2011.2L30.2%2024.5H22V11.2ZM18%2014.8V24.5H11.4L18%2014.8Z%22%20fill%3D%22%2305262d%22%2F%3E%3Cpath%20d%3D%22M9.4%2027.2h21.2l-2.8%204.6H13.1l-3.7-4.6Z%22%20fill%3D%22%2305262d%22%2F%3E%3C%2Fsvg%3E">
 <style>
@@ -974,7 +974,7 @@ html[data-motion="reduce"] .tour-line{display:none}
 @media (max-width:1050px){.snap-grid{grid-template-columns:1fr}}
 @media (max-width:820px){.route-legend .lg-note{width:100%;margin-left:0}}
 @media (max-width:600px){.stage-btn .st{font-size:8.5px}.snapshot{padding:16px 14px 15px;border-radius:19px}.snap-grid{gap:10px}.route-legend{font-size:10px;gap:6px 12px}.snap-num b{font-size:24px}}
-/* Product releases · 07–09 include isolated checks; storyboards are illustrative. */
+/* Product releases · 07–10 include isolated checks; storyboards are illustrative. */
 body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
 .act-group[data-act="4"]{--c:#83caff;--crgb:131,202,255}
 .route{grid-template-columns:6fr 4fr 3fr 2fr;gap:16px}
@@ -1093,12 +1093,12 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
   <section class="hero" aria-labelledby="heroTitle">
     <div class="hero-copy">
       <p class="hero-kicker"><span>QUIET HARBOR 2.0</span><span class="sep"></span><span class="cn">远港 · 产品路线</span></p>
-      <h1 id="heroTitle">选对会话，<br>每个会话<span class="hl">只发一次。</span></h1>
-      <p class="hero-lead"><strong>09.6 · 多目标发送与传输实测。</strong>默认只发当前分屏。勾选多台后，先核对账号、环境和终端；目标变了就停下来重新确认。</p>
-      <div class="journey-links"><a href="#stage-09">演示多目标发送 ↓</a><a href="#stage-08">导入与连接 ↓</a><a href="#delivery">交付明细 ↓</a></div>
+      <h1 id="heroTitle">采样中断，<br>负载不等于<span class="hl">零。</span></h1>
+      <p class="hero-lead"><strong>10.1 · Linux 监控采集与可靠性。</strong>有些指标读不到，其余读数照常更新。断线后仍能查看上次采样的时间和数值。</p>
+      <div class="journey-links"><a href="#stage-10">演示监控降级 ↓</a><a href="#stage-09">多目标发送 ↓</a><a href="#delivery">交付明细 ↓</a></div>
     </div>
     <aside class="baseline-card" aria-label="当前交付与验收基线">
-      <div class="baseline-head"><span class="eyebrow">DELIVERY / 交付与验收</span><span class="live-chip">已更新至 09.6</span></div>
+      <div class="baseline-head"><span class="eyebrow">DELIVERY / 交付与验收</span><span class="live-chip">已更新至 10.1</span></div>
       <div class="baseline-main">
         <div class="ring-wrap">
           <div class="ring" aria-hidden="true"><div class="ring-inner"><b>81</b><small>/ 81 AC</small></div></div>
@@ -1111,7 +1111,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
       </div>
       <div class="baseline-stats">
         <div><strong>139</strong><span>项功能需求 · 421 条 AC</span></div>
-        <div><strong>948</strong><span>项 Node 测试通过 · 共 950 项，0 失败，2 项跳过</span></div>
+        <div><strong>985</strong><span>项 Node 测试通过 · 共 989 项，0 失败，4 项跳过</span></div>
         <div><strong>0 / 421</strong><span>真实 desktop 全量成品签收</span></div>
       </div>
     </aside>
@@ -1125,8 +1125,8 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     <div class="route" id="route"></div>
     <div class="route-legend" aria-label="阶段状态图例">
       <span class="lg delivered"><i></i>01–03 约定范围完成</span>
-      <span class="lg progress"><i></i>04–05 按修订范围交付 · 06–09 分批交付</span>
-      <span class="lg planned"><i></i>10–15 规划为主，提前交付项单列</span>
+      <span class="lg progress"><i></i>04–05 按修订范围交付 · 06–10 分批交付</span>
+      <span class="lg planned"><i></i>11–15 规划为主，提前交付项单列</span>
       <span class="lg-note"><a href="roadmap.md">版本与取舍</a>　<a href="release-gates.md">发布门槛</a></span>
     </div>
   </nav>
@@ -1181,13 +1181,25 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     </div>
   </section>
 
-  <!-- STATUS-DATA — 2026-12-30 · 07.5 回放、08.1–08.6 与 09.1–09.6 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
+  <!-- STATUS-DATA — 2026-12-30 · 07.5 回放、08.1–08.6 、09.1–09.6 与 10.1 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
   <section class="snapshot" id="delivery" aria-labelledby="snapshotTitle">
     <div class="snapshot-head">
       <h2 id="snapshotTitle">交付状态一览<small>DELIVERY SNAPSHOT · 源码侧与验收侧分开看</small></h2>
       <time datetime="2026-12-30">页面快照 · 2026-12-30</time>
     </div>
     <div class="snap-grid">
+      <article class="snap-card progress" aria-labelledby="snapSample">
+        <div class="snap-top"><span class="snap-stage">STAGE 10 · 服务器可观测与故障排查</span><span class="snap-badge">10.1 · 监控采集与可靠性</span></div>
+        <h3 id="snapSample">采集失败时，不把未知画成零</h3>
+        <div class="snap-num"><b>14</b><span>项原始需求 · 42 条 AC，本批对应 MON-01</span></div>
+        <ul>
+          <li><strong>读数：</strong>默认每 2 秒采样。点底栏查看 CPU、内存、Swap、负载、运行时间、网络、根分区、块设备读写与 RSS 前五。</li>
+          <li><strong>缺项：</strong>不可读的项显示「—」，可读项继续刷新。网速和磁盘速率需要两次可比较的采样。</li>
+          <li><strong>断线：</strong>停止新请求，旧读数标明时间与「非实时」。新会话不接着上次的数字画曲线。</li>
+          <li><strong>验证：</strong><a href="implementation.md#monitor-sampling">专项 62/62</a>。Linux 回环一次登录，6 个采样通道全部关闭。12 秒阻塞触发默认 10 秒超时，期间终端可用。</li>
+          <li><strong>下一批：</strong><a href="roadmap.md#stage10-plan">10.2 服务器监控仪表盘</a>。多会话开销和真实桌面签收待验。</li>
+        </ul>
+      </article>
       <article class="snap-card progress" aria-labelledby="snapView">
         <div class="snap-top"><span class="snap-stage">STAGE 09 · 文件与命令生产力</span><span class="snap-badge">09.6 · 多目标发送与传输实测</span></div>
         <h3 id="snapView">每个会话只投递一次，结果逐台核对</h3>
@@ -1206,7 +1218,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
           <li><strong>文本：</strong>UTF-8 日志按 64 KiB 分段，支持直达末段和段内搜索。单段 JSON 可格式化并切回原文。Markdown 只显示文本。</li>
           <li><strong>图片：</strong>PNG、JPEG、WebP 可切换适应窗口和原始尺寸，上限 4 MiB、1600 万像素。</li>
           <li><strong>09.1 验证：</strong><a href="implementation.md#file-view">专项 23/23</a>。浏览器回环 8 次只读打开，8 次关闭，无远端写入或编辑请求。桌面待验。</li>
-          <li><strong>待验：</strong>真实桌面双窗口与公网弱网。下一站聚焦<a href="#stage-10">服务器可观测与故障排查</a>。</li>
+          <li><strong>待验：</strong>真实桌面双窗口与公网弱网。下一站已启动：<a href="#stage-10">服务器可观测与故障排查</a>。</li>
         </ul>
       </article>
       <article class="snap-card progress" aria-labelledby="snapHosts">
@@ -1332,7 +1344,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
         </ul>
       </article>
     </div>
-    <p class="snap-source">状态来源：<a href="implementation.md#command-delivery">09.6 多目标发送与传输实测</a> · <a href="implementation.md#command-workspace">09.5 快捷命令与草稿</a> · <a href="implementation.md#editor-safety">09.4 外部编辑安全增强</a> · <a href="implementation.md#file-operations">09.3 文件管理增强</a> · <a href="implementation.md#file-link">09.2 终端与文件联动</a> · <a href="implementation.md#file-view">09.1 只读查看</a> · <a href="stage08-status.md">Stage 08 交付对照</a> · <a href="stage06-status.md">Stage 06 当前状态</a> · <a href="stage07-plan.md">Stage 07 分批计划</a> · <a href="stage01-status.md">Stage 01</a> · <a href="stage02-status.md">Stage 02</a> · <a href="stage03-status.md">Stage 03</a> · <a href="stage04-status.md">Stage 04</a> · <a href="stage04-plan.md">第四站范围修订</a> · <a href="stage04.7-acceptance.md">EXT-01 验收</a> · <a href="stage05-status.md">Stage 05 / LINK-01R</a> · <a href="stage05-link02-acceptance.md">LINK-02</a> · <a href="stage05-link03-acceptance.md">LINK-03</a> · <a href="stage05-link04-acceptance.md">LINK-04</a> · <a href="stage05-link05-acceptance.md">LINK-05</a> · <a href="stage05-link06-acceptance.md">LINK-06</a> · <a href="stage05-link07-acceptance.md">LINK-07</a>。
+    <p class="snap-source">状态来源：<a href="implementation.md#monitor-sampling">10.1 监控采集与可靠性</a> · <a href="implementation.md#command-delivery">09.6 多目标发送与传输实测</a> · <a href="implementation.md#command-workspace">09.5 快捷命令与草稿</a> · <a href="implementation.md#editor-safety">09.4 外部编辑安全增强</a> · <a href="implementation.md#file-operations">09.3 文件管理增强</a> · <a href="implementation.md#file-link">09.2 终端与文件联动</a> · <a href="implementation.md#file-view">09.1 只读查看</a> · <a href="stage08-status.md">Stage 08 交付对照</a> · <a href="stage06-status.md">Stage 06 当前状态</a> · <a href="stage07-plan.md">Stage 07 分批计划</a> · <a href="stage01-status.md">Stage 01</a> · <a href="stage02-status.md">Stage 02</a> · <a href="stage03-status.md">Stage 03</a> · <a href="stage04-status.md">Stage 04</a> · <a href="stage04-plan.md">第四站范围修订</a> · <a href="stage04.7-acceptance.md">EXT-01 验收</a> · <a href="stage05-status.md">Stage 05 / LINK-01R</a> · <a href="stage05-link02-acceptance.md">LINK-02</a> · <a href="stage05-link03-acceptance.md">LINK-03</a> · <a href="stage05-link04-acceptance.md">LINK-04</a> · <a href="stage05-link05-acceptance.md">LINK-05</a> · <a href="stage05-link06-acceptance.md">LINK-06</a> · <a href="stage05-link07-acceptance.md">LINK-07</a>。
       <br>2026-12-30 静态快照。<a href="requirements/catalog.json">原始需求目录</a>仍为 139 项 / 421 条 AC。前三站原始 82 条，按约定排除 SET-05/3 后完成 81/81。EXT-01 与 LINK-01R 各自单列，均不回填原始验收。
       <br>证据：<a href="product-acceptance-2026-12-24.md#desktop-check">用户补验与历轮记录</a> · <a href="evidence/restore-drill/report.md">历史恢复演练与风险</a>。</p>
   </section>
@@ -1352,6 +1364,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
 
   <footer class="page-footer">
     <div class="footer-links">
+      <a href="roadmap.md#stage10-plan">Stage 10 分批计划</a>
       <a href="roadmap.md#stage09-plan">Stage 09 分批计划</a>
       <a href="stage08-status.md">Stage 08 交付对照</a>
       <a href="stage06-status.md">Stage 06 交付状态</a>
@@ -1837,16 +1850,16 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
 <template id="tpl-10">
   <div class="demo" data-step="0">
     <div class="mock-app">
-      <header><span class="app-icon">&gt;_</span><b>诊断 · api-01</b><small>最近 5 分钟</small></header>
+      <header><span class="app-icon">&gt;_</span><b>Linux · api-01</b><small>只读采样 · 示例</small></header>
       <div class="mock-main">
-        <div class="trio"><div class="pane" data-focus="0"><small>CPU</small><strong class="big-num">78%</strong></div><div class="pane"><small>内存</small><b class="big-num">52%</b></div><div class="pane"><small>磁盘</small><b class="big-num">63%</b></div></div>
-        <svg class="spark" viewBox="0 0 500 70" preserveAspectRatio="none"><path pathLength="1" d="M1 62 L22 60 35 50 50 56 74 53 98 56 125 40 135 51 146 48 178 53 195 55 213 39 238 42 255 48 270 44 282 55 312 48 335 44 357 51 378 45 399 20 415 26 425 14 444 20 460 2 476 19 499 12"/></svg>
-        <div class="rows"><div class="mock-row" data-focus="1"><b>进程</b><span class="code">api-worker</span><small>PID 284　·　62%</small></div><div class="mock-row" data-focus="2"><b>监听</b><span class="code">127.0.0.1:8080</span><small>PID 284</small></div></div>
+        <div class="trio"><div class="pane" data-focus="0"><small>CPU</small><strong class="big-num" data-show="0">25%</strong><strong class="big-num" data-show="1 2">31%</strong></div><div class="pane" data-focus="1"><small>内存</small><b class="big-num" data-show="0">75%</b><b class="big-num" data-show="1 2">—</b></div><div class="pane"><small>根分区 /</small><b class="big-num">70%</b></div></div>
+        <div class="pane" data-focus="2"><h4 data-show="0">14:02:10 · 最新采样</h4><h4 data-show="1">14:02:12 · 部分指标不可用</h4><h4 data-show="2">已断开 · 非实时</h4><small data-show="0">速率需要两次可比较的读数</small><small data-show="1">内存不可读，其他读数继续刷新</small><small data-show="2">上次有效采样 · 14:02:12</small></div>
+        <div class="rows"><div class="mock-row"><b>网络</b><span class="code" data-show="0">↓ —　↑ —</span><span class="code" data-show="1 2">↓ 9.7 KB/s　↑ 2.4 KB/s</span></div></div>
       </div>
       <div class="app-status">
-        <b class="tone" data-show="0">CPU 上升 · 查看短时变化</b>
-        <b class="tone" data-show="1">按 CPU 排序 · 选中进程</b>
-        <b class="tone" data-show="2">对应端口 · 监听中</b>
+        <b class="tone" data-show="0">第一帧 · 建立速率基线</b>
+        <b class="tone" data-show="1">缺项不补零</b>
+        <b class="tone" data-show="2">暂停采集 · 保留快照</b>
         <span>只读诊断</span>
       </div>
     </div>
@@ -3175,19 +3188,19 @@ window.STAGES = [
   },
   {
     "short": "服务器可观测与故障排查",
-    "headline": "从一段资源峰值，找到对应的进程。",
-    "problem": "负载突然升高，只看一个瞬时数字，分不清短时波动和持续异常。",
-    "after": "底栏保持轻量。展开看短期趋势，沿同一台主机的进程和网络连接继续排查。",
+    "headline": "读不到的指标，和真实的零分开显示。",
+    "problem": "连接一断，监控数字突然归零，容易误以为服务器负载已经恢复正常。",
+    "after": "当前会话默认每 2 秒采样。缺项显示横线，断线后可在详情查看上次有效读数和时间。",
     "gains": [
-      "CPU、内存、磁盘和网卡说明采样范围；不可见时降频。",
-      "进程可筛选排序，连接可定位端口；缺少权限时标注未知，不显示为零。",
-      "结束进程前复核身份；暂缓 IP 归属地与路由追踪。"
+      "点底栏看 CPU、内存、Swap、负载、磁盘、网速和 RSS 前五。",
+      "隐藏页面暂停新请求。单次读取超时后终止，终端照常使用。",
+      "同一会话共用一次采样，重连后重新计算速率。"
     ],
-    "caption": "先看趋势，再查进程，最后核对端口。",
+    "caption": "首次采样、部分缺项、断开后的非实时快照。",
     "steps": [
-      "资源趋势",
-      "定位进程",
-      "核对端口"
+      "首次采样",
+      "部分缺项",
+      "断线快照"
     ],
     "ids": [
       "MON-01",
@@ -3214,7 +3227,7 @@ window.STAGES = [
         "title": "Linux 服务器监控采集与降级",
         "pri": "M2",
         "ac": 3,
-        "state": "规划 / 复核"
+        "state": "已实现 / 桌面待验"
       },
       {
         "id": "MON-02",
@@ -3310,12 +3323,12 @@ window.STAGES = [
     ],
     "itemCount": 14,
     "acCount": 42,
-    "status": "planned",
-    "statusLabel": "产品规划 · V1.0",
-    "statusShort": "规划",
-    "statusText": "复用监控、进程与网络入口。先做只读排查，高风险操作另行验证。",
-    "afterLabel": "计划中的体验",
-    "reqNote": "下列为重新归组的原始编号、优先级与条数，含调整或暂缓项，不代表本阶段承诺或签收。",
+    "status": "progress",
+    "statusLabel": "10.1 · 监控采集与可靠性增强",
+    "statusShort": "首批交付",
+    "statusText": "Linux 回环与浏览器隔离验证通过。仪表盘、多网卡和排障联动按后续批次推进。",
+    "afterLabel": "当前体验",
+    "reqNote": "本批对应 MON-01。发送信号另行评估，IP 归属地与路由追踪暂缓。原始条数不等于已签收。",
     "nav": "故障排查"
   },
   {
@@ -4044,7 +4057,7 @@ window.STAGES = [
   buildRoute();
   updateTourUI();
   const initial = readHash();
-  setStage(initial ?? 8, { fromHash: true }); // 默认展示第九站，保留显式阶段深链。
+  setStage(initial ?? 9, { fromHash: true }); // 默认展示第十站，保留显式阶段深链。
 
   // Tiny read-only handle for verification and deep-link testing.
   window.ShellDockJourney = Object.freeze({

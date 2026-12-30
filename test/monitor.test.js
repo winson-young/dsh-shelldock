@@ -94,8 +94,8 @@ const NET_REGRESSED = [
   '  eth0:  100000 10 0 0 0 0 0 0 50 1 0 0 0 0 0 0',
 ].join('\n')
 
-const ZERO_MEMORY = { totalBytes: 0, availableBytes: 0, usedBytes: 0, percent: 0 }
-const ZERO_NETWORK = { rxBytes: 0, txBytes: 0, rxBps: 0, txBps: 0 }
+const NO_MEMORY = { totalBytes: null, availableBytes: null, usedBytes: null, percent: null }
+const NO_NETWORK = { rxBytes: null, txBytes: null, rxBps: null, txBps: null }
 
 const T0 = 1700000000000
 
@@ -160,7 +160,7 @@ function createChannelClient(plans) {
 /* ------------------------------ 测试 ------------------------------ */
 
 test('采样脚本：一次 exec 批量读取 /proc 与主机信息，间隔不超过 250ms', () => {
-  assert.deepEqual(MONITOR_DEFAULTS, { timeoutMs: 8000, maxOutputBytes: 1024 * 1024, statIntervalMs: 80 })
+  assert.deepEqual(MONITOR_DEFAULTS, { timeoutMs: 10000, maxOutputBytes: 1024 * 1024, statIntervalMs: 80 })
   const command = buildMonitorSampleCommand()
   for (const needle of [
     'cat /proc/stat 2>/dev/null',
@@ -184,6 +184,7 @@ test('采样脚本：一次 exec 批量读取 /proc 与主机信息，间隔不�
 test('首次采样：一次 exec 批量采集，CPU 取同脚本两次读数差分，内存/网络/主机信息精确', async () => {
   const { service, calls, now, client } = createHarness({ outputs: [{ stdout: OUTPUT1 }] })
   const result = await service.sample('s1')
+  assert.equal(result.latencyMs, 0)
   assert.deepEqual(result, {
     available: true,
     platform: 'linux',
@@ -193,7 +194,10 @@ test('首次采样：一次 exec 批量采集，CPU 取同脚本两次读数差�
     cpuPercent: 80,
     loadavg: [0.52, 0.41, 0.35],
     memory: { totalBytes: 8192000000, availableBytes: 3072000000, usedBytes: 5120000000, percent: 62.5 },
-    network: { rxBytes: 1500000, txBytes: 3000000, rxBps: 0, txBps: 0 },
+    network: { rxBytes: 1500000, txBytes: 3000000, rxBps: null, txBps: null },
+    swap: { totalBytes: 0, availableBytes: 0, usedBytes: 0, percent: null },
+    disk: { totalBytes: null, usedBytes: null, availableBytes: null, percent: null, readBps: null, writeBps: null },
+    topMemory: null, latencyMs: 0,
     uptimeSeconds: 12345.67,
     sampledAt: new Date(now.value).toISOString(),
   })
@@ -261,23 +265,15 @@ test('无连接：以 NOT_CONNECTED(409) 拒绝，且不会触发 exec', async (
   await assert.rejects(createMonitorService({}).sample('x'), { code: 'NOT_CONNECTED', status: 409 })
 })
 
-test('非 Linux：exec 成功但没有 /proc/stat 时返回 available:false 的安全默认值', async () => {
+test('非 Linux 明确停采；损坏或空帧不当作零负载，允许下一周期恢复', async () => {
   const now = { value: T0 }
-  const { service } = createHarness({ outputs: ['Darwin web-01 23.4.0 Darwin Kernel Version\n', ''], now })
+  const { service } = createHarness({ outputs: [buildOutput({ os: 'Darwin' }), ''], now })
   for (let i = 0; i < 2; i += 1) {
     const result = await service.sample('s1')
     assert.deepEqual(result, {
       available: false,
-      reason: '无法读取 /proc/stat，远端主机可能不是 Linux',
-      platform: 'unknown',
-      hostname: '',
-      ips: [],
-      cpuCount: 0,
-      cpuPercent: 0,
-      loadavg: [0, 0, 0],
-      memory: ZERO_MEMORY,
-      network: ZERO_NETWORK,
-      uptimeSeconds: 0,
+      reason: i ? '未收到完整的 Linux 监控数据，请检查远端命令执行权限。' : '仅支持 Linux 主机监控。',
+      retry: i === 1,
       sampledAt: new Date(now.value).toISOString(),
     })
   }
@@ -296,13 +292,9 @@ test('远端失败：exec 拒绝、超时错误、输出截断均退化而不抛
   const r1 = await service.sample('s1')
   assert.equal(r1.available, false)
   assert.match(r1.reason, /远端采样失败/)
-  assert.match(r1.reason, /ssh 通道中断/)
+  assert.doesNotMatch(r1.reason, /ssh 通道中断/)
   assert.equal(r1.sampledAt, new Date(now.value).toISOString())
-  assert.deepEqual(r1.memory, ZERO_MEMORY)
-  assert.deepEqual(r1.network, ZERO_NETWORK)
-  assert.deepEqual(r1.loadavg, [0, 0, 0])
-  assert.deepEqual(r1.ips, [])
-  assert.equal(r1.cpuCount, 0)
+  for (const key of ['memory', 'network', 'cpuPercent', 'loadavg']) assert.equal(Object.hasOwn(r1, key), false)
 
   const r2 = await service.sample('s1')
   assert.equal(r2.available, false)
@@ -323,10 +315,10 @@ test('远端失败：exec 拒绝、超时错误、输出截断均退化而不抛
   const safe = createHarness({ outputs: [new Error('连接抖动')], logger: throwingLogger })
   const r5 = await safe.service.sample('s1')
   assert.equal(r5.available, false)
-  assert.match(r5.reason, /连接抖动/)
+  assert.match(r5.reason, /远端采样失败/)
 })
 
-test('数值归一：缺失或非法字段归零，计数器回退速率归零，可用内存不超过总量', async () => {
+test('缺失或非法字段及计数器回退返回 null，已知空闲内存不超过总量', async () => {
   const now = { value: T0 }
   const degenerate = buildOutput({
     statA: 'cpu  300 0 250 900 20 0 0 0 0 0\ncpu0 150 0 125 450 10 0 0 0 0 0\ncpu1 150 0 125 450 10 0 0 0 0 0\n',
@@ -353,38 +345,38 @@ test('数值归一：缺失或非法字段归零，计数器回退速率归零�
   assert.equal(r2.cpuPercent, 75)
   // MemAvailable > MemTotal 时钳制到 total，used 为 0
   assert.deepEqual(r2.memory, { totalBytes: 1024000000, availableBytes: 1024000000, usedBytes: 0, percent: 0 })
-  assert.deepEqual(r2.loadavg, [0, 0, 0])
-  assert.equal(r2.uptimeSeconds, 0)
+  assert.deepEqual(r2.loadavg, [null, null, null])
+  assert.equal(r2.uptimeSeconds, null)
   assert.equal(r2.hostname, '')
   assert.deepEqual(r2.ips, ['fe80::1%eth0'])
-  // 计数器回退：负增量按 0 处理
-  assert.deepEqual(r2.network, { rxBytes: 100000, txBytes: 50, rxBps: 0, txBps: 0 })
+  // 网卡变化和计数器回退都不能当作真实的零流量。
+  assert.deepEqual(r2.network, { rxBytes: 100000, txBytes: 50, rxBps: null, txBps: null })
   assert.ok(r2.cpuPercent >= 0 && r2.cpuPercent <= 100)
   assert.ok(r2.memory.percent >= 0 && r2.memory.percent <= 100)
   now.value += 10000
   const r3 = await service.sample('s1')
   assert.equal(r3.available, true)
-  assert.equal(r3.cpuPercent, 0)
-  assert.deepEqual(r3.memory, ZERO_MEMORY)
-  assert.deepEqual(r3.network, ZERO_NETWORK)
+  assert.equal(r3.cpuPercent, null)
+  assert.deepEqual(r3.memory, NO_MEMORY)
+  assert.deepEqual(r3.network, NO_NETWORK)
   assert.equal(r3.platform, 'linux')
   assert.equal(r3.cpuCount, 2)
   assert.ok(Number.isFinite(r3.sampledAt ? Date.parse(r3.sampledAt) : NaN))
 })
 
-test('首次采样缺少第二次 /proc/stat 读数或两次读数相同时，cpuPercent 为 0 且仍返回其它指标', async () => {
+test('首次采样缺少第二次 /proc/stat 读数或两次读数相同时，cpuPercent 为 null 且仍返回其它指标', async () => {
   const noSecond = buildOutput({ statA: STAT_A1, mem: MEM1, load: LOADAVG, uptime: UPTIME, host: 'h1', ips: '10.0.0.5', net: NET1 })
   const same = buildOutput({ statA: STAT_A1, statB: STAT_A1, mem: MEM1, host: 'h1', net: NET1 })
   const { service } = createHarness({ outputs: [{ stdout: noSecond }, { stdout: same }] })
   const r1 = await service.sample('s1')
   assert.equal(r1.available, true)
-  assert.equal(r1.cpuPercent, 0)
+  assert.equal(r1.cpuPercent, null)
   assert.equal(r1.cpuCount, 2)
   assert.equal(r1.memory.percent, 62.5)
-  assert.deepEqual(r1.network, { rxBytes: 1500000, txBytes: 3000000, rxBps: 0, txBps: 0 })
+  assert.deepEqual(r1.network, { rxBytes: 1500000, txBytes: 3000000, rxBps: null, txBps: null })
   const r2 = await service.sample('s2')
   assert.equal(r2.available, true)
-  assert.equal(r2.cpuPercent, 0)
+  assert.equal(r2.cpuPercent, null)
   assert.equal(r2.hostname, 'h1')
 })
 
@@ -409,7 +401,7 @@ test('默认 exec 路径：分片收集 stdout、忽略 stderr、close 收尾并
   assert.equal(result.cpuCount, 2)
   assert.deepEqual(result.ips, ['10.0.0.5', '192.168.1.20', '2001:db8::1', 'fe80::1%eth0'])
   assert.deepEqual(result.memory, { totalBytes: 8192000000, availableBytes: 3072000000, usedBytes: 5120000000, percent: 62.5 })
-  assert.deepEqual(result.network, { rxBytes: 1500000, txBytes: 3000000, rxBps: 0, txBps: 0 })
+  assert.deepEqual(result.network, { rxBytes: 1500000, txBytes: 3000000, rxBps: null, txBps: null })
   assert.equal(result.sampledAt, new Date(T0).toISOString())
   assert.equal(client.calls.length, 1)
   assert.equal(client.calls[0], buildMonitorSampleCommand())
@@ -483,11 +475,11 @@ test('默认 exec 路径：流或通道 error 事件退化为 available:false �
   const service = createMonitorService({ connections: { getSessionClient: () => client }, clock: () => T0 })
   const r1 = await service.sample('s1')
   assert.equal(r1.available, false)
-  assert.match(r1.reason, /stdout 损坏/)
+  assert.match(r1.reason, /远端采样失败/)
   assert.ok(client.channels[0].closeCount >= 1)
   const r2 = await service.sample('s1')
   assert.equal(r2.available, false)
-  assert.match(r2.reason, /通道中断/)
+  assert.match(r2.reason, /远端采样失败/)
   assert.ok(client.channels[1].closeCount >= 1)
   assert.equal(client.calls.length, 2)
 })
@@ -497,7 +489,7 @@ test('默认 exec 路径：exec 回调报错或 client 不支持 exec 时退化�
   const s1 = createMonitorService({ connections: { getSessionClient: () => failing }, clock: () => T0 })
   const r1 = await s1.sample('s1')
   assert.equal(r1.available, false)
-  assert.match(r1.reason, /exec 被拒绝/)
+  assert.match(r1.reason, /远端采样失败/)
   const s2 = createMonitorService({ connections: { getSessionClient: () => ({}) }, clock: () => T0 })
   const r2 = await s2.sample('s1')
   assert.equal(r2.available, false)

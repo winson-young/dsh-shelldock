@@ -774,6 +774,10 @@ export default {
   "远端采样失败：远端采样执行失败：{raw}": "Remote sampling command failed: {0}",
   "远端采样失败：{raw}": "Remote sampling failed: {0}",
   "远端采样输出超过 {n} 字节上限，已放弃本次采样": "Remote sampling output exceeded {0} bytes. Sample discarded.",
+  "远端采样失败：请检查 SSH 执行权限和连接状态。": "Remote sample failed. Check SSH execution permissions and connection status.",
+  "未收到完整的 Linux 监控数据，请检查远端命令执行权限。": "Incomplete Linux sample. Check remote execution permissions.",
+  "仅支持 Linux 主机监控。": "Monitoring is only supported on Linux hosts.",
+  "无法读取系统指标，请检查 /proc 访问权限和远端工具。": "Cannot read system metrics. Check /proc permissions and remote utilities.",
   "无法读取 /proc/stat，远端主机可能不是 Linux": "Cannot read /proc/stat. The remote host may not be running Linux.",
 
   // Storage and backup integrity

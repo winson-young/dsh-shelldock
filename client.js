@@ -2183,6 +2183,23 @@
     "\u8FDC\u7AEF\u4E3B\u673A": "Remote host",
     "IP \u83B7\u53D6\u4E2D\u2026": "Looking up IP\u2026",
     "\u5C1A\u672A\u8FDE\u63A5 \xB7 \u65E0\u4F1A\u8BDD\u76D1\u63A7": "Not connected \xB7 No session to monitor",
+    "\u5DF2\u65AD\u5F00 \xB7 \u975E\u5B9E\u65F6": "Disconnected \xB7 Not live",
+    "\u4E0A\u6B21\u6709\u6548\u91C7\u6837 \xB7 {0} \xB7 \u975E\u5B9E\u65F6": "Last valid sample \xB7 {0} \xB7 Not live",
+    "Linux \u91C7\u6837 \xB7 {0}": "Linux sample \xB7 {0}",
+    "\u903B\u8F91\u6838\u6570 / \u8FD0\u884C\u65F6\u95F4": "Logical CPUs / uptime",
+    "\u8D1F\u8F7D\uFF081 / 5 / 15 \u5206\u949F\uFF09": "Load (1 / 5 / 15 min)",
+    "\u5DF2\u7528 / \u603B\u5185\u5B58": "Memory used / total",
+    "\u672A\u914D\u7F6E\u4EA4\u6362\u7A7A\u95F4": "No swap configured",
+    "\u6839\u5206\u533A /": "Root filesystem /",
+    "\u5757\u8BBE\u5907\u8BFB / \u5199": "Block devices: read / write",
+    "\u91C7\u6837\u8017\u65F6\uFF08\u542B\u8FDC\u7AEF\u6267\u884C\uFF09": "Sample time incl. remote command",
+    "\u5185\u5B58\u5360\u7528\u524D\u4E94 \xB7 RSS": "Top five by RSS",
+    "\u65E0\u6CD5\u8BFB\u53D6\u8FDB\u7A0B\uFF0C\u8BF7\u68C0\u67E5 ps \u548C awk \u662F\u5426\u53EF\u7528\u3002": "Cannot read processes. Check ps and awk.",
+    "\u90E8\u5206\u6307\u6807\u4E0D\u53EF\u7528\uFF0C\u8BF7\u68C0\u67E5\u8BFB\u53D6\u6743\u9650\u548C\u7CFB\u7EDF\u5DE5\u5177\u3002": "Some metrics are unavailable. Check read permissions and system tools.",
+    "\u901F\u7387\u9700\u4E24\u6B21\u53EF\u6BD4\u8F83\u7684\u8BFB\u6570\uFF1B\u7F3A\u5931\u65F6\u663E\u793A \u2014\u3002": "Rates require two comparable readings. A dash means unavailable.",
+    "\u5F53\u524D\u4F1A\u8BDD\u76D1\u63A7 CPU {0}\uFF0C\u5185\u5B58 {1}\uFF0C\u7F51\u7EDC {2}": "Current session monitor: CPU {0}, memory {1}, network {2}",
+    "IP \u4E0D\u53EF\u7528": "IP unavailable",
+    "\u76D1\u63A7\u5DF2\u6682\u505C": "Monitoring paused",
     "\u5F53\u524D\u4F1A\u8BDD\u76D1\u63A7 CPU {0}%\uFF0C\u5185\u5B58 {1}%\uFF0C\u7F51\u7EDC {2}": "Current session monitor: CPU {0}%, memory {1}%, network {2}",
     "\u5F53\u524D\u4F1A\u8BDD\u76D1\u63A7 \u65E0\u9065\u6D4B": "Current session monitor: no telemetry",
     "\u5185\u5B58": "Memory",
@@ -3464,6 +3481,10 @@
     "\u8FDC\u7AEF\u91C7\u6837\u5931\u8D25\uFF1A\u8FDC\u7AEF\u91C7\u6837\u6267\u884C\u5931\u8D25\uFF1A{raw}": "Remote sampling command failed: {0}",
     "\u8FDC\u7AEF\u91C7\u6837\u5931\u8D25\uFF1A{raw}": "Remote sampling failed: {0}",
     "\u8FDC\u7AEF\u91C7\u6837\u8F93\u51FA\u8D85\u8FC7 {n} \u5B57\u8282\u4E0A\u9650\uFF0C\u5DF2\u653E\u5F03\u672C\u6B21\u91C7\u6837": "Remote sampling output exceeded {0} bytes. Sample discarded.",
+    "\u8FDC\u7AEF\u91C7\u6837\u5931\u8D25\uFF1A\u8BF7\u68C0\u67E5 SSH \u6267\u884C\u6743\u9650\u548C\u8FDE\u63A5\u72B6\u6001\u3002": "Remote sample failed. Check SSH execution permissions and connection status.",
+    "\u672A\u6536\u5230\u5B8C\u6574\u7684 Linux \u76D1\u63A7\u6570\u636E\uFF0C\u8BF7\u68C0\u67E5\u8FDC\u7AEF\u547D\u4EE4\u6267\u884C\u6743\u9650\u3002": "Incomplete Linux sample. Check remote execution permissions.",
+    "\u4EC5\u652F\u6301 Linux \u4E3B\u673A\u76D1\u63A7\u3002": "Monitoring is only supported on Linux hosts.",
+    "\u65E0\u6CD5\u8BFB\u53D6\u7CFB\u7EDF\u6307\u6807\uFF0C\u8BF7\u68C0\u67E5 /proc \u8BBF\u95EE\u6743\u9650\u548C\u8FDC\u7AEF\u5DE5\u5177\u3002": "Cannot read system metrics. Check /proc permissions and remote utilities.",
     "\u65E0\u6CD5\u8BFB\u53D6 /proc/stat\uFF0C\u8FDC\u7AEF\u4E3B\u673A\u53EF\u80FD\u4E0D\u662F Linux": "Cannot read /proc/stat. The remote host may not be running Linux.",
     // Storage and backup integrity
     "\u5185\u5BB9\u4E2D\u68C0\u6D4B\u5230\u7591\u4F3C\u660E\u6587\u51ED\u636E\uFF08{n} \u5904\uFF09\uFF1B\u5DF2\u62D2\u7EDD\u8F93\u51FA\uFF0C\u8BF7\u8131\u654F\u540E\u91CD\u8BD5": "Possible plaintext credentials in content ({0} matches). Output blocked. Redact them and try again.",
@@ -6917,8 +6938,8 @@
     if (name === "." || name === "..") return t("\u540D\u79F0\u4E0D\u80FD\u662F . \u6216 ..\u3002");
     if (name.includes("/") || name.includes("\\")) return t("\u540D\u79F0\u4E0D\u80FD\u5305\u542B / \u6216 \\\u3002");
     if (/[\u0000-\u001f\u007f]/.test(name)) return t("\u540D\u79F0\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\u3002");
-    const bytes = typeof TextEncoder === "function" ? new TextEncoder().encode(name).length : name.length;
-    if (bytes > 255) return t("\u540D\u79F0\u8D85\u8FC7 255 \u5B57\u8282\u4E0A\u9650\u3002");
+    const bytes2 = typeof TextEncoder === "function" ? new TextEncoder().encode(name).length : name.length;
+    if (bytes2 > 255) return t("\u540D\u79F0\u8D85\u8FC7 255 \u5B57\u8282\u4E0A\u9650\u3002");
     return "";
   }
   function renameSelectionRange(name, type = "file") {
@@ -13671,10 +13692,10 @@
     return trimmed.slice(0, idx);
   }
   function arrayBufferToBase64(buffer) {
-    const bytes = new Uint8Array(buffer);
+    const bytes2 = new Uint8Array(buffer);
     const chunk = 32768;
     let binary = "";
-    for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    for (let i = 0; i < bytes2.length; i += chunk) binary += String.fromCharCode.apply(null, bytes2.subarray(i, i + chunk));
     return btoa(binary);
   }
   function errorText3(error) {
@@ -13942,7 +13963,7 @@
           const localReady = transfer.direction === "download" && transfer.state === "done" && Boolean(raw.localPath);
           const done = transfer.state === "done";
           const finished = done && raw.finishedAt ? new Date(raw.finishedAt) : null;
-          const rate = transferSpeedText(raw) + " \xB7 " + transferEtaText(raw) + (raw.requestWindow && transfer.state === "running" ? " \xB7 " + t("\u5E76\u53D1\u7A97\u53E3\uFF1A{0}", raw.requestWindow) : "");
+          const rate2 = transferSpeedText(raw) + " \xB7 " + transferEtaText(raw) + (raw.requestWindow && transfer.state === "running" ? " \xB7 " + t("\u5E76\u53D1\u7A97\u53E3\uFF1A{0}", raw.requestWindow) : "");
           return h(
             "tr",
             { key: transfer.id, className: "xd-transfer-row xd-transfer-" + transfer.state, "data-transfer-id": transfer.id, "data-transfer-status": transfer.state, "data-transfer-direction": transfer.direction, "data-transfer-session": transfer.sessionId || "", "data-connected": disconnected ? "false" : "true" },
@@ -13973,8 +13994,8 @@
                 transfer.total || transfer.transferred ? h("span", null, formatBytes(transfer.transferred) + (transfer.total && (!done || transfer.total !== transfer.transferred) ? " / " + formatBytes(transfer.total) : "")) : null,
                 transfer.state === "running" || done ? h(
                   "span",
-                  { className: "xd-transfer-rate", "data-bytes-per-second": raw.bytesPerSecond ?? "", "data-eta-seconds": raw.etaSeconds ?? "", title: rate },
-                  finished && Number.isFinite(finished.getTime()) ? h("time", { dateTime: raw.finishedAt, title: finished.toLocaleString(getLanguage()) + " \xB7 " + rate }, finished.toLocaleTimeString(getLanguage(), { hour: "2-digit", minute: "2-digit" })) : rate
+                  { className: "xd-transfer-rate", "data-bytes-per-second": raw.bytesPerSecond ?? "", "data-eta-seconds": raw.etaSeconds ?? "", title: rate2 },
+                  finished && Number.isFinite(finished.getTime()) ? h("time", { dateTime: raw.finishedAt, title: finished.toLocaleString(getLanguage()) + " \xB7 " + rate2 }, finished.toLocaleTimeString(getLanguage(), { hour: "2-digit", minute: "2-digit" })) : rate2
                 ) : null
               ),
               raw.skippedCount ? h("div", { className: "xd-transfer-skipped" }, t("\u8DF3\u8FC7 {0} \u4E2A\u540C\u540D\u6587\u4EF6\uFF08\u4FDD\u7559\u65E7\u7248\uFF09", raw.skippedCount)) : null,
@@ -14552,6 +14573,41 @@
       children
     );
   }
+  var snapshots = /* @__PURE__ */ new WeakMap();
+  var bytes = (n) => Number.isFinite(n) && n >= 0 ? formatBytes(Math.round(n)) : "\u2014";
+  var rate = (n) => Number.isFinite(n) && n >= 0 ? bytes(n) + "/s" : "\u2014";
+  var usage = (item) => bytes(item?.usedBytes) + " / " + bytes(item?.totalBytes);
+  function sampleInfo(h, sample2, stale) {
+    const date = new Date(sample2.sampledAt);
+    const time = Number.isFinite(date.getTime()) ? date.toLocaleString() : "\u2014";
+    const { memory, swap, disk, loadavg, topMemory, network } = sample2;
+    const missing = [sample2.cpuPercent, memory?.percent, swap?.totalBytes, disk?.totalBytes, sample2.uptimeSeconds, network?.rxBytes, ...loadavg || []].some((v) => v == null) || !topMemory;
+    const row = (name, value) => h("div", null, h("dt", null, name), h("dd", null, value));
+    return h(
+      "div",
+      { className: "xd-sample" },
+      h("div", { className: "xd-sample-at", "data-stale": stale }, stale ? t("\u4E0A\u6B21\u6709\u6548\u91C7\u6837 \xB7 {0} \xB7 \u975E\u5B9E\u65F6", time) : t("Linux \u91C7\u6837 \xB7 {0}", time)),
+      h(
+        "dl",
+        null,
+        row(t("\u903B\u8F91\u6838\u6570 / \u8FD0\u884C\u65F6\u95F4"), (sample2.cpuCount ?? "\u2014") + " / " + formatDuration(sample2.uptimeSeconds)),
+        row(t("\u8D1F\u8F7D\uFF081 / 5 / 15 \u5206\u949F\uFF09"), (loadavg || []).map((n) => n ?? "\u2014").join(" \xB7 ") || "\u2014"),
+        row(t("\u5DF2\u7528 / \u603B\u5185\u5B58"), usage(memory)),
+        row("Swap", swap?.totalBytes === 0 ? t("\u672A\u914D\u7F6E\u4EA4\u6362\u7A7A\u95F4") : usage(swap)),
+        row(t("\u6839\u5206\u533A /"), usage(disk) + (disk?.percent == null ? "" : " \xB7 " + disk.percent + "%")),
+        row(t("\u5757\u8BBE\u5907\u8BFB / \u5199"), rate(disk?.readBps) + " \xB7 " + rate(disk?.writeBps)),
+        row(t("\u91C7\u6837\u8017\u65F6\uFF08\u542B\u8FDC\u7AEF\u6267\u884C\uFF09"), sample2.latencyMs == null ? "\u2014" : sample2.latencyMs + " ms")
+      ),
+      h(
+        "details",
+        null,
+        h("summary", null, t("\u5185\u5B58\u5360\u7528\u524D\u4E94 \xB7 RSS")),
+        topMemory?.length ? h("dl", null, topMemory.map((p) => h("div", { key: p.pid }, h("dt", null, p.pid + " \xB7 " + p.name), h("dd", null, bytes(p.rssBytes))))) : t("\u65E0\u6CD5\u8BFB\u53D6\u8FDB\u7A0B\uFF0C\u8BF7\u68C0\u67E5 ps \u548C awk \u662F\u5426\u53EF\u7528\u3002")
+      ),
+      missing && h("div", null, t("\u90E8\u5206\u6307\u6807\u4E0D\u53EF\u7528\uFF0C\u8BF7\u68C0\u67E5\u8BFB\u53D6\u6743\u9650\u548C\u7CFB\u7EDF\u5DE5\u5177\u3002")),
+      (network?.rxBps == null || disk?.readBps == null) && h("div", null, t("\u901F\u7387\u9700\u4E24\u6B21\u53EF\u6BD4\u8F83\u7684\u8BFB\u6570\uFF1B\u7F3A\u5931\u65F6\u663E\u793A \u2014\u3002"))
+    );
+  }
   function MonitorPanel({ h, R, api, activeSession, settings, onStatus, onJump, compact = false }) {
     const [trigger, setTrigger] = R.useState(null);
     const [result, setResult] = R.useState(null);
@@ -14559,6 +14615,8 @@
     const hostId = activeSession?.hostId;
     const connected = activeSession?.status === "connected" && Boolean(sessionId);
     const disabled = connected && activeSession.execEnabled !== true;
+    const tabCache = activeSession?.screenCache;
+    const [anchor] = R.useState({ current: null });
     const interval = Number(settings["monitor.refreshMs"]) || 2e3;
     R.useEffect(() => {
       setResult(null);
@@ -14572,63 +14630,102 @@
       const controller = new AbortController();
       const { signal } = controller;
       let timer;
-      let cpuTrace2 = [];
-      let memTrace2 = [];
+      let busy = false, stopped = false, paused = false;
+      let visible = !anchor.current || typeof IntersectionObserver === "undefined";
+      let cpuTrace2 = [], memTrace2 = [];
+      const syncVisibility = () => {
+        const hidden = document.hidden || !visible;
+        if (signal.aborted || paused === hidden) return;
+        paused = hidden;
+        if (!paused) {
+          tick();
+          return;
+        }
+        clearTimeout(timer);
+        cpuTrace2 = [];
+        memTrace2 = [];
+        setResult((last) => last?.sample ? { ...last, stale: true } : last);
+      };
       const tick = async () => {
-        if (signal.aborted) return;
-        if (document.hidden) {
-          cpuTrace2 = [];
-          memTrace2 = [];
-        } else {
-          try {
-            const res = await api("/monitor/sample?sessionId=" + encodeURIComponent(sessionId), { signal });
-            if (signal.aborted) return;
-            const sample3 = res.sample || res;
-            const active = sample3.available !== false;
-            cpuTrace2 = appendReading(cpuTrace2, active ? sample3.cpuPercent : null);
-            memTrace2 = appendReading(memTrace2, active && sample3.memory?.totalBytes !== 0 ? sample3.memory?.percent : null);
-            setResult({ sessionId, hostId, sample: sample3, cpuTrace: cpuTrace2, memTrace: memTrace2 });
-            const host3 = sample3.hostname || activeSession.title || "";
-            onStatus?.({ active, get label() {
-              return active ? t("\u76D1\u63A7\u91C7\u6837\u4E2D \xB7 {0}", host3) : t("\u76D1\u63A7\u6570\u636E\u4E0D\u53EF\u7528");
-            } });
-          } catch (err) {
-            if (signal.aborted) return;
-            const error2 = err?.message || String(err);
-            const rawMessage = err?.rawMessage;
+        if (signal.aborted || stopped || busy || paused) return;
+        busy = true;
+        const started = Date.now();
+        try {
+          const res = await api("/monitor/sample?sessionId=" + encodeURIComponent(sessionId), { signal });
+          if (signal.aborted || paused) return;
+          const sample3 = res.sample || res;
+          const active = sample3.available === true;
+          if (active) {
+            cpuTrace2 = appendReading(cpuTrace2, sample3.cpuPercent);
+            memTrace2 = appendReading(memTrace2, sample3.memory?.percent);
+            const entry = { sessionId, hostId, sample: sample3, cpuTrace: cpuTrace2, memTrace: memTrace2 };
+            if (tabCache) snapshots.set(tabCache, entry);
+            setResult(entry);
+          } else {
             cpuTrace2 = [];
             memTrace2 = [];
-            setResult({ sessionId, hostId, rawMessage, error: error2, code: err?.code });
-            onStatus?.({ active: false, get label() {
-              return rawMessage ? hostMessage(rawMessage) : error2;
-            } });
-            if (err?.code === "EXEC_DISABLED" || err?.code === "NOT_CONNECTED") return;
+            stopped = sample3.retry === false;
+            setResult({ sessionId, hostId, failed: true, rawMessage: sample3.reason });
+          }
+          const host3 = sample3.hostname || activeSession.title || "";
+          onStatus?.({ active, get label() {
+            return active ? t("\u76D1\u63A7\u91C7\u6837\u4E2D \xB7 {0}", host3) : t("\u76D1\u63A7\u6570\u636E\u4E0D\u53EF\u7528");
+          } });
+        } catch (err) {
+          if (signal.aborted || paused) return;
+          cpuTrace2 = [];
+          memTrace2 = [];
+          const error2 = err?.message || String(err), rawMessage = err?.rawMessage;
+          setResult({ sessionId, hostId, failed: true, rawMessage, error: error2, code: err?.code });
+          onStatus?.({ active: false, get label() {
+            return rawMessage ? hostMessage(rawMessage) : error2;
+          } });
+          stopped = err?.code === "EXEC_DISABLED" || err?.code === "NOT_CONNECTED";
+        } finally {
+          busy = false;
+          if (!signal.aborted && !stopped && !paused) {
+            const elapsed = Date.now() - started;
+            timer = setTimeout(tick, elapsed >= 0 && elapsed < interval ? interval - elapsed : interval);
           }
         }
-        if (!signal.aborted) timer = setTimeout(tick, interval);
       };
+      document.addEventListener?.("visibilitychange", syncVisibility);
+      let observer;
+      if (!visible) {
+        observer = new IntersectionObserver((entries) => {
+          visible = entries.at(-1).isIntersecting;
+          syncVisibility();
+        });
+        observer.observe(anchor.current);
+      }
+      syncVisibility();
       tick();
       return () => {
+        document.removeEventListener?.("visibilitychange", syncVisibility);
+        observer?.disconnect();
         clearTimeout(timer);
         controller.abort();
       };
-    }, [api, activeSession?.status, connected, disabled, sessionId, hostId, interval]);
-    const current = connected && result?.sessionId === sessionId && result.hostId === hostId ? result : null;
+    }, [api, activeSession?.status, connected, disabled, sessionId, hostId, tabCache, interval]);
+    const matches2 = (entry) => sessionId && entry?.sessionId === sessionId && entry.hostId === hostId;
+    const current = matches2(result) ? result : null;
+    const saved = snapshots.get(tabCache);
     const blocked = disabled || current?.code === "EXEC_DISABLED";
-    const sample2 = current?.sample;
-    const error = sample2?.available === false ? sample2.reason ? hostMessage(sample2.reason) : t("\u8FDC\u7AEF\u6682\u4E0D\u63D0\u4F9B\u9065\u6D4B") : current?.rawMessage ? hostMessage(current.rawMessage) : current?.error;
-    const available = connected && !blocked && sample2 && sample2.available !== false;
-    const cpuTrace = current?.cpuTrace || [];
-    const memTrace = current?.memTrace || [];
+    const snapshot3 = !blocked && (current?.sample ? current : matches2(saved) ? saved : null);
+    const sample2 = snapshot3?.sample;
+    const error = current?.failed && (current.rawMessage ? hostMessage(current.rawMessage) : current.error || t("\u8FDC\u7AEF\u6682\u4E0D\u63D0\u4F9B\u9065\u6D4B"));
+    const available = Boolean(connected && sample2 && current?.sample && !current.stale);
+    const stale = Boolean(sample2 && !available);
+    const cpuTrace = snapshot3?.cpuTrace || [], memTrace = snapshot3?.memTrace || [];
     const cpu = cpuTrace.at(-1)?.toFixed(1) ?? "\u2014";
     const mem = memTrace.at(-1)?.toFixed(1) ?? "\u2014";
-    const rate = (n) => available && Number.isFinite(n) && n >= 0 ? formatBytes(n) + "/s" : "\u2014";
     const down = "\u2193 " + rate(sample2?.network?.rxBps);
     const up = "\u2191 " + rate(sample2?.network?.txBps);
     const ips = Array.isArray(sample2?.ips) ? sample2.ips.filter(Boolean).join(", ") : "";
     const host2 = sample2?.hostname || activeSession?.title || t("\u8FDC\u7AEF\u4E3B\u673A");
-    const identity = error ? t("\u76D1\u63A7\u5F02\u5E38\uFF1A{0}", error) : !activeSession ? t("\u5C1A\u672A\u8FDE\u63A5 \xB7 \u65E0\u4F1A\u8BDD\u76D1\u63A7") : connected ? host2 + " \xB7 " + (ips || t("IP \u83B7\u53D6\u4E2D\u2026")) : [host2, [activeSession.username, activeSession.address].filter(Boolean).join("@")].filter(Boolean).join(" \xB7 ");
-    const label4 = available ? t("\u5F53\u524D\u4F1A\u8BDD\u76D1\u63A7 CPU {0}%\uFF0C\u5185\u5B58 {1}%\uFF0C\u7F51\u7EDC {2}", cpu, mem, down + " " + up) : blocked ? t("\u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED\uFF0C\u76D1\u63A7\u5DF2\u505C\u7528") : error ? t("\u76D1\u63A7\u6682\u4E0D\u53EF\u7528") : connected ? t("\u6B63\u5728\u91C7\u6837\u2026") : t("\u76D1\u63A7\u672A\u8FDE\u63A5\uFF0C\u65E0\u9065\u6D4B\u6570\u636E");
+    const identity = activeSession ? host2 + " \xB7 " + (ips || activeSession.address || t("IP \u4E0D\u53EF\u7528")) : t("\u5C1A\u672A\u8FDE\u63A5 \xB7 \u65E0\u4F1A\u8BDD\u76D1\u63A7");
+    const pct = (value) => value === "\u2014" ? value : value + "%";
+    const label4 = available ? t("\u5F53\u524D\u4F1A\u8BDD\u76D1\u63A7 CPU {0}\uFF0C\u5185\u5B58 {1}\uFF0C\u7F51\u7EDC {2}", pct(cpu), pct(mem), down + " " + up) : blocked ? t("\u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED\uFF0C\u76D1\u63A7\u5DF2\u505C\u7528") : !connected && stale ? t("\u5DF2\u65AD\u5F00 \xB7 \u975E\u5B9E\u65F6") : error ? t("\u76D1\u63A7\u6682\u4E0D\u53EF\u7528") : current?.stale ? t("\u76D1\u63A7\u5DF2\u6682\u505C") : connected ? t("\u6B63\u5728\u91C7\u6837\u2026") : t("\u76D1\u63A7\u672A\u8FDE\u63A5\uFF0C\u65E0\u9065\u6D4B\u6570\u636E");
     const open = Boolean(trigger);
     const jump = (tool) => {
       setTrigger(null);
@@ -14637,7 +14734,7 @@
     };
     return h(
       "div",
-      { className: "xd-monitor-summary", "data-live": Boolean(available), "data-compact": compact },
+      { ref: anchor, className: "xd-monitor-summary", "data-live": Boolean(available), "data-compact": compact },
       h(
         "button",
         {
@@ -14647,7 +14744,7 @@
           "aria-label": label4,
           "aria-haspopup": "dialog",
           "aria-expanded": open,
-          "data-error": Boolean(error && !blocked),
+          "data-error": Boolean((error || stale) && !blocked),
           onClick: (e) => setTrigger(open ? null : e.currentTarget)
         },
         h(
@@ -14655,15 +14752,16 @@
           { width: 15, height: 15, viewBox: "0 0 20 20", fill: "none", "aria-hidden": true },
           h("path", { d: "M1 10h4l3-7 4 14 3-7h4", stroke: "currentColor", strokeWidth: 1.7, strokeLinejoin: "round", strokeLinecap: "round" })
         ),
-        available ? h("span", { className: "xd-monitor-cpu" }, "CPU ", h("b", null, cpu === "\u2014" ? cpu : cpu + "%")) : h("span", { className: "xd-monitor-state" }, blocked ? t("\u76D1\u63A7\u5DF2\u505C\u7528") : error ? t("\u76D1\u63A7\u6682\u4E0D\u53EF\u7528") : connected ? label4 : t("\u76D1\u63A7")),
+        available ? h("span", { className: "xd-monitor-cpu" }, "CPU ", h("b", null, cpu === "\u2014" ? cpu : cpu + "%")) : h("span", { className: "xd-monitor-state" }, blocked ? t("\u76D1\u63A7\u5DF2\u505C\u7528") : error || connected || stale ? label4 : t("\u76D1\u63A7")),
         available && h("span", { className: "xd-monitor-mem" }, t("\u5185\u5B58"), " ", h("b", null, mem === "\u2014" ? mem : mem + "%")),
         available && h("span", { className: "xd-monitor-rates" }, down, "  ", up)
       ),
       open && h(
         MonitorDetails,
         { h, R, trigger, setTrigger, label: label4 },
-        h("div", { className: "xd-monitor-id", title: identity, "data-error": !!error }, blocked ? host2 : identity),
-        blocked ? execDisabledNotice(h, t("\u76D1\u63A7")) : available ? h(
+        h("div", { className: "xd-monitor-id", title: identity }, blocked ? host2 : identity),
+        !blocked && error && h("div", { className: "xd-monitor-id", "data-error": true }, t("\u76D1\u63A7\u5F02\u5E38\uFF1A{0}", error)),
+        blocked ? execDisabledNotice(h, t("\u76D1\u63A7")) : sample2 ? h(
           "div",
           { className: "sd-metrics xd-metrics" },
           metric(h, "xd-cpu-metric", "CPU", cpuTrace, cpu),
@@ -14674,6 +14772,7 @@
             h("div", { className: "sd-metric-value xd-netvalue" }, h("span", null, down), h("span", null, up))
           )
         ) : connected && !error && h("div", null, label4),
+        sample2 && sampleInfo(h, sample2, stale),
         onJump && h(
           "div",
           { className: "xd-monitor-jumps", role: "group", "aria-label": t("\u4ECE\u76D1\u63A7\u8DF3\u8F6C\u5230\u5DE5\u5177\u9875") },
@@ -17132,7 +17231,7 @@
       });
     }
     const backups = status && Array.isArray(status.backups) ? status.backups : [];
-    const usage = status && status.usage || {};
+    const usage2 = status && status.usage || {};
     const capabilities = status && status.capabilities || {};
     const restoreInfo = status && status.restore || { supported: false, reason: "UNKNOWN" };
     const syncInfo = status && status.sync || {};
@@ -17149,12 +17248,12 @@
       children.push(h("div", { className: "xd-placeholder", key: "empty" }, loading ? t("\u6B63\u5728\u8BFB\u53D6\u5B58\u50A8\u72B6\u6001\u2026") : t("\u5C1A\u672A\u83B7\u53D6\u5230\u5B58\u50A8\u72B6\u6001")));
       return h("div", { className: "xd-tool xd-storage" }, children);
     }
-    const overQuota = usage.withinQuota === false;
+    const overQuota = usage2.withinQuota === false;
     children.push(h(
       "section",
       { className: "xd-result", key: "quota" },
       h("div", { className: "xd-result-head" }, h("strong", null, t("\u7528\u91CF\u4E0E\u914D\u989D")), h("span", { className: overQuota ? "sd-pill" : "xd-dim" }, overQuota ? t("\u8D85\u51FA\u914D\u989D") : t("\u914D\u989D\u5185"))),
-      h("div", { className: "xd-dim" }, t("\u5DF2\u8BA1\u91CF {0} \xB7 \u6570\u636E\u5E93 {1} \xB7 \u5F52\u6863 {2} \xB7 \u5907\u4EFD {3} \xB7 \u5360\u76D8 {4}", formatBytes2(usage.accountedBytes), formatBytes2(usage.dbFileBytes), formatBytes2(usage.archiveBytes), formatBytes2(usage.backupBytes), formatBytes2(usage.diskBytes))),
+      h("div", { className: "xd-dim" }, t("\u5DF2\u8BA1\u91CF {0} \xB7 \u6570\u636E\u5E93 {1} \xB7 \u5F52\u6863 {2} \xB7 \u5907\u4EFD {3} \xB7 \u5360\u76D8 {4}", formatBytes2(usage2.accountedBytes), formatBytes2(usage2.dbFileBytes), formatBytes2(usage2.archiveBytes), formatBytes2(usage2.backupBytes), formatBytes2(usage2.diskBytes))),
       h(
         "div",
         { className: "xd-toolbar" },
@@ -17182,7 +17281,7 @@
       "section",
       { className: "xd-result", key: "backups" },
       h("div", { className: "xd-result-head" }, h("strong", null, t("\u5907\u4EFD\u3001\u6821\u9A8C\u4E0E\u6062\u590D")), h("span", { className: "xd-dim" }, t("{0} \u4EFD\u5907\u4EFD", backups.length))),
-      h("div", { className: "xd-dim" }, local("\u5907\u4EFD\u6587\u4EF6\u5B9E\u9645\u5360\u76D8\uFF1A", "Backup files on disk: ") + formatBytes2(usage.backupFileBytes) + local("\u3002\u76F8\u540C\u4E1A\u52A1\u6570\u636E\u4ECD\u53EF\u80FD\u751F\u6210\u65B0\u5FEB\u7167\u3002", ". Unchanged data can still create a new snapshot.")),
+      h("div", { className: "xd-dim" }, local("\u5907\u4EFD\u6587\u4EF6\u5B9E\u9645\u5360\u76D8\uFF1A", "Backup files on disk: ") + formatBytes2(usage2.backupFileBytes) + local("\u3002\u76F8\u540C\u4E1A\u52A1\u6570\u636E\u4ECD\u53EF\u80FD\u751F\u6210\u65B0\u5FEB\u7167\u3002", ". Unchanged data can still create a new snapshot.")),
       backups.some((b) => b.registered === false) ? h("div", { className: "xd-hint" }, local(
         "\u672A\u767B\u8BB0\u6587\u4EF6\u4EC5\u6838\u9A8C\u7ED3\u6784\uFF0C\u6240\u793A\u4E3A\u6587\u4EF6\u4FEE\u6539\u65F6\u95F4\u3002\u6062\u590D\u65E7\u5E93\u540E\u65B0\u5EFA\u5907\u4EFD\u4F1A\u6539\u53D8\u6700\u65B0\u6062\u590D\u70B9\uFF0C\u8BF7\u6309\u5177\u4F53\u6587\u4EF6\u9009\u62E9\u3002",
         "Unregistered files show modification time and are only structurally checked. A backup after rollback changes the latest point. Select a specific file."
@@ -18255,7 +18354,7 @@
   var quiet_default = '/* Quiet Harbor. Keep the shell independent from the VT palette; no geometry transitions on the PTY. */\n.sd-root[data-theme] {\n  --qh-fast: 120ms; --qh-move: 160ms; --qh-ease: cubic-bezier(.2,0,0,1);\n  --qh-code: var(--dsh-font-family-code, "Cascadia Mono", Consolas, monospace);\n  color: var(--sd-text); background: var(--sd-bg); font-size: 13px;\n  font-family: var(--dsh-font-family-text, "Segoe UI Variable", "Microsoft YaHei UI", system-ui, sans-serif);\n  container: sd-workspace / inline-size;\n}\n.sd-root[data-theme=dark] {\n  --sd-bg: #0d1117; --sd-panel: #111720; --sd-panel2: #192431; --sd-border: #293441;\n  --sd-field: #0b121b; --sd-text: #e6edf3; --sd-muted: #9dacbf; --sd-accent: #50dfc0;\n  --sd-accent2: #79baff; --sd-danger: #ff8594; --sd-warn: #f0bb6c; --sd-focus: #7bdfda;\n  --sd-hover: #192635; --sd-selected: #163535; --qh-bar: #151c25; --qh-ok: #61daa3;\n}\n.sd-root[data-theme=light] {\n  --sd-bg: #f3f6f9; --sd-panel: #f8fafd; --sd-panel2: #edf2f7; --sd-border: #dce3eb;\n  --sd-text: #1a2a3a; --sd-muted: #536376; --sd-accent: #007c70; --sd-accent2: #2164ae;\n  --sd-hover: #edf2f7; --sd-selected: #d9f2ec; --qh-bar: #fff; --qh-ok: #138158;\n}\n.sd-root[data-theme]::before, .sd-root[data-theme]::after, .sd-root[data-theme] .sd-zone::before,\n.sd-root[data-theme] .sd-screen:not(.xd-term-screen)::before, .sd-root[data-theme] .sd-screen:not(.xd-term-screen)::after { content:none; animation:none; }\n.sd-root[data-theme] .sd-shell { padding:0; gap:0; }\n.sd-root[data-theme] .sd-dot, .sd-root[data-theme] .sd-state-dot { animation:none; box-shadow:none; }\n.sd-root[data-theme] .sd-dot.ok, .sd-root[data-theme] .sd-state-connected { background:var(--qh-ok); }\n.sd-root[data-theme] .sd-dot.warn { background:var(--sd-muted); }\n.sd-root[data-theme] :is(.sd-btn,.sd-iconbtn,.sd-input,.sd-tab,.sd-nav button) { border-radius:6px; transition:color var(--qh-fast), background-color var(--qh-fast), border-color var(--qh-fast); }\n/* Do not let browser button padding or host line-height push glyphs out of their boxes. */\n.sd-root[data-theme] .sd-iconbtn { flex:none; padding:0; margin:0; line-height:1; letter-spacing:0; place-content:center; }\n.sd-root[data-theme] :is(.sd-iconbtn,.sd-btn) > svg { display:block; flex:none; }\n.sd-root :where(.sd-btn) { justify-content:center; }\n.sd-root[data-theme] :is(.sd-dialog-head,.sd-modal-head) .sd-iconbtn { margin:0; }\n.sd-root[data-theme] :is(.sd-dialog-foot,.sd-modal-actions) > .sd-btn { min-height:32px; white-space:normal; line-height:1.35; }\n.sd-root[data-theme] :is(.sd-btn,.sd-iconbtn):is(:hover,:active):not(:disabled) { transform:none; box-shadow:none; }\n.sd-root[data-theme] .sd-btn:not(.primary,.danger,.sd-preset,.sd-tab-action,[aria-pressed=true]) { background:var(--sd-panel2); border-color:var(--sd-border); color:var(--sd-text); box-shadow:none; }\n.sd-root[data-theme] .sd-btn.primary:not(:disabled) { background:var(--sd-accent); color:#06261f; border-color:transparent; box-shadow:none; }\n.sd-root[data-theme=light] .sd-btn.primary:not(:disabled) { color:#fff; }\n.sd-root[data-theme] .sd-btn:not(.danger,.primary):hover:not(:disabled), .sd-root[data-theme] .sd-iconbtn:hover:not(:disabled) { background:var(--sd-hover); color:var(--sd-accent); }\n.sd-root[data-theme] .sd-input { background:var(--sd-field); color:var(--sd-text); font-size:13px; }\n/* Keep resizer hit areas at their original sizes, but paint them as fine rules. */\n.sd-root[data-theme] .qh-grid { background:var(--sd-panel); }\n.sd-root[data-theme] .sd-split.vertical::before { height:100%; width:1px; }\n.sd-root[data-theme] .sd-split.horizontal::before { width:100%; height:1px; }\n.sd-root[data-theme] .sd-split::before { opacity:1; background:var(--sd-border); }\n.sd-root[data-theme] .sd-split:is(:hover,:focus-visible,[data-dragging=true])::before { background:var(--sd-accent); }\n.sd-root[data-theme][data-grid=true] .sd-zone:not(.sd-drop-target), .sd-root[data-theme][data-grid=true] .sd-zone:not(.sd-drop-target):hover { border-color:transparent; background:var(--sd-panel); box-shadow:none; }\n.sd-root[data-theme] .sd-zone, .sd-root[data-theme] .sd-zone:has(> .sd-tools-body) { border-radius:0; backdrop-filter:none; animation:none; transition:none; }\n.sd-root[data-theme] .sd-zone .sd-zone-head { min-height:42px; padding:5px 12px; border-bottom:1px solid var(--sd-border); background:var(--qh-bar); color:var(--sd-text); }\n.sd-root[data-theme] .sd-zone-head .sd-zone-title { min-width:0; gap:8px; font:600 14px/1.4 system-ui,sans-serif; color:var(--sd-text); letter-spacing:0; }\n.sd-root[data-theme] .sd-zone-head .sd-zone-title > svg { color:var(--sd-accent); padding:0; width:17px; height:17px; background:none; filter:none; box-shadow:none; border-radius:0; }\n.sd-root .sd-subtitle { font:13px var(--qh-code); color:var(--sd-muted); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }\n.sd-root .sd-zone-title:has(.sd-subtitle) > span { flex-shrink:2; }\n.sd-root .sd-task-count.warn, .sd-root .sd-attention { color:var(--sd-warn); font-weight:bold; }\n.sd-root .sd-quick-head > .sd-quick-heading { flex:1 0 100%; }\n.sd-root .sd-quick-actions, .sd-root .sd-quick-heading { display:flex; align-items:center; justify-content:space-between; }\n.sd-root .sd-quick-actions { flex:none; gap:2px; }\n.sd-root[data-theme] .sd-tabs-list .sd-session-tab:hover { background:var(--sd-hover); }\n.sd-root[data-theme] .sd-tabs-list .sd-session-tab.sd-tab-selected { background:var(--sd-selected); border-color:transparent; box-shadow:none; }\n.sd-root .sd-tabs-list .sd-tab-close { color:var(--sd-muted); font-size:16px; }\n.sd-root .sd-quick-head input { height:32px; }\n.sd-root .sd-quick-help, .sd-root .sd-quick-label { font:12px/1.45 system-ui,sans-serif; color:var(--sd-muted); letter-spacing:0; }\n.sd-root .sd-quick-help { padding:3px; }\n.sd-root .sd-quick-label::after { background:var(--sd-border); }\n.sd-root[data-theme] .sd-quick-list .sd-row { border-radius:5px; box-shadow:none; border-color:transparent; background:none; }\n.sd-root[data-theme] .sd-quick-list .sd-row:is(:hover,[data-selected=true]) { background:var(--sd-hover); color:var(--sd-text); }\n.sd-root[data-theme] .sd-quick-list .sd-row .sd-row-main { font-size:13px; color:var(--sd-text); font-weight:500; }\n.sd-root[data-theme] .sd-quick-list .sd-row .sd-row-meta { font-size:11.5px; color:var(--sd-muted); }\n.sd-root .sd-quick-list .sd-row[data-online=true]::after { content:""; width:6px; height:6px; background:var(--qh-ok); border-radius:50%; position:absolute; right:7px; top:10px; }\n.sd-root[data-theme] .sd-foot { flex:none; min-height:31px; padding:4px 14px; border-top:1px solid var(--sd-border); color:var(--sd-muted); background:var(--qh-bar); font:12px/1.4 system-ui,sans-serif; }\n.sd-root .sd-statusline { min-width:0; max-width:100%; gap:12px; font-variant-numeric:tabular-nums; }\n.sd-root .sd-statusline bdi { max-width:38ch; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font:12px var(--qh-code); }\n.sd-root .sd-statusline button { appearance:none; cursor:pointer; background:none; border:0; color:inherit; padding:2px; font:inherit; overflow-wrap:anywhere; }\n.sd-root .sd-statusline button:hover { text-decoration:underline; color:var(--sd-accent); }\n.sd-root .sd-statusline .sd-task-alert { color:var(--sd-warn); }\n.sd-root[data-theme] :is(.sd-menu,.sd-tab-menu,.sd-layout-pop,.sd-key-help,.sd-toast,.xd-context-menu) { color:var(--sd-text); background:var(--sd-panel); border:1px solid var(--sd-border); border-radius:10px; box-shadow:0 12px 36px #0003; animation-duration:120ms; }\n.sd-root[data-theme] :is(.sd-dialog,.sd-modal) { color:var(--sd-text); background:var(--sd-panel); border:1px solid var(--sd-border); border-radius:12px; box-shadow:0 20px 65px #0004; animation:qh-pop 180ms var(--qh-ease); }\n.sd-root[data-theme] :is(.sd-dialog-head,.sd-modal-head,.sd-dialog-foot,.sd-modal-foot) { background:var(--qh-bar); }\n.sd-root[data-theme] :is(.sd-modal,.sd-dialog) :is(.sd-btn,.sd-input,.sd-setting-label) { font-size:13px; }\n.sd-root[data-theme] .sd-dialog .sd-btn.danger { color:var(--sd-danger); }\n.sd-root[data-theme] .sd-toast.error { border-color:var(--sd-danger); }\n.sd-root[data-theme] .sd-pane[data-focused=true] { box-shadow:inset 0 0 0 1px var(--sd-accent); }\n.sd-root[data-theme] .sd-pane { transition:box-shadow var(--qh-fast); }\n.sd-root .xd-storage .xd-toolbar { gap:8px; }\n.sd-root .xd-storage :is(.xd-storage-actions,.xd-toolbar label) { display:flex; align-items:center; flex-wrap:wrap; gap:6px; max-width:100%; }\n.sd-root .xd-storage .xd-toolbar :is(.sd-btn,.sd-input) { max-width:100%; min-height:34px; }\n.sd-root .xd-storage .xd-toolbar .sd-btn { white-space:normal; overflow-wrap:anywhere; }\n.sd-root .xd-storage .xd-toolbar input[type=checkbox] { margin:0; flex:none; }\n.sd-root .sd-tabs-list .sd-state-label.sd-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }\n.sd-root[data-theme] .sd-quick-list .sd-row[data-kind=host] > svg { flex:none; padding:0; width:15px; height:15px; color:var(--sd-muted); }\n.sd-root[data-theme] .sd-quick-list .sd-row[data-kind=host] > .sd-row-meta { padding-left:23px; }\n.sd-root[data-theme] .sd-pane { opacity:1; background:var(--qh-bar); }\n.sd-root[data-theme] .sd-pane .sd-pane-head { background:var(--qh-bar); color:var(--sd-muted); font-size:12px; min-height:26px; }\n.sd-root[data-theme] .sd-pane .sd-pane-head button { color:var(--sd-muted); }\n.sd-root[data-theme] .sd-pane[data-focused=true] .sd-pane-head { box-shadow:inset 3px 0 var(--sd-accent); }\n.sd-root[data-theme] .xd-term-lines { --xd-line-height:20px; font-size:14px; }\n.sd-root[data-theme=dark] .xd-term .sd-screen, .sd-root[data-theme] .xd-term-screen[data-follow-appearance=false] { background:#090f16; color:#dce6f1; padding:10px 12px; }\n.sd-root[data-theme] #sd-tool-pane { background:var(--sd-panel); }\n@keyframes qh-connect { to { transform:rotate(360deg); } }\n@keyframes qh-signal { from { box-shadow:0 0 0 0 var(--qh-ok); } to { box-shadow:0 0 0 7px transparent; } }\n@keyframes qh-pop { from { opacity:0; transform:translateY(5px) scale(.992); } }\n@keyframes qh-show { from { opacity:0; } }\n@media (prefers-reduced-motion:no-preference) {\n  .sd-root[data-reduce-motion=false] .sd-state-connecting { width:11px; height:11px; background:none; border:2px solid var(--sd-warn); border-left-color:transparent; animation:qh-connect .85s linear infinite; }\n  .sd-root[data-reduce-motion=false] .sd-state-connected { animation:qh-signal 320ms ease-out; }\n  .sd-root[data-reduce-motion=false] .sd-zone-tools { animation:qh-show 180ms ease-out; }\n}\n@media (prefers-reduced-motion:reduce) {\n  .sd-root[data-theme] *, .sd-root[data-theme] *::before, .sd-root[data-theme] *::after { animation:none !important; transition:none !important; }\n}\n\n/* The top strip owns the session list. It never wraps over the workspace. */\n.sd-root[data-theme] .sd-shell { overflow:hidden; min-width:0; }\n.sd-root[data-theme] .sd-top { flex:none; flex-wrap:nowrap; height:44px; min-height:44px; padding:0 10px; gap:8px; background:var(--qh-bar); border-bottom:1px solid var(--sd-border); }\n.sd-root[data-theme] .sd-brand { flex:none; gap:6px; padding-right:10px; }\n.sd-root[data-theme] .sd-brand .sd-mark { width:25px; height:25px; filter:none; transform:none; }\n.sd-root[data-theme] .sd-brand .sd-title { font-family:inherit; font-weight:650; font-size:14px; white-space:nowrap; letter-spacing:0; }\n.sd-root[data-theme] .sd-actions { margin-left:auto; flex:none; gap:2px; flex-wrap:nowrap; }\n.sd-root .sd-top .sd-iconbtn, .sd-root .sd-zone-actions .sd-iconbtn, .sd-root .qh-catalog .sd-iconbtn { width:28px; height:28px; cursor:pointer; }\n.sd-root .sd-top .sd-floating { width:min(500px,100%); max-height:calc(100vh - 64px); overflow:auto; }\n.sd-root .sd-top .sd-floating:has(.qh-more) { width:min(218px,100%); right:6px; }\n.sd-root .qh-more { display:grid; padding:5px; background:var(--qh-bar); border:1px solid var(--sd-border); border-radius:9px; box-shadow:0 10px 28px #0002; }\n.sd-root .qh-more .sd-btn { justify-content:flex-start; height:32px; padding-inline:10px; font:inherit; }\n.sd-root .qh-tabs { min-width:0; flex:1; display:flex; gap:5px; align-items:center; }\n.sd-root .qh-tabs .sd-tabs-list { flex:0 1 auto; width:auto; min-width:0; max-height:none; height:42px; position:relative; display:flex; align-items:center; flex-direction:row; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; gap:3px; padding:0; }\n.sd-root[data-theme] .qh-tabs .sd-session-tab { flex:none; min-height:32px; height:32px; width:auto; min-width:92px; max-width:min(214px, 100%); border:0; padding:0 4px 0 10px; gap:1px; border-radius:6px; transition:background var(--qh-fast); }\n.sd-root[data-theme] .qh-tabs .sd-session-tab-main { font:500 13px/1.4 system-ui,sans-serif; min-width:0; height:28px; padding:0; gap:7px; }\n.sd-root .qh-tabs .sd-tab-selected::after { content:""; position:absolute; inset:auto 8px -4px; height:2px; background:var(--sd-accent); }\n.sd-root .qh-tabs .sd-session-tab.sd-drop-before { box-shadow:inset 2px 0 var(--sd-accent); }\n.sd-root .qh-tabs .sd-session-tab.sd-drop-after { box-shadow:inset -2px 0 var(--sd-accent); }\n.sd-root .qh-tabs .sd-session-tab .sd-iconbtn { width:24px; height:24px; }\n.sd-root .qh-tabs .sd-tabs-blank { flex:1 0 18px; height:32px; min-height:0; }\n.sd-root[data-theme] .qh-tabs .sd-state-disconnected { background:transparent; border:1px solid var(--sd-muted); }\n.sd-root .qh-tabs .sd-state-failed { border-radius:2px; transform:rotate(45deg); background:var(--sd-danger); }\n\n/* Grid tracks and breakpoints use the measured plugin width, not the browser width. */\n.sd-root[data-theme] .qh-grid { position:relative; min-height:0; flex:1 1 0; grid-template-rows:minmax(0,1fr); gap:0; isolation:isolate; }\n.sd-root .qh-grid [hidden]:is(.qh-catalog,.qh-terminal) { display:none; }\n.sd-root .qh-grid .sd-split.vertical { width:6px; min-width:0; height:100%; }\n.sd-root .qh-grid .sd-split.horizontal { min-height:0; height:6px; }\n.sd-root .qh-grid .sd-split { touch-action:none; }\n.sd-root .qh-main, .sd-root .qh-terminal { display:grid; min-height:0; min-width:0; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); }\n.sd-root[data-theme] .qh-grid .sd-zone { min-width:0; min-height:0; border:0; box-shadow:none; }\n.sd-root[data-theme] .qh-grid .sd-zone-head { min-height:38px; height:38px; padding:4px 9px; }\n.sd-root[data-theme] .qh-grid .sd-zone-title { font-size:13px; gap:8px; }\n.sd-root .qh-grid .sd-zone-actions { display:flex; flex:none; gap:2px; align-items:center; }\n.sd-root .qh-grid .sd-zone-title > span, .sd-root .qh-grid .sd-zone-title > bdi { min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; }\n.sd-root .qh-grid .sd-zone-title > bdi { font-size:12px; }\n.sd-root .qh-grid .sd-zone-tools > .sd-tools-body, .sd-root .qh-grid #sd-tool-pane { padding:0; min-width:0; min-height:0; flex:1; display:flex; flex-direction:column; overflow:hidden; }\n.sd-root[data-theme] .qh-grid .sd-pane.sd-pane-single { box-shadow:none; border:0; }\n.sd-root .qh-catalog { min-width:0; min-height:0; display:flex; flex-direction:column; overflow:auto; background:var(--sd-panel); }\n.sd-root .qh-catalog[data-drawer=true] { position:absolute; inset:0 auto 0 0; width:min(276px,90%); z-index:6; border-right:1px solid var(--sd-border); }\n.sd-root .qh-scrim { position:absolute; z-index:5; inset:0; background:#02081070; border:none; }\n.sd-root .qh-catalog .sd-quick { padding:0 8px; flex:1; display:flex; flex-direction:column; min-height:235px; }\n.sd-root .qh-catalog .sd-quick-head { display:flex; flex-wrap:wrap; flex:none; padding:0; gap:3px; }\n.sd-root .qh-catalog .sd-quick-heading { min-height:38px; padding:0 2px 0 6px; font-size:13px; gap:3px; }\n.sd-root .qh-catalog .sd-quick-heading strong { flex:1; }\n.sd-root .qh-catalog .sd-new-host { color:var(--sd-accent); }\n.sd-root .qh-catalog .sd-quick-list { flex:1; overflow:auto; min-height:52px; }\n.sd-root .qh-catalog .sd-quick-list .sd-row[data-current=true] { background:var(--sd-selected); }\n.sd-root .qh-catalog .sd-quick-list .sd-row[data-current=true] .sd-row-main { color:var(--sd-accent); }\n.sd-root .qh-catalog .sd-quick-label { margin-top:8px; padding-inline:5px; }\n.sd-root .qh-mark, .sd-root .qh-servers-foot { display:flex; align-items:center; gap:4px; flex-wrap:wrap; padding:6px 0; border-top:1px solid var(--sd-border); }\n.sd-root .qh-mark .sd-input { flex:1; width:0; min-width:0; padding:3px 6px; font-size:12px; height:28px; }\n.sd-root .qh-mark [aria-pressed=true] svg { fill:var(--sd-warn); color:var(--sd-warn); }\n.sd-root .qh-servers-foot { justify-content:space-between; }\n.sd-root .qh-servers-foot .sd-btn { font-size:12px; color:var(--sd-muted); padding:4px; min-height:28px; }\n.sd-root .qh-env { margin-inline:5px; color:var(--sd-accent); font:500 11px/18px system-ui,sans-serif; border:1px solid currentColor; padding:0 4px; border-radius:4px; white-space:nowrap; }\n.sd-root .qh-env[data-env=prod] { color:var(--sd-danger); }\n.sd-root .qh-env[data-env=test] { color:var(--sd-warn); }\n\n.sd-root .qh-rail { display:flex; flex-direction:column; padding:4px 0; gap:4px; align-items:center; min-height:0; overflow:auto; border-left:1px solid var(--sd-border); background:var(--qh-bar); }\n.sd-root .qh-tool { flex:none; width:32px; height:34px; display:grid; place-items:center; padding:0; cursor:pointer; color:var(--sd-muted); border:0; position:relative; border-radius:6px; background:none; transition:background var(--qh-fast),color var(--qh-fast); }\n.sd-root .qh-tool:hover { color:var(--sd-text); background:var(--sd-hover); }\n.sd-root .qh-tool[aria-pressed=true] { background:var(--sd-selected); color:var(--sd-accent); }\n.sd-root .qh-tool .sd-action-icon { width:18px; height:18px; }\n.sd-root .qh-tool b { position:absolute; right:-2px; top:-1px; border-radius:8px; padding:0 4px; font-size:10px; background:var(--sd-warn); color:var(--sd-bg); }\n.sd-root .sd-shell > .qh-rail { flex-direction:row; width:100%; flex:none; padding:3px 5px; border:0; border-top:1px solid var(--sd-border); }\n.sd-root .sd-shell > .qh-rail .qh-tool { flex:1; min-width:44px; height:42px; font-size:11px; }\n.sd-root[data-theme] .sd-foot { flex:none; height:27px; min-height:27px; padding:2px 10px; display:flex; align-items:center; justify-content:flex-start; flex-wrap:nowrap; gap:12px; font-size:12px; }\n.sd-root .sd-foot .sd-statusline { display:flex; flex-wrap:nowrap; min-width:0; white-space:nowrap; gap:8px; }\n.sd-root .sd-foot .sd-statusline:last-child { margin-left:auto; }\n.sd-root .sd-foot .sd-statusline :is(span,button) { min-width:0; overflow:hidden; text-overflow:ellipsis; }\n@container sd-workspace (max-width: 860px) {\n  .sd-root[data-theme] .sd-top { gap:4px; padding-inline:5px; }\n  .sd-root .sd-top:has(.qh-tabs) .sd-title { display:none; }\n  .sd-root[data-theme] .sd-top:has(.qh-tabs) .sd-brand { padding:0; }\n  .sd-root .sd-foot .sd-statusline:first-child > span:nth-child(3) { display:none; }\n}\n@container sd-workspace (max-width: 520px) {\n  .sd-root .sd-top:has(.qh-tabs) .sd-brand, .sd-root .qh-home, .sd-root .sd-foot .sd-statusline:first-child > span:nth-child(2) { display:none; }\n  .sd-root .qh-tabs .sd-tabs-blank { display:none; }\n  .sd-root .sd-top .qh-tabs .sd-session-tab { min-width:0; width:100%; }\n  .sd-root .sd-shell > .qh-rail .qh-tool { min-width:40px; font-size:10px; }\n  .sd-root .qh-grid .sd-zone-title > svg { display:none; }\n}\n.sd-root[data-theme][data-grid=false] .qh-grid .sd-zone-head { border-bottom-color:transparent; }\n.sd-root[data-theme][data-grid=false] .qh-grid .sd-split:not(:hover,:focus-visible,[data-dragging=true])::before { opacity:0; }\n.sd-root[data-theme] .qh-grid .sd-pane[data-focused=true]:not(.sd-pane-single) { box-shadow:inset 0 0 0 1px var(--sd-accent); }\n.sd-root .qh-mark-host { flex:1 0 100%; width:0; color:var(--sd-muted); font-size:12px; padding:0 4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.sd-root .qh-mark { padding-block:8px 5px; }\n.sd-root .qh-grid .sd-command-input { text-overflow:ellipsis; }\n.sd-root .qh-tabs .sd-pill, .sd-root .qh-tabs .sd-pane-count { color:var(--sd-accent); border-color:var(--sd-border); background:var(--sd-hover); font-size:11px; }\n.sd-root .qh-catalog .sd-quick-list .sd-row[data-selected=true] { box-shadow:inset 2px 0 var(--sd-accent); }\n';
 
   // src/client/quiet-instruments.css
-  var quiet_instruments_default = '/* The status bar allocates a shrinking slot, never a second row. */\n.sd-root .xd-monitor-summary {\n  container: monitor-summary / inline-size; flex: 0 1 110px; min-width: 28px; max-width: 100%;\n}\n.sd-root:lang(en) .xd-monitor-summary { flex-basis: 150px; }\n.sd-root .xd-monitor-summary[data-live=true] { flex-basis: 390px; }\n.sd-root .xd-monitor-summary[data-compact=true] { flex-basis: 190px; }\n.sd-root[data-theme] .xd-monitor-trigger {\n  display: inline-flex; align-items: center; gap: 9px; max-width: 100%; height: 22px; margin: 0; padding: 0 6px;\n  border: 0; border-radius: 4px; background: transparent; color: var(--sd-muted); overflow: hidden;\n  font-size: 12px; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: middle;\n}\n.sd-root .xd-monitor-trigger svg { flex: none; }\n.sd-root .xd-monitor-summary[data-live=true] .xd-monitor-trigger svg { color: var(--sd-accent); }\n.sd-root .xd-monitor-trigger b { font-weight: 500; color: var(--sd-text); }\n.sd-root .xd-monitor-rates { white-space: pre; }\n.sd-root .xd-monitor-trigger span { overflow: hidden; text-overflow: ellipsis; }\n.sd-root[data-theme] .xd-monitor-trigger[data-error=true] { color: var(--sd-warn); }\n.sd-root[data-theme] .xd-monitor-trigger:is(:hover,[aria-expanded=true]) { color: var(--sd-accent); background: var(--sd-hover); }\n.sd-root[data-theme] .xd-monitor-trigger:focus-visible { outline-offset: -2px; }\n@container monitor-summary (max-width: 365px) { .sd-root .xd-monitor-rates { display: none; } }\n@container monitor-summary (max-width: 192px) { .sd-root .xd-monitor-mem { display: none; } }\n@container monitor-summary (max-width: 102px) { .sd-root .xd-monitor-trigger span { display: none; } }\n\n.sd-root[data-theme] .xd-monitor {\n  display: flex; flex-direction: column; gap: 10px; position: fixed; inset: auto; z-index: 90;\n  height: auto; margin: 0; padding: 10px 14px 12px; overflow: auto; overscroll-behavior: contain;\n  color: var(--sd-text); background: var(--sd-panel); border: 1px solid var(--sd-border); border-radius: 10px;\n  box-shadow: 0 10px 36px #0003; font-size: 13px; line-height: 1.5; text-align: start;\n}\n.sd-root .xd-monitor > * { flex: none; min-width: 0; }\n.sd-root .xd-monitor-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }\n.sd-root .xd-monitor .xd-placeholder { min-height: 0; padding: 0; text-align: start; align-items: start; }\n.sd-root[data-theme] .xd-monitor .xd-metrics {\n  height: auto; overflow: visible; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 10px;\n}\n.sd-root[data-theme] .xd-monitor .sd-metric {\n  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;\n  grid-template-rows: auto 48px; gap: 0 4px;\n  margin: 0; padding: 0; min-height: 0; overflow: hidden;\n  border: 0; background: none; box-shadow: none; border-radius: 0;\n  color: var(--sd-accent);\n}\n.sd-root .xd-monitor .sd-metric::before { display: none; }\n.sd-root[data-theme] .xd-monitor .xd-mem-metric { color: var(--sd-accent2); }\n.sd-root[data-theme] .xd-monitor .sd-metric-label {\n  margin: 0; color: var(--sd-muted); font-family: inherit; font-size: 12px; line-height: 16px; letter-spacing: 0;\n}\n.sd-root[data-theme] .xd-monitor .sd-metric .sd-metric-value {\n  font: 600 13px/16px Consolas, monospace; letter-spacing: 0; color: inherit;\n  text-align: end; text-shadow: none; font-variant-numeric: tabular-nums;\n}\n.sd-root[data-theme] .xd-monitor .sd-metric-value small {\n  color: inherit; margin: 0; font: inherit; opacity: 1;\n}\n.sd-root .xd-trace {\n  grid-column: 1 / -1; position: relative; align-self: stretch; margin: 3px;\n}\n.sd-root .xd-trace svg { position: absolute; inset: 0; width: 100%; height: 100%; }\n.sd-root .xd-trace span {\n  position: absolute; right: 0; width: 5px; height: 5px; border-radius: 50%;\n  background: currentColor; transform: translate(50%, -50%);\n}\n.sd-root[data-theme] .xd-monitor .xd-net-metric { display: block; grid-column: 1 / -1; }\n.sd-root[data-theme] .xd-monitor .xd-net-metric .xd-netvalue {\n  display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; white-space: nowrap;\n  color: var(--sd-text); font-size: 12px; font-weight: 400; line-height: 16px;\n}\n.sd-root .xd-netvalue span::first-letter { color: var(--sd-accent); }\n.sd-root .xd-netvalue span:first-child::first-letter { color: var(--sd-accent2); }\n.sd-root[data-theme] .xd-monitor .xd-monitor-id {\n  white-space: normal; overflow-wrap: anywhere; color: var(--sd-muted); font-size: 12px;\n}\n.sd-root[data-theme] .xd-monitor .xd-monitor-id[data-error=true] { color: var(--sd-warn); }\n.sd-root .xd-monitor .xd-monitor-jumps { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; margin: 0; padding-top: 10px; border-top: 1px solid var(--sd-border); }\n.sd-root[data-theme] .xd-monitor .xd-monitor-jumps .sd-btn.ghost { min-height: 28px; padding: 3px 10px; font-size: 12px; }\n\n/* Five actions must fit even when a split reaches its 120px minimum. */\n.sd-root .sd-pane { container: sd-pane / inline-size; }\n.sd-root .sd-pane-head-spacer { display: none; }\n.sd-root[data-theme] .sd-pane .sd-pane-head button {\n  font: 14px/1 "Segoe UI Symbol", sans-serif; letter-spacing: 0;\n}\n.sd-root[data-theme] :is(.sd-pane-head, .xd-monitor-jumps) button:focus-visible {\n  outline: 2px solid var(--sd-focus); outline-offset: -2px;\n}\n.sd-root .sd-pane-body > .xd-term { overflow: auto; }\n.sd-root .xd-term-status .sd-btn {\n  max-width: 100%; justify-content: center; white-space: normal; overflow-wrap: anywhere;\n}\n@container sd-pane (max-width: 200px) {\n  .sd-root .sd-pane-head { gap: 0; padding-inline: 3px 1px; }\n  .sd-root .sd-pane-drag-handle { width: 16px; }\n  .sd-root[data-theme] .sd-pane .sd-pane-head button { width: clamp(20px, 14cqi, 26px); }\n  .sd-root .xd-term-status .sd-btn { padding-inline: 4px; }\n}\n\n/* Comparison mode is two independent sessions, not two panes of a single session. */\n.sd-root .xd-compare-identity { display: none; }\n.sd-root .sd-split-pane .xd-compare-identity {\n  display: flex; align-items: center; flex: none; gap: 9px; min-width: 0; padding: 6px 10px;\n  font-size: 12px; color: var(--sd-muted); background: var(--sd-panel); border-bottom: 1px solid var(--sd-border);\n}\n.sd-root .sd-split-pane .xd-compare-identity > * {\n  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;\n}\n.sd-root .xd-compare-identity > span:first-child { flex: none; color: var(--sd-accent); }\n.sd-root .sd-split-pane + .sd-split-pane .xd-compare-identity > span:first-child { color: var(--sd-accent2); }\n.sd-root .xd-compare-identity strong { flex-shrink: 0; max-width: 49%; color: var(--sd-text); }\n.sd-root .xd-compare-identity > span:last-child { font: 11px/1.4 Consolas, monospace; }\n\n.sd-root[data-theme] .xd-term .xd-term-command {\n  display: flex; min-width: 0; margin: 7px 9px; padding: 3px 6px 3px 9px; gap: 6px;\n  border: 1px solid var(--sd-border); border-radius: 8px; background: var(--sd-field);\n  container: sd-command / inline-size;\n}\n.sd-root[data-theme] .xd-term .xd-term-command:focus-within { border-color: var(--sd-accent); }\n.sd-root[data-theme] .xd-term .xd-term-command .sd-command-prompt { color: var(--sd-accent); }\n.sd-root[data-theme] .xd-term .xd-term-command .sd-command-input {\n  min-width: 0; height: 30px; padding: 0 3px; background: transparent; color: var(--sd-text);\n  border: 0; box-shadow: none; outline: none; font-size: 13px;\n}\n.sd-root[data-theme] .xd-term .xd-term-command .sd-command-input::placeholder { color: var(--sd-muted); }\n.sd-root .xd-command-target {\n  max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;\n  color: var(--sd-muted); font-size: 12px;\n}\n.sd-root .sd-command-input:read-only + .xd-command-target { color: var(--sd-warn); }\n.sd-root .xd-command-short { display: none; }\n.sd-root[data-theme] .xd-term .xd-term-command .sd-btn {\n  flex: none; justify-content: center; min-height: 24px; padding: 0 8px; color: var(--sd-accent); font-weight: 500;\n  background: transparent; border: 0; border-left: 1px solid var(--sd-border); border-radius: 0; box-shadow: none;\n}\n.sd-root[data-theme] .xd-term .xd-term-command .sd-btn:disabled { color: var(--sd-muted); opacity: 1; }\n.sd-root[data-theme] .xd-term .xd-term-command .sd-btn:hover:not(:disabled) { color: var(--sd-text); background: var(--sd-panel2); }\n@container sd-command (max-width: 320px) {\n  .sd-root .xd-command-target > span:first-child { display: none; }\n  .sd-root .xd-command-short { display: inline; }\n  .sd-root[data-theme] .xd-term .xd-term-command .sd-command-prompt { display: none; }\n  .sd-root[data-theme] .xd-term .xd-term-command .sd-btn { padding-inline: 5px; }\n  .sd-root .xd-command-target { font-size: 11px; }\n}\n@container sd-pane (max-width: 200px) {\n  .sd-root[data-theme] .xd-term .xd-term-command {\n    display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0;\n    margin-inline: 4px; padding-inline: 4px;\n  }\n  .sd-root .xd-command-target { grid-column: 1 / -1; grid-row: 2; max-width: 100%; }\n  .sd-root .xd-term-command .sd-command-input { width: 100%; }\n}\n';
+  var quiet_instruments_default = '/* The status bar allocates a shrinking slot, never a second row. */\n.sd-root .xd-monitor-summary {\n  container: monitor-summary / inline-size; flex: 0 1 110px; min-width: 28px; max-width: 100%;\n}\n.sd-root:lang(en) .xd-monitor-summary { flex-basis: 150px; }\n.sd-root .xd-monitor-summary[data-live=true] { flex-basis: 390px; }\n.sd-root .xd-monitor-summary[data-compact=true] { flex-basis: 190px; }\n.sd-root[data-theme] .xd-monitor-trigger {\n  display: inline-flex; align-items: center; gap: 9px; max-width: 100%; height: 22px; margin: 0; padding: 0 6px;\n  border: 0; border-radius: 4px; background: transparent; color: var(--sd-muted); overflow: hidden;\n  font-size: 12px; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: middle;\n}\n.sd-root .xd-monitor-trigger svg { flex: none; }\n.sd-root .xd-monitor-summary[data-live=true] .xd-monitor-trigger svg { color: var(--sd-accent); }\n.sd-root .xd-monitor-trigger b { font-weight: 500; color: var(--sd-text); }\n.sd-root .xd-monitor-rates { white-space: pre; }\n.sd-root .xd-monitor-trigger span { overflow: hidden; text-overflow: ellipsis; }\n.sd-root[data-theme] .xd-monitor-trigger[data-error=true] { color: var(--sd-warn); }\n.sd-root[data-theme] .xd-monitor-trigger:is(:hover,[aria-expanded=true]) { color: var(--sd-accent); background: var(--sd-hover); }\n.sd-root[data-theme] .xd-monitor-trigger:focus-visible { outline-offset: -2px; }\n@container monitor-summary (max-width: 365px) { .sd-root .xd-monitor-rates { display: none; } }\n@container monitor-summary (max-width: 192px) { .sd-root .xd-monitor-mem { display: none; } }\n@container monitor-summary (max-width: 102px) { .sd-root .xd-monitor-trigger span { display: none; } }\n\n.sd-root[data-theme] .xd-monitor {\n  display: flex; flex-direction: column; gap: 10px; position: fixed; inset: auto; z-index: 90;\n  height: auto; margin: 0; padding: 10px 14px 12px; overflow: auto; overscroll-behavior: contain;\n  color: var(--sd-text); background: var(--sd-panel); border: 1px solid var(--sd-border); border-radius: 10px;\n  box-shadow: 0 10px 36px #0003; font-size: 13px; line-height: 1.5; text-align: start;\n}\n.sd-root .xd-monitor > * { flex: none; min-width: 0; }\n.sd-root .xd-monitor-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }\n.sd-root .xd-monitor .xd-placeholder { min-height: 0; padding: 0; text-align: start; align-items: start; }\n.sd-root[data-theme] .xd-monitor .xd-metrics {\n  height: auto; overflow: visible; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 10px;\n}\n.sd-root[data-theme] .xd-monitor .sd-metric {\n  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;\n  grid-template-rows: auto 48px; gap: 0 4px;\n  margin: 0; padding: 0; min-height: 0; overflow: hidden;\n  border: 0; background: none; box-shadow: none; border-radius: 0;\n  color: var(--sd-accent);\n}\n.sd-root .xd-monitor .sd-metric::before { display: none; }\n.sd-root[data-theme] .xd-monitor .xd-mem-metric { color: var(--sd-accent2); }\n.sd-root[data-theme] .xd-monitor .sd-metric-label {\n  margin: 0; color: var(--sd-muted); font-family: inherit; font-size: 12px; line-height: 16px; letter-spacing: 0;\n}\n.sd-root[data-theme] .xd-monitor .sd-metric .sd-metric-value {\n  font: 600 13px/16px Consolas, monospace; letter-spacing: 0; color: inherit;\n  text-align: end; text-shadow: none; font-variant-numeric: tabular-nums;\n}\n.sd-root[data-theme] .xd-monitor .sd-metric-value small {\n  color: inherit; margin: 0; font: inherit; opacity: 1;\n}\n.sd-root .xd-trace {\n  grid-column: 1 / -1; position: relative; align-self: stretch; margin: 3px;\n}\n.sd-root .xd-trace svg { position: absolute; inset: 0; width: 100%; height: 100%; }\n.sd-root .xd-trace span {\n  position: absolute; right: 0; width: 5px; height: 5px; border-radius: 50%;\n  background: currentColor; transform: translate(50%, -50%);\n}\n.sd-root[data-theme] .xd-monitor .xd-net-metric { display: block; grid-column: 1 / -1; }\n.sd-root[data-theme] .xd-monitor .xd-net-metric .xd-netvalue {\n  display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; white-space: nowrap;\n  color: var(--sd-text); font-size: 12px; font-weight: 400; line-height: 16px;\n}\n.sd-root .xd-netvalue span::first-letter { color: var(--sd-accent); }\n.sd-root .xd-netvalue span:first-child::first-letter { color: var(--sd-accent2); }\n.sd-root[data-theme] .xd-monitor .xd-monitor-id {\n  white-space: normal; overflow-wrap: anywhere; color: var(--sd-muted); font-size: 12px;\n}\n.sd-root[data-theme] .xd-monitor .xd-monitor-id[data-error=true] { color: var(--sd-warn); }\n.sd-root .xd-sample { color: var(--sd-muted); font-size: 12px; overflow-wrap: anywhere; }\n.sd-root .xd-sample-at[data-stale=true] { color: var(--sd-warn); font-weight: 600; }\n.sd-root .xd-sample dl { margin: 6px 0; }\n.sd-root .xd-sample dl div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 8px; padding-block: 1px; }\n.sd-root .xd-sample dd { margin: 0 0 0 auto; font-variant-numeric: tabular-nums; color: var(--sd-text); }\n.sd-root .xd-sample summary { color: var(--sd-accent); cursor: pointer; }\n.sd-root .xd-monitor .xd-monitor-jumps { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; margin: 0; padding-top: 10px; border-top: 1px solid var(--sd-border); }\n.sd-root[data-theme] .xd-monitor .xd-monitor-jumps .sd-btn.ghost { min-height: 28px; padding: 3px 10px; font-size: 12px; }\n\n/* Five actions must fit even when a split reaches its 120px minimum. */\n.sd-root .sd-pane { container: sd-pane / inline-size; }\n.sd-root .sd-pane-head-spacer { display: none; }\n.sd-root[data-theme] .sd-pane .sd-pane-head button {\n  font: 14px/1 "Segoe UI Symbol", sans-serif; letter-spacing: 0;\n}\n.sd-root[data-theme] :is(.sd-pane-head, .xd-monitor-jumps) button:focus-visible {\n  outline: 2px solid var(--sd-focus); outline-offset: -2px;\n}\n.sd-root .sd-pane-body > .xd-term { overflow: auto; }\n.sd-root .xd-term-status .sd-btn {\n  max-width: 100%; justify-content: center; white-space: normal; overflow-wrap: anywhere;\n}\n@container sd-pane (max-width: 200px) {\n  .sd-root .sd-pane-head { gap: 0; padding-inline: 3px 1px; }\n  .sd-root .sd-pane-drag-handle { width: 16px; }\n  .sd-root[data-theme] .sd-pane .sd-pane-head button { width: clamp(20px, 14cqi, 26px); }\n  .sd-root .xd-term-status .sd-btn { padding-inline: 4px; }\n}\n\n/* Comparison mode is two independent sessions, not two panes of a single session. */\n.sd-root .xd-compare-identity { display: none; }\n.sd-root .sd-split-pane .xd-compare-identity {\n  display: flex; align-items: center; flex: none; gap: 9px; min-width: 0; padding: 6px 10px;\n  font-size: 12px; color: var(--sd-muted); background: var(--sd-panel); border-bottom: 1px solid var(--sd-border);\n}\n.sd-root .sd-split-pane .xd-compare-identity > * {\n  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;\n}\n.sd-root .xd-compare-identity > span:first-child { flex: none; color: var(--sd-accent); }\n.sd-root .sd-split-pane + .sd-split-pane .xd-compare-identity > span:first-child { color: var(--sd-accent2); }\n.sd-root .xd-compare-identity strong { flex-shrink: 0; max-width: 49%; color: var(--sd-text); }\n.sd-root .xd-compare-identity > span:last-child { font: 11px/1.4 Consolas, monospace; }\n\n.sd-root[data-theme] .xd-term .xd-term-command {\n  display: flex; min-width: 0; margin: 7px 9px; padding: 3px 6px 3px 9px; gap: 6px;\n  border: 1px solid var(--sd-border); border-radius: 8px; background: var(--sd-field);\n  container: sd-command / inline-size;\n}\n.sd-root[data-theme] .xd-term .xd-term-command:focus-within { border-color: var(--sd-accent); }\n.sd-root[data-theme] .xd-term .xd-term-command .sd-command-prompt { color: var(--sd-accent); }\n.sd-root[data-theme] .xd-term .xd-term-command .sd-command-input {\n  min-width: 0; height: 30px; padding: 0 3px; background: transparent; color: var(--sd-text);\n  border: 0; box-shadow: none; outline: none; font-size: 13px;\n}\n.sd-root[data-theme] .xd-term .xd-term-command .sd-command-input::placeholder { color: var(--sd-muted); }\n.sd-root .xd-command-target {\n  max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;\n  color: var(--sd-muted); font-size: 12px;\n}\n.sd-root .sd-command-input:read-only + .xd-command-target { color: var(--sd-warn); }\n.sd-root .xd-command-short { display: none; }\n.sd-root[data-theme] .xd-term .xd-term-command .sd-btn {\n  flex: none; justify-content: center; min-height: 24px; padding: 0 8px; color: var(--sd-accent); font-weight: 500;\n  background: transparent; border: 0; border-left: 1px solid var(--sd-border); border-radius: 0; box-shadow: none;\n}\n.sd-root[data-theme] .xd-term .xd-term-command .sd-btn:disabled { color: var(--sd-muted); opacity: 1; }\n.sd-root[data-theme] .xd-term .xd-term-command .sd-btn:hover:not(:disabled) { color: var(--sd-text); background: var(--sd-panel2); }\n@container sd-command (max-width: 320px) {\n  .sd-root .xd-command-target > span:first-child { display: none; }\n  .sd-root .xd-command-short { display: inline; }\n  .sd-root[data-theme] .xd-term .xd-term-command .sd-command-prompt { display: none; }\n  .sd-root[data-theme] .xd-term .xd-term-command .sd-btn { padding-inline: 5px; }\n  .sd-root .xd-command-target { font-size: 11px; }\n}\n@container sd-pane (max-width: 200px) {\n  .sd-root[data-theme] .xd-term .xd-term-command {\n    display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0;\n    margin-inline: 4px; padding-inline: 4px;\n  }\n  .sd-root .xd-command-target { grid-column: 1 / -1; grid-row: 2; max-width: 100%; }\n  .sd-root .xd-term-command .sd-command-input { width: 100%; }\n}\n';
 
   // src/client/command-bar.css
   var command_bar_default = "/* The input and its destination always belong to the same pane. */\n.sd-root[data-theme] .xd-term .xd-term-command.xd-composer {\n  display:flex; flex-direction:column; align-items:stretch; gap:1px; flex:none; height:auto;\n  margin:5px 7px; padding:3px 6px; overflow:visible; --xd-line:var(--sd-border);\n}\n.sd-root .xd-compose-line, .sd-root .xd-compose-meta, .sd-root .xd-compose-menu { display:flex; align-items:center; gap:5px; min-width:0; }\n.sd-root .xd-compose-line .sd-command-input { flex:1 1 0%; width:0; min-width:0; }\n.sd-root[data-theme] .xd-term .xd-composer textarea.sd-command-input { height:5.6em; resize:vertical; min-height:2.8em; max-height:26vh; line-height:1.4; white-space:pre-wrap; text-overflow:clip; }\n.sd-root .xd-compose-meta { border-top:1px solid var(--xd-line); padding-top:2px; }\n.sd-root .xd-compose-meta .xd-command-target { flex:1; min-width:0; max-width:none; font-size:11px; padding-left:2px; white-space:normal; overflow-wrap:anywhere; line-height:1.35; }\n.sd-root .xd-compose-action { flex:none; display:inline-flex; align-items:center; justify-content:center; font:inherit; font-size:12px; line-height:20px; min-width:22px; padding:0 5px; border:0; border-radius:4px; background:none; color:var(--sd-muted); cursor:pointer; }\n.sd-root .xd-compose-action:hover:not(:disabled), .sd-root .xd-compose-action[aria-expanded=true], .sd-root .xd-compose-action[aria-pressed=true] { background:var(--sd-panel2); color:var(--sd-accent); }\n.sd-root .xd-compose-meta [aria-pressed=true] { color:var(--sd-warn); box-shadow:inset 0 0 0 1px currentColor; }\n.sd-root .xd-compose-action:disabled { opacity:.52; cursor:default; }\n.sd-root .xd-compose-menu { justify-content:flex-end; flex-wrap:wrap; }\n.sd-root .xd-input-preview { width:min(520px, 88vw); max-height:80vh; box-sizing:border-box; padding:18px; margin:auto; color:var(--sd-text); background:var(--sd-panel); border:1px solid var(--sd-border); border-radius:12px; box-shadow:0 18px 64px #0005; }\n.sd-root .xd-input-preview::backdrop { background:#07111c96; }\n.sd-root .xd-input-preview h3 { font-size:16px; margin:0; }\n.sd-root .xd-input-preview p { font-size:13px; color:var(--sd-accent); overflow-wrap:anywhere; }\n.sd-root .xd-input-preview p[role=status] { color:var(--sd-warn); }\n.sd-root .xd-input-preview pre { max-height:38vh; overflow:auto; padding:12px; border-radius:7px; background:var(--sd-field); white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.55 Consolas,monospace; }\n.sd-root .xd-input-preview footer { display:flex; justify-content:flex-end; gap:8px; }\n@container sd-command (max-width: 300px) {\n  .sd-root .xd-compose-meta { flex-wrap:wrap; justify-content:flex-end; gap:2px; }\n  .sd-root .xd-compose-meta .xd-command-target { flex:1 0 100%; }\n  .sd-root .xd-compose-line { gap:1px; }\n  .sd-root .xd-compose-action { padding:0 3px; }\n}\n";
@@ -18761,10 +18860,10 @@
   var phases = { queued: "\u7B49\u5F85\u8FDE\u63A5", connecting: "\u8FDE\u63A5\u4E2D", waiting: "\u7B49\u5F85\u6838\u5BF9", connected: "\u5DF2\u8FDE\u63A5", failed: "\u5931\u8D25", skipped: "\u5DF2\u8DF3\u8FC7" };
   function attemptId() {
     if (crypto.randomUUID) return crypto.randomUUID();
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    bytes[6] = bytes[6] & 15 | 64;
-    bytes[8] = bytes[8] & 63 | 128;
-    return Array.from(bytes, (byte, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + byte.toString(16).padStart(2, "0")).join("");
+    const bytes2 = crypto.getRandomValues(new Uint8Array(16));
+    bytes2[6] = bytes2[6] & 15 | 64;
+    bytes2[8] = bytes2[8] & 63 | 128;
+    return Array.from(bytes2, (byte, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + byte.toString(16).padStart(2, "0")).join("");
   }
   async function runConnectionBatch({ hosts, api, ask, validate, attach, progress, signal, uuid = attemptId }) {
     const post = (path, body) => api(path, { method: "POST", body });
@@ -19626,9 +19725,9 @@
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 3e4);
   }
-  function encode(bytes) {
+  function encode(bytes2) {
     let text = "";
-    for (let i = 0; i < bytes.length; i += 16384) text += String.fromCharCode(...bytes.subarray(i, i + 16384));
+    for (let i = 0; i < bytes2.length; i += 16384) text += String.fromCharCode(...bytes2.subarray(i, i + 16384));
     return btoa(text);
   }
   function detect(name) {
