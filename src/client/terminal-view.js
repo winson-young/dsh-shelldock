@@ -538,7 +538,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const port = activeSession?.port;
   const remote = port && Number(port) !== 22 && address
     ? (address.includes(':') && !address.startsWith('[') ? '[' + address + ']' : address) + ':' + port : address;
-  const endpoint = remote && activeSession.username ? activeSession.username + '@' + remote : remote;
+  const endpoint = activeSession?.quickTarget || (remote && activeSession.username ? activeSession.username + '@' + remote : remote);
   const identity = endpoint && endpoint !== name ? name + ' · ' + endpoint : name;
   const role = secondary ? 'secondary' : 'primary';
   const paneLabel = secondary ? t('对比终端') : t('分屏 {0}', paneNumber);
@@ -590,7 +590,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     mouse.menu,
     message && (hasScreen || retry || openFailed) ? h('div', { className: 'xd-term-status', role: 'status' },
       h('span', null, message),
-      retry && onReconnect && activeSession.hostId ? h('button', { type: 'button', className: 'sd-btn', onClick: () => onReconnect(activeSession) }, t("重新连接")) : null,
+      retry && onReconnect && (activeSession.hostId || activeSession.quickTarget) ? h('button', { type: 'button', className: 'sd-btn', onClick: () => onReconnect(activeSession) }, t("重新连接")) : null,
       openFailed && connected ? h('button', { type: 'button', className: 'sd-btn', 'data-action': 'retry-pane', onClick: () => { setOpenFailed(false); setError(''); setStatus('connecting'); paint(); setRetryNonce(n => n + 1); } }, t("重试打开分屏")) : null) : null,
     hasScreen && findBar,
     visible?.offset > 0 && h('button', { type: 'button', className: 'xd-follow', onClick: returnToLive,

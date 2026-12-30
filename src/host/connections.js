@@ -9,6 +9,7 @@ import { readHostOptions, validateHostOptions, resolveTerminalOptions, HostOptio
 import { parseImportText, parseFolderPath, readAuthType, ImportError, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS } from './connection-import.js'
 import { openProxyTunnel, ProxyTunnelError } from './proxy.js'
 import { createKeepalive } from './keepalive.js'
+import { parseQuickTarget } from '../shared/quick-connect.js'
 const { Client, utils } = ssh2
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const MODES = new Set(['keep', 'set', 'clear', 'none'])
@@ -18,6 +19,12 @@ export class ConnectionError extends Error {
 const fail = (code, message, status = 400, details) => { throw new ConnectionError(code, message, status, details) }
 const normKey = value => value.normalize('NFC').toLowerCase()
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex')
+function knownAddress(value) {
+  let address = value.toLowerCase()
+  if (address.startsWith('[') && address.endsWith(']')) address = address.slice(1, -1)
+  if (address.includes(':')) { try { return new URL(`ssh://[${address}]`).hostname.slice(1, -1) } catch { return address } }
+  return address.endsWith('.') ? address.slice(0, -1) : address
+}
 function text(value, label, { required = false, max = 255, multiline = false, control = true, code = 'INVALID_HOST' } = {}) {
   if (typeof value !== 'string') fail(code, `${label}必须是文本`)
   if (value.length > max) fail(code, `${label}不能超过 ${max} 个字符`)
@@ -303,16 +310,31 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     let passphrase = raw.passphrase; if (typeof passphrase !== 'string' || !passphrase.length) { passphrase = undefined; if (creds.available()) { const saved = await creds.read(host.id); if (saved?.payload.authType === 'privateKeyPassphrase') passphrase = saved.payload.secret } }
     const key = loadPrivateKey(host.private_key_path, passphrase); return { privateKey: key.bytes, ...(passphrase ? { passphrase } : {}) }
   }
-  function hostKeyDecision(host, raw) {
-    const presented = parseKeyBlob(raw); const stored = db.prepare('SELECT algorithm,fingerprint FROM known_hosts WHERE address=? AND port=?').get(host.address, host.port)
-    if (stored && stored.fingerprint === presented.fingerprint) return { ok: true }
-    if (stored) return { ok: false, refusal: { code: 'HOST_KEY_CHANGED', message: '主机密钥与已信任记录不同，已阻止登录；没有发送密码或私钥凭据。请核对服务器密钥来源后处理 known_hosts', status: 409, oldKey: { algorithm: stored.algorithm, fingerprint: stored.fingerprint }, newKey: presented, guidance: '这可能是服务器重装，也可能是中间人攻击。ShellDock 不会静默覆盖；请先核实服务器指纹。' } }
-    const challengeId = random(); pendingHostKeys.set(challengeId, { hostId: host.id, address: host.address, port: host.port, ...presented, expiresAt: Date.now() + 10 * 60 * 1000 }); return { ok: false, refusal: { code: 'HOST_KEY_UNKNOWN', message: '首次连接此主机，请核对并明确信任指纹后才能登录；尚未发送凭据', status: 409, challengeId, newKey: presented, guidance: '请通过可信渠道核对服务器主机密钥指纹。取消不会保存信任，也不会建立连接。' } }
+  function hostKeyDecision(host, raw, temporaryTrust = null, transferKey = null) {
+    const presented = parseKeyBlob(raw)
+    // Existing catalogue rows preserve their spelling. Temporary parsing normalizes it, so consider every equivalent address and fail closed if any known key conflicts.
+    const targetAddress = host.temporary ? knownAddress(host.address) : null
+    const matches = host.temporary
+      ? db.prepare('SELECT address,algorithm,fingerprint FROM known_hosts WHERE port=?').all(host.port).filter(row => knownAddress(row.address) === targetAddress)
+      : [db.prepare('SELECT algorithm,fingerprint FROM known_hosts WHERE address=? AND port=?').get(host.address, host.port)].filter(Boolean)
+    const stored = matches.find(row => row.fingerprint !== presented.fingerprint) || matches[0]
+    if (stored && stored.fingerprint !== presented.fingerprint) return { ok: false, refusal: { code: 'HOST_KEY_CHANGED', message: '主机密钥与已信任记录不同，已阻止登录；没有发送密码或私钥凭据。请核对服务器密钥来源后处理 known_hosts', status: 409, oldKey: { algorithm: stored.algorithm, fingerprint: stored.fingerprint }, newKey: presented, guidance: '这可能是服务器重装，也可能是中间人攻击。ShellDock 不会静默覆盖；请先核实服务器指纹。' } }
+    if (temporaryTrust) {
+      if (!temporaryTrust.verified && temporaryTrust.expiresAt <= Date.now()) return { ok:false, refusal:{ code:'HOST_KEY_CHALLENGE_EXPIRED', message:'指纹确认已过期，请重新连接并核对指纹', status:409 } }
+      if (temporaryTrust.algorithm !== presented.algorithm || temporaryTrust.fingerprint !== presented.fingerprint) return { ok:false, refusal:{ code:'HOST_KEY_CHANGED', message:'服务器密钥与本次确认的指纹不同，已阻止登录；没有发送凭据', status:409, oldKey:{ algorithm:temporaryTrust.algorithm, fingerprint:temporaryTrust.fingerprint }, newKey:presented } }
+      // A successful first verification pins this key to this transport, including its later rekeys.
+      temporaryTrust.verified = true
+      return { ok:true }
+    }
+    if (stored) return { ok: true }
+    for (const [key, pending] of pendingHostKeys) if (pending.expiresAt <= Date.now()) pendingHostKeys.delete(key)
+    const challengeId = random(); pendingHostKeys.set(challengeId, { hostId: host.id, address: host.address, port: host.port, ...(host.temporary ? { temporary:true, target:host.target, transferKey } : {}), ...presented, expiresAt: Date.now() + 10 * 60 * 1000 }); return { ok: false, refusal: { code: 'HOST_KEY_UNKNOWN', message: '首次连接此主机，请核对并明确信任指纹后才能登录；尚未发送凭据', status: 409, challengeId, ...(host.temporary ? { temporary:true } : {}), newKey: presented, guidance: host.temporary ? '请通过可信渠道核对服务器指纹；本次信任仅用于这一次连接，不写入 known_hosts。' : '请通过可信渠道核对服务器主机密钥指纹。取消不会保存信任，也不会建立连接。' } }
   }
   function trustHostKey(raw) {
+    if (pendingHostKeys.get(raw?.challengeId)?.temporary) fail('HOST_KEY_CHALLENGE_INVALID', '临时连接的指纹只能随本次连接确认，不能保存到 known_hosts', 409)
     return store._tx(() => { const pending = pendingHostKeys.get(raw?.challengeId); if (!pending || pending.expiresAt < Date.now()) { if (pending) pendingHostKeys.delete(raw.challengeId); fail('HOST_KEY_CHALLENGE_EXPIRED', '指纹确认已过期，请重新连接以重新获取主机密钥', 409) } const host = activeHost(pending.hostId); if (!host || host.address !== pending.address || host.port !== pending.port) { pendingHostKeys.delete(raw.challengeId); fail('HOST_KEY_CHALLENGE_INVALID', '主机资料已变化，请重新连接并核对新的指纹', 409) } const stored = db.prepare('SELECT algorithm,fingerprint FROM known_hosts WHERE address=? AND port=?').get(pending.address, pending.port); if (stored && stored.fingerprint !== pending.fingerprint) fail('HOST_KEY_CHANGED', '主机密钥已与已信任记录不同，不能覆盖', 409); if (!stored) db.prepare('INSERT INTO known_hosts(address,port,algorithm,fingerprint,first_seen_at) VALUES(?,?,?,?,?)').run(pending.address, pending.port, pending.algorithm, pending.fingerprint, now()); pendingHostKeys.delete(raw.challengeId); return { trusted: true, address: pending.address, port: pending.port, algorithm: pending.algorithm, fingerprint: pending.fingerprint } }, 'host-key-trust')
   }
-  function publicSession(s) { return { sessionId: s.sessionId, hostId: s.hostId, title: s.title, address: s.address, port: s.port, username: s.username, connectedAt: s.connectedAt, terminal: s.snapshot.terminal, proxy: s.snapshot.proxy || { mode:'direct' }, jumps: s.snapshot.jumps || [], execEnabled: s.snapshot.execEnabled === true } }
+  function publicSession(s) { return { sessionId: s.sessionId, hostId: s.hostId, ...(s.temporary ? { temporary:true } : {}), title: s.title, address: s.address, port: s.port, username: s.username, connectedAt: s.connectedAt, terminal: s.snapshot.terminal, proxy: s.snapshot.proxy || { mode:'direct' }, jumps: s.snapshot.jumps || [], execEnabled: s.snapshot.execEnabled === true } }
   function terminate(client) { try { client?.end?.() } catch {} try { client?.destroy?.() } catch {} }
   function terminateChain({ keepalives, chain }) {
     for (const keepalive of keepalives) { try { keepalive?.stop?.() } catch {} }
@@ -354,9 +376,34 @@ export function createConnectionService({ store, getCredentials = null, vault = 
   }
   async function connect(raw) {
     if (disposed) fail('SERVICE_DISPOSED', '连接服务正在释放，不能建立新会话', 503)
-    const id = raw?.id; if (typeof id !== 'string' || !UUID.test(id)) fail('INVALID_HOST', '主机 id 无效'); const host = activeHost(id); if (!host) fail('HOST_NOT_FOUND', '主机不存在或已删除', 404)
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('INVALID_HOST', '连接请求必须是对象')
+    const temporary = Object.hasOwn(raw, 'quickTarget')
+    const tabKey = typeof raw.transferKey === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.transferKey) ? raw.transferKey : null
+    let host
+    if (temporary) {
+      const allowed = new Set(['quickTarget', 'password', 'attemptId', 'transferKey', 'challengeId'])
+      if (Object.keys(raw).some(key => !allowed.has(key))) fail('INVALID_QUICK_CONNECT', '临时连接只支持目标、密码及本次连接参数，不能与已保存主机或高级选项混用')
+      const parsed = parseQuickTarget(raw.quickTarget)
+      if (!parsed) fail('INVALID_QUICK_TARGET', '请输入有效的 user@host:port，IPv6 地址须使用方括号')
+      if (typeof raw.password !== 'string' || !raw.password.length) fail('PASSWORD_REQUIRED', '请输入本次临时连接的登录密码', 422)
+      if (raw.password.length > 8192) fail('INVALID_CREDENTIAL', '登录密码不能超过 8192 个字符')
+      if (raw.transferKey !== undefined && !tabKey) fail('INVALID_QUICK_CONNECT', '临时连接的传输标识无效')
+      host = { ...parsed, id:null, name:parsed.target, temporary:true, auth_type:'password', private_key_path:null, options_json:JSON.stringify(validateHostOptions({ exec:{ enabled:false } })) }
+    } else {
+      if (Object.hasOwn(raw, 'challengeId')) fail('HOST_KEY_CHALLENGE_INVALID', '已保存主机须通过主机指纹确认接口建立信任', 409)
+      const id = raw.id; if (typeof id !== 'string' || !UUID.test(id)) fail('INVALID_HOST', '主机 id 无效'); host = activeHost(id); if (!host) fail('HOST_NOT_FOUND', '主机不存在或已删除', 404)
+    }
     const attemptId = raw.attemptId === undefined ? random() : raw.attemptId; if (typeof attemptId !== 'string' || !UUID.test(attemptId)) fail('INVALID_ATTEMPT', '连接尝试 id 必须是 UUID')
     if (cancelledAttempts.has(attemptId)) { const expiry = cancelledAttempts.get(attemptId); cancelledAttempts.delete(attemptId); if (expiry > Date.now()) fail('CONNECT_CANCELLED', '连接已取消；未创建会话', 409) }
+    let temporaryTrust = null
+    if (temporary && Object.hasOwn(raw, 'challengeId')) {
+      if (typeof raw.challengeId !== 'string' || !UUID.test(raw.challengeId)) fail('HOST_KEY_CHALLENGE_INVALID', '本次指纹确认标识无效', 409)
+      const pending = pendingHostKeys.get(raw.challengeId)
+      pendingHostKeys.delete(raw.challengeId)
+      if (!pending || pending.expiresAt <= Date.now()) fail('HOST_KEY_CHALLENGE_EXPIRED', '指纹确认已过期，请重新连接以重新获取主机密钥', 409)
+      if (!pending.temporary || pending.target !== host.target || pending.transferKey !== tabKey) fail('HOST_KEY_CHALLENGE_INVALID', '本次指纹确认与连接目标或会话不匹配，请重新连接并核对指纹', 409)
+      temporaryTrust = pending
+    }
     const controller = new AbortController()
     const attempt = { id:attemptId, hostId:host.id, chain:[], keepalives:[], cancelled:false, controller, signal:controller.signal }
     activeAttempts.add(attempt)
@@ -377,7 +424,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
         const isTarget = index === path.length - 1; const prefix = isTarget ? '' : `跳板“${hop.name}”：`
         if (attempt.cancelled || disposed) fail('CONNECT_CANCELLED', '连接已取消；未发送认证信息或创建会话', 409)
         let auth
-        try { auth = await resolveAuth(hop, isTarget ? raw : {}) } catch (error) { if (isTarget) throw error; throw new ConnectionError(error.code || 'JUMP_AUTH_FAILED', prefix + error.message, error.status || 502, { ...(error.details || {}), hopId:hop.id, hopName:hop.name, stage:'resolve-auth' }) }
+        try { auth = temporary ? { password:raw.password } : await resolveAuth(hop, isTarget ? raw : {}) } catch (error) { if (isTarget) throw error; throw new ConnectionError(error.code || 'JUMP_AUTH_FAILED', prefix + error.message, error.status || 502, { ...(error.details || {}), hopId:hop.id, hopName:hop.name, stage:'resolve-auth' }) }
         if (attempt.cancelled || disposed) fail('CONNECT_CANCELLED', '连接已取消；未发送认证信息或创建会话', 409)
         const terminal = resolveTerminalOptions(hop.options_json, store.settingsSnapshot().values); const proxy = readHostOptions(hop.options_json).proxy; if (isTarget) { targetTerminal = terminal; targetProxy = proxy }
         let sock = null
@@ -413,7 +460,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
         }
         if (sock && (attempt.cancelled || disposed)) { try { sock.destroy?.() } catch {} fail('CONNECT_CANCELLED', '连接已取消；未发送认证信息或创建会话', 409) }
         const client = sshClientFactory(); attempt.chain.push(client); let refusal = null; let sshError = null
-        const config = { host:hop.address, port:hop.port, username:hop.username, readyTimeout, ...(sock ? { sock } : {}), hostVerifier:key => { try { const decision = hostKeyDecision(hop, key); if (!decision.ok) refusal = decision.refusal; return decision.ok } catch { refusal = { code:'HOST_KEY_INVALID', message:'服务器返回的主机密钥无法识别，已停止连接', status:502 }; return false } }, ...auth }
+        const config = { host:hop.address, port:hop.port, username:hop.username, readyTimeout, ...(sock ? { sock } : {}), hostVerifier:key => { try { const decision = hostKeyDecision(hop, key, temporaryTrust, tabKey); if (!decision.ok) refusal = decision.refusal; return decision.ok } catch { refusal = { code:'HOST_KEY_INVALID', message:'服务器返回的主机密钥无法识别，已停止连接', status:502 }; return false } }, ...auth }
         const result = await new Promise(resolve => {
           let ready = false
           const finish = () => { attempt.signal.removeEventListener('abort', finish); resolve(ready) }
@@ -442,11 +489,13 @@ export function createConnectionService({ store, getCredentials = null, vault = 
         previous = client
       }
       const sessionId = random(); let connectedAt = now(); const jumps = Object.freeze(route.map(hop => Object.freeze({ hostId:hop.id, name:hop.name, address:hop.address, port:hop.port })))
-      const transferKey = typeof raw.transferKey === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.transferKey) ? raw.transferKey : null
-      session = { client:previous, chain:attempt.chain, attemptId, sessionId, hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, connectedAt, keepalives:attempt.keepalives, transferKey, snapshot:Object.freeze({ name:host.name, address:host.address, port:host.port, username:host.username, authType:host.auth_type, privateKeyPath:host.private_key_path, terminal:Object.freeze(targetTerminal), proxy:Object.freeze({ ...targetProxy }), jumps, execEnabled:readHostOptions(host.options_json).exec.enabled }) }
-      store._tx(() => { const latest = db.prepare('SELECT MAX(last_connect_at) AS value FROM hosts').get()?.value; if (typeof latest === 'string' && latest >= connectedAt) { const next = Date.parse(latest); if (Number.isFinite(next)) connectedAt = new Date(next + 1).toISOString() } const result = db.prepare('UPDATE hosts SET last_connect_at=? WHERE id=? AND deleted_at IS NULL').run(connectedAt, host.id); if (Number(result.changes) !== 1) fail('HOST_DELETED', '主机在握手期间已被删除；会话未创建', 409) }, 'host-connected'); session.connectedAt = connectedAt
+      // Keep the original tab ID for fingerprint checks; scope transfer ownership to this target.
+      const transferKey = temporary && tabKey ? `quick:${sha256(host.target)}:${tabKey}` : tabKey
+      session = { client:previous, chain:attempt.chain, attemptId, sessionId, hostId:host.id, temporary, title:host.name, address:host.address, port:host.port, username:host.username, connectedAt, keepalives:attempt.keepalives, transferKey, snapshot:Object.freeze({ name:host.name, address:host.address, port:host.port, username:host.username, authType:host.auth_type, privateKeyPath:host.private_key_path, terminal:Object.freeze(targetTerminal), proxy:Object.freeze({ ...targetProxy }), jumps, execEnabled:readHostOptions(host.options_json).exec.enabled }) }
+      if (!temporary) store._tx(() => { const latest = db.prepare('SELECT MAX(last_connect_at) AS value FROM hosts').get()?.value; if (typeof latest === 'string' && latest >= connectedAt) { const next = Date.parse(latest); if (Number.isFinite(next)) connectedAt = new Date(next + 1).toISOString() } const result = db.prepare('UPDATE hosts SET last_connect_at=? WHERE id=? AND deleted_at IS NULL').run(connectedAt, host.id); if (Number(result.changes) !== 1) fail('HOST_DELETED', '主机在握手期间已被删除；会话未创建', 409) }, 'host-connected')
+      session.connectedAt = connectedAt
       sessions.set(sessionId, session)
-      emitSession({ type:'session', status:'connected', sessionId, hostId:session.hostId, at:session.connectedAt })
+      emitSession({ type:'session', status:'connected', sessionId, hostId:session.hostId, ...(temporary ? { temporary:true } : {}), at:session.connectedAt })
       return publicSession(session)
     } catch (error) {
       if (loss) throw loss

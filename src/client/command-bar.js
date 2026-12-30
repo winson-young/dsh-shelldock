@@ -20,12 +20,12 @@ export function paneDraft(cache) {
   };
 }
 
-export async function deliverDraft({ store, draft, text, write, guard, api, sessionId, notify }) {
+export async function deliverDraft({ store, draft, text, write, guard, api, sessionId, notify, recordHistory = true }) {
   if (!text.trim() || store.read() !== draft || !guard()) return false;
   const payload = text.replace(/\n/g, '\r') + (text.endsWith('\n') ? '' : '\r');
   if (!await write(payload, false, guard)) return false;
   store.sent(draft);
-  if (!draft.sensitive && isSafeHistoryCommand(text)) {
+  if (recordHistory && !draft.sensitive && isSafeHistoryCommand(text)) {
     try { await api('/history/record', { method: 'POST', body: { sessionId, command: text } }); }
     catch { notify?.(t('命令已发送，本机历史未保存。'), 'error'); }
   }
@@ -72,7 +72,7 @@ export function CommandBar({ h, R, api, cache, commandRef, commandId, commandIns
     review(draft.text, 'send', async (text, guard) => {
       focus();
       setSending(true);
-      try { await deliverDraft({ store, draft, text, write: sendInput, guard, api, sessionId, notify }); }
+      try { await deliverDraft({ store, draft, text, write: sendInput, guard, api, sessionId, notify, recordHistory: Boolean(hostId) }); }
       finally { setSending(false); }
     }, focus);
   };
@@ -94,7 +94,7 @@ export function CommandBar({ h, R, api, cache, commandRef, commandId, commandIns
       return;
     }
     if (event.target !== commandRef.current || !active) return;
-    if (historyEnabled && ((key === 'ArrowUp' && !expanded && !event.shiftKey) ||
+    if (hostId && historyEnabled && ((key === 'ArrowUp' && !expanded && !event.shiftKey) ||
         (key.toLowerCase() === 'h' && (event.altKey || (event.metaKey && event.shiftKey))))) {
       event.preventDefault(); openHistory(); return;
     }
@@ -128,7 +128,7 @@ export function CommandBar({ h, R, api, cache, commandRef, commandId, commandIns
         h('button', { type: 'submit', className: 'sd-btn', title: destination, disabled: !active || sending || !draft.text.trim() }, t('发送'))),
       h('div', { className: 'xd-compose-meta' },
         h('span', { className: 'xd-command-target', id: targetId, title: destination }, destination),
-        button(t('敏感'), t('敏感命令：本次不记入历史'), () => store.edit({ sensitive: !draft.sensitive }), { 'aria-pressed': draft.sensitive }),
+        hostId && button(t('敏感'), t('敏感命令：本次不记入历史'), () => store.edit({ sensitive: !draft.sensitive }), { 'aria-pressed': draft.sensitive }),
         historyEnabled && hostId && button(t('历史'), t('命令历史 (↑ / Alt+H / ⌘⇧H)'), history ? () => setHistory(null) : openHistory,
           { 'data-history-trigger': true, 'aria-expanded': !!history }),
         split && button('◫', t('拆分当前分屏'), () => setMenu(!menu), { 'aria-expanded': menu })),

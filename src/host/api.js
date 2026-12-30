@@ -158,7 +158,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
       if (route === '/imports/commit') { const result = await catalog.commitImport(await readJson(req, MAX_IMPORT_BODY)); send(res, 200, { ok: true, result }); if (result.importedCount > 0) publishCatalog(); return }
       if (route === '/catalog/move') { const node = await catalog.moveNode(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, node }); publishCatalog(); return }
       if (route === '/known-hosts/trust') return send(res, 200, { ok: true, result: await catalog.trustHostKey(await readJson(req, MAX_JSON)) })
-      if (route === '/hosts/connect') { const session = await catalog.connect(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, session }); publishCatalog(); return }
+      if (route === '/hosts/connect') { const session = await catalog.connect(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, session }); if (!session.temporary) publishCatalog(); return }
       if (route === '/hosts/cancel') return send(res, 200, { ok: true, ...(await catalog.cancel(await readJson(req, MAX_JSON))) })
       if (route === '/hosts/disconnect') {
         const body = await readJson(req, MAX_JSON)

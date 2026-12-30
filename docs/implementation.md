@@ -4,6 +4,19 @@
 
 以下按交付批次保留原有开发记录。各批的测试数量对应当时的版本，不等于当前版本的桌面验收结果。
 
+<a id="quick-connect"></a>
+
+## 2026-12-30 · Stage 08.1 · 命令面板临时 SSH 直连
+
+基线 `b76657f`。交付[第八站](roadmap.md#stage-08--服务器与连接管理)的新增入口，不代表第八站原始 12 项 / 37 条 AC 已全部验收。
+
+- **选择目标。** [命令面板](../src/client/palette.js)保留已有结果的顺序，另列「临时直连」。浏览器和宿主共用[地址解析器](../src/shared/quick-connect.js)：ASCII 用户名和主机名、十进制 IPv4、带方括号的 IPv6；端口 1–65535，默认 22。拒绝 URL、内嵌密码、空白、非法端口及无括号 IPv6，不把地址交给 Shell 解析。
+- **身份和信任。** [连接服务](../src/host/connections.js)接受 `POST /hosts/connect` 的 `quickTarget`、`password`、`attemptId`、`transferKey` 与可选 `challengeId`，不能混入主机 ID 或高级选项。只按输入的账号密码直连，不读取保存的凭据，不套用代理、跳板或额外 exec。已信任的密钥不匹配时阻止登录；未知密钥先返回指纹，确认前不向 SSH 服务器发送用户凭据。确认绑定账号、地址、端口和标签，10 分钟内单次使用，不写入 `known_hosts`。密钥变化或授权过期须重新核对。
+- **会话边界。** [标签与重连](../src/client/app.js)仅保留非敏感目标描述，临时会话没有已存主机 ID。不写主机、最近连接、凭据或本机命令历史；这不改变远端 Shell 自身的历史策略。支持终端与 SFTP，重连需重新输入密码；传输重试按标签和目标隔离。受管外部编辑要求稳定主机 ID，临时标签不开放此操作。
+- **复验。** `node --test test/stage08-quick-connect.test.js test/stage08-connections.test.js test/stage07-command-input.test.js` 覆盖解析、键盘与输入法、临时信任、已存连接兼容、认证失败、取消、传输隔离和命令历史。隔离浏览器使用临时 SQLite、内存凭据服务和本机 ssh2 服务器：从欢迎页和工作台打开面板，验证非法端口、取消登录、拒绝指纹、密码错误后重试。独立核对夹具公钥指纹，执行 `pwd` 返回 `/home/tester`，`exit` 后原标签重连获得新会话并保留主屏。关闭后会话、主机、已存指纹、凭据、本机历史请求与额外 exec 命令均为 0。未修改已安装插件，未做真实桌面或公网验收。
+
+**全量回归。** `npm run build:client` 前后产物摘要一致；`node test/browser/build.mjs`、`npm run check`、`npm test` 退出 0。581 项中 580 通过、0 失败，Windows 跳过 1 项 POSIX 执行位检查。
+
 <a id="terminal-quality"></a>
 
 ## 2026-12-29 · Stage 07.5 · 终端质量回放与输入法修复

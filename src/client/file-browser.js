@@ -736,7 +736,8 @@ function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, s
         h('td', { colSpan: 5, style: { height } }))))));
 }
 
-export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName = '', paneKey = 'primary', paneCwd = '' }) {
+export function FilesTool({ h, R, api, sessionId, activeSession, settings, notify, sessionName = '', paneKey = 'primary', paneCwd = '' }) {
+  const editRestriction = activeSession?.quickTarget ? t('外部编辑需要已保存的连接，临时连接可使用下载。') : '';
   const controller = getFileBrowserController(api, sessionId, paneKey);
   const preferCrumbs = settings?.['general.addressBarStyle'] !== 'path';
   const [breadcrumb, setBreadcrumb] = R.useState(preferCrumbs);
@@ -1010,10 +1011,10 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
     items.push({ id: 'paste', label: t("粘贴"), disabled: uploadBlocked, reason: uploadReason });
     if (selected.length > 0) {
       const reason = externalEditorOpenBlockReason(selected);
-      const editorReason = reason || (editor.busy ? t("另有外部编辑操作正在进行，请稍后再试") : '');
+      const editorReason = editRestriction || reason || (editor.busy ? t("另有外部编辑操作正在进行，请稍后再试") : '');
       items.push({ id: 'external-edit', label: t("用外部编辑器打开"), disabled: Boolean(editorReason), title: editorReason || editorHint, ...(editorReason ? { reason: editorReason } : {}) });
     }
-    if (link) items.push({ id: 'external-edit-target', label: t("编辑链接目标：{0}", link.linkTarget), disabled: Boolean(editor.busy), title: t("用外部编辑器打开并回传到链接目标「{0}」，不替换链接本身", link.linkTarget) });
+    if (link && !editRestriction) items.push({ id: 'external-edit-target', label: t("编辑链接目标：{0}", link.linkTarget), disabled: Boolean(editor.busy), title: t("用外部编辑器打开并回传到链接目标「{0}」，不替换链接本身", link.linkTarget) });
     if (selected.length === 1) items.push({ id: 'rename', label: t("重命名") });
     if (selected.length > 0) { const valid = canDownloadSelection(selected); const invalidReason = valid ? '' : t("仅可下载未失效的普通文件或文件夹，所选项目包含失效链接或其他类型"); const downloadBlocked = valid ? {} : { disabled: true, reason: invalidReason, title: t("下载（不可用：{0}）", invalidReason) }; items.push({ id: 'download', label: t("下载"), ...downloadBlocked }, { id: 'download-to', label: t("下载到…"), ...downloadBlocked }, { id: 'delete', label: t("删除"), danger: true }); }
     const rect = !entry && event.currentTarget.getBoundingClientRect();
@@ -1143,7 +1144,7 @@ export function FilesTool({ h, R, api, sessionId, settings, notify, sessionName 
             iconButton('close', t("清除选择"), clearSelection, { title: t("清除选择") + ' (Esc)', className: 'sd-btn ghost xd-icon-action xd-files-clear-selection' }),
             h('span', { role: 'status', 'aria-atomic': true }, t("已选 {0} 项", selectedEntries.length))),
           selectedEntry && !externalEditorOpenBlockReason(selectedEntries) ? h('button', { type: 'button', className: 'sd-btn ghost xd-files-edit',
-            title: editorHint, 'aria-label': t("外部编辑"), disabled: !ready || Boolean(editor.busy), onClick: () => openExternalEditor(selectedEntry) },
+            title: editRestriction || editorHint, 'aria-label': t("外部编辑"), disabled: !!editRestriction || !ready || Boolean(editor.busy), onClick: () => openExternalEditor(selectedEntry) },
             fileGlyph(h, 'edit'), h('span', null, t("外部编辑"))) : null,
           canDownload ? h('div', { className: 'xd-files-transfers', role: 'group', 'aria-label': t("下载") },
             h('button', { type: 'button', ref: downloadButtonRef, className: 'sd-btn ghost xd-files-download',

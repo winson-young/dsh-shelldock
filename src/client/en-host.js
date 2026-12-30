@@ -1,6 +1,19 @@
 // ShellDock host messages only. Named fields in the source determine how to match
 // each argument; the translation refers to the captures by their zero-based index.
 export default {
+  "指纹确认已过期，请重新连接并核对指纹": "Fingerprint confirmation expired. Reconnect and verify the fingerprint.",
+  "服务器密钥与本次确认的指纹不同，已阻止登录；没有发送凭据": "The server key differs from the fingerprint you just verified. Login was blocked before any credentials were sent.",
+  "临时连接的指纹只能随本次连接确认，不能保存到 known_hosts": "Temporary trust is valid only for this connection and cannot be saved to known_hosts.",
+  "连接请求必须是对象": "The connection request must be an object.",
+  "临时连接只支持目标、密码及本次连接参数，不能与已保存主机或高级选项混用": "Temporary connections accept only a target, password and connection parameters, not saved hosts or advanced options.",
+  "请输入有效的 user@host:port，IPv6 地址须使用方括号": "Enter a valid user@host:port. Enclose IPv6 addresses in brackets.",
+  "请输入本次临时连接的登录密码": "Enter the password for this temporary connection.",
+  "登录密码不能超过 8192 个字符": "Passwords cannot exceed 8192 characters.",
+  "临时连接的传输标识无效": "Invalid transfer ID for this temporary connection.",
+  "已保存主机须通过主机指纹确认接口建立信任": "Use the host key confirmation endpoint to trust a saved host.",
+  "本次指纹确认标识无效": "Invalid fingerprint confirmation ID.",
+  "本次指纹确认与连接目标或会话不匹配，请重新连接并核对指纹": "The confirmation does not match this target or session. Reconnect and verify the fingerprint.",
+  "请通过可信渠道核对服务器指纹；本次信任仅用于这一次连接，不写入 known_hosts。": "Verify the fingerprint through a trusted channel. Trust applies to this connection only and is not written to known_hosts.",
   // Remote files and service availability
   "缺少有效的 sessionId": "A valid sessionId is required.",
   "该会话尚未连接或连接已断开": "This session is not connected or has disconnected.",

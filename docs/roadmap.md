@@ -56,7 +56,9 @@
 | [AUTH-06](requirements/acceptance.md#auth-06)、[AUTH-07](requirements/acceptance.md#auth-07)、[AUTH-08](requirements/acceptance.md#auth-08) | Agent 认证提前 | 优先复用本机 SSH Agent；主机登录命令默认关闭，明确主机终端设置覆盖范围。 |
 | [IMP-01](requirements/acceptance.md#imp-01)、[IMP-06](requirements/acceptance.md#imp-06)、[IMP-07](requirements/acceptance.md#imp-07) | 完善导入 | 先 OpenSSH 配置、CSV / TSV / TXT 和去重报告，XLSX 暂缓。 |
 
-**新增入口**：命令面板支持 `user@host:port` 快速连接，默认不保存。可按标签和环境筛选；批量修改只允许非敏感字段，提交前展示变更范围。
+**[08.1 · 快速连接](implementation.md#quick-connect)** 已实现并通过隔离回环验证：命令面板输入 `user@host[:port]` 或 `user@[IPv6][:port]`，选择临时密码直连，无需保存主机。已有会话和已存主机仍优先显示。
+
+**后续范围**：完善标签和环境筛选；批量修改只允许非敏感字段，提交前展示变更范围。
 
 **验收场景**：临时连接不强迫保存。生产目标在标签、标题和批量预览里均有文字标识，不能只靠颜色；高风险文件操作额外确认。
 

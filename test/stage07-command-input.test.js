@@ -59,6 +59,18 @@ test('07.2 · queue checks target again after earlier writes and preserves cance
   }
 })
 
+test('08.1 · temporary terminal delivers the draft without any history request or failure notice', async () => {
+  const store = paneDraft({}), writes = [], history = [], notices = []
+  store.edit({ text: 'whoami' })
+  const draft = store.read()
+  assert.equal(await deliverDraft({ store, draft, text: draft.text, sessionId: 'temporary', recordHistory: false,
+    guard: () => true, write: data => writes.push(data), api: route => history.push(route), notify: msg => notices.push(msg) }), true)
+  assert.deepEqual(writes, ['whoami\r'])
+  assert.equal(store.read().text, '')
+  assert.deepEqual(history, [])
+  assert.deepEqual(notices, [])
+})
+
 test('07.2 · multiline commands are sent once; private and ignored commands skip history', async () => {
   for (const [text, sensitive, expected] of [['a\nb', false, 'a\rb\r'], ['a\n', false, 'a\r'],
     ['echo private', true, 'echo private\r'], [' echo skip', false, ' echo skip\r'], ['TOKEN=example', false, 'TOKEN=example\r']]) {

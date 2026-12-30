@@ -777,6 +777,18 @@
 
   // src/client/en-connections.js
   var en_connections_default = {
+    "\u4E34\u65F6\u8FDE\u63A5": "Temporary connection",
+    "\u4E34\u65F6\u76F4\u8FDE {0}": "Connect directly to {0}",
+    "\u4EC5\u672C\u6B21\u4F7F\u7528\u5BC6\u7801\uFF0C\u4E0D\u4FDD\u5B58\u670D\u52A1\u5668\u6216\u51ED\u636E": "Password only. The server and credentials are not saved.",
+    "\u8BF7\u52FF\u5728\u5730\u5740\u4E2D\u8F93\u5165\u5BC6\u7801\uFF1B\u9009\u62E9\u4E34\u65F6\u76F4\u8FDE\u540E\u518D\u8F93\u5165\u3002": "Do not include a password in the address. Enter it after selecting the temporary connection.",
+    "\u5730\u5740\u683C\u5F0F\u65E0\u6548\uFF0C\u8BF7\u4F7F\u7528 user@host[:port] \u6216 user@[IPv6][:port]\u3002": "Invalid destination. Use user@host[:port] or user@[IPv6][:port].",
+    "\u8F93\u5165 user@host[:port] \u53EF\u4E34\u65F6\u76F4\u8FDE\uFF1BIPv6 \u5730\u5740\u8BF7\u7528\u65B9\u62EC\u53F7\u3002": "Enter user@host[:port] for a temporary connection. Use brackets around IPv6 addresses.",
+    "\u4E34\u65F6\u76F4\u8FDE\u4EC5\u4F7F\u7528\u672C\u6B21\u5BC6\u7801\uFF0C\u4E0D\u8BFB\u53D6\u5DF2\u4FDD\u5B58\u7684\u51ED\u636E\u3001\u4EE3\u7406\u6216\u8DF3\u677F\u3002": "This temporary connection uses only the password you enter. Saved credentials, proxies and jump hosts are not used.",
+    "\u4E0D\u4FDD\u5B58\u4E3B\u673A\u3001\u5BC6\u7801\u6216\u672C\u673A\u547D\u4EE4\u5386\u53F2\u3002\u91CD\u8FDE\u65F6\u9700\u518D\u6B21\u8F93\u5165\u5BC6\u7801\u3002": "The host, password and local command history are not saved. Reconnecting requires the password again.",
+    "\u8BF7\u901A\u8FC7\u53EF\u4FE1\u6E20\u9053\u6838\u5BF9\u670D\u52A1\u5668\u6307\u7EB9\u3002\u672C\u6B21\u4FE1\u4EFB\u4E0D\u5199\u5165 known_hosts\uFF0C\u91CD\u8FDE\u65F6\u9700\u91CD\u65B0\u6838\u5BF9\u3002": "Verify the fingerprint through a trusted channel. This connection will not update known_hosts. Verify again when reconnecting.",
+    "\u6838\u5BF9\u65E0\u8BEF\uFF0C\u4EC5\u672C\u6B21\u8FDE\u63A5": "Verified, connect once",
+    "\u4E34\u65F6 \xB7 {0}": "Temporary \xB7 {0}",
+    "\u5916\u90E8\u7F16\u8F91\u9700\u8981\u5DF2\u4FDD\u5B58\u7684\u8FDE\u63A5\uFF0C\u4E34\u65F6\u8FDE\u63A5\u53EF\u4F7F\u7528\u4E0B\u8F7D\u3002": "External editing requires a saved connection. Download the file instead.",
     "\u53EF\u5BFC\u5165": "Ready to import",
     "\u5DF2\u5B58\u5728": "Already exists",
     "\u6587\u4EF6\u5185\u91CD\u590D": "Duplicate in file",
@@ -2200,6 +2212,19 @@
 
   // src/client/en-host.js
   var en_host_default = {
+    "\u6307\u7EB9\u786E\u8BA4\u5DF2\u8FC7\u671F\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5\u5E76\u6838\u5BF9\u6307\u7EB9": "Fingerprint confirmation expired. Reconnect and verify the fingerprint.",
+    "\u670D\u52A1\u5668\u5BC6\u94A5\u4E0E\u672C\u6B21\u786E\u8BA4\u7684\u6307\u7EB9\u4E0D\u540C\uFF0C\u5DF2\u963B\u6B62\u767B\u5F55\uFF1B\u6CA1\u6709\u53D1\u9001\u51ED\u636E": "The server key differs from the fingerprint you just verified. Login was blocked before any credentials were sent.",
+    "\u4E34\u65F6\u8FDE\u63A5\u7684\u6307\u7EB9\u53EA\u80FD\u968F\u672C\u6B21\u8FDE\u63A5\u786E\u8BA4\uFF0C\u4E0D\u80FD\u4FDD\u5B58\u5230 known_hosts": "Temporary trust is valid only for this connection and cannot be saved to known_hosts.",
+    "\u8FDE\u63A5\u8BF7\u6C42\u5FC5\u987B\u662F\u5BF9\u8C61": "The connection request must be an object.",
+    "\u4E34\u65F6\u8FDE\u63A5\u53EA\u652F\u6301\u76EE\u6807\u3001\u5BC6\u7801\u53CA\u672C\u6B21\u8FDE\u63A5\u53C2\u6570\uFF0C\u4E0D\u80FD\u4E0E\u5DF2\u4FDD\u5B58\u4E3B\u673A\u6216\u9AD8\u7EA7\u9009\u9879\u6DF7\u7528": "Temporary connections accept only a target, password and connection parameters, not saved hosts or advanced options.",
+    "\u8BF7\u8F93\u5165\u6709\u6548\u7684 user@host:port\uFF0CIPv6 \u5730\u5740\u987B\u4F7F\u7528\u65B9\u62EC\u53F7": "Enter a valid user@host:port. Enclose IPv6 addresses in brackets.",
+    "\u8BF7\u8F93\u5165\u672C\u6B21\u4E34\u65F6\u8FDE\u63A5\u7684\u767B\u5F55\u5BC6\u7801": "Enter the password for this temporary connection.",
+    "\u767B\u5F55\u5BC6\u7801\u4E0D\u80FD\u8D85\u8FC7 8192 \u4E2A\u5B57\u7B26": "Passwords cannot exceed 8192 characters.",
+    "\u4E34\u65F6\u8FDE\u63A5\u7684\u4F20\u8F93\u6807\u8BC6\u65E0\u6548": "Invalid transfer ID for this temporary connection.",
+    "\u5DF2\u4FDD\u5B58\u4E3B\u673A\u987B\u901A\u8FC7\u4E3B\u673A\u6307\u7EB9\u786E\u8BA4\u63A5\u53E3\u5EFA\u7ACB\u4FE1\u4EFB": "Use the host key confirmation endpoint to trust a saved host.",
+    "\u672C\u6B21\u6307\u7EB9\u786E\u8BA4\u6807\u8BC6\u65E0\u6548": "Invalid fingerprint confirmation ID.",
+    "\u672C\u6B21\u6307\u7EB9\u786E\u8BA4\u4E0E\u8FDE\u63A5\u76EE\u6807\u6216\u4F1A\u8BDD\u4E0D\u5339\u914D\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5\u5E76\u6838\u5BF9\u6307\u7EB9": "The confirmation does not match this target or session. Reconnect and verify the fingerprint.",
+    "\u8BF7\u901A\u8FC7\u53EF\u4FE1\u6E20\u9053\u6838\u5BF9\u670D\u52A1\u5668\u6307\u7EB9\uFF1B\u672C\u6B21\u4FE1\u4EFB\u4EC5\u7528\u4E8E\u8FD9\u4E00\u6B21\u8FDE\u63A5\uFF0C\u4E0D\u5199\u5165 known_hosts\u3002": "Verify the fingerprint through a trusted channel. Trust applies to this connection only and is not written to known_hosts.",
     // Remote files and service availability
     "\u7F3A\u5C11\u6709\u6548\u7684 sessionId": "A valid sessionId is required.",
     "\u8BE5\u4F1A\u8BDD\u5C1A\u672A\u8FDE\u63A5\u6216\u8FDE\u63A5\u5DF2\u65AD\u5F00": "This session is not connected or has disconnected.",
@@ -8783,7 +8808,8 @@
       )
     );
   }
-  function FilesTool({ h, R, api, sessionId, settings, notify, sessionName = "", paneKey = "primary", paneCwd = "" }) {
+  function FilesTool({ h, R, api, sessionId, activeSession, settings, notify, sessionName = "", paneKey = "primary", paneCwd = "" }) {
+    const editRestriction = activeSession?.quickTarget ? t("\u5916\u90E8\u7F16\u8F91\u9700\u8981\u5DF2\u4FDD\u5B58\u7684\u8FDE\u63A5\uFF0C\u4E34\u65F6\u8FDE\u63A5\u53EF\u4F7F\u7528\u4E0B\u8F7D\u3002") : "";
     const controller = getFileBrowserController(api, sessionId, paneKey);
     const preferCrumbs = settings?.["general.addressBarStyle"] !== "path";
     const [breadcrumb, setBreadcrumb] = R.useState(preferCrumbs);
@@ -9400,10 +9426,10 @@
       items.push({ id: "paste", label: t("\u7C98\u8D34"), disabled: uploadBlocked, reason: uploadReason });
       if (selected.length > 0) {
         const reason = externalEditorOpenBlockReason(selected);
-        const editorReason = reason || (editor.busy ? t("\u53E6\u6709\u5916\u90E8\u7F16\u8F91\u64CD\u4F5C\u6B63\u5728\u8FDB\u884C\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5") : "");
+        const editorReason = editRestriction || reason || (editor.busy ? t("\u53E6\u6709\u5916\u90E8\u7F16\u8F91\u64CD\u4F5C\u6B63\u5728\u8FDB\u884C\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5") : "");
         items.push({ id: "external-edit", label: t("\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00"), disabled: Boolean(editorReason), title: editorReason || editorHint, ...editorReason ? { reason: editorReason } : {} });
       }
-      if (link) items.push({ id: "external-edit-target", label: t("\u7F16\u8F91\u94FE\u63A5\u76EE\u6807\uFF1A{0}", link.linkTarget), disabled: Boolean(editor.busy), title: t("\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u5E76\u56DE\u4F20\u5230\u94FE\u63A5\u76EE\u6807\u300C{0}\u300D\uFF0C\u4E0D\u66FF\u6362\u94FE\u63A5\u672C\u8EAB", link.linkTarget) });
+      if (link && !editRestriction) items.push({ id: "external-edit-target", label: t("\u7F16\u8F91\u94FE\u63A5\u76EE\u6807\uFF1A{0}", link.linkTarget), disabled: Boolean(editor.busy), title: t("\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u5E76\u56DE\u4F20\u5230\u94FE\u63A5\u76EE\u6807\u300C{0}\u300D\uFF0C\u4E0D\u66FF\u6362\u94FE\u63A5\u672C\u8EAB", link.linkTarget) });
       if (selected.length === 1) items.push({ id: "rename", label: t("\u91CD\u547D\u540D") });
       if (selected.length > 0) {
         const valid = canDownloadSelection(selected);
@@ -9663,9 +9689,9 @@
               {
                 type: "button",
                 className: "sd-btn ghost xd-files-edit",
-                title: editorHint,
+                title: editRestriction || editorHint,
                 "aria-label": t("\u5916\u90E8\u7F16\u8F91"),
-                disabled: !ready || Boolean(editor.busy),
+                disabled: !!editRestriction || !ready || Boolean(editor.busy),
                 onClick: () => openExternalEditor(selectedEntry)
               },
               fileGlyph(h, "edit"),
@@ -11905,12 +11931,12 @@
       }
     };
   }
-  async function deliverDraft({ store, draft, text, write, guard, api, sessionId, notify }) {
+  async function deliverDraft({ store, draft, text, write, guard, api, sessionId, notify, recordHistory = true }) {
     if (!text.trim() || store.read() !== draft || !guard()) return false;
     const payload = text.replace(/\n/g, "\r") + (text.endsWith("\n") ? "" : "\r");
     if (!await write(payload, false, guard)) return false;
     store.sent(draft);
-    if (!draft.sensitive && isSafeHistoryCommand(text)) {
+    if (recordHistory && !draft.sensitive && isSafeHistoryCommand(text)) {
       try {
         await api("/history/record", { method: "POST", body: { sessionId, command: text } });
       } catch {
@@ -11980,7 +12006,7 @@
         focus();
         setSending(true);
         try {
-          await deliverDraft({ store, draft, text, write: sendInput, guard, api, sessionId, notify });
+          await deliverDraft({ store, draft, text, write: sendInput, guard, api, sessionId, notify, recordHistory: Boolean(hostId) });
         } finally {
           setSending(false);
         }
@@ -12008,7 +12034,7 @@
         return;
       }
       if (event.target !== commandRef.current || !active) return;
-      if (historyEnabled && (key === "ArrowUp" && !expanded && !event.shiftKey || key.toLowerCase() === "h" && (event.altKey || event.metaKey && event.shiftKey))) {
+      if (hostId && historyEnabled && (key === "ArrowUp" && !expanded && !event.shiftKey || key.toLowerCase() === "h" && (event.altKey || event.metaKey && event.shiftKey))) {
         event.preventDefault();
         openHistory();
         return;
@@ -12081,7 +12107,7 @@
           "div",
           { className: "xd-compose-meta" },
           h("span", { className: "xd-command-target", id: targetId, title: destination }, destination),
-          button(t("\u654F\u611F"), t("\u654F\u611F\u547D\u4EE4\uFF1A\u672C\u6B21\u4E0D\u8BB0\u5165\u5386\u53F2"), () => store.edit({ sensitive: !draft.sensitive }), { "aria-pressed": draft.sensitive }),
+          hostId && button(t("\u654F\u611F"), t("\u654F\u611F\u547D\u4EE4\uFF1A\u672C\u6B21\u4E0D\u8BB0\u5165\u5386\u53F2"), () => store.edit({ sensitive: !draft.sensitive }), { "aria-pressed": draft.sensitive }),
           historyEnabled && hostId && button(
             t("\u5386\u53F2"),
             t("\u547D\u4EE4\u5386\u53F2 (\u2191 / Alt+H / \u2318\u21E7H)"),
@@ -12840,7 +12866,7 @@
     const address = activeSession?.address;
     const port = activeSession?.port;
     const remote = port && Number(port) !== 22 && address ? (address.includes(":") && !address.startsWith("[") ? "[" + address + "]" : address) + ":" + port : address;
-    const endpoint = remote && activeSession.username ? activeSession.username + "@" + remote : remote;
+    const endpoint = activeSession?.quickTarget || (remote && activeSession.username ? activeSession.username + "@" + remote : remote);
     const identity = endpoint && endpoint !== name ? name + " \xB7 " + endpoint : name;
     const role = secondary ? "secondary" : "primary";
     const paneLabel = secondary ? t("\u5BF9\u6BD4\u7EC8\u7AEF") : t("\u5206\u5C4F {0}", paneNumber);
@@ -12939,7 +12965,7 @@
         "div",
         { className: "xd-term-status", role: "status" },
         h("span", null, message),
-        retry && onReconnect && activeSession.hostId ? h("button", { type: "button", className: "sd-btn", onClick: () => onReconnect(activeSession) }, t("\u91CD\u65B0\u8FDE\u63A5")) : null,
+        retry && onReconnect && (activeSession.hostId || activeSession.quickTarget) ? h("button", { type: "button", className: "sd-btn", onClick: () => onReconnect(activeSession) }, t("\u91CD\u65B0\u8FDE\u63A5")) : null,
         openFailed && connected ? h("button", { type: "button", className: "sd-btn", "data-action": "retry-pane", onClick: () => {
           setOpenFailed(false);
           setError("");
@@ -14372,7 +14398,43 @@
   var welcome_default = '.sd-welcome {\n  container: sd-welcome / size;\n  position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden;\n  color: var(--sd-text); background: var(--sd-bg);\n}\n.sd-harbor { position: absolute; inset: 0; pointer-events: none; user-select: none; }\n.sd-harbor img {\n  width: 100%; height: 100%; object-fit: fill;\n  mask-image: linear-gradient(to right, transparent 31%, var(--sd-bg) 49%);\n}\n.sd-root[data-theme="light"] .sd-harbor img { filter: invert(1) hue-rotate(180deg); opacity: .8; }\n.sd-harbor-route {\n  position: absolute; width: 60%; height: 72%; top: 14%; right: 0;\n  color: var(--sd-accent); font: 600 16px ui-monospace, monospace; letter-spacing: .08em;\n}\n.sd-harbor-compass { position: absolute; width: min(7cqw, 11cqh); right: 6%; bottom: 9%; color: var(--sd-muted); }\n.sd-harbor-pulse { opacity: 0; transform-origin: 0 0; }\n@media (prefers-reduced-motion: no-preference) {\n  .sd-root:not([data-reduce-motion="true"]) .sd-harbor-pulse { animation: sd-harbor-beacon 4.8s ease-out infinite; }\n}\n@keyframes sd-harbor-beacon {\n  from { transform: scale(.22); opacity: .8; }\n  80%, to { transform: scale(1.12); opacity: 0; }\n}\n\n.sd-welcome-scroll {\n  position: relative; height: 100%; overflow: auto; overscroll-behavior: contain;\n  display: flex; flex-direction: column; padding: 4cqh 8.3cqw;\n}\n.sd-welcome-copy {\n  flex: none; width: min(100%, clamp(366px, 30cqw, 470px)); margin-block: auto;\n  font-size: clamp(14px, 1.08cqw, 17px); line-height: 1.5; overflow-wrap: anywhere;\n}\n.sd-welcome h2 {\n  margin: clamp(12px, 2.2cqh, 22px) 0; font-size: clamp(32px, 2.8cqw, 44px);\n  letter-spacing: -.035em; font-weight: 680; line-height: 1.15; text-wrap: balance;\n}\n.sd-root[lang="en"] .sd-welcome h2 { font-size: clamp(29px, 2.6cqw, 42px); }\n.sd-welcome h3 { margin: 0; font-size: 1em; font-weight: 650; }\n.sd-welcome p { color: var(--sd-muted); margin: 0; font-size: 1.08em; }\n.sd-welcome-line, .sd-welcome-actions, .sd-welcome-hint, .sd-welcome-kicker, .sd-welcome button {\n  display: flex; align-items: center; gap: .65em;\n}\n.sd-welcome-line { justify-content: space-between; flex-wrap: wrap; }\n.sd-welcome-kicker { font-weight: 700; letter-spacing: .25em; font-size: .86em; color: var(--sd-accent); }\n.sd-welcome-kicker::before { content: ""; background: currentColor; height: 2px; width: 2.3em; }\n.sd-welcome button { appearance: none; background: transparent; color: inherit; border: 0; padding: 0; }\n.sd-welcome button:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 3px; }\n.sd-welcome button svg, .sd-welcome-hint svg { flex: none; }\n.sd-welcome .sd-welcome-link { font-size: max(13px, .82em); min-height: 32px; color: var(--sd-accent); }\n.sd-welcome-line:first-child .sd-welcome-link { color: var(--sd-muted); }\n.sd-welcome .sd-welcome-link:hover { color: var(--sd-text); text-decoration: underline; text-underline-offset: .3em; }\n.sd-welcome-actions { gap: .9em; flex-wrap: wrap; margin-block: clamp(16px, 4cqh, 40px) clamp(24px, 7cqh, 70px); }\n.sd-welcome[data-first=true] .sd-welcome-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }\n.sd-welcome-actions button {\n  justify-content: center; min-width: 0; max-width: 100%; min-height: 40px; padding: 8px; border-radius: 7px;\n  font-size: 14px; line-height: 1.4; overflow-wrap: anywhere;\n  background: var(--sd-panel); border: 1px solid var(--sd-border);\n}\n.sd-welcome-actions button:first-child {\n  color: var(--sd-bg); background: var(--sd-accent); border-color: var(--sd-accent); font-weight: 650;\n}\n.sd-welcome-actions button:hover { border-color: var(--sd-accent); background: var(--sd-panel2); }\n.sd-welcome-actions button:first-child:hover { background: color-mix(in srgb, var(--sd-accent) 82%, var(--sd-text)); }\n\n.sd-welcome .sd-welcome-search {\n  width: 100%; min-height: 44px; padding: 8px 14px; text-align: start; line-height: 1.5;\n  background: var(--sd-field); border: 1px solid var(--sd-border); border-radius: 8px;\n  color: var(--sd-muted); margin: 0 0 clamp(14px, 3cqh, 28px); font-size: 14px;\n}\n.sd-welcome .sd-welcome-search:hover { color: var(--sd-text); border-color: var(--sd-accent); }\n.sd-welcome[data-first=false] .sd-welcome-actions { margin: clamp(16px, 3cqh, 28px) 0 0; gap: 8px; }\n.sd-welcome[data-first=false] .sd-welcome-actions button {\n  font-size: 13px; font-weight: 500; padding: 6px 12px; min-width: 0; min-height: 34px;\n  border-radius: 6px; color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-border);\n}\n.sd-welcome[data-first=false] .sd-welcome-actions button:hover { background: var(--sd-hover); color: var(--sd-accent); }\n\n.sd-welcome ul { padding: 0; margin: 1em 0 0; border-top: 1px solid var(--sd-border); list-style: none; }\n.sd-welcome li { margin: 0; padding: 0; border-bottom: 1px solid var(--sd-border); }\n.sd-welcome .sd-welcome-server { width: 100%; text-align: start; gap: 1em; min-height: clamp(56px, 8cqh, 68px); }\n.sd-welcome-server:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--sd-accent) 7%, transparent); }\n.sd-welcome-glyph {\n  width: 2.5em; height: 2.5em; border-radius: .6em; flex: none; display: grid; place-items: center;\n  color: var(--sd-accent); background: color-mix(in srgb, currentColor 10%, transparent);\n}\n.sd-welcome-identity { min-width: 0; flex: 1; }\n.sd-welcome-identity > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.sd-welcome-identity bdi { font-weight: 650; }\n.sd-welcome-identity small { font-size: max(12px, .78em); color: var(--sd-muted); }\n.sd-welcome-server time, .sd-welcome-server > svg, .sd-welcome-hint { color: var(--sd-muted); font-size: max(13px, .82em); }\n.sd-welcome-server time { font-variant-numeric: tabular-nums; }\n.sd-welcome-hint { padding-top: 20px; margin-top: 16px; border-top: 1px solid var(--sd-border); }\n\n@container sd-welcome (max-width: 1080px) {\n  .sd-welcome-scroll { padding-inline: 5cqw; }\n  .sd-harbor-route { width: 48%; }\n  .sd-harbor img { mask-image: linear-gradient(to right, transparent 45%, var(--sd-bg) 67%); }\n}\n@container sd-welcome (max-width: 780px) {\n  .sd-welcome-copy { margin-inline: auto; width: min(100%, 420px); }\n  .sd-harbor svg { display: none; }\n  .sd-harbor img { object-fit: cover; object-position: right; opacity: .13; }\n  .sd-root[data-theme="light"] .sd-harbor img { opacity: .15; }\n}\n@container sd-welcome (max-width: 420px) {\n  .sd-root[lang=en] .sd-welcome[data-first=true] .sd-welcome-actions { grid-template-columns: minmax(0, 1fr); }\n  .sd-welcome-actions button { flex: 1 1 auto; }\n  .sd-welcome .sd-welcome-server { gap: .55em; }\n  .sd-welcome-kicker::before { display: none; }\n}\n@container sd-welcome (max-width: 340px) {\n  .sd-welcome[data-first=true] .sd-welcome-actions { grid-template-columns: minmax(0, 1fr); }\n  .sd-welcome-server time { display: none; }\n}\n@container sd-welcome (max-height: 580px) {\n  .sd-welcome-actions { margin-block: 16px 20px; }\n  .sd-welcome-hint { margin-top: 20px; }\n  .sd-welcome ul { margin-top: .5em; }\n  .sd-welcome .sd-welcome-server { min-height: 54px; }\n}\n';
 
   // src/client/palette.css
-  var palette_default = "/* Native modal isolates keyboard input from live terminals and restores focus on close. */\n.sd-root dialog.sd-palette {\n  width: min(580px, calc(100vw - 28px)); max-width: none; max-height: 76dvh;\n  margin: min(13dvh, 112px) auto auto; padding: 0; overflow: auto; overscroll-behavior: contain;\n  border: 1px solid var(--sd-border); border-radius: 12px; color: var(--sd-text); background: var(--sd-panel);\n  box-shadow: 0 16px 56px #0003; font: inherit; line-height: 1.45;\n}\n.sd-root .sd-palette[open] { display: flex; flex-direction: column; }\n.sd-root .sd-palette::backdrop { background: color-mix(in srgb, var(--sd-bg) 54%, #1118); }\n.sd-root .sd-palette :is(header, footer) { display: flex; flex: none; align-items: center; gap: 10px; padding: 12px 16px; }\n.sd-root .sd-palette header { border-bottom: 1px solid var(--sd-border); }\n.sd-root .sd-palette header:has(input:focus-visible) { border-bottom-color: var(--sd-accent); }\n.sd-root .sd-palette header svg { flex: none; color: var(--sd-accent); }\n.sd-root .sd-palette header input {\n  flex: 1; min-width: 0; padding: 4px 0; background: transparent; color: var(--sd-text);\n  font-size: 15px; border: none; box-shadow: none; outline: none;\n}\n.sd-root .sd-palette header input::placeholder { color: var(--sd-muted); }\n.sd-root .sd-palette :is(kbd, button) {\n  padding: 2px 6px; font-family: inherit; font-size: 12px; line-height: 1.3;\n  border: 1px solid var(--sd-border); border-radius: 5px; color: var(--sd-muted); background: var(--sd-bg);\n}\n.sd-root .sd-palette header button { min-width: 36px; min-height: 28px; }\n.sd-root .sd-palette header button:hover { border-color: var(--sd-accent); color: var(--sd-text); }\n.sd-root .sd-palette-results { overflow-y: auto; overscroll-behavior: contain; padding: 6px; min-height: min(86px, 34dvh); }\n.sd-root .sd-palette-results:empty { padding: 0; min-height: 0; }\n.sd-root .sd-palette-group { padding: 10px 10px 4px; color: var(--sd-muted); font-weight: 600; font-size: 12px; }\n.sd-root .sd-palette [role=option] {\n  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; cursor: pointer;\n  gap: 1px 12px; min-height: 36px; padding: 7px 10px; border-radius: 6px; overflow-wrap: anywhere;\n}\n.sd-root .sd-palette [role=option]:hover { background: var(--sd-hover); }\n.sd-root .sd-palette [role=option][aria-selected=true] { color: var(--sd-accent); background: var(--sd-selected); }\n.sd-root .sd-palette [role=option] small { color: var(--sd-muted); font-size: 12px; grid-column: 1; }\n.sd-root .sd-palette [role=option] kbd { grid-area: 1 / 2 / span 2; align-self: center; }\n.sd-root .sd-palette p { margin: 24px 18px; text-align: center; color: var(--sd-muted); }\n.sd-root .sd-palette footer { color: var(--sd-muted); border-top: 1px solid var(--sd-border); font-size: 12px; flex-wrap: wrap; gap: 6px; }\n.sd-root .sd-palette footer kbd + kbd { margin-inline-start: 10px; }\n.sd-root .sd-palette footer span { margin-inline-start: auto; }\n@media (max-height: 350px) { .sd-root .sd-palette footer { display: none; } }\n";
+  var palette_default = "/* Native modal isolates keyboard input from live terminals and restores focus on close. */\n.sd-root dialog.sd-palette {\n  width: min(580px, calc(100vw - 28px)); max-width: none; max-height: 76dvh;\n  margin: min(13dvh, 112px) auto auto; padding: 0; overflow: auto; overscroll-behavior: contain;\n  border: 1px solid var(--sd-border); border-radius: 12px; color: var(--sd-text); background: var(--sd-panel);\n  box-shadow: 0 16px 56px #0003; font: inherit; line-height: 1.45;\n}\n.sd-root .sd-palette[open] { display: flex; flex-direction: column; }\n.sd-root .sd-palette::backdrop { background: color-mix(in srgb, var(--sd-bg) 54%, #1118); }\n.sd-root .sd-palette :is(header, footer) { display: flex; flex: none; align-items: center; gap: 10px; padding: 12px 16px; }\n.sd-root .sd-palette header { border-bottom: 1px solid var(--sd-border); }\n.sd-root .sd-palette header:has(input:focus-visible) { border-bottom-color: var(--sd-accent); }\n.sd-root .sd-palette header svg { flex: none; color: var(--sd-accent); }\n.sd-root .sd-palette header input {\n  flex: 1; min-width: 0; padding: 4px 0; background: transparent; color: var(--sd-text);\n  font-size: 15px; border: none; box-shadow: none; outline: none;\n}\n.sd-root .sd-palette header input::placeholder { color: var(--sd-muted); }\n.sd-root .sd-palette :is(kbd, button) {\n  padding: 2px 6px; font-family: inherit; font-size: 12px; line-height: 1.3;\n  border: 1px solid var(--sd-border); border-radius: 5px; color: var(--sd-muted); background: var(--sd-bg);\n}\n.sd-root .sd-palette header button { min-width: 36px; min-height: 28px; }\n.sd-root .sd-palette header button:hover { border-color: var(--sd-accent); color: var(--sd-text); }\n.sd-root .sd-palette-results { overflow-y: auto; overscroll-behavior: contain; padding: 6px; min-height: min(86px, 34dvh); }\n.sd-root .sd-palette-results:empty { padding: 0; min-height: 0; }\n.sd-root .sd-palette-group { padding: 10px 10px 4px; color: var(--sd-muted); font-weight: 600; font-size: 12px; }\n.sd-root .sd-palette [role=option] {\n  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; cursor: pointer;\n  gap: 1px 12px; min-height: 36px; padding: 7px 10px; border-radius: 6px; overflow-wrap: anywhere;\n}\n.sd-root .sd-palette [role=option]:hover { background: var(--sd-hover); }\n.sd-root .sd-palette [role=option][aria-selected=true] { color: var(--sd-accent); background: var(--sd-selected); }\n.sd-root .sd-palette [role=option] small { color: var(--sd-muted); font-size: 12px; grid-column: 1; }\n.sd-root .sd-palette [role=option] kbd { grid-area: 1 / 2 / span 2; align-self: center; }\n.sd-root .sd-palette p { margin: 24px 18px; text-align: center; color: var(--sd-muted); }\n.sd-root .sd-palette p.sd-palette-quick-hint { margin: 0; padding: 9px 16px; font-size: 12px; text-align: start; border-bottom: 1px solid var(--sd-border); }\n.sd-root .sd-palette footer { color: var(--sd-muted); border-top: 1px solid var(--sd-border); font-size: 12px; flex-wrap: wrap; gap: 6px; }\n.sd-root .sd-palette footer kbd + kbd { margin-inline-start: 10px; }\n.sd-root .sd-palette footer span { margin-inline-start: auto; }\n@media (max-height: 350px) { .sd-root .sd-palette footer { display: none; } }\n";
+
+  // src/shared/quick-connect.js
+  function ipv4(address) {
+    const parts = address.split(".");
+    return parts.length === 4 && parts.every((part) => /^(?:0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255);
+  }
+  function ipv6(address) {
+    if (!/^[0-9a-f:.]+$/i.test(address) || !address.includes(":")) return false;
+    let value = address;
+    if (value.includes(".")) {
+      const boundary = value.lastIndexOf(":");
+      if (!ipv4(value.slice(boundary + 1))) return false;
+      value = value.slice(0, boundary + 1) + "0:0";
+    }
+    const halves = value.split("::");
+    if (halves.length > 2) return false;
+    const groups = halves.flatMap((half) => half ? half.split(":") : []);
+    if (!groups.every((group) => /^[0-9a-f]{1,4}$/i.test(group))) return false;
+    return halves.length === 2 ? groups.length < 8 : groups.length === 8;
+  }
+  function hostname(address) {
+    if (!address || address.length > 253) return false;
+    if (address.split(".").every((part) => /^(?:[0-9]+|0x[0-9a-f]+)$/i.test(part))) return ipv4(address);
+    return address.split(".").every((label3) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label3));
+  }
+  function parseQuickTarget(text) {
+    if (typeof text !== "string" || text.length > 384 || /[^\x21-\x7e]/.test(text)) return null;
+    const match = /^([a-z0-9_][a-z0-9_.-]{0,63})@(?:\[([^\[\]]+)\]|([^:@\[\]]+))(?::([1-9][0-9]{0,4}))?$/i.exec(text);
+    if (!match) return null;
+    const [, username, literal, name, portText] = match;
+    const address = (literal || name).toLowerCase();
+    if (literal ? !ipv6(address) : !hostname(address)) return null;
+    const port = portText ? Number(portText) : 22;
+    if (port > 65535) return null;
+    return { username, address, port, target: `${username}@${literal ? `[${address}]` : address}:${port}` };
+  }
 
   // src/client/palette.js
   var normalize = (text) => text.normalize("NFKC").toLowerCase();
@@ -14384,7 +14446,8 @@
       return words.every((word) => searchable.includes(word));
     });
   }
-  function CommandPalette({ React, items, onClose }) {
+  var hasEmbeddedPassword = (text) => text.includes(":") && text.indexOf(":") < text.lastIndexOf("@");
+  function CommandPalette({ React, items, onClose, onQuickConnect }) {
     const h = React.createElement;
     const dialog = React.useRef(null);
     const field = React.useRef(null);
@@ -14392,7 +14455,17 @@
     const listId = React.useId();
     const [query, setQuery] = React.useState("");
     const [activeId, setActiveId] = React.useState(null);
-    const matches = results(items, query);
+    const [rejectedCredentials, setRejectedCredentials] = React.useState(false);
+    const quick = onQuickConnect ? parseQuickTarget(query) : null;
+    const invalidTarget = Boolean(onQuickConnect && !quick && (query.includes("@") || query.includes("://")));
+    const matches = rejectedCredentials || invalidTarget ? [] : results(items, query);
+    if (quick) matches.push({
+      id: "quick-connect:" + quick.target,
+      group: t("\u4E34\u65F6\u8FDE\u63A5"),
+      label: t("\u4E34\u65F6\u76F4\u8FDE {0}", quick.target),
+      detail: t("\u4EC5\u672C\u6B21\u4F7F\u7528\u5BC6\u7801\uFF0C\u4E0D\u4FDD\u5B58\u670D\u52A1\u5668\u6216\u51ED\u636E"),
+      run: () => onQuickConnect(quick)
+    });
     const index = Math.max(0, matches.findIndex((item) => item.id === activeId));
     const active = matches[index];
     React.useLayoutEffect(() => {
@@ -14423,6 +14496,12 @@
       }
     };
     const prompt = t("\u641C\u7D22\u670D\u52A1\u5668\u3001\u4F1A\u8BDD\u6216\u64CD\u4F5C");
+    const hintId = `${listId}-hint`;
+    const rejectCredentials = () => {
+      setQuery("");
+      setActiveId(null);
+      setRejectedCredentials(true);
+    };
     return h(
       "dialog",
       {
@@ -14456,16 +14535,39 @@
           "aria-activedescendant": active ? `${listId}-${index}` : void 0,
           "aria-label": prompt,
           placeholder: prompt,
+          "aria-describedby": onQuickConnect ? hintId : void 0,
+          "aria-invalid": invalidTarget || rejectedCredentials || void 0,
           autoComplete: "off",
           spellCheck: false,
           value: query,
           onKeyDown: navigate,
+          onPaste: (event) => {
+            if (!onQuickConnect) return;
+            const text = event.clipboardData?.getData("text") || "";
+            const node = event.currentTarget;
+            const next = query.slice(0, node.selectionStart ?? query.length) + text + query.slice(node.selectionEnd ?? query.length);
+            if (hasEmbeddedPassword(next)) {
+              event.preventDefault();
+              rejectCredentials();
+            }
+          },
           onChange: (event) => {
+            if (onQuickConnect && hasEmbeddedPassword(event.target.value)) {
+              event.target.value = "";
+              rejectCredentials();
+              return;
+            }
             setQuery(event.target.value);
             setActiveId(null);
+            setRejectedCredentials(false);
           }
         }),
         h("button", { type: "button", onClick: onClose, "aria-label": t("\u5173\u95ED\u547D\u4EE4\u9762\u677F") }, "Esc")
+      ),
+      onQuickConnect && h(
+        "p",
+        { id: hintId, className: "sd-palette-quick-hint", role: "status" },
+        rejectedCredentials ? t("\u8BF7\u52FF\u5728\u5730\u5740\u4E2D\u8F93\u5165\u5BC6\u7801\uFF1B\u9009\u62E9\u4E34\u65F6\u76F4\u8FDE\u540E\u518D\u8F93\u5165\u3002") : invalidTarget ? t("\u5730\u5740\u683C\u5F0F\u65E0\u6548\uFF0C\u8BF7\u4F7F\u7528 user@host[:port] \u6216 user@[IPv6][:port]\u3002") : t("\u8F93\u5165 user@host[:port] \u53EF\u4E34\u65F6\u76F4\u8FDE\uFF1BIPv6 \u5730\u5740\u8BF7\u7528\u65B9\u62EC\u53F7\u3002")
       ),
       h(
         "div",
@@ -14491,7 +14593,7 @@
           )
         ))
       ),
-      !active && h("p", { role: "status" }, t("\u6CA1\u6709\u5339\u914D\u7684\u7ED3\u679C\uFF0C\u8BF7\u8BD5\u8BD5\u5176\u4ED6\u5173\u952E\u8BCD\u3002")),
+      !active && !invalidTarget && !rejectedCredentials && h("p", { role: "status" }, t("\u6CA1\u6709\u5339\u914D\u7684\u7ED3\u679C\uFF0C\u8BF7\u8BD5\u8BD5\u5176\u4ED6\u5173\u952E\u8BCD\u3002")),
       h(
         "footer",
         null,
@@ -15600,8 +15702,8 @@
         } else { body = h('div', { className:'sd-warn', role:'note' }, h('strong', null, t('隧道尚未接入本阶段')), h('p', null, t('本编辑器保留该分区入口，但没有可提交的字段，也不会假装已保存。当前版本不读取或应用隧道覆盖设置；基础连接与上方跳板转发不受此项影响。'))); }
         return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget) requestClose(); } }, h('div', { className:'sd-dialog', role:'dialog', 'aria-modal':true, 'aria-label': editing ? t('编辑连接：') + (original?.name || '') : t('新建连接'), tabIndex:-1, ref:dialogRef, style:{width:'min(760px,96vw)'}, onKeyDown:e => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'Escape' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); e.stopPropagation(); requestClose(); } else if (e.key === 'Enter' && ((e.target.tagName === 'INPUT' && !['checkbox','radio','button'].includes(e.target.type)) || (e.target.tagName === 'SELECT' && !e.target.disabled))) { e.preventDefault(); if (!busy) save(); } } }, h('header', { className:'sd-dialog-head' }, h('div', null, editing ? t('编辑连接 · ') + (original?.name || '') : editor.copy ? t('复制连接（新草稿）') : t('新建连接'), h('div', { style:{fontSize:'10px',fontWeight:400,color:'var(--sd-muted)'} }, editing ? t('仅保存时递增版本；现有会话继续使用旧参数') : t('保存后立即出现在连接页与连接管理器'))), h('button', { className:'sd-iconbtn', onClick:requestClose, disabled:busy, 'aria-label':t('关闭连接编辑器') }, actionIcon('close'))), h('div', { className:'sd-dialog-body' }, h('div', { className:'sd-editor-tabs', role:'tablist', 'aria-label':t('连接编辑器分区') }, EDITOR_TABS.map(([id,source]) => h('button', { key:id, type:'button', role:'tab', 'aria-selected':tab === id, onClick:() => setTab(id) }, t(source)))), body, message.text ? h('div', { className:'sd-banner ' + (message.kind === 'error' ? 'error' : ''), role:message.kind === 'error' ? 'alert' : 'status', style:{marginTop:'12px'} }, message.text) : null, deletedConflict ? h('div', { style:{marginTop:'8px'} }, h('button', { type:'button', className:'sd-btn primary', disabled:busy, onClick:() => save(true) }, t('另存为新连接'))) : null, revisionConflict ? h('div', { style:{marginTop:'8px'} }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, onClick:async () => { try { const fresh = await api('/bootstrap'); const h2 = (fresh.hosts || []).find(x => x.id === original.id); if (!h2 || h2.deletedAt) { notify(() => t('该连接已不存在，可保留草稿另存为新连接。'),'error'); return; } onSaved(h2, false, true); } catch (e) { notify(() => errorText(e),'error'); } } }, t('放弃草稿并载入最新存档'))) : null), h('footer', { className:'sd-dialog-foot' }, h('span', { style:{marginRight:'auto',fontSize:'11px',color:'var(--sd-muted)'} }, t('Enter 保存 · Esc 取消 · 备注中 Enter 换行')), h('button', { type:'button', className:'sd-btn ghost', onClick:requestClose, disabled:busy }, t('取消')), h('button', { type:'button', className:'sd-btn primary', onClick:() => save(), disabled:busy }, busy ? t('保存中…') : (draft.authType === 'password' ? draft.password : draft.passphrase) && !(draft.remember && credentialsAvailable) ? (editing ? t('保存并连接') : editor.copy ? t('保存副本并连接') : t('创建并连接')) : editing ? t('保存连接') : editor.copy ? t('保存副本') : t('创建连接')))), h(LocalFilePicker, { open:pickerOpen, initialPath:draft.privateKeyPath, onCancel:() => { setPickerOpen(false); setTimeout(() => dialogRef.current?.querySelector('#sd-host-privateKeyPath')?.focus?.(), 0); }, onSelect:value => { update('privateKeyPath', value); setPickerOpen(false); } }));
       }
-      function LoginPrompt({ request, credentialsAvailable, onCancel, onSubmit }) { const [secret, setSecret] = useState(''); const [remember, setRemember] = useState(request?.remember !== false); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const ref = useRef(null); const password = request?.kind === 'password'; useEffect(() => { if (request) { setSecret(''); setRemember(request.remember !== false); setBusy(false); setError(''); setTimeout(() => ref.current?.querySelector('input[type=password]')?.focus?.(), 0); } }, [request]); if (!request) return null; const submit = async () => { if (busy) return; if (!secret.length) { setError(password ? '请输入本次登录密码' : '请输入私钥口令'); return; } setBusy(true); setError(''); try { const result = await onSubmit(secret, remember && credentialsAvailable); if (result && result.keepOpen) { setError(result.message ? result : '认证未完成，请重试'); setSecret(''); setBusy(false); } } catch (err) { setError(err); setSecret(''); setBusy(false); } }; return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget && !busy) onCancel(); } }, h('div', { className:'sd-dialog small', role:'dialog', 'aria-modal':true, 'aria-label':password ? t('输入 SSH 密码') : t('输入私钥口令'), ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, password ? t('密码登录 · ') + request.host.name : t('私钥口令 · ') + request.host.name, h('button', { className:'sd-iconbtn', onClick:onCancel, disabled:busy, 'aria-label':t('取消登录') }, actionIcon('close'))), h('form', { className:'sd-dialog-body', onSubmit:e => { e.preventDefault(); submit(); } }, h('div', { style:{fontSize:'12px',marginBottom:'9px'} }, request.host.username + '@' + request.host.address + ':' + request.host.port), request.message ? h('div', { className:'sd-warn', role:'status' }, request.message) : null, h('label', { className:'sd-field' }, password ? t('密码（不回显已保存值）') : t('私钥口令'), h('input', { className:'sd-input', type:'password', value:secret, autoComplete:'off', 'aria-invalid':Boolean(error), onChange:e => { setSecret(e.target.value); setError(''); } })), h('label', { style:{display:'flex',gap:'6px',alignItems:'center',fontSize:'12px',marginTop:'10px'} }, h('input', { type:'checkbox', checked:remember && credentialsAvailable, disabled:!credentialsAvailable, onChange:e => setRemember(e.target.checked) }), t('连接成功后记住本次') + (password ? t('密码') : t('口令'))), h('small', { style:{display:'block',marginTop:'5px',color:'var(--sd-muted)'} }, credentialsAvailable ? t('凭据仅存入 DSH 凭据服务；取消或失败不会保存本次输入。') : t('DSH 凭据服务不可用，本次只用于当前连接，不会保存到任何本地文件。')), error ? h('div', { className:'sd-error-text', role:'alert', style:{marginTop:'8px'} }, errorText(error)) : null, h('footer', { className:'sd-dialog-foot', style:{padding:'12px 0 0',marginTop:'12px'} }, h('button', { type:'button', className:'sd-btn ghost', onClick:onCancel, disabled:busy }, t('取消')), h('button', { type:'submit', className:'sd-btn primary', disabled:busy }, busy ? t('正在连接…') : t('登录')))))); }
-      function HostKeyDialog({ request, onCancel, onTrust }) { const [busy, setBusy] = useState(false); const ref = useRef(null); useEffect(() => { if (request) { setBusy(false); setTimeout(() => ref.current?.querySelector('button:not(:disabled)')?.focus?.(), 0); } }, [request]); if (!request) return null; const d = request.details || {}; const unknown = request.code === 'HOST_KEY_UNKNOWN'; const key = d.newKey || {}; const old = d.oldKey || {}; return h('div', { className:'sd-overlay2' }, h('div', { className:'sd-dialog small', role:'alertdialog', 'aria-modal':true, 'aria-label':unknown ? t('首次连接：核对主机指纹') : t('主机密钥发生变化'), ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, unknown ? t('首次连接 · 请核对主机指纹') : t('已拒绝登录 · 主机密钥发生变化')), h('div', { className:'sd-dialog-body' }, d.hopName ? h('div', { className:'sd-warn', role:'status' }, h('strong', null, t('正在校验跳板“') + d.hopName + t('”的主机密钥')), h('div', null, request.targetHost ? t('最终目标：') + request.targetHost.name + t('（') + request.targetHost.username + '@' + request.targetHost.address + ':' + request.targetHost.port + t('）。当前核对的是这一台跳板自己的身份，不是目标主机的指纹。') : t('当前核对的是这一台跳板自己的身份。'))) : null, h('div', { style:{fontSize:'12px'} }, request.host.username + '@' + request.host.address + ':' + request.host.port), unknown ? h('p', { style:{fontSize:'12px'} }, (d.hopName ? t('该跳板地址与端口首次用于此连接。') : t('这是首次连接该地址与端口。')) + t('确认信任前不会发送密码或私钥凭据。')) : h('div', { className:'sd-warn', role:'alert' }, h('strong', null, t('主机密钥与已信任记录不同。已停止连接，未发送用户凭据。')), h('div', null, t('旧指纹：')), h('div', { className:'sd-fp' }, (old.algorithm || t('未知算法')) + ' · ' + (old.fingerprint || t('无记录'))), h('div', null, t('新指纹：')), h('div', { className:'sd-fp' }, (key.algorithm || t('未知算法')) + ' · ' + (key.fingerprint || t('无记录')))), unknown ? h('div', null, h('div', { style:{fontSize:'12px',marginTop:'8px'} }, t('算法：') + (key.algorithm || t('未知'))), h('div', { className:'sd-fp', 'data-testid':'hostkey-fingerprint' }, key.fingerprint || t('未知指纹'))) : null, d.guidance ? h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, hostMessage(d.guidance)) : null, unknown ? h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, t('请通过可信渠道核对服务器指纹。信任后保存到 known_hosts，后续连接不再询问。取消不保存，也不会建立会话。')) : h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, t('此对话框不提供静默覆盖。请先核实服务器是否重装或密钥轮换；在可信处理前不要重试发送凭据。'))), h('footer', { className:'sd-dialog-foot' }, h('button', { className:'sd-btn ghost', onClick:onCancel, disabled:busy }, unknown ? t('取消，不连接') : t('关闭')), unknown ? h('button', { className:'sd-btn primary', disabled:busy, onClick:async () => { setBusy(true); try { await onTrust(); } finally { setBusy(false); } } }, busy ? t('正在信任并连接…') : t('核对无误，信任并连接')) : null))); }
+      function LoginPrompt({ request, credentialsAvailable, onCancel, onSubmit }) { const [secret, setSecret] = useState(''); const [remember, setRemember] = useState(request?.remember !== false); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const ref = useRef(null); const password = request?.kind === 'password'; useEffect(() => { if (request) { setSecret(''); setRemember(request.remember !== false); setBusy(false); setError(''); setTimeout(() => ref.current?.querySelector('input[type=password]')?.focus?.(), 0); } }, [request]); if (!request) return null; const submit = async () => { if (busy) return; if (!secret.length) { setError(password ? '请输入本次登录密码' : '请输入私钥口令'); return; } setBusy(true); setError(''); try { const result = await onSubmit(secret, !request.host.quickTarget && remember && credentialsAvailable); if (result && result.keepOpen) { setError(result.message ? result : '认证未完成，请重试'); setSecret(''); setBusy(false); } } catch (err) { setError(err); setSecret(''); setBusy(false); } }; return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget && !busy) onCancel(); } }, h('div', { className:'sd-dialog small', role:'dialog', 'aria-modal':true, 'aria-label':password ? t('输入 SSH 密码') : t('输入私钥口令'), ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, request.host.quickTarget ? t('临时连接') : password ? t('密码登录 · ') + request.host.name : t('私钥口令 · ') + request.host.name, h('button', { className:'sd-iconbtn', onClick:onCancel, disabled:busy, 'aria-label':t('取消登录') }, actionIcon('close'))), h('form', { className:'sd-dialog-body', onSubmit:e => { e.preventDefault(); submit(); } }, h('div', { style:{fontSize:'12px',marginBottom:'9px',overflowWrap:'anywhere'} }, request.host.quickTarget || (request.host.username + '@' + request.host.address + ':' + request.host.port)), request.message ? h('div', { className:'sd-warn', role:'status' }, request.message) : null, h('label', { className:'sd-field' }, request.host.quickTarget ? t('密码') : password ? t('密码（不回显已保存值）') : t('私钥口令'), h('input', { className:'sd-input', type:'password', value:secret, autoComplete:'off', 'aria-invalid':Boolean(error), onChange:e => { setSecret(e.target.value); setError(''); } })), !request.host.quickTarget && h('label', { style:{display:'flex',gap:'6px',alignItems:'center',fontSize:'12px',marginTop:'10px'} }, h('input', { type:'checkbox', checked:remember && credentialsAvailable, disabled:!credentialsAvailable, onChange:e => setRemember(e.target.checked) }), t('连接成功后记住本次') + (password ? t('密码') : t('口令'))), h('small', { style:{display:'block',marginTop:'5px',color:'var(--sd-muted)'} }, request.host.quickTarget ? t('不保存主机、密码或本机命令历史。重连时需再次输入密码。') : credentialsAvailable ? t('凭据仅存入 DSH 凭据服务；取消或失败不会保存本次输入。') : t('DSH 凭据服务不可用，本次只用于当前连接，不会保存到任何本地文件。')), error ? h('div', { className:'sd-error-text', role:'alert', style:{marginTop:'8px'} }, errorText(error)) : null, h('footer', { className:'sd-dialog-foot', style:{padding:'12px 0 0',marginTop:'12px'} }, h('button', { type:'button', className:'sd-btn ghost', onClick:onCancel, disabled:busy }, t('取消')), h('button', { type:'submit', className:'sd-btn primary', disabled:busy }, busy ? t('正在连接…') : t('登录')))))); }
+      function HostKeyDialog({ request, onCancel, onTrust }) { const [busy, setBusy] = useState(false); const ref = useRef(null); useEffect(() => { if (request) { setBusy(false); setTimeout(() => ref.current?.querySelector('button:not(:disabled)')?.focus?.(), 0); } }, [request]); if (!request) return null; const d = request.details || {}; const unknown = request.code === 'HOST_KEY_UNKNOWN'; const key = d.newKey || {}; const old = d.oldKey || {}; return h('div', { className:'sd-overlay2' }, h('div', { className:'sd-dialog small', role:'alertdialog', 'aria-modal':true, 'aria-label':unknown ? t('首次连接：核对主机指纹') : t('主机密钥发生变化'), ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, unknown ? t('首次连接 · 请核对主机指纹') : t('已拒绝登录 · 主机密钥发生变化')), h('div', { className:'sd-dialog-body' }, d.hopName ? h('div', { className:'sd-warn', role:'status' }, h('strong', null, t('正在校验跳板“') + d.hopName + t('”的主机密钥')), h('div', null, request.targetHost ? t('最终目标：') + request.targetHost.name + t('（') + request.targetHost.username + '@' + request.targetHost.address + ':' + request.targetHost.port + t('）。当前核对的是这一台跳板自己的身份，不是目标主机的指纹。') : t('当前核对的是这一台跳板自己的身份。'))) : null, h('div', { style:{fontSize:'12px',overflowWrap:'anywhere'} }, request.host.quickTarget || (request.host.username + '@' + request.host.address + ':' + request.host.port)), unknown ? h('p', { style:{fontSize:'12px'} }, (d.hopName ? t('该跳板地址与端口首次用于此连接。') : t('这是首次连接该地址与端口。')) + t('确认信任前不会发送密码或私钥凭据。')) : h('div', { className:'sd-warn', role:'alert' }, h('strong', null, t('主机密钥与已信任记录不同。已停止连接，未发送用户凭据。')), h('div', null, t('旧指纹：')), h('div', { className:'sd-fp' }, (old.algorithm || t('未知算法')) + ' · ' + (old.fingerprint || t('无记录'))), h('div', null, t('新指纹：')), h('div', { className:'sd-fp' }, (key.algorithm || t('未知算法')) + ' · ' + (key.fingerprint || t('无记录')))), unknown ? h('div', null, h('div', { style:{fontSize:'12px',marginTop:'8px'} }, t('算法：') + (key.algorithm || t('未知'))), h('div', { className:'sd-fp', 'data-testid':'hostkey-fingerprint' }, key.fingerprint || t('未知指纹'))) : null, d.guidance && !unknown ? h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, hostMessage(d.guidance)) : null, unknown ? h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, request.host.quickTarget ? t('请通过可信渠道核对服务器指纹。本次信任不写入 known_hosts，重连时需重新核对。') : t('请通过可信渠道核对服务器指纹。信任后保存到 known_hosts，后续连接不再询问。取消不保存，也不会建立会话。')) : h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, t('此对话框不提供静默覆盖。请先核实服务器是否重装或密钥轮换；在可信处理前不要重试发送凭据。'))), h('footer', { className:'sd-dialog-foot' }, h('button', { className:'sd-btn ghost', onClick:onCancel, disabled:busy }, unknown ? t('取消，不连接') : t('关闭')), unknown ? h('button', { className:'sd-btn primary', disabled:busy, onClick:async () => { setBusy(true); try { await onTrust(); } finally { setBusy(false); } } }, busy ? t('正在信任并连接…') : request.host.quickTarget ? t('核对无误，仅本次连接') : t('核对无误，信任并连接')) : null))); }
       const environments = { dev:'开发环境', test:'测试环境', prod:'生产环境', personal:'个人服务器' };
       const markKey = 'shelldock.hostMarks';
       function readMarks() {
@@ -15762,7 +15864,14 @@
           )
         );
       }
-      function tabLabel(tab) { return String(tab?.customName || (tab?.status === 'empty' ? t('快速连接') : tab?.title) || t('会话')); }
+      function tabLabel(tab) {
+        const label = String(tab?.customName || (tab?.status === 'empty' ? t('快速连接') : tab?.title) || t('会话'));
+        return tab?.quickTarget ? t('临时 · {0}', label) : label;
+      }
+      // Only this non-secret descriptor survives on the in-memory tab. Never resolve it by catalogue address.
+      function quickHost({ username, address, port, target }) {
+        return { id:null, name:target, username, address, port, authType:'password', quickTarget:target };
+      }
       function endpoint(tab) {
         if (!tab?.address) return '';
         const address = tab.address.includes(':') && !tab.address.startsWith('[') ? '[' + tab.address + ']' : tab.address;
@@ -15943,7 +16052,7 @@
               h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'close-pane', 'aria-label':ids.length > 1 ? t('关闭当前分屏') : t('关闭会话'), title:ids.length > 1 ? t('关闭当前分屏') : t('关闭会话'), onClick:() => actions.closePane(tab.key, paneId) }, actionIcon('close'))
             ),
             h('div', { className:'sd-pane-body' },
-              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, environment, paneNumber:index, focused, onSplit:dir => actions.splitPane(tab.key, paneId, dir), commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), onCwd:path => actions.paneCwd(tab.key, paneId, path), onInputReady:focused ? onInputReady : null, onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
+              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, environment, paneNumber:index, focused, onSplit:dir => actions.splitPane(tab.key, paneId, dir), commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId || tab.quickTarget ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), onCwd:path => actions.paneCwd(tab.key, paneId, path), onInputReady:focused ? onInputReady : null, onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
             ),
             drag && drag.target && drag.target.paneId === paneId ? h('div', { className:'sd-pane-drop sd-pane-drop-' + drag.target.side, 'data-pane-drop':drag.target.side, 'aria-hidden':true }, h('span', null, t('放到此处 · ') + t(PANE_DIRECTIONS[drag.target.side]))) : null
           );
@@ -16381,8 +16490,8 @@
           if (!cancelled) void sync(true);
           return () => { cancelled = true; clearInterval(timer); window.removeEventListener('focus', sync); document.removeEventListener('visibilitychange', onVisible); try { channel?.close(); } catch {} try { catalogEvents?.close(); } catch {} if (catalogBroadcastRef.current === channel) catalogBroadcastRef.current = null; };
         }, [boot.phase]);
-        const saveRemembered = useCallback(async (host, secret, remember) => { if (!remember || !secret || !catalogRef.current.credentials.available) return; try { if (host.authType === 'password') await api('/hosts/save', { method:'POST', body:{ id:host.id, baseRevision:host.revision, name:host.name, address:host.address, port:host.port, username:host.username, note:host.note, folderId:host.folderId || null, authType:host.authType, privateKeyPath:null, options:host.options, credential:{ mode:'set', value:secret } } }); else await api('/hosts/passphrase', { method:'POST', body:{ id:host.id, baseRevision:host.revision, passphrase:secret } }); await reloadCatalog(); notify(() => t('已连接；凭据已保存到 DSH 凭据服务。'), ''); } catch (error) { notify(() => t('已连接，但本次凭据未保存：') + errorText(error) + t('。没有降级写入 SQLite 或其它文件。'), 'error'); } }, [notify, reloadCatalog]);
-        const runConnect = useCallback(async (host, secret, remember, existingKey = null, forceNewTab = false) => {
+        const saveRemembered = useCallback(async (host, secret, remember) => { if (host.quickTarget || !remember || !secret || !catalogRef.current.credentials.available) return; try { if (host.authType === 'password') await api('/hosts/save', { method:'POST', body:{ id:host.id, baseRevision:host.revision, name:host.name, address:host.address, port:host.port, username:host.username, note:host.note, folderId:host.folderId || null, authType:host.authType, privateKeyPath:null, options:host.options, credential:{ mode:'set', value:secret } } }); else await api('/hosts/passphrase', { method:'POST', body:{ id:host.id, baseRevision:host.revision, passphrase:secret } }); await reloadCatalog(); notify(() => t('已连接；凭据已保存到 DSH 凭据服务。'), ''); } catch (error) { notify(() => t('已连接，但本次凭据未保存：') + errorText(error) + t('。没有降级写入 SQLite 或其它文件。'), 'error'); } }, [notify, reloadCatalog]);
+        const runConnect = useCallback(async (host, secret, remember, existingKey = null, forceNewTab = false, challengeId = null) => {
           if (!existingKey && !forceNewTab && typeof host?.id === 'string') { const inFlight = tabsRef.current.find(tab => tab.status === 'connecting' && tab.hostId === host.id); if (inFlight) { if (shouldActivateNewTab(settingsRef.current.values, tabsRef.current)) { requestShellFocus(inFlight.key); setActiveTab(inFlight.key); } return { connected:false, inflight:true }; } }
           const attemptId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/[x]/g, () => Math.floor(Math.random() * 16).toString(16));
           let key = existingKey; let activate = true;
@@ -16390,7 +16499,7 @@
             const blank = !forceNewTab ? tabsRef.current.find(tab => tab.key === activeTabRef.current && tab.status === 'empty') : null;
             activate = forceNewTab ? true : shouldActivateNewTab(settingsRef.current.values, tabsRef.current) || Boolean(blank);
             key = blank?.key || ('tab-' + Date.now() + '-' + Math.random().toString(36).slice(2,8));
-            const connectionFields = { hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', sessionId:null, attemptId, screenCache:{}, paneLayout:paneLeaf('primary'), activePaneId:'primary', paneCaches:{}, error:null, rawError:null, errorCode:null, reason:null, unread:forceNewTab ? false : !activate, background:forceNewTab ? false : !activate, done:false };
+            const connectionFields = { hostId:host.id, quickTarget:host.quickTarget, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', sessionId:null, attemptId, screenCache:{}, paneLayout:paneLeaf('primary'), activePaneId:'primary', paneCaches:{}, error:null, rawError:null, errorCode:null, reason:null, unread:forceNewTab ? false : !activate, background:forceNewTab ? false : !activate, done:false };
             const tab = blank ? { ...blank, ...connectionFields } : { key, ...connectionFields };
             const next = blank ? tabsRef.current.map(item => item.key === key ? tab : item) : [...tabsRef.current, tab];
             tabsRef.current = next; setTabs(next); if (activate) { activeTabRef.current = key; setActiveTab(key); }
@@ -16401,15 +16510,23 @@
           if (key === activeTabRef.current) requestShellFocus(key);
           updateTab(key, { hostId:host.id, title:host.name, address:host.address, port:host.port, username:host.username, status:'connecting', attemptId, sessionId:null, error:null, rawError:null, errorCode:null, reason:null, done:false, terminalProfile:null });
           try {
-            const body = { id:host.id, attemptId, transferKey:key, ...(host.authType === 'password' ? (secret ? { password:secret } : {}) : (secret ? { passphrase:secret } : {})) };
+            const body = host.quickTarget
+              ? { quickTarget:host.quickTarget, password:secret, attemptId, transferKey:key, ...(challengeId ? { challengeId } : {}) }
+              : { id:host.id, attemptId, transferKey:key, ...(host.authType === 'password' ? (secret ? { password:secret } : {}) : (secret ? { passphrase:secret } : {})) };
             const result = await api('/hosts/connect', { method:'POST', body });
             if (!tabsRef.current.some(t => t.key === key && t.attemptId === attemptId)) {
               await api('/hosts/disconnect', { method:'POST', body:{ sessionId:result.session.sessionId } }); return { cancelled:true };
             }
             const foreground = activeTabRef.current === key;
             updateTab(key, { status:'connected', sessionId:result.session.sessionId, terminalProfile:terminalProfileFor(result.session.terminal), execEnabled:result.session.execEnabled === true, title:result.session.title, attemptId:null, error:'', rawError:null, errorCode:null, reason:null, done:false, ...(foreground ? { unread:false, background:false } : { unread:true, background:true, done:true }) });
-            setLogin(null); pendingAttempt.current = null; notify(() => (foreground ? t('已连接 ') : t('后台已连接（未读） ')) + host.name + ' · ' + host.username + '@' + host.address + ':' + host.port, ''); await reloadCatalog(); if (remember) await saveRemembered(host, secret, true); if (managerClose.current) { managerClose.current = false; setManagerOpen(false); } return { connected:true };
+            setLogin(null); pendingAttempt.current = null; notify(() => (foreground ? t('已连接 ') : t('后台已连接（未读） ')) + (host.quickTarget ? t('临时 · {0}', host.quickTarget) : host.name + ' · ' + host.username + '@' + host.address + ':' + host.port), '');
+            if (!host.quickTarget) {
+              await reloadCatalog();
+              if (remember) await saveRemembered(host, secret, true);
+            }
+            if (managerClose.current) { managerClose.current = false; setManagerOpen(false); } return { connected:true };
           } catch (error) {
+            if (!tabsRef.current.some(t => t.key === key && t.attemptId === attemptId)) return { cancelled:true };
             const code = error.code || '';
             if (code === 'CONNECT_CANCELLED') { removeTab(key); pendingAttempt.current = null; setLogin(null); return { keepOpen:false, cancelled:true }; }
             const keyHost = error.details?.hopId ? (catalogRef.current.hosts.find(candidate => candidate.id === error.details.hopId) || host) : host;
@@ -16425,7 +16542,7 @@
           if (!host || host.deletedAt) return;
           setDrawer(false); setPeek(false);
           if (host.authType === 'password' && !host.credential?.configured) {
-            setLogin({ host, kind:'password', existingKey, forceNewTab, get message() { return t('此连接未保存可用密码，请输入本次登录密码。'); } }); return;
+            setLogin({ host, kind:'password', existingKey, forceNewTab, remember:!host.quickTarget, get message() { return host.quickTarget ? t('临时直连仅使用本次密码，不读取已保存的凭据、代理或跳板。') : t('此连接未保存可用密码，请输入本次登录密码。'); } }); return;
           }
           await runConnect(host, undefined, true, existingKey, forceNewTab);
         }, [runConnect]);
@@ -16439,7 +16556,9 @@
             return true;
           } catch (error) { notify(() => t('断开失败：') + errorText(error), 'error'); return false; }
         };
-        const hostForTab = tab => catalogRef.current.hosts.find(host => host.id === tab.hostId && !host.deletedAt);
+        const hostForTab = tab => tab.quickTarget
+          ? quickHost({ ...tab, target:tab.quickTarget })
+          : catalogRef.current.hosts.find(host => host.id === tab.hostId && !host.deletedAt);
         const reconnectTab = async tab => {
           const host = hostForTab(tab);
           if (!host) { notify(() => t('原主机已删除，请在快速连接中重新选择。'), 'error'); return; }
@@ -16452,7 +16571,21 @@
         const connectFromManager = host => { managerClose.current = closeAfter; startConnect(host); };
         const submitLogin = async (secret, remember) => { if (!login) return; return runConnect(login.host, secret, remember, login.existingKey || null, login.forceNewTab === true); };
         const cancelLogin = () => { managerClose.current = false; setLogin(null); notify(() => t('已取消登录；没有遗留“连接中”标签，也未建立网络会话。'), ''); };
-        const trustPending = async () => { const attempt = pendingAttempt.current; if (!attempt || !hostKey) return; try { await api('/known-hosts/trust', { method:'POST', body:{ challengeId:hostKey.details.challengeId } }); pendingAttempt.current = null; setHostKey(null); await runConnect(attempt.host, attempt.secret, attempt.remember, attempt.tabKey); } catch (error) { pendingAttempt.current = null; updateTab(attempt.tabKey, { status:'failed', error:t('未能信任主机指纹：') + error.message, errorCode:error.code || 'HOST_KEY_TRUST_FAILED', attemptId:null, background:false, unread:false }); setHostKey(null); notify(() => t('未能信任主机指纹：') + errorText(error), 'error'); } };
+        const trustPending = async () => {
+          const attempt = pendingAttempt.current;
+          if (!attempt || !hostKey) return;
+          const { challengeId } = hostKey.details;
+          try {
+            // Saved hosts persist trust. A temporary challenge is consumed by the next handshake only.
+            if (!attempt.host.quickTarget) await api('/known-hosts/trust', { method:'POST', body:{ challengeId } });
+            pendingAttempt.current = null; setHostKey(null);
+            await runConnect(attempt.host, attempt.secret, attempt.remember, attempt.tabKey, false, challengeId);
+          } catch (error) {
+            pendingAttempt.current = null; setHostKey(null);
+            updateTab(attempt.tabKey, { status:'failed', error:t('未能信任主机指纹：') + error.message, errorCode:error.code || 'HOST_KEY_TRUST_FAILED', attemptId:null, background:false, unread:false });
+            notify(() => t('未能信任主机指纹：') + errorText(error), 'error');
+          }
+        };
         const cancelHostKey = () => { const attempt = pendingAttempt.current; if (attempt) updateTab(attempt.tabKey, { status:'failed', error:t('已取消信任主机指纹，未建立会话。'), errorCode:'HOST_KEY_CANCELLED', attemptId:null, background:false, unread:false }); pendingAttempt.current = null; managerClose.current = false; setHostKey(null); notify(() => t('已取消，主机密钥未保存；可核对后重新连接。'), ''); };
         const renameTab = (tab, value, restore = false) => { const cleaned = restore ? '' : String(value ?? '').replace(/[\r\n]+/g, ' ').trim(); const hostTitle = String(tab?.title || '').trim(); const next = !cleaned || cleaned === hostTitle ? null : cleaned; updateTab(tab.key, { customName: next }); notify(() => next ? t('已将会话重命名为「') + next + t('」。') : t('已恢复会话原名「') + hostTitle + t('」。'), ''); };
         const restoreTabName = tab => { if (!tab) return; updateTab(tab.key, { customName: null }); notify(() => t('已恢复会话原名「') + String(tab.title || t('会话')) + t('」。'), ''); };
@@ -16710,7 +16843,7 @@
                   activity.failed ? t(" · 失败 {0}", activity.failed) : ""),
                 saveState === 'error' && h('span', { role:'status', className:'sd-task-alert' }, t('布局未保存')))),
             toast ? h("div", { className: "sd-toast " + toast.kind, role: toast.kind === "error" ? "alert" : "status", "aria-live": "polite" }, toast.text) : null),
-          palette && h(window.__ShellDockExt.CommandPalette, { React, items, onClose:() => setPalette(false) }),
+          palette && h(window.__ShellDockExt.CommandPalette, { React, items, onQuickConnect:target => startConnect(quickHost(target)), onClose:() => setPalette(false) }),
           menuTab ? h(SessionContextMenu, { menu:tabMenu, tab:menuTab, canConnect:Boolean(hostForTab(menuTab)), onClose:closeMenu,
             onReconnect:reconnectTab, onCopy:tab => startConnect(hostForTab(tab), null, true), onDisconnect:disconnectTab,
             onRename:tab => setRenameRequest({ key:tab.key, nonce:Date.now() + Math.random() }), onRestoreName:restoreTabName, onRemove:closeTab }) : null,
