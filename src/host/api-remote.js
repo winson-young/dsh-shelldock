@@ -548,6 +548,16 @@ async function readDownload(transfers, id, res) {
 
 export async function handleRemoteApi({ req, res, route, url, method, send, readJson, logger, connections, terminal, transfers, monitor, pendingExec, editor = null, openLocal = openLocalTarget }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
+  if (route === '/terminal/cwd') {
+    if (method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 POST')
+    const body = await readJson(req, 4096)
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => key !== 'sessionId' && key !== 'terminalId')) throw fail(400, 'INVALID_TERMINAL_OPTIONS', '终端选项必须是对象')
+    if (typeof body.sessionId !== 'string' || !body.sessionId || body.sessionId.length > 128) throw fail(400, 'INVALID_SESSION', '缺少有效的 sessionId')
+    if (typeof body.terminalId !== 'string' || !body.terminalId || body.terminalId.length > 128) throw fail(400, 'INVALID_TERMINAL_ID', '缺少终端 id')
+    if (!terminal?.cwd) throw fail(503, 'TERMINAL_UNAVAILABLE', '终端服务不可用')
+    requireClient(connections, body.sessionId)
+    return send(res, 200, { ok: true, cwd: await terminal.cwd(body.sessionId, body.terminalId) }), true
+  }
   if (route === '/files/view') {
     if (method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 POST')
     const body = await readJson(req, 16 * 1024)
@@ -623,7 +633,7 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       unsubscribe = terminal.subscribe(id, frame => {
         if (closed) return
         try { res.write(`event: ${frame.type || 'message'}\ndata: ${JSON.stringify(frame)}\n\n`) } catch { cleanup() }
-      }, { replay: true, ready: true })
+      }, { replay: true, ready: true, submitted: true })
       if (closed) unsubscribe()
       return true
     }

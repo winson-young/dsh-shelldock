@@ -1,4 +1,6 @@
 export default {
+  "在文件中定位": "Locate in Files",
+  "路径已放入此分屏草稿；打开命令栏可查看。": "Paths added to this pane draft. Open the command bar to review.",
   "预览多行草稿": "Preview multiline draft",
   "预览终端粘贴": "Preview terminal paste",
   "确认发送多行命令": "Review multiline command",

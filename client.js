@@ -218,6 +218,7 @@
   var rows = [
     ["general.reduceMotion", "general", "\u51CF\u5C11\u52A8\u6548", false, "boolean", "immediate"],
     ["general.addressBarStyle", "general", "\u5730\u5740\u680F\u6837\u5F0F", "breadcrumb", ["path", "breadcrumb"], "immediate"],
+    ["general.followCwd", "general", "\u6587\u4EF6\u9762\u677F\u8DDF\u968F\u7EC8\u7AEF\u76EE\u5F55", true, "boolean", "immediate"],
     ["general.language", "general", "\u754C\u9762\u8BED\u8A00", "system", ["system", "en", "zh-CN"], "immediate"],
     ["general.appearance", "general", "\u5916\u89C2", "system", ["system", "light", "dark"], "immediate"],
     ["layout.autoSelectNewTab", "layout", "\u65B0\u4F1A\u8BDD\u81EA\u52A8\u9009\u4E2D\u6807\u7B7E", true, "boolean", "immediate"],
@@ -1272,6 +1273,22 @@
 
   // src/client/en-files.js
   var en_files_default = {
+    "\u6587\u4EF6\u9762\u677F\u8DDF\u968F\u7EC8\u7AEF\u76EE\u5F55": "Follow terminal directory in Files",
+    "\u3002\u9002\u7528\u4E8E\u6240\u6709\u4F1A\u8BDD\u3002\u4F18\u5148\u4F7F\u7528 OSC 7\uFF0C\u5FC5\u8981\u65F6\u5728\u5DF2\u542F\u7528 exec \u7684 Linux \u4E3B\u673A\u4E0A\u53EA\u8BFB\u67E5\u8BE2\u76EE\u5F55\u3002": ". Applies to all sessions. Uses OSC 7 first, then a read-only lookup on Linux hosts with exec enabled.",
+    "\u672A\u80FD\u4FDD\u5B58\u76EE\u5F55\u8DDF\u968F\u8BBE\u7F6E\uFF0C\u8BF7\u91CD\u8BD5\u3002": "Could not save the directory follow setting. Try again.",
+    "\u8BF7\u9009\u62E9\u5355\u884C\u8DEF\u5F84\u3002\u76F8\u5BF9\u8DEF\u5F84\u9700\u8981\u7EC8\u7AEF\u62A5\u544A\u5F53\u524D\u76EE\u5F55\u3002": "Select one path. Relative paths require a known terminal directory.",
+    "\u672A\u627E\u5230\u6240\u9009\u8DEF\u5F84\u6216\u6CA1\u6709\u8BBF\u95EE\u6743\u9650\u3002": "The selected path was not found or access was denied.",
+    "\u590D\u5236\u7EDD\u5BF9\u8DEF\u5F84": "Copy absolute path",
+    "\u5DF2\u590D\u5236\u7EDD\u5BF9\u8DEF\u5F84\u3002": "Absolute path copied.",
+    "\u65E0\u6CD5\u5199\u5165\u526A\u8D34\u677F\u3002": "Clipboard access failed.",
+    "\u63D2\u5165\u8DEF\u5F84\u5230\u8349\u7A3F": "Insert path into draft",
+    "\u5728\u7EC8\u7AEF\u8FDB\u5165\u76EE\u5F55\u2026": "Change terminal directory\u2026",
+    "\u751F\u6210 cd \u8349\u7A3F\uFF0C\u6309 Enter \u540E\u624D\u4F1A\u6267\u884C\u3002": "Prepare a cd command. Press Enter to run it.",
+    "\u547D\u4EE4\u8349\u7A3F\u4E0D\u4E3A\u7A7A\uFF0C\u8BF7\u5148\u53D1\u9001\u6216\u6E05\u7A7A\u8349\u7A3F\u3002": "Send or clear your current draft before preparing a cd command.",
+    "\u8DEF\u5F84\u542B\u63A7\u5236\u5B57\u7B26\u6216\u8FC7\u957F\uFF0C\u65E0\u6CD5\u5B89\u5168\u63D2\u5165\u3002": "Cannot insert a path with control characters or excessive length.",
+    "\u8FD4\u56DE\u8FDC\u7AEF\u4E3B\u76EE\u5F55": "Go to remote home directory",
+    "\u65E0\u6CD5\u6253\u5F00\u8FDC\u7AEF\u4E3B\u76EE\u5F55\u3002": "Cannot open the remote home directory.",
+    "\u5F53\u524D\u7EC8\u7AEF\u5DF2\u5207\u6362\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u8DEF\u5F84\u3002": "The active terminal changed. Select the path again.",
     "\u53EA\u8BFB\u67E5\u770B": "View only",
     "\u5173\u95ED\u67E5\u770B": "Close viewer",
     "JSON \u5C42\u7EA7\u8FC7\u6DF1\u6216\u5C55\u5F00\u8FC7\u5927\uFF0C\u5DF2\u4FDD\u7559\u539F\u6587\u3002": "JSON is too deeply nested or too large to format. Showing the original.",
@@ -1868,6 +1885,25 @@
     "\u8986\u76D6\u5E76\u7EE7\u7EED": "Overwrite and continue"
   };
 
+  // src/client/en-places.js
+  var en_places_default = {
+    "\u65E0\u6CD5\u6253\u5F00\u76EE\u5F55\uFF1A{0}": "Cannot open folder: {0}",
+    "\u65E0\u6CD5\u4FDD\u5B58\u6536\u85CF\uFF0C\u8BF7\u68C0\u67E5\u6D4F\u89C8\u5668\u5B58\u50A8\u6743\u9650\u6216\u53EF\u7528\u7A7A\u95F4\u3002": "Cannot save favorites. Check browser storage permissions or free space.",
+    "\u53D6\u6D88\u6536\u85CF": "Remove from favorites",
+    "\u53D6\u6D88\u6536\u85CF\uFF1A{0}": "Remove {0} from favorites",
+    "\u6700\u8FD1\u76EE\u5F55\u4E0E\u6536\u85CF": "Recent folders and favorites",
+    "\u8DDF\u968F\u7EC8\u7AEF\u76EE\u5F55": "Follow terminal directory",
+    "\u8DDF\u968F\u7EC8\u7AEF\u76EE\u5F55\uFF08\u5168\u5C40\uFF09": "Follow terminal directory (global)",
+    "\u8DDF\u968F": "Follow",
+    "\u6536\u85CF\u76EE\u5F55": "Favorite folders",
+    "\u4E34\u65F6\u8FDE\u63A5\u4E0D\u4FDD\u5B58\u6536\u85CF\u3002": "Favorites are unavailable for temporary connections.",
+    "\u65E0\u6CD5\u8BFB\u53D6\u6536\u85CF\uFF0C\u8BF7\u68C0\u67E5\u6D4F\u89C8\u5668\u5B58\u50A8\u6743\u9650\u3002": "Cannot read favorites. Check browser storage permissions.",
+    "\u53D6\u6D88\u6536\u85CF\u5F53\u524D\u76EE\u5F55": "Remove current folder from favorites",
+    "\u6536\u85CF\u5F53\u524D\u76EE\u5F55": "Add current folder to favorites",
+    "\u6700\u8FD1\u76EE\u5F55": "Recent folders",
+    "\u6682\u65E0\u8BBF\u95EE\u8BB0\u5F55": "No recent folders"
+  };
+
   // src/client/en-tools.js
   var en_tools_default = {
     "\u6392\u961F\u4E2D": "Queued",
@@ -2183,6 +2219,8 @@
 
   // src/client/en-terminal.js
   var en_terminal_default = {
+    "\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D": "Locate in Files",
+    "\u8DEF\u5F84\u5DF2\u653E\u5165\u6B64\u5206\u5C4F\u8349\u7A3F\uFF1B\u6253\u5F00\u547D\u4EE4\u680F\u53EF\u67E5\u770B\u3002": "Paths added to this pane draft. Open the command bar to review.",
     "\u9884\u89C8\u591A\u884C\u8349\u7A3F": "Preview multiline draft",
     "\u9884\u89C8\u7EC8\u7AEF\u7C98\u8D34": "Preview terminal paste",
     "\u786E\u8BA4\u53D1\u9001\u591A\u884C\u547D\u4EE4": "Review multiline command",
@@ -3388,7 +3426,7 @@
   }
 
   // src/client/i18n.js
-  var english = Object.freeze({ ...en_files_default, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_shortcuts_default, ...en_completion_default, ...en_mouse_default, ...en_performance_default, ...en_connections_default, ...en_batch_default, ...en_workbench_default, ...EN_HARBOR });
+  var english = Object.freeze({ ...en_files_default, ...en_places_default, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_shortcuts_default, ...en_completion_default, ...en_mouse_default, ...en_performance_default, ...en_connections_default, ...en_batch_default, ...en_workbench_default, ...EN_HARBOR });
   function resolveLanguage(mode, systemLanguage) {
     if (mode === "en" || mode === "zh-CN") return mode;
     return /^zh(?:[-_]|$)/i.test(systemLanguage || "") ? "zh-CN" : "en";
@@ -6319,472 +6357,6 @@
     );
   }
 
-  // src/client/file-icons.js
-  var icons = {
-    folder: ["warn", "M1 5Q1 3 3 3H8L10 5H17Q19 5 19 7V8H1ZM1 9H19V15Q19 17 17 17H3Q1 17 1 15Z", "", true],
-    file: ["muted", "M4 2H12L16 6V18H4ZM12 2V6H16"],
-    link: ["accent2", "M8 7L11 4A3.54 3.54 0 0 1 16 9L13 12M12 13L9 16A3.54 3.54 0 0 1 4 11L7 8M7 13L13 7"],
-    broken: ["danger", "M11 5L12 4A3 3 0 0 1 16 8L15 9M9 15L8 16A3 3 0 0 1 4 12L5 11M3 3L17 17M7 2V4M2 7H4M13 16V18M16 13H18"],
-    text: ["text", "M4 2H16V18H4ZM7 6H13M7 10H13M7 14H11", "txt text rtf rst properties"],
-    readme: ["accent2", "M2 4Q6 2 10 5Q14 2 18 4V16Q14 14 10 17Q6 14 2 16ZM10 5V17"],
-    markdown: ["accent2", "M1 5H19V15H1ZM4 12V8L6.5 10.5L9 8V12M14 8V12M12 10L14 12L16 10", "md mdx markdown"],
-    log: ["muted", "M3 4H4M8 4H17M3 9H4M8 9H17M3 14H4M8 14H12M15 17L18 14L15 11", "log out trace"],
-    config: ["accent", "M2 4H5M9 4H18M2 10H11M15 10H18M2 16H5M9 16H18M5 2V6H9V2ZM11 8V12H15V8ZM5 14V18H9V14Z", "ini cfg conf config cnf toml yml yaml env service socket rules plist editorconfig rc"],
-    json: ["warn", "M7 2Q4 2 5 7Q5 10 2 10Q5 10 5 13Q4 18 7 18M13 2Q16 2 15 7Q15 10 18 10Q15 10 15 13Q16 18 13 18M10 8V8.2M10 12V12.2", "json jsonc json5 jsonl ndjson geojson"],
-    shell: ["accent", "M2 3H18V17H2ZM5 7L8 10L5 13M11 13H15", "sh bash zsh ksh fish ps1 cmd bat"],
-    code: ["accent2", "M6 5L1.5 10L6 15M14 5L18.5 10L14 15M12 3L8 17", "c cc cpp h hpp cs java kt kts scala swift rb rs lua pl pm dart r ex exs groovy asm"],
-    markup: ["warn", "M3 2H17L15.5 16L10 18L4.5 16ZM13 6H7L7.5 10H12.5L12 13L10 14L8 13", "html htm xhtml"],
-    xml: ["warn", "M6 6L2 10L6 14M14 6L18 10L14 14M10 5V11M10 15V15.2", "xml xsl xsd rss atom"],
-    css: ["accent2", "M8 3L5 17M15 3L12 17M3 7H18M2 13H17", "css scss sass less styl"],
-    javascript: ["warn", "M3 5H8V13C8 17 2 17 2 13M17 6C14 3 10 6 12 9L16 11C19 13 15 18 11 15", "js cjs mjs jsx"],
-    typescript: ["accent2", "M2 5H9M5.5 5V16M17 6C14 3 10 6 12 9L16 11C19 13 15 18 11 15", "ts tsx cts mts"],
-    vue: ["accent", "M0 3H4L10 13L16 3H20L10 19ZM6 3H9L10 5L11 3H14L10 10Z", "vue", true],
-    python: ["accent2", "M3 16V5H6A3 3 0 0 1 6 11H3M12 8L15 14M18 8L14 17H12", "py pyw pyi ipynb"],
-    php: ["file-violet", "M1 15L3 6H5Q8 6 6 11Q5 12 2 12M8 14L10 3M9 8H12L11 13M13 15L15 6H17Q20 6 18 11Q17 12 14 12", "php php3 php4 php5 php7 php8 phtml phar"],
-    go: ["accent2", "M9 6C2 1 0 19 9 14V10H6M15 8A3 3.5 0 1 0 15.1 8Z", "go"],
-    git: ["warn", "M5 7A2 2 0 1 0 4.99 7M5 13A2 2 0 1 0 5.01 13M15 7A2 2 0 1 0 14.99 7M5 7V13M15 7Q15 11 10 11Q5 11 5 14"],
-    container: ["accent2", "M2 5L10 2L18 5V15L10 18L2 15ZM2 5L10 8L18 5M10 8V18M6 4L14 7V11"],
-    package: ["warn", "M2 6L5 2H15L18 6V17H2ZM2 6H18M8 10H12", "deb rpm apk whl jar war vsix"],
-    archive: ["file-violet", "M3 3H17V17H3ZM3 6H17M9 7H10V9H11V11H9V14H11V11", "zip 7z rar tar gz tgz gzip zst xz bz bz2 tbz tbz2 txz lz lz4 lzma cab iso br"],
-    database: ["accent2", "M3 5A7 3 0 1 0 17 5A7 3 0 1 0 3 5M3 5V15A7 3 0 0 0 17 15V5M3 10A7 3 0 0 0 17 10", "sql db db3 sqlite sqlite3 mdb dump dbf"],
-    key: ["warn", "M9 11A5 5 0 1 1 11 13L6 18H2V14H5V11ZM14 6V6.2", "key pem crt cer csr p12 pfx pub der jks ppk"],
-    lock: ["muted", "M4 8H16V17H4ZM6 8V6A4 4 0 0 1 14 6V8M10 12V14", "lock lck"],
-    image: ["accent", "M2 3H18V17H2ZM2 15L7 10L11 14L14 11L18 15M13 6A1.5 1.5 0 1 0 13.01 6", "png jpg jpeg bmp webp gif ico tif tiff heic avif psd raw"],
-    vector: ["accent", "M2 5H18M3 5Q4 15 10 15Q16 15 17 5M1 3H5V7H1ZM15 3H19V7H15ZM8 13H12V17H8Z", "svg svgz ai eps"],
-    audio: ["file-violet", "M8 14V5L17 3V12M8 14A3 2.5 0 1 0 8 14.1M17 12A3 2.5 0 1 0 17 12.1", "mp3 wav flac aac ogg m4a opus wma"],
-    video: ["danger", "M2 4H13V16H2ZM13 8L18 5V15L13 12Z", "mp4 mov avi mkv m4v webm mpg mpeg flv wmv"],
-    font: ["file-violet", "M2 16L7 3L12 16M4 11H10M13 10Q18 8 18 12V16M18 12Q11 12 14 16H18", "woff woff2 otf ttf eot"],
-    pdf: ["danger", "M3 15V5H5A2.5 2.5 0 0 1 5 10H3M10 5H11Q15 10 11 15H10ZM16 15V5H19M16 10H18", "pdf"],
-    document: ["accent2", "M4 2H16V18H4ZM6.5 7L8 13L10 9L12 13L13.5 7", "doc docx odt pages"],
-    sheet: ["accent", "M2 3H18V17H2ZM2 8H18M2 12H18M8 8V17", "xls xlsx ods csv tsv numbers"],
-    slides: ["warn", "M2 3H18V14H2ZM10 14V18M7 18H13M7 10V8M10 10V6M13 10V9", "ppt pptx odp keynote"],
-    binary: ["muted", "M5 5H15V15H5ZM8 8H12V12H8ZM8 2V5M12 2V5M8 15V18M12 15V18M2 8H5M2 12H5M15 8H18M15 12H18", "bin exe dll so dylib lib obj o a wasm class pyc"]
-  };
-  var byExtension = /* @__PURE__ */ new Map();
-  for (const [id, [, , extensions]] of Object.entries(icons)) {
-    if (extensions) for (const ext of extensions.split(" ")) byExtension.set(ext, id);
-  }
-  var special = /* @__PURE__ */ new Map([
-    ["makefile", "shell"],
-    [".bashrc", "shell"],
-    [".zshrc", "shell"],
-    [".profile", "shell"],
-    [".bash_profile", "shell"],
-    [".gitignore", "git"],
-    [".gitconfig", "git"],
-    [".gitattributes", "git"],
-    [".gitmodules", "git"],
-    ["package.json", "package"],
-    ["composer.json", "package"],
-    ["go.mod", "package"],
-    ["cargo.toml", "package"],
-    ["package-lock.json", "lock"],
-    ["pnpm-lock.yaml", "lock"],
-    ["go.sum", "lock"],
-    ["authorized_keys", "key"],
-    ["known_hosts", "key"],
-    ["id_rsa", "key"],
-    ["id_ed25519", "key"],
-    ["nginx.conf", "config"],
-    ["sshd_config", "config"],
-    ["ssh_config", "config"],
-    [".htaccess", "config"],
-    [".dockerignore", "container"],
-    ["license", "text"],
-    ["changelog", "text"]
-  ]);
-  function fileIconKind(name, type, broken = false) {
-    if (type === "directory") return "folder";
-    if (type === "symlink" || broken) return broken ? "broken" : "link";
-    const lower = String(name ?? "").toLowerCase();
-    const exact2 = special.get(lower);
-    if (exact2) return exact2;
-    if (/^readme(?:\.[^.]+)*\.(?:md|mdx|markdown|rst|txt)$/.test(lower) || lower === "readme") return "readme";
-    if (/^\.env(?:\.|$)/.test(lower)) return "config";
-    if (/^(?:dockerfile|containerfile)(?:\.|$)|^(?:docker-)?compose(?:\.[^.]+)*\.ya?ml$/.test(lower)) return "container";
-    if (/\.log\.\d+$/.test(lower)) return "log";
-    const dot = lower.lastIndexOf(".");
-    return dot < 0 ? "file" : byExtension.get(lower.slice(dot + 1)) || "file";
-  }
-  var FILE_ICON_STYLE = Object.entries(icons).map(([id, [tone, path, , solid]]) => {
-    const paint = solid ? 'fill="black"' : 'fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path ${paint} d="${path}"/></svg>`;
-    return `.sd-root [data-file-icon="${id}"]::before { background-color:var(--sd-${tone}); mask-image:url("data:image/svg+xml,${encodeURIComponent(svg)}"); }`;
-  }).join("\n");
-
-  // src/client/upload-source.js
-  var MIME_EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg", "application/pdf": "pdf" };
-  var errorText = (error) => String(error && error.message || error || t("\u672A\u77E5\u9519\u8BEF"));
-  function createUploadSource() {
-    return { manifest: [], files: [], roots: [], directories: [], seen: /* @__PURE__ */ new Set(), totalBytes: 0 };
-  }
-  function sourcePath(parent2, name) {
-    return parent2 ? parent2 + "/" + name : String(name || "");
-  }
-  function ensureSourceDirectory(ctx, value) {
-    const path = String(value || "");
-    if (!path || ctx.seen.has(path)) return;
-    const parts = path.split("/");
-    let current = "";
-    for (const part of parts) {
-      current = sourcePath(current, part);
-      if (ctx.seen.has(current)) continue;
-      ctx.seen.add(current);
-      ctx.directories.push(current);
-      ctx.manifest.push({ path: current, kind: "directory" });
-    }
-  }
-  function addSourceFile(ctx, path, file) {
-    if (!path || ctx.seen.has(path)) {
-      const error = new Error(t("\u6240\u9009\u5185\u5BB9\u5305\u542B\u91CD\u590D\u7684\u4E0A\u4F20\u8DEF\u5F84\u300C{0}\u300D\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path));
-      error.code = "SOURCE_DUPLICATE_PATH";
-      throw error;
-    }
-    if (!file || typeof file.size !== "number" || !Number.isFinite(file.size) || file.size < 0 || typeof file.stream !== "function") {
-      const error = new Error(t("\u65E0\u6CD5\u8BFB\u53D6\u300C{0}\u300D\u7684\u6587\u4EF6\u4FE1\u606F\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path));
-      error.code = "SOURCE_INVALID_FILE";
-      throw error;
-    }
-    const slash = path.lastIndexOf("/");
-    if (slash > 0) ensureSourceDirectory(ctx, path.slice(0, slash));
-    ctx.seen.add(path);
-    ctx.files.push({ path, file, size: file.size, lastModified: file.lastModified || 0 });
-    ctx.manifest.push({ path, kind: "file", size: file.size });
-    ctx.totalBytes += file.size;
-  }
-  function finishUploadSource(ctx, source) {
-    ctx.manifest.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
-    const manifest = Object.freeze(ctx.manifest.map((item) => Object.freeze({ ...item })));
-    const files = Object.freeze(ctx.files.map((item) => Object.freeze({ ...item })));
-    const roots = Object.freeze([...ctx.roots]), directories = Object.freeze([...ctx.directories]);
-    return Object.freeze({ manifest, files, roots, directories, fileCount: files.length, directoryCount: directories.length, totalBytes: ctx.totalBytes, source });
-  }
-  async function collectSelectedFiles(fileList) {
-    const ctx = createUploadSource();
-    for (const file of Array.from(fileList || [])) {
-      const path = String(file.webkitRelativePath || file.name || "");
-      if (!ctx.roots.includes(path.split("/")[0])) ctx.roots.push(path.split("/")[0]);
-      addSourceFile(ctx, path, file);
-    }
-    return ctx.manifest.length ? finishUploadSource(ctx, "selection") : null;
-  }
-  async function collectDirectoryHandle(handle) {
-    const ctx = createUploadSource();
-    async function walk(current, parent2) {
-      const path = sourcePath(parent2, current.name);
-      if (!parent2 && !ctx.roots.includes(path)) ctx.roots.push(path);
-      if (current.kind === "directory") {
-        ensureSourceDirectory(ctx, path);
-        try {
-          for await (const child of current.values()) await walk(child, path);
-        } catch (cause) {
-          const error = new Error(t("\u65E0\u6CD5\u5B8C\u6574\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u5939\u300C{0}\u300D\uFF1A{1}\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path, errorText(cause)));
-          error.code = "SOURCE_READ_FAILED";
-          error.cause = cause;
-          throw error;
-        }
-      } else if (current.kind === "file") {
-        try {
-          addSourceFile(ctx, path, await current.getFile());
-        } catch (cause) {
-          if (cause.code === "SOURCE_DUPLICATE_PATH" || cause.code === "SOURCE_INVALID_FILE") throw cause;
-          const error = new Error(t("\u65E0\u6CD5\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u300C{0}\u300D\uFF1A{1}\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path, errorText(cause)));
-          error.code = "SOURCE_READ_FAILED";
-          error.cause = cause;
-          throw error;
-        }
-      }
-    }
-    if (!handle || handle.kind !== "directory") {
-      const error = new Error(t("\u6240\u9009\u6587\u4EF6\u5939\u5165\u53E3\u65E0\u6548\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002"));
-      error.code = "SOURCE_INVALID_DIRECTORY";
-      throw error;
-    }
-    await walk(handle, "");
-    return finishUploadSource(ctx, "directory-handle");
-  }
-  function readDirectoryBatch(reader) {
-    return new Promise((resolve, reject) => {
-      try {
-        reader.readEntries(resolve, reject);
-      } catch (error) {
-        reject(error);
-      }
-    });
-  }
-  function readFileEntry(entry) {
-    return new Promise((resolve, reject) => {
-      try {
-        entry.file(resolve, reject);
-      } catch (error) {
-        reject(error);
-      }
-    });
-  }
-  async function collectEntriesInto(ctx, roots) {
-    async function walk(entry, parent2) {
-      const name = String(entry && entry.name || "");
-      const path = sourcePath(parent2, name);
-      if (!parent2 && name && !ctx.roots.includes(name)) ctx.roots.push(name);
-      if (entry.isDirectory) {
-        ensureSourceDirectory(ctx, path);
-        try {
-          const reader = entry.createReader();
-          while (true) {
-            const batch = await readDirectoryBatch(reader);
-            const children = Array.from(batch || []);
-            if (!children.length) break;
-            for (const child of children) await walk(child, path);
-          }
-        } catch (cause) {
-          const error = new Error(t("\u65E0\u6CD5\u5B8C\u6574\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u5939\u300C{0}\u300D\uFF1A{1}\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path, errorText(cause)));
-          error.code = "SOURCE_READ_FAILED";
-          error.cause = cause;
-          throw error;
-        }
-      } else if (entry.isFile) {
-        try {
-          addSourceFile(ctx, path, await readFileEntry(entry));
-        } catch (cause) {
-          if (cause.code === "SOURCE_DUPLICATE_PATH" || cause.code === "SOURCE_INVALID_FILE") throw cause;
-          const error = new Error(t("\u65E0\u6CD5\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u300C{0}\u300D\uFF1A{1}\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path, errorText(cause)));
-          error.code = "SOURCE_READ_FAILED";
-          error.cause = cause;
-          throw error;
-        }
-      } else {
-        const error = new Error(t("\u6240\u9009\u5185\u5BB9\u4E2D\u7684\u300C{0}\u300D\u65E2\u4E0D\u662F\u6587\u4EF6\u4E5F\u4E0D\u662F\u6587\u4EF6\u5939\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path));
-        error.code = "SOURCE_UNSUPPORTED_ENTRY";
-        throw error;
-      }
-    }
-    for (const root of roots || []) await walk(root, "");
-  }
-  async function collectDataTransfer(dataTransfer) {
-    if (!dataTransfer) return null;
-    const roots = [];
-    const plain = [];
-    for (const item of Array.from(dataTransfer.items || [])) {
-      if (item.kind !== "file") continue;
-      let entry = null;
-      try {
-        entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
-      } catch {
-      }
-      if (entry) roots.push(entry);
-      else {
-        try {
-          const file = item.getAsFile();
-          if (file) plain.push(file);
-        } catch {
-        }
-      }
-    }
-    if (roots.length) {
-      const ctx = createUploadSource();
-      await collectEntriesInto(ctx, roots);
-      for (const file of plain) addSourceFile(ctx, file.name, file);
-      return finishUploadSource(ctx, "drop-or-paste");
-    }
-    const files = Array.from(dataTransfer.files || []);
-    if (files.length) return collectSelectedFiles(files);
-    if (plain.length) return collectSelectedFiles(plain);
-    return null;
-  }
-  async function collectClipboardItems(items) {
-    const files = [];
-    let binary = 0;
-    for (const item of Array.from(items || [])) {
-      const types2 = Array.from(item.types || []);
-      const type = types2.find((value) => !value.startsWith("text/") && value !== "text/uri-list");
-      if (!type || typeof item.getType !== "function") continue;
-      binary += 1;
-      let blob;
-      try {
-        blob = await item.getType(type);
-      } catch (cause) {
-        const error = new Error(t("\u6D4F\u89C8\u5668\u65E0\u6CD5\u8BFB\u53D6\u526A\u8D34\u677F\u4E2D\u7684\u6587\u4EF6\u5185\u5BB9\uFF1A{0}", errorText(cause)));
-        error.code = "CLIPBOARD_READ_FAILED";
-        throw error;
-      }
-      if (!blob || typeof blob.size !== "number") continue;
-      if (blob instanceof File || blob.name) {
-        files.push(blob);
-        continue;
-      }
-      const subtype = type.split("/")[1] || "bin";
-      const extension = MIME_EXTENSIONS[type] || subtype.replace(/[^a-z0-9.+-]/gi, "") || "bin";
-      files.push(new File([blob], "\u526A\u8D34\u677F\u6587\u4EF6-" + binary + "." + extension, { type }));
-    }
-    if (!files.length) {
-      const error = new Error(t("\u6D4F\u89C8\u5668\u6CA1\u6709\u63D0\u4F9B\u53EF\u4E0A\u4F20\u7684\u6587\u4EF6\u3002\u8BF7\u5148\u5728\u6587\u4EF6\u8D44\u6E90\u7BA1\u7406\u5668\u4E2D\u590D\u5236\u6587\u4EF6\uFF0C\u518D\u56DE\u5230\u6B64\u76EE\u5F55\u7C98\u8D34\uFF1B\u7EAF\u6587\u672C\u4E0D\u4F1A\u4F5C\u4E3A\u6587\u4EF6\u4E0A\u4F20\u3002"));
-      error.code = "CLIPBOARD_NO_FILES";
-      throw error;
-    }
-    return collectSelectedFiles(files);
-  }
-
-  // src/client/directory-view.js
-  var FILE_HEIGHT = 38;
-  var TREE_HEIGHT = 29;
-  var OVERSCAN = 8;
-  var positions = /* @__PURE__ */ new WeakMap();
-  function rowWindow(count, top, height, stride, pinned = -1) {
-    const virtual = count > 96;
-    const page = Math.max(1, Math.ceil(height / stride));
-    const first = Math.min(Math.max(0, count - page), Math.max(0, Math.floor(top / stride)));
-    const start = virtual ? Math.max(0, first - OVERSCAN) : 0;
-    const end = virtual ? Math.min(count, first + page + 1 + OVERSCAN) : count;
-    function render(row, spacer) {
-      const nodes = [];
-      let cursor = 0;
-      function fill(until) {
-        if (until > cursor) nodes.push(spacer(cursor, (until - cursor) * stride));
-        cursor = until;
-      }
-      function append(index) {
-        fill(index);
-        nodes.push(row(index));
-        cursor++;
-      }
-      if (pinned >= 0 && pinned < start) append(pinned);
-      for (let i = start; i < end; i++) append(i);
-      if (pinned >= end && pinned < count) append(pinned);
-      fill(count);
-      return nodes;
-    }
-    return { virtual, first, start, end, render };
-  }
-  function revealTop(top, height, stride, index) {
-    const edge = index * stride;
-    return Math.min(edge, Math.max(top, edge + stride - height));
-  }
-  function remember(owner, path, top) {
-    let paths = positions.get(owner);
-    if (!paths) positions.set(owner, paths = /* @__PURE__ */ new Map());
-    paths.delete(path);
-    paths.set(path, top);
-    if (paths.size > 32) paths.delete(paths.keys().next().value);
-  }
-  function useRowWindow(R, ref3, count, stride, { owner, path, pinned, partial } = {}) {
-    const saved = () => positions.get(owner)?.get(path) || 0;
-    const [viewport, setViewport] = R.useState(() => ({ top: saved(), height: 570 }));
-    const restored = R.useRef(null);
-    const rows2 = rowWindow(count, viewport.top, viewport.height, stride, pinned);
-    const measure = () => {
-      const el = ref3.current;
-      if (!el || !el.clientHeight) return;
-      const top = Math.floor(el.scrollTop / stride) * stride;
-      const height = Math.max(stride, el.clientHeight - (el.querySelector("thead")?.offsetHeight || 0));
-      setViewport((last) => last.top === top && last.height === height ? last : { top, height });
-    };
-    R.useLayoutEffect(() => {
-      const el = ref3.current;
-      if (!el) return;
-      measure();
-      if (typeof ResizeObserver !== "function") return;
-      const observer = new ResizeObserver(measure);
-      observer.observe(el);
-      return () => observer.disconnect();
-    }, [stride]);
-    R.useLayoutEffect(() => {
-      if (owner && ref3.current) {
-        ref3.current.scrollTop = saved();
-        restored.current = ref3.current.scrollTop;
-      }
-      measure();
-    }, [owner, path, partial]);
-    const onScroll = (event) => {
-      const top = event.currentTarget.scrollTop;
-      if (owner && top !== restored.current) remember(owner, path, top);
-      restored.current = null;
-      if (rows2.virtual) measure();
-    };
-    const reveal = (index) => {
-      const el = ref3.current;
-      if (!el || index < 0 || index >= count) return;
-      if (!rows2.virtual) {
-        el.querySelector('[data-file-index="' + index + '"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-      } else {
-        const height = el.clientHeight - (el.querySelector("thead")?.offsetHeight || 0);
-        el.scrollTop = revealTop(el.scrollTop, Math.max(stride, height), stride, index);
-        measure();
-      }
-    };
-    return { ...rows2, onScroll, reveal, hasPosition: positions.get(owner)?.has(path) ?? false };
-  }
-  function currentListing(snapshot, now) {
-    return Boolean(snapshot?.status === "ready" && !snapshot.disconnected && snapshot.data && now?.status === "ready" && !now.disconnected && snapshot.path === now.path && snapshot.visit === now.visit && snapshot.data === now.data);
-  }
-  function canAct(snapshot, now = snapshot) {
-    return currentListing(snapshot, now) && !snapshot.refreshing && !snapshot.partial && !now.refreshing && !now.partial;
-  }
-  function useDirectoryDisplay(R, snapshot) {
-    const last = R.useRef(null);
-    const loading = snapshot.status === "loading" || snapshot.status === "idle";
-    const pending = Boolean(loading || snapshot.refreshing || snapshot.partial);
-    const [delayed, setDelayed] = R.useState(false);
-    R.useLayoutEffect(() => {
-      if (!loading || delayed) last.current = snapshot.status === "ready" ? snapshot : null;
-    }, [loading, snapshot, delayed]);
-    R.useEffect(() => {
-      if (!pending) {
-        setDelayed(false);
-        return;
-      }
-      const timer = setTimeout(() => setDelayed(true), 150);
-      return () => clearTimeout(timer);
-    }, [pending]);
-    const listing = loading && !delayed ? last.current : snapshot.status === "ready" ? snapshot : null;
-    return { listing, loading, pending, showProgress: pending && delayed };
-  }
-  function directoryIntent(controller, enabled = true) {
-    let timer, source;
-    function cancel(event) {
-      if (event && event.currentTarget !== source) return;
-      clearTimeout(timer);
-      timer = source = void 0;
-    }
-    function schedule(event, path) {
-      cancel();
-      if (!enabled || !path || !controller?.prefetch) return;
-      const listing = controller.getSnapshot();
-      if (!canAct(listing) || path === listing.path) return;
-      source = event.currentTarget;
-      timer = setTimeout(() => {
-        const row = source;
-        timer = source = void 0;
-        if (row?.isConnected !== false && canAct(listing, controller.getSnapshot())) void controller.prefetch(path);
-      }, 180);
-    }
-    return { schedule, cancel };
-  }
-  function useDirectoryIntent(R, controller, enabled) {
-    const intent = R.useMemo(() => directoryIntent(controller, enabled), [controller, enabled]);
-    R.useLayoutEffect(() => {
-      controller?.setPrefetchEnabled?.(enabled);
-      return () => {
-        intent.cancel();
-        controller?.setPrefetchEnabled?.(false);
-      };
-    }, [controller, enabled, intent]);
-    R.useEffect(() => {
-      if (!controller?.revalidate) return;
-      const check = () => {
-        if (typeof document === "undefined" || !document.hidden) void controller.revalidate();
-      };
-      check();
-      if (typeof window === "undefined" || typeof document === "undefined") return;
-      window.addEventListener?.("focus", check);
-      document.addEventListener?.("visibilitychange", check);
-      return () => {
-        window.removeEventListener?.("focus", check);
-        document.removeEventListener?.("visibilitychange", check);
-      };
-    }, [controller]);
-    return intent;
-  }
-
   // src/client/directory-cache.js
   var transports = /* @__PURE__ */ new WeakMap();
   var MAX_DIRECTORIES = 24;
@@ -7411,6 +6983,9 @@
     }
     return entry.controller;
   }
+  function disposeFilePane(sessionId, paneId) {
+    if (sessionId && paneId) CONTROLLERS.get(fileControllerKey(sessionId, paneId))?.controller.dispose();
+  }
   function invalidateFileBrowser(sessionId, reason = t("SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00")) {
     for (const [key2, entry] of [...CONTROLLERS.entries()]) {
       if (!sessionId || entry.sessionId === sessionId) entry.controller.invalidate(reason);
@@ -7432,7 +7007,8 @@
     const session = directorySession(api, sessionId);
     const pane = { changed: changed3, disconnect };
     session.panes.add(pane);
-    let request, loadedAt, treeDirty = true;
+    let request, safeRequest, loadedAt, treeDirty = true;
+    state.recentPaths = [];
     const indexes = /* @__PURE__ */ new Map();
     let history = [], historyIndex = -1;
     function visitHistory(index) {
@@ -7531,8 +7107,86 @@
       const activeName = state.activeName && matching.has(state.activeName) ? state.activeName : null;
       publish({ ...extra, filter: query, selectedNames, activeName });
     }
+    function recordVisit(data, options) {
+      const { path: canonical, entries } = data;
+      loadedAt = Date.now();
+      applyListing(canonical, entries, options.background);
+      if (history[options.historyIndex] === canonical) historyIndex = options.historyIndex;
+      else if (canonical !== history[historyIndex]) {
+        history.splice(historyIndex + 1, history.length, canonical);
+        if (history.length > 100) history.shift();
+        historyIndex = history.length - 1;
+      }
+      return [canonical, ...state.recentPaths.filter((path) => path !== canonical)].slice(0, 20);
+    }
+    function cancelSafe() {
+      safeRequest?.release();
+      safeRequest = null;
+    }
+    async function navigateSafe(path, { revealName, locate = false, signal, onError } = {}) {
+      if (!active || signal?.aborted) return false;
+      cancelSafe();
+      let task;
+      const abort = () => {
+        if (safeRequest === task) cancelSafe();
+      };
+      try {
+        if (typeof path !== "string" || !path || path.includes("\0")) throw { code: "INVALID_PATH" };
+        const target = path === "." || path.startsWith("./") ? path : resolveRemotePath(path, state.path);
+        task = safeRequest = session.read(target);
+        signal?.addEventListener("abort", abort, { once: true });
+        let data, fallback = false;
+        try {
+          data = await task.promise;
+        } catch (error) {
+          const name = path.slice(path.lastIndexOf("/") + 1);
+          if (!locate || revealName != null || !name || name === "." || name === ".." || safeRequest !== task || signal?.aborted) throw error;
+          fallback = true;
+          revealName = name;
+          task = safeRequest = session.read(target.slice(0, target.lastIndexOf("/")) || "/");
+          data = await task.promise;
+        }
+        if (!data || safeRequest !== task || signal?.aborted) return false;
+        if (revealName != null && !data.entries.some((entry) => entry.name === revealName && (!fallback || entry.type !== "directory"))) {
+          onError?.({ code: "SFTP_NOT_FOUND" });
+          return false;
+        }
+        const token = ++generation;
+        request?.release();
+        request = null;
+        editorBaseline = null;
+        cancelFilterTimer();
+        cancelParent();
+        const recentPaths = recordVisit(data, {});
+        publish({
+          status: "ready",
+          visit: state.visit + 1,
+          path: data.path,
+          inputPath: data.path,
+          data,
+          recentPaths,
+          error: null,
+          refreshing: false,
+          partial: false,
+          searchOpen: false,
+          searchText: "",
+          filter: "",
+          selectedNames: revealName == null ? [] : [revealName],
+          activeName: revealName ?? null
+        });
+        if (token === generation) scheduleParent();
+        return true;
+      } catch (error) {
+        if ((!task || safeRequest === task) && !signal?.aborted) onError?.(error);
+        return false;
+      } finally {
+        signal?.removeEventListener("abort", abort);
+        if (safeRequest === task) safeRequest = null;
+      }
+    }
     async function navigate(target, options = {}) {
       if (!active) return false;
+      cancelSafe();
       const { preserveSearch, preserveSelection, revealName, background, editor } = options;
       if (!editor) editorBaseline = null;
       const token = ++generation;
@@ -7599,14 +7253,7 @@
         const data = await task.promise;
         if (token !== generation || !data) return false;
         const { path: canonical, entries } = data;
-        loadedAt = Date.now();
-        applyListing(canonical, entries, background);
-        if (history[options.historyIndex] === canonical) historyIndex = options.historyIndex;
-        else if (canonical !== history[historyIndex]) {
-          history.splice(historyIndex + 1, history.length, canonical);
-          if (history.length > 100) history.shift();
-          historyIndex = history.length - 1;
-        }
+        const recentPaths = recordVisit(data, options);
         let selectedNames = [];
         let activeName = null;
         if (revealName != null || preserveSelection || state.activeName || state.selectedNames.length) {
@@ -7622,7 +7269,7 @@
           }
         }
         const inputPath = background || state.inputPath !== patch.inputPath ? state.inputPath : canonical;
-        publish({ status: "ready", path: canonical, inputPath, data, error: null, selectedNames, activeName, refreshing: false, partial: false });
+        publish({ status: "ready", path: canonical, inputPath, data, recentPaths, error: null, selectedNames, activeName, refreshing: false, partial: false });
         if (token === generation) scheduleParent();
         return true;
       } catch (error) {
@@ -7732,7 +7379,7 @@
       return navigate(state.path || "", { force: true, preserveSearch: true, preserveSelection: true });
     }
     function revalidate() {
-      if (!active || state.status !== "ready" || state.refreshing || request || Date.now() - loadedAt < LISTING_TTL) return Promise.resolve(false);
+      if (!active || state.status !== "ready" || state.refreshing || request || safeRequest || Date.now() - loadedAt < LISTING_TTL) return Promise.resolve(false);
       return navigate(state.path, { background: true, preserveSearch: true, preserveSelection: true });
     }
     let prefetchEnabled = true, parentTimer = null, warmParent = false;
@@ -7829,6 +7476,7 @@
     function rewriteTreePaths(oldPath, newPath) {
       const rewrite = (value) => value === oldPath ? newPath : value.startsWith(oldPath + "/") ? newPath + value.slice(oldPath.length) : value;
       history = history.map(rewrite);
+      state = { ...state, recentPaths: [...new Set(state.recentPaths.map(rewrite))] };
       if (!listedLinks.get(remoteParent(oldPath))?.has(oldPath) && !ancestorLinks.get(remoteParent(oldPath))?.has(oldPath)) return;
       const rewriteSet = (set) => {
         const next = /* @__PURE__ */ new Set();
@@ -7859,9 +7507,11 @@
       };
       historyIndex = history.slice(0, historyIndex + 1).filter(keep).length - 1;
       history = history.filter(keep);
+      state = { ...state, recentPaths: state.recentPaths.filter(keep) };
     }
     async function changed3(change, matches2, source) {
       const { parents, removed, oldPath, newPath, names, editor } = change;
+      if (safeRequest && matches2(safeRequest.path)) cancelSafe();
       const current = state.path;
       const reload = [...parents].filter((path) => loaded.has(path) && expanded.has(path) || loading.has(path));
       for (const [path, task] of loading) if (matches2(path)) {
@@ -7966,6 +7616,7 @@
       generation += 1;
       cancelFilterTimer();
       cancelParent();
+      cancelSafe();
       request?.release();
       request = null;
       for (const task of loading.values()) task.release();
@@ -7985,6 +7636,7 @@
         status: "error",
         path: "",
         data: null,
+        recentPaths: [],
         selectedNames: [],
         activeName: null,
         inputPath: "",
@@ -8001,10 +7653,7 @@
       if (active) for (const other of [...session.panes]) other.disconnect(reason);
     }
     function ensureLoaded() {
-      if (active && state.status === "idle") {
-        const p = navigate("");
-        return p;
-      }
+      if (active && !safeRequest && state.status === "idle") return navigate("");
       return Promise.resolve();
     }
     function dispose() {
@@ -8021,6 +7670,7 @@
       },
       back: () => visitHistory(state.status === "error" ? historyIndex : historyIndex - 1),
       forward: () => visitHistory(historyIndex + 1),
+      navigateSafe,
       ensureLoaded,
       navigate,
       refresh,
@@ -8066,6 +7716,760 @@
     return controller;
   }
 
+  // src/client/directory-view.js
+  var FILE_HEIGHT = 38;
+  var TREE_HEIGHT = 29;
+  var OVERSCAN = 8;
+  var positions = /* @__PURE__ */ new WeakMap();
+  function rowWindow(count, top, height, stride, pinned = -1) {
+    const virtual = count > 96;
+    const page = Math.max(1, Math.ceil(height / stride));
+    const first = Math.min(Math.max(0, count - page), Math.max(0, Math.floor(top / stride)));
+    const start = virtual ? Math.max(0, first - OVERSCAN) : 0;
+    const end = virtual ? Math.min(count, first + page + 1 + OVERSCAN) : count;
+    function render(row, spacer) {
+      const nodes = [];
+      let cursor = 0;
+      function fill(until) {
+        if (until > cursor) nodes.push(spacer(cursor, (until - cursor) * stride));
+        cursor = until;
+      }
+      function append(index) {
+        fill(index);
+        nodes.push(row(index));
+        cursor++;
+      }
+      if (pinned >= 0 && pinned < start) append(pinned);
+      for (let i = start; i < end; i++) append(i);
+      if (pinned >= end && pinned < count) append(pinned);
+      fill(count);
+      return nodes;
+    }
+    return { virtual, first, start, end, render };
+  }
+  function revealTop(top, height, stride, index) {
+    const edge = index * stride;
+    return Math.min(edge, Math.max(top, edge + stride - height));
+  }
+  function remember(owner, path, top) {
+    let paths = positions.get(owner);
+    if (!paths) positions.set(owner, paths = /* @__PURE__ */ new Map());
+    paths.delete(path);
+    paths.set(path, top);
+    if (paths.size > 32) paths.delete(paths.keys().next().value);
+  }
+  function useRowWindow(R, ref3, count, stride, { owner, path, pinned, partial } = {}) {
+    const saved = () => positions.get(owner)?.get(path) || 0;
+    const [viewport, setViewport] = R.useState(() => ({ top: saved(), height: 570 }));
+    const restored = R.useRef(null);
+    const rows2 = rowWindow(count, viewport.top, viewport.height, stride, pinned);
+    const measure = () => {
+      const el = ref3.current;
+      if (!el || !el.clientHeight) return;
+      const top = Math.floor(el.scrollTop / stride) * stride;
+      const height = Math.max(stride, el.clientHeight - (el.querySelector("thead")?.offsetHeight || 0));
+      setViewport((last) => last.top === top && last.height === height ? last : { top, height });
+    };
+    R.useLayoutEffect(() => {
+      const el = ref3.current;
+      if (!el) return;
+      measure();
+      if (typeof ResizeObserver !== "function") return;
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, [stride]);
+    R.useLayoutEffect(() => {
+      if (owner && ref3.current) {
+        ref3.current.scrollTop = saved();
+        restored.current = ref3.current.scrollTop;
+      }
+      measure();
+    }, [owner, path, partial]);
+    const onScroll = (event) => {
+      const top = event.currentTarget.scrollTop;
+      if (owner && top !== restored.current) remember(owner, path, top);
+      restored.current = null;
+      if (rows2.virtual) measure();
+    };
+    const reveal = (index) => {
+      const el = ref3.current;
+      if (!el || index < 0 || index >= count) return;
+      if (!rows2.virtual) {
+        el.querySelector('[data-file-index="' + index + '"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      } else {
+        const height = el.clientHeight - (el.querySelector("thead")?.offsetHeight || 0);
+        el.scrollTop = revealTop(el.scrollTop, Math.max(stride, height), stride, index);
+        measure();
+      }
+    };
+    return { ...rows2, onScroll, reveal, hasPosition: positions.get(owner)?.has(path) ?? false };
+  }
+  function currentListing(snapshot, now) {
+    return Boolean(snapshot?.status === "ready" && !snapshot.disconnected && snapshot.data && now?.status === "ready" && !now.disconnected && snapshot.path === now.path && snapshot.visit === now.visit && snapshot.data === now.data);
+  }
+  function canAct(snapshot, now = snapshot) {
+    return currentListing(snapshot, now) && !snapshot.refreshing && !snapshot.partial && !now.refreshing && !now.partial;
+  }
+  function useDirectoryDisplay(R, snapshot) {
+    const last = R.useRef(null);
+    const loading = snapshot.status === "loading" || snapshot.status === "idle";
+    const pending = Boolean(loading || snapshot.refreshing || snapshot.partial);
+    const [delayed, setDelayed] = R.useState(false);
+    R.useLayoutEffect(() => {
+      if (!loading || delayed) last.current = snapshot.status === "ready" ? snapshot : null;
+    }, [loading, snapshot, delayed]);
+    R.useEffect(() => {
+      if (!pending) {
+        setDelayed(false);
+        return;
+      }
+      const timer = setTimeout(() => setDelayed(true), 150);
+      return () => clearTimeout(timer);
+    }, [pending]);
+    const listing = loading && !delayed ? last.current : snapshot.status === "ready" ? snapshot : null;
+    return { listing, loading, pending, showProgress: pending && delayed };
+  }
+  function directoryIntent(controller, enabled = true) {
+    let timer, source;
+    function cancel(event) {
+      if (event && event.currentTarget !== source) return;
+      clearTimeout(timer);
+      timer = source = void 0;
+    }
+    function schedule(event, path) {
+      cancel();
+      if (!enabled || !path || !controller?.prefetch) return;
+      const listing = controller.getSnapshot();
+      if (!canAct(listing) || path === listing.path) return;
+      source = event.currentTarget;
+      timer = setTimeout(() => {
+        const row = source;
+        timer = source = void 0;
+        if (row?.isConnected !== false && canAct(listing, controller.getSnapshot())) void controller.prefetch(path);
+      }, 180);
+    }
+    return { schedule, cancel };
+  }
+  function useDirectoryIntent(R, controller, enabled) {
+    const intent = R.useMemo(() => directoryIntent(controller, enabled), [controller, enabled]);
+    R.useLayoutEffect(() => {
+      controller?.setPrefetchEnabled?.(enabled);
+      return () => {
+        intent.cancel();
+        controller?.setPrefetchEnabled?.(false);
+      };
+    }, [controller, enabled, intent]);
+    R.useEffect(() => {
+      if (!controller?.revalidate) return;
+      const check = () => {
+        if (typeof document === "undefined" || !document.hidden) void controller.revalidate();
+      };
+      check();
+      if (typeof window === "undefined" || typeof document === "undefined") return;
+      window.addEventListener?.("focus", check);
+      document.addEventListener?.("visibilitychange", check);
+      return () => {
+        window.removeEventListener?.("focus", check);
+        document.removeEventListener?.("visibilitychange", check);
+      };
+    }, [controller]);
+    return intent;
+  }
+
+  // src/client/file-places.js
+  var observed = /* @__PURE__ */ new WeakMap();
+  function absolute(path) {
+    return typeof path === "string" && path.startsWith("/") && !path.includes("\0") ? resolveRemotePath(path) : "";
+  }
+  function followDirectory(controller, { paneCwd, followCwd = true, locating, onError }) {
+    const previous = observed.get(controller);
+    const cwd = absolute(paneCwd);
+    const current = controller.getSnapshot();
+    const changed3 = cwd && (!previous?.enabled || previous.cwd !== cwd);
+    const observation = { enabled: followCwd && (!!cwd || !!previous?.enabled), cwd: cwd || previous?.cwd };
+    observed.set(controller, observation);
+    if (locating) return;
+    if (!followCwd || !changed3 || current.status === "ready" && current.path === cwd) {
+      void controller.ensureLoaded();
+      return;
+    }
+    const abort = new AbortController();
+    let pending = true;
+    void controller.navigateSafe(cwd, { signal: abort.signal, onError }).then((ok) => {
+      pending = false;
+      if (!ok && !abort.signal.aborted) void controller.ensureLoaded();
+    });
+    return () => {
+      abort.abort();
+      if (pending && observed.get(controller) === observation && controller.getSnapshot().visit === current.visit) {
+        observed.set(controller, previous);
+      }
+    };
+  }
+  function favoriteKey(session) {
+    const id = session?.hostId;
+    return !session?.quickTarget && typeof id === "string" && id.trim() ? "shelldock.fileFavorites.v1." + id : null;
+  }
+  function readFavorites(key2, win = globalThis.window) {
+    if (!key2) return [];
+    try {
+      const items = JSON.parse(win.localStorage.getItem(key2) || "[]");
+      return Array.isArray(items) ? [...new Set(items.map(absolute).filter(Boolean))] : [];
+    } catch {
+      return null;
+    }
+  }
+  function setFavorite(key2, path, add, win = globalThis.window) {
+    const target = absolute(path);
+    if (!key2 || !target) return null;
+    const list = readFavorites(key2, win);
+    if (!list) return null;
+    const next = list.filter((item) => item !== target);
+    if (add) next.unshift(target);
+    try {
+      win.localStorage.setItem(key2, JSON.stringify(next));
+      return next;
+    } catch {
+      return null;
+    }
+  }
+  function Places({ h, R, controller, snapshot, activeSession, followCwd = true, onFollowChange, paneCwd, notify, locating }) {
+    const key2 = favoriteKey(activeSession);
+    const [open, setOpen] = R.useState(false);
+    const [favorites, setFavorites] = R.useState([]);
+    const trigger = R.useRef(null), panel = R.useRef(null), jump = R.useRef(null);
+    const report = (error) => notify?.(t("\u65E0\u6CD5\u6253\u5F00\u76EE\u5F55\uFF1A{0}", fileBrowserErrorMessage(error).title), "error");
+    R.useLayoutEffect(
+      () => followDirectory(controller, { paneCwd, followCwd, locating, onError: report }),
+      [controller, paneCwd, followCwd, locating]
+    );
+    R.useLayoutEffect(() => () => jump.current?.abort(), [controller]);
+    R.useLayoutEffect(() => {
+      if (!open) return;
+      setFavorites(readFavorites(key2));
+      const outside = (event) => {
+        if (!trigger.current?.contains(event.target) && !panel.current?.contains(event.target)) setOpen(false);
+      };
+      document.addEventListener("pointerdown", outside, true);
+      return () => document.removeEventListener("pointerdown", outside, true);
+    }, [open, key2]);
+    const close = () => {
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    const escape2 = (event) => {
+      if (open && event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+      }
+    };
+    const go = (path) => {
+      close();
+      jump.current?.abort();
+      jump.current = new AbortController();
+      void controller.navigateSafe(path, { signal: jump.current.signal, onError: report });
+    };
+    const save = (path, add) => {
+      const next = setFavorite(key2, path, add);
+      if (!next) notify?.(t("\u65E0\u6CD5\u4FDD\u5B58\u6536\u85CF\uFF0C\u8BF7\u68C0\u67E5\u6D4F\u89C8\u5668\u5B58\u50A8\u6743\u9650\u6216\u53EF\u7528\u7A7A\u95F4\u3002"), "error");
+      else setFavorites(next);
+    };
+    const list = (paths, removable) => paths.map((path) => h(
+      "div",
+      { key: path, className: "xd-place-row" },
+      h("button", {
+        type: "button",
+        title: path,
+        className: "xd-place-path",
+        onClick: () => go(path),
+        "aria-current": path === snapshot.path ? "location" : void 0
+      }, h("bdi", { dir: "ltr" }, path)),
+      removable ? h("button", {
+        type: "button",
+        className: "xd-place-remove",
+        title: t("\u53D6\u6D88\u6536\u85CF"),
+        "aria-label": t("\u53D6\u6D88\u6536\u85CF\uFF1A{0}", path),
+        onClick: () => save(path, false)
+      }, "\xD7") : null
+    ));
+    const recent = snapshot.recentPaths || [];
+    const saved = favorites?.includes(snapshot.path);
+    const title = t("\u6700\u8FD1\u76EE\u5F55\u4E0E\u6536\u85CF");
+    return h(
+      R.Fragment,
+      null,
+      h(
+        "div",
+        { className: "xd-places", onKeyDown: escape2 },
+        h(
+          "button",
+          {
+            type: "button",
+            className: "sd-btn ghost xd-follow-cwd",
+            role: "switch",
+            "aria-label": t("\u8DDF\u968F\u7EC8\u7AEF\u76EE\u5F55"),
+            "aria-checked": followCwd,
+            title: t("\u8DDF\u968F\u7EC8\u7AEF\u76EE\u5F55\uFF08\u5168\u5C40\uFF09"),
+            onClick: () => onFollowChange(!followCwd)
+          },
+          h("span", { className: "xd-follow-track", "aria-hidden": true }),
+          h("span", { className: "xd-follow-label" }, t("\u8DDF\u968F"))
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            className: "sd-btn ghost xd-icon-action xd-places-toggle",
+            ref: trigger,
+            "aria-label": title,
+            title,
+            "aria-expanded": open,
+            onClick: () => setOpen(!open)
+          },
+          h(
+            "svg",
+            {
+              viewBox: "0 0 24 24",
+              width: 17,
+              height: 17,
+              fill: "none",
+              stroke: "currentColor",
+              strokeWidth: 1.8,
+              strokeLinejoin: "round",
+              "aria-hidden": true
+            },
+            h("path", { d: "M12 2 15 8.5 22 9.5 17 14.5 18 21.5 12 18 6 21.5 7 14.5 2 9.5 9 8.5Z" })
+          )
+        )
+      ),
+      open ? h(
+        "div",
+        { ref: panel, className: "xd-places-panel", role: "region", "aria-label": title, onKeyDown: escape2 },
+        h(
+          "section",
+          null,
+          h("strong", null, t("\u6536\u85CF\u76EE\u5F55")),
+          !key2 ? h("p", null, t("\u4E34\u65F6\u8FDE\u63A5\u4E0D\u4FDD\u5B58\u6536\u85CF\u3002")) : !favorites ? h("p", null, t("\u65E0\u6CD5\u8BFB\u53D6\u6536\u85CF\uFF0C\u8BF7\u68C0\u67E5\u6D4F\u89C8\u5668\u5B58\u50A8\u6743\u9650\u3002")) : h(R.Fragment, null, h(
+            "button",
+            {
+              type: "button",
+              className: "xd-place-save",
+              disabled: !canAct(snapshot, controller.getSnapshot()),
+              onClick: () => save(snapshot.path, !saved)
+            },
+            saved ? t("\u53D6\u6D88\u6536\u85CF\u5F53\u524D\u76EE\u5F55") : t("\u6536\u85CF\u5F53\u524D\u76EE\u5F55")
+          ), list(favorites, true))
+        ),
+        h(
+          "section",
+          null,
+          h("strong", null, t("\u6700\u8FD1\u76EE\u5F55")),
+          recent.length ? list(recent, false) : h("p", null, t("\u6682\u65E0\u8BBF\u95EE\u8BB0\u5F55"))
+        )
+      ) : null
+    );
+  }
+
+  // src/client/terminal-path.js
+  var unsafe = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+  var dragType = "";
+  var drag = null;
+  function quotePath(path) {
+    if (typeof path !== "string" || !path || path.length > 4096 || unsafe.test(path)) throw new TypeError("Invalid path");
+    return "'" + path.replace(/'/g, `'"'"'`) + "'";
+  }
+  function beginPathDrag(event, sessionId, paneId, paths) {
+    drag = null;
+    if (!event?.dataTransfer || !sessionId || !paneId || !Array.isArray(paths) || !paths.length || paths.length > 128) return false;
+    let text;
+    try {
+      text = paths.map(quotePath).join(" ");
+    } catch {
+      event.preventDefault?.();
+      return false;
+    }
+    let token;
+    try {
+      if (typeof globalThis.crypto?.randomUUID !== "function") return false;
+      token = globalThis.crypto.randomUUID();
+      dragType || (dragType = "application/x-shelldock-path-" + globalThis.crypto.randomUUID());
+      event.dataTransfer.clearData();
+      event.dataTransfer.setData(dragType, token);
+      event.dataTransfer.effectAllowed = "copy";
+    } catch {
+      return false;
+    }
+    drag = { token, sessionId, paneId, text, expires: Date.now() + 6e4 };
+    const end = () => {
+      if (drag?.token === token) drag = null;
+    };
+    event.currentTarget?.addEventListener?.("dragend", end, { once: true });
+    return true;
+  }
+  function acceptsPathDrag(event, sessionId, paneId) {
+    return Boolean(drag && drag.sessionId === sessionId && drag.paneId === paneId && Date.now() <= drag.expires && Array.from(event?.dataTransfer?.types || []).includes(dragType));
+  }
+  function takePathDrop(event, sessionId, paneId) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!acceptsPathDrag(event, sessionId, paneId)) return null;
+    let token;
+    try {
+      token = event.dataTransfer.getData(dragType);
+    } catch {
+      return null;
+    }
+    if (token !== drag.token) return null;
+    const text = drag.text;
+    drag = null;
+    return text;
+  }
+  function insertDraftText(text, insertion, start = text.length, end = start) {
+    start = Number.isInteger(start) ? Math.max(0, Math.min(start, text.length)) : text.length;
+    end = Number.isInteger(end) ? Math.max(start, Math.min(end, text.length)) : start;
+    const before = text.slice(0, start), after = text.slice(start);
+    const prefix = before && !/\s$/.test(before) && !/^\s/.test(insertion) ? " " : "";
+    const suffix = after && !/^\s/.test(after) && !/\s$/.test(insertion) ? " " : "";
+    const value = prefix + insertion + suffix;
+    return { text: before + value + after, start: start + value.length, end: end + value.length };
+  }
+
+  // src/client/file-link.js
+  function selectedRemotePath(text, cwd) {
+    if (typeof text !== "string" || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text)) return null;
+    let path = text.trim();
+    if (path.length >= 2 && (path[0] === "'" || path[0] === '"') && path.endsWith(path[0])) path = path.slice(1, -1);
+    if (!path || path.length > 4096 || /^[a-z]+:\/\//i.test(path)) return null;
+    if (path === "~") return ".";
+    if (path.startsWith("~/")) return "." + path.slice(1);
+    if (path.startsWith("~")) return null;
+    if (!path.startsWith("/") && (!cwd?.startsWith("/") || /[\p{Cc}\p{Cf}]/u.test(cwd))) return null;
+    const target = resolveRemotePath(path, cwd);
+    return target.length <= 4096 ? target : null;
+  }
+  function pathActions(dir, entries) {
+    const paths = entries.length ? entries.map((item) => joinRemotePath(dir, item.name)) : [dir];
+    const entry = entries[0];
+    const folder = !entry || entries.length === 1 && !entry.broken && (entry.type === "directory" || entry.targetType === "directory");
+    const items = [
+      { id: "copy-path", label: t("\u590D\u5236\u7EDD\u5BF9\u8DEF\u5F84") },
+      { id: "insert-path", label: t("\u63D2\u5165\u8DEF\u5F84\u5230\u8349\u7A3F") }
+    ];
+    if (folder) items.push({ id: "cd-path", label: t("\u5728\u7EC8\u7AEF\u8FDB\u5165\u76EE\u5F55\u2026"), title: t("\u751F\u6210 cd \u8349\u7A3F\uFF0C\u6309 Enter \u540E\u624D\u4F1A\u6267\u884C\u3002") });
+    return { items, paths };
+  }
+  function pathDraft(paths, enterDirectory) {
+    if (!paths?.length || enterDirectory && paths.length !== 1 || !paths.every((path) => path.startsWith("/"))) throw new TypeError();
+    return (enterDirectory ? "cd " : "") + paths.map(quotePath).join(" ");
+  }
+
+  // src/client/file-icons.js
+  var icons = {
+    folder: ["warn", "M1 5Q1 3 3 3H8L10 5H17Q19 5 19 7V8H1ZM1 9H19V15Q19 17 17 17H3Q1 17 1 15Z", "", true],
+    file: ["muted", "M4 2H12L16 6V18H4ZM12 2V6H16"],
+    link: ["accent2", "M8 7L11 4A3.54 3.54 0 0 1 16 9L13 12M12 13L9 16A3.54 3.54 0 0 1 4 11L7 8M7 13L13 7"],
+    broken: ["danger", "M11 5L12 4A3 3 0 0 1 16 8L15 9M9 15L8 16A3 3 0 0 1 4 12L5 11M3 3L17 17M7 2V4M2 7H4M13 16V18M16 13H18"],
+    text: ["text", "M4 2H16V18H4ZM7 6H13M7 10H13M7 14H11", "txt text rtf rst properties"],
+    readme: ["accent2", "M2 4Q6 2 10 5Q14 2 18 4V16Q14 14 10 17Q6 14 2 16ZM10 5V17"],
+    markdown: ["accent2", "M1 5H19V15H1ZM4 12V8L6.5 10.5L9 8V12M14 8V12M12 10L14 12L16 10", "md mdx markdown"],
+    log: ["muted", "M3 4H4M8 4H17M3 9H4M8 9H17M3 14H4M8 14H12M15 17L18 14L15 11", "log out trace"],
+    config: ["accent", "M2 4H5M9 4H18M2 10H11M15 10H18M2 16H5M9 16H18M5 2V6H9V2ZM11 8V12H15V8ZM5 14V18H9V14Z", "ini cfg conf config cnf toml yml yaml env service socket rules plist editorconfig rc"],
+    json: ["warn", "M7 2Q4 2 5 7Q5 10 2 10Q5 10 5 13Q4 18 7 18M13 2Q16 2 15 7Q15 10 18 10Q15 10 15 13Q16 18 13 18M10 8V8.2M10 12V12.2", "json jsonc json5 jsonl ndjson geojson"],
+    shell: ["accent", "M2 3H18V17H2ZM5 7L8 10L5 13M11 13H15", "sh bash zsh ksh fish ps1 cmd bat"],
+    code: ["accent2", "M6 5L1.5 10L6 15M14 5L18.5 10L14 15M12 3L8 17", "c cc cpp h hpp cs java kt kts scala swift rb rs lua pl pm dart r ex exs groovy asm"],
+    markup: ["warn", "M3 2H17L15.5 16L10 18L4.5 16ZM13 6H7L7.5 10H12.5L12 13L10 14L8 13", "html htm xhtml"],
+    xml: ["warn", "M6 6L2 10L6 14M14 6L18 10L14 14M10 5V11M10 15V15.2", "xml xsl xsd rss atom"],
+    css: ["accent2", "M8 3L5 17M15 3L12 17M3 7H18M2 13H17", "css scss sass less styl"],
+    javascript: ["warn", "M3 5H8V13C8 17 2 17 2 13M17 6C14 3 10 6 12 9L16 11C19 13 15 18 11 15", "js cjs mjs jsx"],
+    typescript: ["accent2", "M2 5H9M5.5 5V16M17 6C14 3 10 6 12 9L16 11C19 13 15 18 11 15", "ts tsx cts mts"],
+    vue: ["accent", "M0 3H4L10 13L16 3H20L10 19ZM6 3H9L10 5L11 3H14L10 10Z", "vue", true],
+    python: ["accent2", "M3 16V5H6A3 3 0 0 1 6 11H3M12 8L15 14M18 8L14 17H12", "py pyw pyi ipynb"],
+    php: ["file-violet", "M1 15L3 6H5Q8 6 6 11Q5 12 2 12M8 14L10 3M9 8H12L11 13M13 15L15 6H17Q20 6 18 11Q17 12 14 12", "php php3 php4 php5 php7 php8 phtml phar"],
+    go: ["accent2", "M9 6C2 1 0 19 9 14V10H6M15 8A3 3.5 0 1 0 15.1 8Z", "go"],
+    git: ["warn", "M5 7A2 2 0 1 0 4.99 7M5 13A2 2 0 1 0 5.01 13M15 7A2 2 0 1 0 14.99 7M5 7V13M15 7Q15 11 10 11Q5 11 5 14"],
+    container: ["accent2", "M2 5L10 2L18 5V15L10 18L2 15ZM2 5L10 8L18 5M10 8V18M6 4L14 7V11"],
+    package: ["warn", "M2 6L5 2H15L18 6V17H2ZM2 6H18M8 10H12", "deb rpm apk whl jar war vsix"],
+    archive: ["file-violet", "M3 3H17V17H3ZM3 6H17M9 7H10V9H11V11H9V14H11V11", "zip 7z rar tar gz tgz gzip zst xz bz bz2 tbz tbz2 txz lz lz4 lzma cab iso br"],
+    database: ["accent2", "M3 5A7 3 0 1 0 17 5A7 3 0 1 0 3 5M3 5V15A7 3 0 0 0 17 15V5M3 10A7 3 0 0 0 17 10", "sql db db3 sqlite sqlite3 mdb dump dbf"],
+    key: ["warn", "M9 11A5 5 0 1 1 11 13L6 18H2V14H5V11ZM14 6V6.2", "key pem crt cer csr p12 pfx pub der jks ppk"],
+    lock: ["muted", "M4 8H16V17H4ZM6 8V6A4 4 0 0 1 14 6V8M10 12V14", "lock lck"],
+    image: ["accent", "M2 3H18V17H2ZM2 15L7 10L11 14L14 11L18 15M13 6A1.5 1.5 0 1 0 13.01 6", "png jpg jpeg bmp webp gif ico tif tiff heic avif psd raw"],
+    vector: ["accent", "M2 5H18M3 5Q4 15 10 15Q16 15 17 5M1 3H5V7H1ZM15 3H19V7H15ZM8 13H12V17H8Z", "svg svgz ai eps"],
+    audio: ["file-violet", "M8 14V5L17 3V12M8 14A3 2.5 0 1 0 8 14.1M17 12A3 2.5 0 1 0 17 12.1", "mp3 wav flac aac ogg m4a opus wma"],
+    video: ["danger", "M2 4H13V16H2ZM13 8L18 5V15L13 12Z", "mp4 mov avi mkv m4v webm mpg mpeg flv wmv"],
+    font: ["file-violet", "M2 16L7 3L12 16M4 11H10M13 10Q18 8 18 12V16M18 12Q11 12 14 16H18", "woff woff2 otf ttf eot"],
+    pdf: ["danger", "M3 15V5H5A2.5 2.5 0 0 1 5 10H3M10 5H11Q15 10 11 15H10ZM16 15V5H19M16 10H18", "pdf"],
+    document: ["accent2", "M4 2H16V18H4ZM6.5 7L8 13L10 9L12 13L13.5 7", "doc docx odt pages"],
+    sheet: ["accent", "M2 3H18V17H2ZM2 8H18M2 12H18M8 8V17", "xls xlsx ods csv tsv numbers"],
+    slides: ["warn", "M2 3H18V14H2ZM10 14V18M7 18H13M7 10V8M10 10V6M13 10V9", "ppt pptx odp keynote"],
+    binary: ["muted", "M5 5H15V15H5ZM8 8H12V12H8ZM8 2V5M12 2V5M8 15V18M12 15V18M2 8H5M2 12H5M15 8H18M15 12H18", "bin exe dll so dylib lib obj o a wasm class pyc"]
+  };
+  var byExtension = /* @__PURE__ */ new Map();
+  for (const [id, [, , extensions]] of Object.entries(icons)) {
+    if (extensions) for (const ext of extensions.split(" ")) byExtension.set(ext, id);
+  }
+  var special = /* @__PURE__ */ new Map([
+    ["makefile", "shell"],
+    [".bashrc", "shell"],
+    [".zshrc", "shell"],
+    [".profile", "shell"],
+    [".bash_profile", "shell"],
+    [".gitignore", "git"],
+    [".gitconfig", "git"],
+    [".gitattributes", "git"],
+    [".gitmodules", "git"],
+    ["package.json", "package"],
+    ["composer.json", "package"],
+    ["go.mod", "package"],
+    ["cargo.toml", "package"],
+    ["package-lock.json", "lock"],
+    ["pnpm-lock.yaml", "lock"],
+    ["go.sum", "lock"],
+    ["authorized_keys", "key"],
+    ["known_hosts", "key"],
+    ["id_rsa", "key"],
+    ["id_ed25519", "key"],
+    ["nginx.conf", "config"],
+    ["sshd_config", "config"],
+    ["ssh_config", "config"],
+    [".htaccess", "config"],
+    [".dockerignore", "container"],
+    ["license", "text"],
+    ["changelog", "text"]
+  ]);
+  function fileIconKind(name, type, broken = false) {
+    if (type === "directory") return "folder";
+    if (type === "symlink" || broken) return broken ? "broken" : "link";
+    const lower = String(name ?? "").toLowerCase();
+    const exact2 = special.get(lower);
+    if (exact2) return exact2;
+    if (/^readme(?:\.[^.]+)*\.(?:md|mdx|markdown|rst|txt)$/.test(lower) || lower === "readme") return "readme";
+    if (/^\.env(?:\.|$)/.test(lower)) return "config";
+    if (/^(?:dockerfile|containerfile)(?:\.|$)|^(?:docker-)?compose(?:\.[^.]+)*\.ya?ml$/.test(lower)) return "container";
+    if (/\.log\.\d+$/.test(lower)) return "log";
+    const dot = lower.lastIndexOf(".");
+    return dot < 0 ? "file" : byExtension.get(lower.slice(dot + 1)) || "file";
+  }
+  var FILE_ICON_STYLE = Object.entries(icons).map(([id, [tone, path, , solid]]) => {
+    const paint = solid ? 'fill="black"' : 'fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path ${paint} d="${path}"/></svg>`;
+    return `.sd-root [data-file-icon="${id}"]::before { background-color:var(--sd-${tone}); mask-image:url("data:image/svg+xml,${encodeURIComponent(svg)}"); }`;
+  }).join("\n");
+
+  // src/client/upload-source.js
+  var MIME_EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg", "application/pdf": "pdf" };
+  var errorText = (error) => String(error && error.message || error || t("\u672A\u77E5\u9519\u8BEF"));
+  function createUploadSource() {
+    return { manifest: [], files: [], roots: [], directories: [], seen: /* @__PURE__ */ new Set(), totalBytes: 0 };
+  }
+  function sourcePath(parent2, name) {
+    return parent2 ? parent2 + "/" + name : String(name || "");
+  }
+  function ensureSourceDirectory(ctx, value) {
+    const path = String(value || "");
+    if (!path || ctx.seen.has(path)) return;
+    const parts = path.split("/");
+    let current = "";
+    for (const part of parts) {
+      current = sourcePath(current, part);
+      if (ctx.seen.has(current)) continue;
+      ctx.seen.add(current);
+      ctx.directories.push(current);
+      ctx.manifest.push({ path: current, kind: "directory" });
+    }
+  }
+  function addSourceFile(ctx, path, file) {
+    if (!path || ctx.seen.has(path)) {
+      const error = new Error(t("\u6240\u9009\u5185\u5BB9\u5305\u542B\u91CD\u590D\u7684\u4E0A\u4F20\u8DEF\u5F84\u300C{0}\u300D\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path));
+      error.code = "SOURCE_DUPLICATE_PATH";
+      throw error;
+    }
+    if (!file || typeof file.size !== "number" || !Number.isFinite(file.size) || file.size < 0 || typeof file.stream !== "function") {
+      const error = new Error(t("\u65E0\u6CD5\u8BFB\u53D6\u300C{0}\u300D\u7684\u6587\u4EF6\u4FE1\u606F\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path));
+      error.code = "SOURCE_INVALID_FILE";
+      throw error;
+    }
+    const slash = path.lastIndexOf("/");
+    if (slash > 0) ensureSourceDirectory(ctx, path.slice(0, slash));
+    ctx.seen.add(path);
+    ctx.files.push({ path, file, size: file.size, lastModified: file.lastModified || 0 });
+    ctx.manifest.push({ path, kind: "file", size: file.size });
+    ctx.totalBytes += file.size;
+  }
+  function finishUploadSource(ctx, source) {
+    ctx.manifest.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+    const manifest = Object.freeze(ctx.manifest.map((item) => Object.freeze({ ...item })));
+    const files = Object.freeze(ctx.files.map((item) => Object.freeze({ ...item })));
+    const roots = Object.freeze([...ctx.roots]), directories = Object.freeze([...ctx.directories]);
+    return Object.freeze({ manifest, files, roots, directories, fileCount: files.length, directoryCount: directories.length, totalBytes: ctx.totalBytes, source });
+  }
+  async function collectSelectedFiles(fileList) {
+    const ctx = createUploadSource();
+    for (const file of Array.from(fileList || [])) {
+      const path = String(file.webkitRelativePath || file.name || "");
+      if (!ctx.roots.includes(path.split("/")[0])) ctx.roots.push(path.split("/")[0]);
+      addSourceFile(ctx, path, file);
+    }
+    return ctx.manifest.length ? finishUploadSource(ctx, "selection") : null;
+  }
+  async function collectDirectoryHandle(handle) {
+    const ctx = createUploadSource();
+    async function walk(current, parent2) {
+      const path = sourcePath(parent2, current.name);
+      if (!parent2 && !ctx.roots.includes(path)) ctx.roots.push(path);
+      if (current.kind === "directory") {
+        ensureSourceDirectory(ctx, path);
+        try {
+          for await (const child of current.values()) await walk(child, path);
+        } catch (cause) {
+          const error = new Error(t("\u65E0\u6CD5\u5B8C\u6574\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u5939\u300C{0}\u300D\uFF1A{1}\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path, errorText(cause)));
+          error.code = "SOURCE_READ_FAILED";
+          error.cause = cause;
+          throw error;
+        }
+      } else if (current.kind === "file") {
+        try {
+          addSourceFile(ctx, path, await current.getFile());
+        } catch (cause) {
+          if (cause.code === "SOURCE_DUPLICATE_PATH" || cause.code === "SOURCE_INVALID_FILE") throw cause;
+          const error = new Error(t("\u65E0\u6CD5\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u300C{0}\u300D\uFF1A{1}\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path, errorText(cause)));
+          error.code = "SOURCE_READ_FAILED";
+          error.cause = cause;
+          throw error;
+        }
+      }
+    }
+    if (!handle || handle.kind !== "directory") {
+      const error = new Error(t("\u6240\u9009\u6587\u4EF6\u5939\u5165\u53E3\u65E0\u6548\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002"));
+      error.code = "SOURCE_INVALID_DIRECTORY";
+      throw error;
+    }
+    await walk(handle, "");
+    return finishUploadSource(ctx, "directory-handle");
+  }
+  function readDirectoryBatch(reader) {
+    return new Promise((resolve, reject) => {
+      try {
+        reader.readEntries(resolve, reject);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+  function readFileEntry(entry) {
+    return new Promise((resolve, reject) => {
+      try {
+        entry.file(resolve, reject);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+  async function collectEntriesInto(ctx, roots) {
+    async function walk(entry, parent2) {
+      const name = String(entry && entry.name || "");
+      const path = sourcePath(parent2, name);
+      if (!parent2 && name && !ctx.roots.includes(name)) ctx.roots.push(name);
+      if (entry.isDirectory) {
+        ensureSourceDirectory(ctx, path);
+        try {
+          const reader = entry.createReader();
+          while (true) {
+            const batch = await readDirectoryBatch(reader);
+            const children = Array.from(batch || []);
+            if (!children.length) break;
+            for (const child of children) await walk(child, path);
+          }
+        } catch (cause) {
+          const error = new Error(t("\u65E0\u6CD5\u5B8C\u6574\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u5939\u300C{0}\u300D\uFF1A{1}\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path, errorText(cause)));
+          error.code = "SOURCE_READ_FAILED";
+          error.cause = cause;
+          throw error;
+        }
+      } else if (entry.isFile) {
+        try {
+          addSourceFile(ctx, path, await readFileEntry(entry));
+        } catch (cause) {
+          if (cause.code === "SOURCE_DUPLICATE_PATH" || cause.code === "SOURCE_INVALID_FILE") throw cause;
+          const error = new Error(t("\u65E0\u6CD5\u8BFB\u53D6\u6240\u9009\u6587\u4EF6\u300C{0}\u300D\uFF1A{1}\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path, errorText(cause)));
+          error.code = "SOURCE_READ_FAILED";
+          error.cause = cause;
+          throw error;
+        }
+      } else {
+        const error = new Error(t("\u6240\u9009\u5185\u5BB9\u4E2D\u7684\u300C{0}\u300D\u65E2\u4E0D\u662F\u6587\u4EF6\u4E5F\u4E0D\u662F\u6587\u4EF6\u5939\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", path));
+        error.code = "SOURCE_UNSUPPORTED_ENTRY";
+        throw error;
+      }
+    }
+    for (const root of roots || []) await walk(root, "");
+  }
+  async function collectDataTransfer(dataTransfer) {
+    if (!dataTransfer) return null;
+    const roots = [];
+    const plain = [];
+    for (const item of Array.from(dataTransfer.items || [])) {
+      if (item.kind !== "file") continue;
+      let entry = null;
+      try {
+        entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+      } catch {
+      }
+      if (entry) roots.push(entry);
+      else {
+        try {
+          const file = item.getAsFile();
+          if (file) plain.push(file);
+        } catch {
+        }
+      }
+    }
+    if (roots.length) {
+      const ctx = createUploadSource();
+      await collectEntriesInto(ctx, roots);
+      for (const file of plain) addSourceFile(ctx, file.name, file);
+      return finishUploadSource(ctx, "drop-or-paste");
+    }
+    const files = Array.from(dataTransfer.files || []);
+    if (files.length) return collectSelectedFiles(files);
+    if (plain.length) return collectSelectedFiles(plain);
+    return null;
+  }
+  async function collectClipboardItems(items) {
+    const files = [];
+    let binary = 0;
+    for (const item of Array.from(items || [])) {
+      const types2 = Array.from(item.types || []);
+      const type = types2.find((value) => !value.startsWith("text/") && value !== "text/uri-list");
+      if (!type || typeof item.getType !== "function") continue;
+      binary += 1;
+      let blob;
+      try {
+        blob = await item.getType(type);
+      } catch (cause) {
+        const error = new Error(t("\u6D4F\u89C8\u5668\u65E0\u6CD5\u8BFB\u53D6\u526A\u8D34\u677F\u4E2D\u7684\u6587\u4EF6\u5185\u5BB9\uFF1A{0}", errorText(cause)));
+        error.code = "CLIPBOARD_READ_FAILED";
+        throw error;
+      }
+      if (!blob || typeof blob.size !== "number") continue;
+      if (blob instanceof File || blob.name) {
+        files.push(blob);
+        continue;
+      }
+      const subtype = type.split("/")[1] || "bin";
+      const extension = MIME_EXTENSIONS[type] || subtype.replace(/[^a-z0-9.+-]/gi, "") || "bin";
+      files.push(new File([blob], "\u526A\u8D34\u677F\u6587\u4EF6-" + binary + "." + extension, { type }));
+    }
+    if (!files.length) {
+      const error = new Error(t("\u6D4F\u89C8\u5668\u6CA1\u6709\u63D0\u4F9B\u53EF\u4E0A\u4F20\u7684\u6587\u4EF6\u3002\u8BF7\u5148\u5728\u6587\u4EF6\u8D44\u6E90\u7BA1\u7406\u5668\u4E2D\u590D\u5236\u6587\u4EF6\uFF0C\u518D\u56DE\u5230\u6B64\u76EE\u5F55\u7C98\u8D34\uFF1B\u7EAF\u6587\u672C\u4E0D\u4F1A\u4F5C\u4E3A\u6587\u4EF6\u4E0A\u4F20\u3002"));
+      error.code = "CLIPBOARD_NO_FILES";
+      throw error;
+    }
+    return collectSelectedFiles(files);
+  }
+
   // src/client/file-browser.js
   function errorText2(error) {
     return error && error.message || String(error);
@@ -8102,6 +8506,7 @@
     back: "M15 6l-6 6 6 6",
     forward: "M9 6l6 6-6 6",
     up: "M5 12l7-7 7 7M12 5v14",
+    home: "M3 10 12 3l9 7M5 9v11h5v-6h4v6h5V9",
     tree: "M3 4h18v16H3zM9 4v16",
     refresh: "M20 5v6h-6M20 11a8 8 0 1 0-1 5",
     search: "M16 16l5 5M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0",
@@ -8270,7 +8675,7 @@
       h("button", { type: "button", className: "sd-address-edit", "aria-label": t("\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84"), title: t("\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84"), onClick: beginEdit }, fileGlyph(h, "edit"))
     );
   }
-  function DirectoryTree({ h, R, controller, snapshot, showProgress, intent, onTreeContextMenu, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop }) {
+  function DirectoryTree({ h, R, controller, snapshot, showProgress, intent, onTreeContextMenu, startPathDrag, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop }) {
     const ref3 = R.useRef(null);
     const rows2 = useRowWindow(R, ref3, snapshot.treeItems.length, TREE_HEIGHT);
     const current = R.useMemo(() => snapshot.treeItems.findIndex((item) => item.current), [snapshot.treeItems]);
@@ -8287,6 +8692,8 @@
           "li",
           {
             key: item.path,
+            draggable: true,
+            onDragStart: (event) => startPathDrag(event, [item.path]),
             onMouseEnter: (event) => intent.schedule(event, item.path),
             onMouseLeave: intent.cancel,
             onFocus: (event) => intent.schedule(event, item.path),
@@ -9184,8 +9591,8 @@
       onCancel();
     };
     const candidate = go.trim();
-    const absolute = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(candidate);
-    const canChoose = Boolean(candidate && absolute && !loading);
+    const absolute2 = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(candidate);
+    const canChoose = Boolean(candidate && absolute2 && !loading);
     const choose = () => {
       if (!canChoose) return;
       generation.current += 1;
@@ -9257,6 +9664,8 @@
         "data-editor-sync-state": editorSyncState(editorSession),
         "aria-selected": selected,
         className: (selected ? "xd-selected" : "") + (broken ? " xd-broken" : "") + (editorSession ? " xd-editing" : ""),
+        draggable: !entry.pending,
+        onDragStart: (event) => handlers.current.drag(event, entry),
         onMouseEnter: (event) => intent.schedule(event, directory),
         onMouseLeave: intent.cancel,
         onFocus: (event) => intent.schedule(event, directory),
@@ -9301,7 +9710,7 @@
       h("td", { className: "xd-file-perms" }, entry.permissions || "\u2014")
     );
   }
-  function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, openTableMenu, openView }) {
+  function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, startPathDrag, openTableMenu, openView }) {
     const { visibleEntries, selectedNames, activeName, path, visit, filter, sort } = snapshot;
     const active = snapshot.activeIndex ?? (activeName ? visibleEntries.findIndex((item) => item.name === activeName) : -1);
     const names = R.useMemo(() => new Set(selectedNames), [selectedNames]);
@@ -9356,6 +9765,11 @@
         click(event, entry) {
           if (current()) controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
         },
+        drag(event, entry) {
+          if (!current() || entry.pending) return event.preventDefault();
+          const entries = names.has(entry.name) ? controller.selectedEntries() : [entry];
+          startPathDrag(event, entries.map((item) => joinRemotePath(path, item.name)));
+        },
         enter,
         menu: openTableMenu,
         key: onRowKeyDown
@@ -9397,20 +9811,20 @@
         }))),
         h("tbody", null, rows2.render((index) => {
           const entry = visibleEntries[index];
-          const absolute = joinRemotePath(path, entry.name);
-          const session = editorByPath.get(absolute);
+          const absolute2 = joinRemotePath(path, entry.name);
+          const session = editorByPath.get(absolute2);
           const editorSession = showEditorInFiles(session) ? session : null;
           return h(Row, {
-            key: absolute,
+            key: absolute2,
             h,
             entry,
             index,
             intent,
-            directory: !frozen && !entry.pending && entry.type === "directory" ? absolute : null,
+            directory: !frozen && !entry.pending && entry.type === "directory" ? absolute2 : null,
             tabIndex: index === focusIndex ? 0 : -1,
             selected: names.has(entry.name),
             editorSession,
-            highlighted: !editorSession && matchesBaseline(entry, highlights.get(absolute)),
+            highlighted: !editorSession && matchesBaseline(entry, highlights.get(absolute2)),
             sessionId,
             locale: snapshot.locale,
             handlers
@@ -9423,7 +9837,7 @@
       )
     );
   }
-  function FilesTool({ h, R, api, sessionId, activeSession, settings, notify, sessionName = "", environmentKey = "", environment = "", paneKey = "primary", paneCwd = "" }) {
+  function FilesTool({ h, R, api, sessionId, activeSession, settings, notify, followCwd, onFollowChange, onInsert, locateRequest, onLocated, sessionName = "", environmentKey = "", environment = "", paneKey = "primary", paneCwd = "" }) {
     const editRestriction = activeSession?.quickTarget ? t("\u5916\u90E8\u7F16\u8F91\u9700\u8981\u5DF2\u4FDD\u5B58\u7684\u8FDE\u63A5\uFF0C\u4E34\u65F6\u8FDE\u63A5\u53EF\u4F7F\u7528\u4E0B\u8F7D\u3002") : "";
     const controller = getFileBrowserController(api, sessionId, paneKey);
     const preferCrumbs = settings?.["general.addressBarStyle"] !== "path";
@@ -9443,8 +9857,6 @@
       observer.observe(element);
       return () => observer.disconnect();
     }, []);
-    const paneCwdRef = R.useRef(paneCwd || "");
-    paneCwdRef.current = paneCwd || "";
     const [snapshot, setSnapshot] = R.useState(() => controller ? controller.getSnapshot() : { status: "error", error: { code: "NOT_CONNECTED", message: t("\u7F3A\u5C11 SSH \u4F1A\u8BDD") }, data: null, selectedNames: [], activeName: null, treeItems: [], inputPath: "", path: "", sort: { key: "name", dir: "asc" }, locale: "zh", searchOpen: false, searchText: "", filter: "", visibleEntries: [] });
     const fileRef = R.useRef(null);
     const folderRef = R.useRef(null);
@@ -9512,25 +9924,19 @@
     const searchInputRef = R.useRef(null);
     const searchButtonRef = R.useRef(null);
     const wasSearchOpenRef = R.useRef(false);
-    R.useEffect(() => {
-      if (!controller) return void 0;
-      const unsubscribe = controller.subscribe(setSnapshot);
-      const current = controller.getSnapshot();
-      if (current.status === "idle") {
-        const cwd = paneCwdRef.current;
-        if (cwd) void controller.navigate(cwd);
-        else controller.ensureLoaded();
-      }
-      return unsubscribe;
-    }, [controller]);
-    R.useEffect(() => {
-      if (!controller || !paneCwd) return;
-      const current = controller.getSnapshot();
-      if (current.status === "ready" && current.path && current.path !== paneCwd) {
-        const trim = (value) => String(value || "").replace(/\/+$/, "") || "/";
-        if (trim(current.path) !== trim(paneCwd)) void controller.navigate(paneCwd);
-      }
-    }, [controller, paneCwd]);
+    R.useLayoutEffect(() => controller?.subscribe(setSnapshot), [controller]);
+    R.useLayoutEffect(() => {
+      if (!controller || !locateRequest || locateRequest.sessionId !== sessionId || locateRequest.paneId !== paneKey) return;
+      const abort = new AbortController();
+      void controller.navigateSafe(locateRequest.path, {
+        locate: true,
+        signal: abort.signal,
+        onError: () => notify?.(t("\u672A\u627E\u5230\u6240\u9009\u8DEF\u5F84\u6216\u6CA1\u6709\u8BBF\u95EE\u6743\u9650\u3002"), "error")
+      }).then(() => {
+        if (!abort.signal.aborted) onLocated(locateRequest);
+      });
+      return () => abort.abort();
+    }, [controller, sessionId, paneKey, locateRequest, onLocated]);
     const locale = documentFileLocale();
     R.useLayoutEffect(() => {
       controller?.setLocale(locale);
@@ -10029,6 +10435,31 @@
       const rect = trigger.getBoundingClientRect();
       setMenu({ key: ++menuSeqRef.current, kind: "table", items: createActions(), x: rect.left, y: rect.bottom, trigger });
     };
+    const startPathDrag = (event, paths) => {
+      if (actionable() && beginPathDrag(event, sessionId, paneKey, paths)) return;
+      event.preventDefault();
+      notify?.(t("\u8DEF\u5F84\u542B\u63A7\u5236\u5B57\u7B26\u6216\u8FC7\u957F\uFF0C\u65E0\u6CD5\u5B89\u5168\u63D2\u5165\u3002"), "error");
+    };
+    const runPathAction = async (id, paths) => {
+      if (id === "copy-path") {
+        try {
+          await navigator.clipboard.writeText(paths.join("\n"));
+          notify?.(t("\u5DF2\u590D\u5236\u7EDD\u5BF9\u8DEF\u5F84\u3002"));
+        } catch {
+          notify?.(t("\u65E0\u6CD5\u5199\u5165\u526A\u8D34\u677F\u3002"), "error");
+        }
+        return;
+      }
+      const enterDirectory = id === "cd-path";
+      let text;
+      try {
+        text = pathDraft(paths, enterDirectory);
+      } catch {
+        notify?.(t("\u8DEF\u5F84\u542B\u63A7\u5236\u5B57\u7B26\u6216\u8FC7\u957F\uFF0C\u65E0\u6CD5\u5B89\u5168\u63D2\u5165\u3002"), "error");
+        return;
+      }
+      onInsert(text, { sessionId, paneId: paneKey, enterDirectory });
+    };
     const openTableMenu = (event, entry) => {
       event.preventDefault();
       event.stopPropagation();
@@ -10045,6 +10476,8 @@
         { id: "upload-folder", label: t("\u4E0A\u4F20\u6587\u4EF6\u5939\u2026"), disabled: uploadBlocked, reason: uploadReason }
       );
       items.push({ id: "paste", label: t("\u7C98\u8D34"), disabled: uploadBlocked, reason: uploadReason });
+      const paths = pathActions(currentDir(), selected);
+      items.push(...paths.items);
       if (selected.length === 1 && viewable(selected[0])) items.push({ id: "view", label: t("\u53EA\u8BFB\u67E5\u770B") });
       if (selected.length > 0) {
         const reason = externalEditorOpenBlockReason(selected);
@@ -10060,7 +10493,7 @@
         items.push({ id: "download", label: t("\u4E0B\u8F7D"), ...downloadBlocked }, { id: "download-to", label: t("\u4E0B\u8F7D\u5230\u2026"), ...downloadBlocked }, { id: "delete", label: t("\u5220\u9664"), danger: true });
       }
       const rect = !entry && event.currentTarget.getBoundingClientRect();
-      setMenu({ key: ++menuSeqRef.current, kind: "table", x: rect ? rect.left : event.clientX, y: rect ? rect.bottom : event.clientY, items, link, trigger: event.currentTarget });
+      setMenu({ key: ++menuSeqRef.current, kind: "table", x: rect ? rect.left : event.clientX, y: rect ? rect.bottom : event.clientY, items, paths: paths.paths, link, trigger: event.currentTarget });
     };
     const openTreeMenu = (event, item) => {
       event.preventDefault();
@@ -10070,8 +10503,10 @@
       const uploadBlocked = uploadUnavailable();
       const uploadReason = uploadBlocked ? uploadUnavailableReason() : "";
       const items = [...createActions(), { id: "paste", label: t("\u7C98\u8D34"), disabled: uploadBlocked, ...uploadBlocked ? { reason: uploadReason, title: t("\u7C98\u8D34\uFF08\u4E0D\u53EF\u7528\uFF1A{0}\uFF09", uploadReason) } : {} }];
+      const paths = pathActions(path, []);
+      items.push(...paths.items);
       if (path !== "/") items.push({ id: "download", label: t("\u4E0B\u8F7D\u6587\u4EF6\u5939") }, { id: "download-to", label: t("\u4E0B\u8F7D\u6587\u4EF6\u5939\u5230\u2026") }, { id: "rename", label: t("\u91CD\u547D\u540D") }, { id: "delete", label: t("\u5220\u9664"), danger: true });
-      setMenu({ key: ++menuSeqRef.current, kind: "tree", targetPath: path, x: event.clientX, y: event.clientY, items, trigger: event.currentTarget });
+      setMenu({ key: ++menuSeqRef.current, kind: "tree", targetPath: path, x: event.clientX, y: event.clientY, items, paths: paths.paths, trigger: event.currentTarget });
     };
     const openCurrentDirMenu = (event) => {
       if (event.defaultPrevented) return;
@@ -10082,7 +10517,8 @@
       event.stopPropagation();
       const uploadBlocked = uploadUnavailable();
       const uploadReason = uploadBlocked ? uploadUnavailableReason() : "";
-      setMenu({ key: ++menuSeqRef.current, kind: "table", items: [...createActions(), { id: "paste", label: t("\u7C98\u8D34"), disabled: uploadBlocked, ...uploadBlocked ? { reason: uploadReason, title: t("\u7C98\u8D34\uFF08\u4E0D\u53EF\u7528\uFF1A{0}\uFF09", uploadReason) } : {} }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
+      const paths = pathActions(currentDir(), []);
+      setMenu({ key: ++menuSeqRef.current, kind: "table", paths: paths.paths, items: [...createActions(), ...paths.items, { id: "paste", label: t("\u7C98\u8D34"), disabled: uploadBlocked, ...uploadBlocked ? { reason: uploadReason, title: t("\u7C98\u8D34\uFF08\u4E0D\u53EF\u7528\uFF1A{0}\uFF09", uploadReason) } : {} }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
     };
     const openUploadMenu = (event) => {
       event.preventDefault();
@@ -10107,6 +10543,10 @@
       if (!activeMenu || !actionable()) return;
       setMenu(null);
       const dir = currentDir();
+      if (["copy-path", "insert-path", "cd-path"].includes(id)) {
+        void runPathAction(id, activeMenu.paths);
+        return;
+      }
       if (id === "upload-files") {
         chooseUploadFiles();
         return;
@@ -10247,6 +10687,8 @@
           iconButton("back", t("\u540E\u9000"), controller.back, { disabled: !snapshot.canBack || loading }),
           iconButton("forward", t("\u524D\u8FDB"), controller.forward, { disabled: !snapshot.canForward || loading }),
           iconButton("up", t("\u4E0A\u4E00\u7EA7"), () => controller.up(), { disabled: !snapshot.path || loading, title: t("\u8FD4\u56DE\u4E0A\u7EA7\u76EE\u5F55") }),
+          iconButton("home", t("\u8FD4\u56DE\u8FDC\u7AEF\u4E3B\u76EE\u5F55"), () => controller.navigateSafe(".", { onError: () => notify?.(t("\u65E0\u6CD5\u6253\u5F00\u8FDC\u7AEF\u4E3B\u76EE\u5F55\u3002"), "error") }), { disabled: loading }),
+          h(Places, { h, R, controller, snapshot, activeSession, followCwd, onFollowChange, paneCwd, notify, locating: Boolean(locateRequest) }),
           h(AddressBar, { h, R, controller, snapshot, breadcrumb }),
           iconButton(breadcrumb ? "path" : "crumbs", breadcrumb ? t("\u5207\u6362\u5230\u8DEF\u5F84\u8F93\u5165") : t("\u5207\u6362\u5230\u9762\u5305\u5C51"), () => setBreadcrumb(!breadcrumb)),
           iconButton("refresh", loading && showProgress ? t("\u8F7D\u5165\u4E2D\u2026") : t("\u5237\u65B0"), () => controller.refresh(), { ref: refreshRef, disabled: loading }),
@@ -10368,7 +10810,7 @@
       h(
         "div",
         { className: "xd-files-main" },
-        treeVisible ? h(DirectoryTree, { h, R, controller, snapshot, showProgress, intent, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }) : null,
+        treeVisible ? h(DirectoryTree, { h, R, controller, snapshot, showProgress, intent, startPathDrag, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }) : null,
         h(
           "section",
           { className: "xd-files-pane" + (dragTarget !== null && dragTarget === currentDir() ? " xd-drop-target" : ""), "aria-busy": pending, "data-drop-target": dragTarget !== null && dragTarget === currentDir() ? "true" : void 0, tabIndex: -1, "aria-label": t("\u5F53\u524D\u4F1A\u8BDD\u6587\u4EF6"), onContextMenu: openCurrentDirMenu, onDragOver: (event) => acceptDrag(event, currentDir()), onDragLeave: (event) => leaveDrag(event, currentDir()), onDrop: (event) => dropUpload(event, null) },
@@ -10415,6 +10857,7 @@
             editorByPath,
             highlights,
             onTableKeyDown,
+            startPathDrag,
             openTableMenu,
             openView
           }) : null,
@@ -12084,7 +12527,8 @@
     active,
     hasScreen,
     notify,
-    openFind
+    openFind,
+    onLocatePath
   }) {
     const [popup, setPopup] = R.useState(null);
     const gesture = R.useRef({});
@@ -12123,18 +12567,18 @@
         ctrlKey: event.ctrlKey
       });
       if (!packet) return;
-      const drag = gesture.current;
-      if (kind === "move" && drag.last === packet.data) return;
-      drag.last = kind === "move" ? packet.data : null;
+      const drag2 = gesture.current;
+      if (kind === "move" && drag2.last === packet.data) return;
+      drag2.last = kind === "move" ? packet.data : null;
       const guard = () => cache2.channel === channel && em.mouseMode === mode && em.mouseEncoding === encoding;
       if (packet.raw) writer.current(packet.data, guard, true);
       else sendInput(packet.data, false, guard);
     };
     const mouseUp = (event) => {
-      const drag = gesture.current;
-      if (drag.owner) {
-        if (drag.owner === writer.current && tracking(event)) report(event, "up", event.button);
-        drag.owner = null;
+      const drag2 = gesture.current;
+      if (drag2.owner) {
+        if (drag2.owner === writer.current && tracking(event)) report(event, "up", event.button);
+        drag2.owner = null;
       } else if (event.button === 0 && copyOnSelect && !tracking(event) && selectedText()) copySelection();
     };
     const wheel = (event) => {
@@ -12178,7 +12622,7 @@
         report(event, "down", event.button);
       },
       onMouseMove(event) {
-        const drag = gesture.current;
+        const drag2 = gesture.current;
         const app = tracking(event);
         const root = screenRef.current;
         const target = !app && !event.buttons && (event.metaKey || event.ctrlKey) && links && targetAt(event);
@@ -12186,7 +12630,7 @@
           root.dataset.link = target.href;
           root.title = target.href;
         } else clearLink();
-        if (!app || event.buttons && drag.owner !== writer.current) return;
+        if (!app || event.buttons && drag2.owner !== writer.current) return;
         const button = event.buttons & 1 ? 0 : event.buttons & 4 ? 1 : event.buttons & 2 ? 2 : 3;
         if (app === 1003 || app === 1002 && button !== 3) report(event, "move", button);
       },
@@ -12255,6 +12699,7 @@
         [t("\u67E5\u627E\u7EC8\u7AEF\u8F93\u51FA"), openFind, !cache2.screen]
       ];
       if (target) items.push([target.href ? t("\u590D\u5236\u94FE\u63A5") : t("\u590D\u5236\u8DEF\u5F84"), () => copy(target.value), false, target.value]);
+      if (selection && onLocatePath) items.push([t("\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D"), () => onLocatePath(selection)]);
       menu = h(MouseMenu, { h, R, state: popup, close, items });
     }
     return { screenProps, menu, cursorShape: active ? channel?.emulator?.cursorShape || "" : "" };
@@ -12567,11 +13012,11 @@
   }
 
   // src/client/completion.js
-  var unsafe = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069\ufffd]/u;
+  var unsafe2 = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069\ufffd]/u;
   var escape = (value) => value.replace(/[^\p{L}\p{N}\p{M}_./+-]/gu, "\\$&");
-  var canInsert = (item) => item && !item.disabled && typeof item.name === "string" && item.name && item.name !== "." && item.name !== ".." && !item.name.includes("/") && !unsafe.test(item.name);
+  var canInsert = (item) => item && !item.disabled && typeof item.name === "string" && item.name && item.name !== "." && item.name !== ".." && !item.name.includes("/") && !unsafe2.test(item.name);
   function displayName(name) {
-    return name.replace(new RegExp(unsafe, "gu"), (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
+    return name.replace(new RegExp(unsafe2, "gu"), (ch) => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
   }
   function completionWord(text, caret) {
     if (!Number.isInteger(caret) || caret < 0 || caret > text.length) return null;
@@ -12581,7 +13026,7 @@
       if (ch === "\n" && (quote || escaped)) return null;
       if (i === text.length || ch === "\n" || !quote && !escaped && /[ \t;|&<>]/.test(ch)) {
         if (i >= caret) {
-          if (unsafe.test(value)) return null;
+          if (unsafe2.test(value)) return null;
           const kind = first && !/^[~.]|\//.test(value) ? "command" : "path";
           if (value === "~" || value === "..") value += "/";
           const split = value.lastIndexOf("/") + 1;
@@ -12604,7 +13049,7 @@
     const { kind, prefix } = word;
     let { directory } = word;
     if (kind === "path" && !directory.startsWith("/") && !directory.startsWith("~/")) {
-      const base = [cwd, panelPath].find((path) => path?.startsWith("/") && !unsafe.test(path));
+      const base = [cwd, panelPath].find((path) => path?.startsWith("/") && !unsafe2.test(path));
       if (base) directory = base.replace(/\/+$/, "") + "/" + directory;
     }
     return { sessionId, kind, directory, prefix };
@@ -12615,7 +13060,7 @@
     return { text: before + text.slice(word.end), caret: before.length };
   }
   function insertCompletion(text, word, item) {
-    if (!canInsert(item) || unsafe.test(word.directory)) return null;
+    if (!canInsert(item) || unsafe2.test(word.directory)) return null;
     const relativeOption = word.kind === "path" && !word.directory && item.name.startsWith("-");
     const reuseSpace = item.type !== "directory" && text[word.end] === " ";
     const separator = item.type === "directory" ? "/" : reuseSpace ? "" : " ";
@@ -12806,6 +13251,26 @@
     }
     return true;
   }
+  function insertPaneDraft(cache2, text, input) {
+    const store = paneDraft(cache2), draft = store.read();
+    const saved = cache2.composerSelection;
+    const selection = input && input.value === draft.text ? { start: input.selectionStart, end: input.selectionEnd } : saved?.text === draft.text ? saved : { start: draft.text.length, end: draft.text.length };
+    const next = insertDraftText(draft.text, text, selection.start, selection.end);
+    cache2.composerCaret = { start: next.start, end: next.end };
+    cache2.composerSelection = { ...cache2.composerCaret, text: next.text };
+    store.edit({ text: next.text, expanded: draft.expanded || next.text.includes("\n") });
+    return next;
+  }
+  function applyCommandInsert(cache2, commandInsert, input) {
+    if (!commandInsert?.text || cache2.lastInsertNonce === commandInsert.nonce) return false;
+    cache2.lastInsertNonce = commandInsert.nonce;
+    if (commandInsert.append) insertPaneDraft(cache2, commandInsert.text, input);
+    else {
+      cache2.composerCaret = { start: commandInsert.text.length, end: commandInsert.text.length };
+      paneDraft(cache2).edit({ text: commandInsert.text });
+    }
+    return true;
+  }
   function CommandBar({
     h,
     R,
@@ -12841,11 +13306,16 @@
       setHistory(null);
     };
     R.useLayoutEffect(() => {
-      if (!commandInsert?.text || cache2.lastInsertNonce === commandInsert.nonce) return;
-      cache2.lastInsertNonce = commandInsert.nonce;
-      insert(commandInsert.text, commandInsert.text.length);
+      if (applyCommandInsert(cache2, commandInsert, commandRef.current)) setHistory(null);
     }, [cache2, commandInsert?.nonce]);
     R.useLayoutEffect(() => {
+      if (cache2.composerCaret) {
+        const next = cache2.composerCaret;
+        delete cache2.composerCaret;
+        focus();
+        commandRef.current?.setSelectionRange(next.start, next.end);
+        return;
+      }
       if (caret.current == null) return;
       focus();
       commandRef.current?.setSelectionRange(caret.current, caret.current);
@@ -12927,6 +13397,10 @@
       caret.current = commandRef.current.selectionStart;
       store.edit({ expanded: !expanded });
     };
+    const rememberSelection = (event) => {
+      const input = event.currentTarget;
+      cache2.composerSelection = { text: input.value, start: input.selectionStart, end: input.selectionEnd };
+    };
     return h(
       R.Fragment,
       null,
@@ -12936,6 +13410,18 @@
           className: "sd-command-bar xd-term-command xd-composer",
           onSubmit: submit,
           onKeyDown,
+          onDragOver: (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = active && acceptsPathDrag(event, sessionId, paneId) ? "copy" : "none";
+          },
+          onDrop: (event) => {
+            const text = takePathDrop(event, sessionId, paneId);
+            if (active && text) {
+              insertPaneDraft(cache2, text, commandRef.current);
+              setHistory(null);
+            }
+          },
           onBlur: (e) => {
             if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false);
           }
@@ -12957,6 +13443,14 @@
             value: draft.text,
             ...completion.inputProps,
             onPaste,
+            onSelect: (event) => {
+              rememberSelection(event);
+              completion.inputProps.onSelect?.(event);
+            },
+            onBlur: (event) => {
+              rememberSelection(event);
+              completion.inputProps.onBlur?.(event);
+            },
             readOnly: !active,
             autoComplete: "off",
             spellCheck: false
@@ -13138,6 +13632,87 @@
     const responses = em.takeResponses();
     if (!output.replay && responses.length) return responses.join("");
   }
+  function createCwdProbe({
+    api,
+    sessionId,
+    terminalId,
+    cache: cache2,
+    channel,
+    enabled,
+    onCwd,
+    now = Date.now,
+    setTimer = setTimeout,
+    clearTimer = clearTimeout
+  }) {
+    let timer = null, request = null, stopped = false, generation = 0, queued = null;
+    const allowed = () => !stopped && cache2.channel === channel && !channel.oscCwd && enabled();
+    function cancel() {
+      generation++;
+      clearTimer(timer);
+      timer = null;
+      queued = null;
+      if (request) {
+        request.controller.abort();
+        clearTimer(request.timeout);
+        request = null;
+      }
+    }
+    function trigger(reason = "focus") {
+      if (!allowed()) return;
+      if (request) {
+        queued = reason;
+        return;
+      }
+      clearTimer(timer);
+      const pause = reason === "output" ? 450 : reason === "submit" ? 150 : 0;
+      const throttle = channel.cwdLastProbe == null ? 0 : Math.max(0, 2e3 - (now() - channel.cwdLastProbe));
+      timer = setTimer(check, Math.max(pause, throttle));
+    }
+    const drain = () => {
+      const reason = queued;
+      queued = null;
+      if (reason) trigger(reason);
+    };
+    async function check() {
+      timer = null;
+      if (!allowed() || request) return;
+      const token = generation, controller = new AbortController();
+      const pending = { controller, timeout: null };
+      request = pending;
+      channel.cwdLastProbe = now();
+      pending.timeout = setTimer(() => {
+        if (request === pending) {
+          controller.abort();
+          generation++;
+          request = null;
+          drain();
+        }
+      }, 3e3);
+      try {
+        const result = await api("/terminal/cwd", { method: "POST", body: { sessionId, terminalId }, signal: controller.signal });
+        if (!allowed() || token !== generation || controller.signal.aborted || request !== pending) return;
+        const cwd = result?.ok === true && typeof result.cwd === "string" ? result.cwd : "";
+        if (!cwd.startsWith("/") || cwd.length > 4096 || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(cwd) || cwd === cache2.cwd) return;
+        cache2.cwd = cwd;
+        onCwd(cwd);
+      } catch {
+      } finally {
+        clearTimer(pending.timeout);
+        if (request === pending) {
+          request = null;
+          drain();
+        }
+      }
+    }
+    return {
+      trigger,
+      cancel,
+      stop() {
+        stopped = true;
+        cancel();
+      }
+    };
+  }
   function terminalMessage(error) {
     switch (error?.kind) {
       case "channel-open-failed":
@@ -13160,7 +13735,7 @@
         return error;
     }
   }
-  function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, paneNumber = 1, focused = true, environment = "", environmentKey = "", onSplit, onShellExit, onCwd, screenCache, paneId = "primary", commandIdSuffix = "", onTerminalReady, onInputReady }) {
+  function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, paneNumber = 1, focused = true, environment = "", environmentKey = "", onSplit, onShellExit, onCwd, onLocatePath, followCwd = true, screenCache, paneId = "primary", commandIdSuffix = "", onTerminalReady, onInputReady }) {
     const sessionId = activeSession?.sessionId;
     const connected = Boolean(sessionId && activeSession.status === "connected");
     const local2 = R.useRef({});
@@ -13170,6 +13745,10 @@
     const settingsRef = R.useRef(settings);
     settingsRef.current = settings;
     const [status, setStatus] = R.useState("idle");
+    const cwdProbe = R.useRef(null);
+    const canProbe = followCwd && focused && connected && status === "open" && activeSession?.execEnabled === true && Boolean(activeSession?.hostId) && !activeSession?.temporary;
+    const probeEnabled = R.useRef(false);
+    probeEnabled.current = canProbe;
     const [frame, setFrame] = R.useState(() => cache2.screen?.snapshot({ fixedCells: true }));
     const [error, setError] = R.useState("");
     const writer = R.useRef(null);
@@ -13254,6 +13833,9 @@
       const stop = () => {
         disposed = true;
         writer.current = null;
+        cwdProbe.current?.stop();
+        cwdProbe.current = null;
+        channel.notifyCwd = null;
         clearTimeout(resizeTimer);
         resizeObserver?.disconnect();
         source?.close();
@@ -13291,13 +13873,31 @@
             onTerminalReadyRef.current?.({ terminalId: id, paneId, sessionId });
           } catch {
           }
-          const em = channel.emulator ?? (channel.emulator = createEmulator({ cols: term.cols, rows: term.rows, scrollback: 4e3, onCwd: (path) => {
+          channel.notifyCwd = (path) => {
+            if (!current() || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(path)) return;
+            channel.oscCwd = true;
+            cwdProbe.current?.cancel();
             cache2.cwd = path;
             try {
               onCwdRef.current?.(path);
             } catch {
             }
-          } }));
+          };
+          const em = channel.emulator ?? (channel.emulator = createEmulator({ cols: term.cols, rows: term.rows, scrollback: 4e3, onCwd: (path) => channel.notifyCwd?.(path) }));
+          cwdProbe.current = createCwdProbe({
+            api,
+            sessionId,
+            terminalId: id,
+            cache: cache2,
+            channel,
+            enabled: () => current() && probeEnabled.current && Boolean(writer.current),
+            onCwd: (path) => {
+              try {
+                onCwdRef.current?.(path);
+              } catch {
+              }
+            }
+          });
           em.resize(term.cols, term.rows, { reflow: true });
           const url = "/shelldock/api/terminal/stream?id=" + encodeURIComponent(id);
           source = new EventSource(url, { withCredentials: true });
@@ -13365,6 +13965,9 @@
             activateWriter();
             startLogin();
           });
+          source.addEventListener("submitted", () => {
+            if (current()) cwdProbe.current?.trigger("submit");
+          });
           source.addEventListener("output", (event) => {
             if (!current()) return;
             try {
@@ -13375,6 +13978,7 @@
               activateWriter();
               if (response) writer.current?.(response);
               startLogin();
+              if (!output.replay && output.data) cwdProbe.current?.trigger("output");
             } catch (err) {
               finish({ kind: "render-failed", detail: err?.message || String(err) });
             }
@@ -13419,6 +14023,11 @@
       init();
       return stop;
     }, [api, cache2, connected, sessionId, paint, notify, retryNonce]);
+    R.useLayoutEffect(() => {
+      if (canProbe) cwdProbe.current?.trigger("focus");
+      else cwdProbe.current?.cancel();
+      return () => cwdProbe.current?.cancel();
+    }, [canProbe, sessionId, cache2]);
     const sendInput = R.useCallback((data, paste = false, guard) => {
       if (!writer.current || !data) return;
       const em = cache2.channel.emulator;
@@ -13435,10 +14044,10 @@
       return root?.contains(sel?.anchorNode) && root.contains(sel?.focusNode) ? sel.toString() : "";
     };
     const copySelection = async () => {
-      const selection = selectedText();
-      if (!selection) return;
+      const selection2 = selectedText();
+      if (!selection2) return;
       try {
-        await navigator.clipboard.writeText(selection);
+        await navigator.clipboard.writeText(selection2);
         notify?.(t("\u5DF2\u590D\u5236\u7EC8\u7AEF\u9009\u4E2D\u7684\u6587\u672C"), "info");
       } catch {
         notify?.(t("\u590D\u5236\u5931\u8D25\uFF1A\u6D4F\u89C8\u5668\u672A\u6388\u4E88\u526A\u8D34\u677F\u6743\u9650"), "error");
@@ -13541,6 +14150,10 @@
     };
     const onInput = (event) => {
       const native = event.nativeEvent;
+      if (native?.inputType === "insertFromDrop") {
+        clearCapture(event);
+        return;
+      }
       if (composing.current || native?.isComposing) return;
       const value = event.currentTarget.value;
       if (!value) return;
@@ -13654,6 +14267,16 @@
     const focusInput = () => {
       if (!selectedText()) inputRef.current?.focus({ preventScroll: true });
     };
+    const [selection, setSelection] = R.useState("");
+    R.useEffect(() => {
+      setSelection("");
+      const change = () => setSelection(selectedText());
+      document.addEventListener("selectionchange", change);
+      return () => document.removeEventListener("selectionchange", change);
+    }, [cache2, sessionId]);
+    const locateSelection = (text) => {
+      if (text && onLocatePath) onLocatePath(text);
+    };
     const mouse = useTerminalMouse({
       h,
       R,
@@ -13672,7 +14295,8 @@
       active,
       hasScreen,
       notify,
-      openFind
+      openFind,
+      onLocatePath
     });
     const sessionStatus = activeSession?.status;
     const commandId = "sd-command-input" + (secondary ? "-secondary" : "") + (commandIdSuffix ? "-" + commandIdSuffix : "");
@@ -13699,7 +14323,11 @@
       sendInput(cache2.channel.emulator.bracketedPasteMode ? value : value.replace(/\n/g, "\r"), true, guard);
       focusTerminal();
     }, focusTerminal);
-    const commandBar = (show) => show && commandEnabled && settings?.["terminal.commandBar"] !== false && h(CommandBar, {
+    const showCommandBar = commandEnabled && settings?.["terminal.commandBar"] !== false;
+    R.useLayoutEffect(() => {
+      if (!showCommandBar && !secondary) applyCommandInsert(cache2, commandInsert, commandRef.current);
+    }, [cache2, showCommandBar, secondary, commandInsert?.nonce]);
+    const commandBar = (show) => show && showCommandBar && h(CommandBar, {
       h,
       R,
       api,
@@ -13740,7 +14368,20 @@
     const position = inView ? { left: cursor.x + "ch", top: "calc(" + cursor.y + " * var(--xd-line-height))" } : void 0;
     return h(
       "div",
-      { className: "xd-term" },
+      {
+        className: "xd-term",
+        onDragOver: (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.dataTransfer) event.dataTransfer.dropEffect = active && acceptsPathDrag(event, sessionId, paneId) ? "copy" : "none";
+        },
+        onDrop: (event) => {
+          const text = takePathDrop(event, sessionId, paneId);
+          if (!active || !text) return;
+          insertPaneDraft(cache2, text, commandRef.current);
+          if (!showCommandBar) notify?.(t("\u8DEF\u5F84\u5DF2\u653E\u5165\u6B64\u5206\u5C4F\u8349\u7A3F\uFF1B\u6253\u5F00\u547D\u4EE4\u680F\u53EF\u67E5\u770B\u3002"), "info");
+        }
+      },
       h(
         "div",
         { className: "xd-compare-identity", title: identity },
@@ -13776,6 +14417,7 @@
         )
       ),
       mouse.menu,
+      selection && onLocatePath && h("button", { type: "button", className: "sd-btn", style: { position: "absolute", right: 8, top: 8, zIndex: 4 }, onMouseDown: (event) => event.preventDefault(), onClick: () => locateSelection(selection) }, t("\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D")),
       message && (hasScreen || retry || openFailed) ? h(
         "div",
         { className: "xd-term-status", role: "status" },
@@ -16146,7 +16788,7 @@
     const [selection, setSelection] = R.useState(() => /* @__PURE__ */ new Map());
     const [draft, setDraft] = R.useState(null);
     const [drop, setDrop] = R.useState(null);
-    const dialogRef = R.useRef(null), anchor = R.useRef(null), drag = R.useRef(null), pending = R.useRef(false);
+    const dialogRef = R.useRef(null), anchor = R.useRef(null), drag2 = R.useRef(null), pending = R.useRef(false);
     const index = R.useMemo(() => indexCatalog(catalog, marks), [catalog, marks]);
     const visible = new Set(rows2.filter((row) => !row.deleted && index.has(key(row))).map(key));
     const selected = (row) => !row.deleted && index.has(key(row)) && selection.has(key(row));
@@ -16230,14 +16872,14 @@
       }
     }
     function finishDrag() {
-      drag.current = null;
+      drag2.current = null;
       setDrop(null);
     }
     function rowProps(row) {
       const id = key(row), active = selected(row);
       const draggable = !locked && visible.has(id) && !(active && stale);
       function landing(e) {
-        const plan = drag.current, target = plan.index.get(id), position = hit(e, row);
+        const plan = drag2.current, target = plan.index.get(id), position = hit(e, row);
         return !locked && visible.has(id) && target && accepts(plan, target, position) ? position : "invalid";
       }
       return {
@@ -16252,12 +16894,12 @@
         },
         onDragStart: (e) => {
           if (!draggable) return e.preventDefault();
-          drag.current = scope("move", active ? chosen : [index.get(id)], index, visible);
+          drag2.current = scope("move", active ? chosen : [index.get(id)], index, visible);
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setData("application/x-shelldock-catalog", "move");
         },
         onDragOver: (e) => {
-          if (!drag.current) return;
+          if (!drag2.current) return;
           const position = landing(e);
           e.preventDefault();
           e.dataTransfer.dropEffect = position === "invalid" ? "none" : "move";
@@ -16267,7 +16909,7 @@
           if (!e.currentTarget.contains(e.relatedTarget)) setDrop((old) => old?.id === id ? null : old);
         },
         onDrop: (e) => {
-          const plan = drag.current;
+          const plan = drag2.current;
           if (!plan) return;
           e.preventDefault();
           const position = landing(e);
@@ -17132,8 +17774,8 @@
 .xd-files :is(.xd-files-help, .xd-editor-scope-note) summary { padding:2px 0; cursor:pointer; color:var(--sd-muted); font-size:11px; }
 .xd-files :is(.xd-files-help, .xd-editor-scope-note) summary:focus-visible { outline:2px solid var(--sd-focus); outline-offset:-2px; }
 .xd-files .xd-files-help[open] { line-height:1.7; padding-bottom:6px; }
-.xd-files .xd-context-menu { position:fixed; z-index:10150; display:flex; flex-direction:column; gap:2px; min-width:188px; max-width:min(280px,calc(100vw - 8px)); padding:5px; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 14px 34px #000a, 0 0 0 1px #ffffff0a inset; }
-.xd-files .xd-context-item { display:block; width:100%; padding:6px 9px; border:1px solid transparent; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Microsoft YaHei UI",sans-serif; white-space:nowrap; }
+.xd-files .xd-context-menu { position:fixed; z-index:10150; display:flex; flex-direction:column; gap:2px; min-width:188px; max-height:calc(100vh - 8px); overflow-y:auto; max-width:min(280px,calc(100vw - 8px)); padding:5px; border:1px solid var(--sd-border,#29394d); border-radius:8px; background:var(--sd-panel,#121c2a); box-shadow:0 14px 34px #000a, 0 0 0 1px #ffffff0a inset; }
+.xd-files .xd-context-item { display:block; flex:none; width:100%; padding:6px 9px; border:1px solid transparent; border-radius:5px; color:var(--sd-text,#e7eef6); background:transparent; text-align:left; font:500 11.5px/1.5 "Microsoft YaHei UI",sans-serif; white-space:nowrap; }
 .xd-files .xd-context-item:hover, .xd-files .xd-context-item:focus-visible { background:#24bfa821; border-color:#24bfa866; outline:none; color:#effffb; }
 .xd-files .xd-context-item[data-menu-item=external-edit-target] { max-width:196px; overflow:hidden; text-overflow:ellipsis; }
 .xd-files .xd-context-item.danger { color:#ffabb5; }
@@ -17364,6 +18006,9 @@
   // src/client/file-view.css
   var file_view_default = ".xd-files .xd-view { position:fixed; inset:0; margin:auto; padding:0; border:none; background:none; max-width:none; max-height:none; overflow:visible; }\n.xd-files .xd-view::backdrop { background:rgba(2,9,15,.7); backdrop-filter:blur(5px); }\n.sd-root .xd-view .xd-view-panel { display:flex; flex-direction:column; width:min(940px,calc(100vw - 28px)); height:min(740px,90vh); max-width:none; overflow:auto; }\n.xd-view .sd-dialog-head strong { flex:none; color:var(--sd-accent); }\n.xd-view .sd-dialog-head bdi { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:13px; font-weight:500; }\n.xd-view .sd-dialog-head .sd-iconbtn { flex:none; }\n.xd-view :is(.xd-view-tools,.xd-view-pages,.sd-dialog-foot) { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; font-variant-numeric:tabular-nums; }\n.xd-view .xd-view-tools { padding:10px 16px; border-bottom:1px solid var(--sd-border); }\n.sd-root .xd-view .sd-btn { flex:none; font-size:12px; min-height:30px; padding:4px 9px; }\n.sd-root .xd-view button[aria-pressed=true] { color:var(--sd-accent); background:var(--sd-selected); }\n.xd-view .xd-view-tools .sd-input { flex:1 1 180px; min-width:90px; }\n.xd-view .xd-view-tools span { min-width:54px; text-align:center; }\n.xd-view :is(.xd-view-meta,.xd-view-tools span,.xd-view-state) { color:var(--sd-muted); }\n.xd-view .xd-view-meta { display:flex; flex-direction:column; gap:2px; margin-inline-end:auto; }\n.xd-view .xd-view-pages .sd-input { width:85px; font-size:12px; }\n.xd-view :is(.xd-view-text,.xd-view-image,.xd-view-state) { flex:1 1 0; min-height:100px; min-width:0; overflow:auto; overscroll-behavior:contain; background:var(--sd-panel2); }\n.xd-view .xd-view-text { margin:0; padding:16px 20px; font:13px/1.65 ui-monospace,Consolas,monospace; color:var(--sd-text); tab-size:4; user-select:text; cursor:text; overflow-wrap:anywhere; }\n.xd-view .xd-view-text mark { background:#ffdb75; color:#252112; }\n.xd-view .xd-view-state { display:grid; place-items:center; overflow-wrap:anywhere; text-align:center; }\n.xd-view .xd-view-note, .xd-view .xd-view-state { padding:12px 18px; }\n.xd-view .xd-view-image button { display:flex; width:100%; height:100%; padding:0; border:none; background:none; cursor:zoom-in; }\n.xd-view .xd-view-image img { flex:none; margin:auto; max-width:100%; max-height:100%; object-fit:contain; }\n.xd-view .xd-view-image .actual { cursor:zoom-out; }\n.xd-view .xd-view-image .actual img { max-width:none; max-height:none; }\n.xd-view :focus-visible { outline:2px solid var(--sd-accent); outline-offset:-2px; }\n@container files (max-width:460px) {\n  .xd-files .xd-files-toolbar .sd-btn.xd-files-view { width:27px; padding:0; }\n  .xd-files .xd-files-toolbar .xd-files-view span { display:none; }\n}\n";
 
+  // src/client/file-places.css
+  var file_places_default = "/* Keep the disclosure in the toolbar flow, including when the files pane is narrow. */\n.xd-files .xd-places { display:flex; align-items:center; gap:2px; }\n.xd-files .xd-files-toolbar .xd-follow-cwd { gap:5px; padding-inline:5px; color:var(--sd-muted); }\n.xd-files .xd-places :is([aria-checked=true], [aria-expanded=true]).sd-btn { color:var(--sd-accent); }\n.xd-files .xd-follow-track { display:block; width:25px; height:15px; padding:2px; border-radius:10px; background:var(--sd-muted); box-sizing:border-box; }\n.xd-files .xd-follow-track::after { content:''; display:block; width:11px; height:11px; background:var(--sd-panel); border-radius:50%; }\n.xd-files [aria-checked=true] .xd-follow-track { background:var(--sd-accent); }\n.xd-files [aria-checked=true] .xd-follow-track::after { margin-inline-start:auto; }\n.xd-files .xd-places-panel { order:3; flex:1 0 100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-height:min(36vh,260px); overflow:auto; box-sizing:border-box; min-width:0; padding:8px; border:1px solid var(--sd-border); border-radius:7px; background:var(--sd-panel2); font-size:12px; }\n.xd-files .xd-places-panel section { min-width:0; }\n.xd-files .xd-places-panel strong { display:block; margin:2px 6px 4px; }\n.xd-files .xd-places-panel p { margin:5px 6px; color:var(--sd-muted); overflow-wrap:anywhere; }\n.xd-files .xd-place-row { display:flex; align-items:center; min-width:0; }\n.xd-files .xd-places-panel button { color:inherit; background:transparent; border:0; border-radius:5px; font:inherit; min-height:28px; padding:4px 6px; text-align:start; cursor:pointer; overflow-wrap:anywhere; }\n.xd-files .xd-places-panel button:hover:not(:disabled) { background:var(--sd-selected); }\n.xd-files .xd-places-panel button:disabled { opacity:.6; cursor:default; }\n.xd-files .xd-places-panel :is(.xd-place-save,[aria-current]) { color:var(--sd-accent); }\n.xd-files .xd-places-panel .xd-place-remove { flex:none; min-width:28px; text-align:center; font-size:16px; }\n.xd-files .xd-place-path { flex:auto; min-width:0; white-space:pre-wrap; }\n@container files (max-width:520px) {\n  .xd-files .xd-files-navigation :is(.sd-address,.xd-pathform) { order:1; flex-basis:100%; }\n  .xd-files .xd-files-navigation .xd-file-search { order:2; }\n  .xd-files .xd-places-panel { grid-template-columns:minmax(0,1fr); }\n}\n@container files (max-width:420px) {\n  .xd-files .xd-files-toolbar .xd-follow-cwd .xd-follow-label { display:none; }\n  .xd-files .xd-files-toolbar .sd-btn.xd-follow-cwd { padding-inline:2px; }\n}\n";
+
   // src/client/ext.js
   var ToolsPane2 = ToolsPane;
   window.__ShellDockExt = Object.freeze({
@@ -17393,7 +18038,9 @@
     TerminalPanel,
     ToolsPane: ToolsPane2,
     StoragePanel,
-    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default, host_directory_default, connection_batch_default, catalog_batch_default, file_view_default].join("\n"),
+    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default, host_directory_default, connection_batch_default, catalog_batch_default, file_view_default, file_places_default].join("\n"),
+    selectedRemotePath,
+    disposeFilePane,
     invalidateFileBrowser,
     resolveRemotePath,
     breadcrumbSegments,
@@ -17746,6 +18393,7 @@
                   return h("div", { className: "sd-setting" + (item.key === "editor.program" ? " sd-setting-wide sd-setting-text" : item.type === "string" ? " sd-setting-text" : ""), key: item.key }, h("div", { className: "sd-setting-info" },
                     h("div", { className: "sd-setting-heading" }, h("label", { className: "sd-setting-label", htmlFor: id }, t(item.label)), h("span", { className: "sd-apply-tag " + (item.apply === "immediate" ? "" : "deferred") }, applyLabel(item))),
                     h("div", { className: "sd-setting-desc", id: item.type === "string" ? id + "-hint" : undefined }, h("code", { style: { fontSize: "9.5px", opacity: .7 } }, item.key), item.key === "general.language" ? t("。跟随系统使用浏览器报告的语言，非中文环境显示 English。切换时保留输入内容。") :
+                      item.key === "general.followCwd" ? t("。适用于所有会话。优先使用 OSC 7，必要时在已启用 exec 的 Linux 主机上只读查询目录。") :
                       item.key === "general.appearance" ? t("。跟随系统时实时切换；原生标题栏和菜单由宿主管理，可能保持原外观。") :
                       item.key === "transfer.concurrent" ? t("。控制同时运行的任务数，不是单个文件的请求数。") :
                       item.key === "transfer.mode" ? (val === "auto" ? t("。按响应调整，下载最多 32 路、上传最多 16 路。") : t("。模式只影响新启动的传输，不会中断正在运行的任务。")) :
@@ -18384,7 +19032,7 @@
               h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'close-pane', 'aria-label':ids.length > 1 ? t('关闭当前分屏') : t('关闭会话'), title:ids.length > 1 ? t('关闭当前分屏') : t('关闭会话'), onClick:() => actions.closePane(tab.key, paneId) }, actionIcon('close'))
             ),
             h('div', { className:'sd-pane-body' },
-              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, environment, environmentKey, paneNumber:index, focused, onSplit:dir => actions.splitPane(tab.key, paneId, dir), commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId || tab.quickTarget ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), onCwd:path => actions.paneCwd(tab.key, paneId, path), onInputReady:focused ? onInputReady : null, onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
+              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, environment, environmentKey, paneNumber:index, focused, onSplit:dir => actions.splitPane(tab.key, paneId, dir), commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId || tab.quickTarget ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (!commandInsert.sessionId || commandInsert.sessionId === tab.sessionId) && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), followCwd:actions.followCwd, onLocatePath:text => actions.locatePath(tab, paneId, cache, text), onCwd:path => actions.paneCwd(tab.key, paneId, path), onInputReady:focused ? onInputReady : null, onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
             ),
             drag && drag.target && drag.target.paneId === paneId ? h('div', { className:'sd-pane-drop sd-pane-drop-' + drag.target.side, 'data-pane-drop':drag.target.side, 'aria-hidden':true }, h('span', null, t('放到此处 · ') + t(PANE_DIRECTIONS[drag.target.side]))) : null
           );
@@ -18600,6 +19248,8 @@
         const [maxByTab, setMaxByTab] = useState({});
         const [paneMaxByTab, setPaneMaxByTab] = useState({});
         const [paneCwdTick, setPaneCwdTick] = useState(0);
+        const [locateRequest, setLocateRequest] = useState(null);
+        const finishLocate = useCallback(request => setLocateRequest(current => current === request ? null : current), []);
         const [terminalFullscreen, setTerminalFullscreen] = useState(false);
         const [drawer, setDrawer] = useState(false);
         const [peek, setPeek] = useState(false);
@@ -18697,7 +19347,28 @@
         };
         const showPalette = () => { setPopover(null); setDrawer(false); setPalette(true); };
         const toggleMaximize = () => { if (terminalFullscreen) return; const key = activeTabRef.current || "__blank__"; setMaxByTab(prev => ({ ...prev, [key]: !prev[key] })); };
-        const insertCommandToTerminal = text => { if (settingsRef.current.values['terminal.commandBar'] === false) { notify(() => t('请先在终端设置中开启命令输入框。'), 'error'); return; } const clean = String(text ?? "").replace(/[\r\n]+/g, " ").trim(); if (!clean) return; if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); } const key = activeTabRef.current || "no-session"; const insertTab = tabsRef.current.find(tab => tab.key === key); const paneId = insertTab && insertTab.status !== 'empty' ? activePaneOf(insertTab) : 'primary'; setMaxByTab(prev => { if (!prev[key]) return prev; const next = { ...prev }; delete next[key]; return next; }); setCommandInsert({ key, paneId, text: clean, nonce: ++commandNonce.current }); if (!plan.showTerminal) setPeek(false); notify(() => t("已放入命令输入框，尚未发送。"), ""); };
+        const insertCommandToTerminal = (text, pathRequest) => {
+          if (settingsRef.current.values['terminal.commandBar'] === false) { notify(() => t('请先在终端设置中开启命令输入框。'), 'error'); return; }
+          const clean = String(text ?? "").replace(/[\r\n]+/g, " ").trim();
+          if (!clean) return;
+          const key = activeTabRef.current || 'no-session';
+          const insertTab = tabsRef.current.find(tab => tab.key === key);
+          const paneId = insertTab && insertTab.status !== 'empty' ? activePaneOf(insertTab) : 'primary';
+          if (pathRequest) {
+            const cache = paneId === 'primary' ? insertTab?.screenCache : insertTab?.paneCaches?.[paneId];
+            if (insertTab?.status !== 'connected' || pathRequest.sessionId !== insertTab.sessionId || pathRequest.paneId !== paneId) {
+              notify(() => t('当前终端已切换，请重新选择路径。'), 'error'); return;
+            }
+            if (pathRequest.enterDirectory && cache?.composer?.read()?.text) {
+              notify(() => t('命令草稿不为空，请先发送或清空草稿。'), 'error'); return;
+            }
+          }
+          if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); }
+          setMaxByTab(prev => { if (!prev[key]) return prev; const next = { ...prev }; delete next[key]; return next; });
+          setCommandInsert({ key, paneId, sessionId:pathRequest?.sessionId, append:Boolean(pathRequest), text:clean, nonce:++commandNonce.current });
+          if (!plan.showTerminal) setPeek(false);
+          notify(() => t('已放入命令输入框，尚未发送。'), '');
+        };
         const resetAllLayout = () => { updateLayout({ ...DEFAULT_LAYOUT }); setMaxByTab({}); setDrawer(false); setPeek(false); setPopover(null); };
         useEffect(() => {
           const onFs = () => {
@@ -18776,7 +19447,7 @@
         useEffect(() => { if (activeTab && tabsRef.current.some(tab => tab.key === activeTab && (tab.unread || tab.background))) { const next = tabsRef.current.map(tab => tab.key === activeTab ? { ...tab, unread:false, background:false } : tab); tabsRef.current = next; setTabs(next); } }, [activeTab]);
         const openBlankTab = useCallback(() => { const key = 'tab-' + Date.now() + '-' + Math.random().toString(36).slice(2,8); const tab = { key, hostId:null, title:'快速连接', status:'empty', sessionId:null }; const next = [...tabsRef.current, tab]; tabsRef.current = next; setTabs(next); activeTabRef.current = key; setActiveTab(key); }, []);
         const reloadCatalog = useCallback(async () => { try { const data = await api('/catalog?includeDeleted=1'); const next = { hosts:data.hosts || [], folders:data.folders || [], credentials:data.credentials || { available:false } }; catalogRef.current = next; setCatalog(next); try { catalogBroadcastRef.current?.postMessage({ type:'catalog-changed', origin:catalogInstanceId.current }); } catch {} return next; } catch (error) { notify(() => t('目录刷新失败：') + errorText(error), 'error'); return null; } }, [notify]);
-        const removeTab = useCallback(key => { const closing = tabsRef.current.find(tab => tab.key === key); if (closing) { const dropCache = cache => { if (!cache) return; cache.channel = null; cache.screen = null; cache.carry = null; cache.cwd = ''; }; dropCache(closing.screenCache); if (closing.paneCaches) Object.values(closing.paneCaches).forEach(dropCache); closing.screenCache = null; closing.paneCaches = null; } setPaneMaxByTab(prev => { if (!(key in prev)) return prev; const next = { ...prev }; delete next[key]; return next; }); const next = tabsRef.current.filter(tab => tab.key !== key); tabsRef.current = next; setTabs(next); if (splitRef.current === key) setSplitTab(null); if (activeTabRef.current === key) { const fallback = next[next.length - 1]?.key || null; activeTabRef.current = fallback; setActiveTab(fallback); if (fallback === splitRef.current) setSplitTab(null); } }, [setSplitTab, setTabs, setActiveTab]);
+        const removeTab = useCallback(key => { const closing = tabsRef.current.find(tab => tab.key === key); if (closing) { if (closing.sessionId) window.__ShellDockExt.invalidateFileBrowser(closing.sessionId); const dropCache = cache => { if (!cache) return; cache.channel = null; cache.screen = null; cache.carry = null; cache.cwd = ''; }; dropCache(closing.screenCache); if (closing.paneCaches) Object.values(closing.paneCaches).forEach(dropCache); closing.screenCache = null; closing.paneCaches = null; } setPaneMaxByTab(prev => { if (!(key in prev)) return prev; const next = { ...prev }; delete next[key]; return next; }); const next = tabsRef.current.filter(tab => tab.key !== key); tabsRef.current = next; setTabs(next); if (splitRef.current === key) setSplitTab(null); if (activeTabRef.current === key) { const fallback = next[next.length - 1]?.key || null; activeTabRef.current = fallback; setActiveTab(fallback); if (fallback === splitRef.current) setSplitTab(null); } }, [setSplitTab, setTabs, setActiveTab]);
         const updateTab = useCallback((key, patch) => { const next = tabsRef.current.map(tab => tab.key === key ? { ...tab, ...patch } : tab); tabsRef.current = next; setTabs(next); }, []);
         const tabTerminalSettings = tab => ({ ...settingsSnap.values, ...tab?.terminalProfile,
           ...terminalPreview, displayTheme: display.theme, userThemes, savedFont, fontRevision });
@@ -19003,6 +19674,7 @@
           if (ids.length <= 1) { closeTab(tab); return; }
           const cache = target === 'primary' ? tab.screenCache : tab.paneCaches && tab.paneCaches[target]; const terminalId = cache && cache.channel && cache.channel.terminalId;
           if (terminalId && !options.alreadyClosed) { try { api('/terminal/close', { method:'POST', body:{ terminalId } }).catch(() => {}); } catch {} }
+          window.__ShellDockExt.disposeFilePane(tab.sessionId, target);
           releasePaneCache(cache); if (tab.paneCaches) delete tab.paneCaches[target];
           const next = removePaneLeaf(layout, target) || paneLeaf('primary'); const nextIds = paneNodeIds(next);
           const index = ids.indexOf(target); let nextActive = tab.activePaneId; if (!nextIds.includes(nextActive) || target === nextActive) { nextActive = (index > 0 && ids[index - 1] !== target ? ids[index - 1] : null) || (ids[index + 1] && ids[index + 1] !== target ? ids[index + 1] : null) || nextIds[0]; }
@@ -19025,7 +19697,20 @@
           }));
           return { results };
         }, [api, marks]);
-        const paneActions = { splitPane, focusPane, closePane, setRatio:setPaneRatio, equalize:equalizePanes, movePane, toggleMax:togglePaneMax, shellExit:handlePaneShellExit, paneCwd:handlePaneCwd, paneReady:handlePaneReady, reconnect:reconnectTab };
+        const followCwd = settingsSnap.values['general.followCwd'] !== false;
+        const changeFollow = value => {
+          saveSettings({ 'general.followCwd':value }).catch(() => notify(() => t('未能保存目录跟随设置，请重试。'), 'error'));
+        };
+        const locatePath = (tab, paneId, cache, text) => {
+          if (tab.status !== 'connected' || !tab.sessionId) return;
+          const path = window.__ShellDockExt.selectedRemotePath(text, cache?.cwd);
+          if (!path) { notify(() => t('请选择单行路径。相对路径需要终端报告当前目录。'), 'error'); return; }
+          if (tab.key !== activeTabRef.current) selectTab(tab, false);
+          focusPane(tab.key, paneId);
+          restore(); openTool('files');
+          setLocateRequest({ sessionId:tab.sessionId, paneId, path });
+        };
+        const paneActions = { followCwd, locatePath, splitPane, focusPane, closePane, setRatio:setPaneRatio, equalize:equalizePanes, movePane, toggleMax:togglePaneMax, shellExit:handlePaneShellExit, paneCwd:handlePaneCwd, paneReady:handlePaneReady, reconnect:reconnectTab };
         const closeTab = tab => {
           const live = tab ? tabsRef.current.find(item => item.key === tab.key) || tab : null;
           const paneCount = live?.status === 'connected' ? countPaneLeaves(normalizePaneLayout(live.paneLayout, 'primary')) : 1;
@@ -19056,6 +19741,8 @@
         const target = activeSession?.status === 'connected' ? endpoint(activeSession) : null;
         const activePane = activeSession && activePaneOf(activeSession);
         const screen = activePane === 'primary' ? activeSession?.screenCache : activeSession?.paneCaches?.[activePane];
+        const locating = locateRequest && locateRequest.sessionId === activeSession?.sessionId && locateRequest.paneId === activePane && plan.showTool && layout.activeTool === 'files';
+        useEffect(() => { if (locateRequest && !locating) finishLocate(locateRequest); }, [locateRequest, locating]);
         const em = screen?.channel?.emulator;
         // Consume a click only when the selected pane has a writable Shell, not on SSH handshake.
         const focusPending = shellFocus && shellFocus.key === activeTab && activeSession && isActiveSession(activeSession);
@@ -19130,7 +19817,7 @@
           splitReady && iconButton('splitDown', t('向下拆分分屏'), () => splitPane(activeKey, activePane, 'col'), { 'data-pane-action':'split-down' }),
           iconButton(terminalFullscreen ? 'restore' : 'maximize', terminalFullscreen ? t('退出终端全屏') : t('终端全屏') + shortcutHint('fullscreen'), toggleTerminalFullscreen));
         const terminalZone = h(Zone, { block:'terminal', title:activeSession ? tabLabel(activeSession) : t('主会话'), subtitle:endpoint(activeSession), ariaLabel:t('中央：终端与命令输入'), icon:actionIcon('commands'), className:'sd-terminal', actions:terminalActions },
-          window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, onInputReady, environmentKey:mark?.env, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, activeSession: splitSession, environmentKey:marks[splitSession.hostId]?.env, environment:envName(marks[splitSession.hostId]), settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, environmentKey:mark?.env, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, commandInsert, onInputReady, fullscreen:terminalFullscreen, maximize: !terminalFullscreen && paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
+          window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, onInputReady, followCwd, onCwd:() => handlePaneCwd(activeTab), onLocatePath:text => locatePath(activeSession, 'primary', activeSession.screenCache, text), environmentKey:mark?.env, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, followCwd:false, onLocatePath:text => locatePath(splitSession, 'primary', splitSession.screenCache, text), activeSession: splitSession, environmentKey:marks[splitSession.hostId]?.env, environment:envName(marks[splitSession.hostId]), settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, environmentKey:mark?.env, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, commandInsert, onInputReady, fullscreen:terminalFullscreen, maximize: !terminalFullscreen && paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
         const toolButtons = TOOLS.map(tool => {
           const selected = plan.showTool && activeTool.id === tool.id;
           const badge = tool.id === 'transfers' && taskCount > 0;
@@ -19147,7 +19834,7 @@
         const toolsZone = h(Zone, { block:'tools', bodyClass:'sd-tools-body', className:'sd-zone-tools', title:t(activeTool.label), subtitle:activeSession && tabLabel(activeSession), actions:h(React.Fragment, null,
           plan.mode !== 'single' && iconButton(maximized ? 'restore' : 'maximize', maximized ? t('还原面板') : t('放大面板'), toggleMaximize, { 'data-testid':'tools-maximize', 'aria-pressed':maximized }),
           iconButton('close', t('收起工具面板'), hideTool, { 'data-action':'hide-dock' })), },
-          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, environmentKey:mark?.env, environment:envName(mark), productionTargets, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, onInsert: insertCommandToTerminal, onRunAll: onRunAllCommands, commandTargets: commandTargetsFor(tabs.map(tab => ({ ...tab, environment:envName(marks[tab.hostId]) }))), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.cwd || ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
+          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, environmentKey:mark?.env, environment:envName(mark), productionTargets, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, followCwd, onFollowChange:changeFollow, locateRequest:locating ? locateRequest : null, onLocated:finishLocate, onInsert: insertCommandToTerminal, onRunAll: onRunAllCommands, commandTargets: commandTargetsFor(tabs.map(tab => ({ ...tab, environment:envName(marks[tab.hostId]) }))), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache?.channel?.sessionId === activeSession.sessionId ? cache.cwd || '' : ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
         // Keep the same terminal subtree mounted through resize, focus mode and tool changes.
         const columns = [plan.left && !plan.drawer && plan.leftWidth + 'px 6px', 'minmax(0,1fr)', plan.side && '6px ' + plan.dockWidth + 'px', plan.rail && DOCK_STRIP_WIDTH + 'px'].filter(Boolean).join(' ');
         const gridNodes = h('div', { className:'sd-grid qh-grid', 'data-mode':plan.mode, ref:stageRef, 'data-testid':'workspace-grid', style:{ gridTemplateColumns:columns } },

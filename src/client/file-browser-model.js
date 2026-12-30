@@ -455,6 +455,9 @@ export function getFileBrowserController(api, sessionId, scopeKey) {
   let entry = CONTROLLERS.get(key); if (!entry || entry.api !== api || entry.sessionId !== sessionId) { try { entry?.controller.dispose(); } catch {} entry = { api, sessionId, scopeKey: String(scopeKey || 'primary'), controller: createFileBrowserController({ api, sessionId, controllerKey: key }) }; CONTROLLERS.set(key, entry); }
   return entry.controller;
 }
+export function disposeFilePane(sessionId, paneId) {
+  if (sessionId && paneId) CONTROLLERS.get(fileControllerKey(sessionId, paneId))?.controller.dispose();
+}
 export function invalidateFileBrowser(sessionId, reason = t("SSH 连接已断开")) {
   for (const [key, entry] of [...CONTROLLERS.entries()]) {
     if (!sessionId || entry.sessionId === sessionId) entry.controller.invalidate(reason);
@@ -470,7 +473,8 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
   const session = directorySession(api, sessionId);
   const pane = { changed, disconnect };
   session.panes.add(pane);
-  let request, loadedAt, treeDirty = true;
+  let request, safeRequest, loadedAt, treeDirty = true;
+  state.recentPaths = [];
   const indexes = new Map();
   // Only committed SFTP listings enter this pane’s history, never a stale response or a refresh.
   let history = [], historyIndex = -1;
@@ -531,8 +535,75 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     const activeName = state.activeName && matching.has(state.activeName) ? state.activeName : null;
     publish({ ...extra, filter: query, selectedNames, activeName });
   }
+  function recordVisit(data, options) {
+    const { path: canonical, entries } = data;
+    loadedAt = Date.now();
+    applyListing(canonical, entries, options.background);
+    if (history[options.historyIndex] === canonical) historyIndex = options.historyIndex;
+    else if (canonical !== history[historyIndex]) {
+      history.splice(historyIndex + 1, history.length, canonical);
+      if (history.length > 100) history.shift();
+      historyIndex = history.length - 1;
+    }
+    return [canonical, ...state.recentPaths.filter(path => path !== canonical)].slice(0, 20);
+  }
+
+  function cancelSafe() {
+    safeRequest?.release();
+    safeRequest = null;
+  }
+
+  // Follow, places and reverse lookup never publish previews or cached guesses.
+  // A failed probe leaves even the old filter, address draft and history untouched.
+  async function navigateSafe(path, { revealName, locate = false, signal, onError } = {}) {
+    if (!active || signal?.aborted) return false;
+    cancelSafe();
+    let task;
+    const abort = () => { if (safeRequest === task) cancelSafe(); };
+    try {
+      if (typeof path !== 'string' || !path || path.includes('\0')) throw { code: 'INVALID_PATH' };
+      // A leading ./ is an explicit SFTP home lookup, not relative to the displayed folder.
+      const target = path === '.' || path.startsWith('./') ? path : resolveRemotePath(path, state.path);
+      task = safeRequest = session.read(target);
+      signal?.addEventListener('abort', abort, { once: true });
+      let data, fallback = false;
+      try { data = await task.promise; }
+      catch (error) {
+        // Both probes belong to the same intent. Never fall back after a manual
+        // navigation or let cancellation of an old probe cancel its replacement.
+        const name = path.slice(path.lastIndexOf('/') + 1);
+        if (!locate || revealName != null || !name || name === '.' || name === '..' || safeRequest !== task || signal?.aborted) throw error;
+        fallback = true; revealName = name;
+        task = safeRequest = session.read(target.slice(0, target.lastIndexOf('/')) || '/');
+        data = await task.promise;
+      }
+      if (!data || safeRequest !== task || signal?.aborted) return false;
+      if (revealName != null && !data.entries.some(entry => entry.name === revealName && (!fallback || entry.type !== 'directory'))) {
+        onError?.({ code: 'SFTP_NOT_FOUND' });
+        return false;
+      }
+      // Supersede any still-loading home lookup only once the destination is confirmed.
+      const token = ++generation;
+      request?.release(); request = null;
+      editorBaseline = null; cancelFilterTimer(); cancelParent();
+      const recentPaths = recordVisit(data, {});
+      publish({ status: 'ready', visit: state.visit + 1, path: data.path, inputPath: data.path, data, recentPaths,
+        error: null, refreshing: false, partial: false, searchOpen: false, searchText: '', filter: '',
+        selectedNames: revealName == null ? [] : [revealName], activeName: revealName ?? null });
+      if (token === generation) scheduleParent();
+      return true;
+    } catch (error) {
+      if ((!task || safeRequest === task) && !signal?.aborted) onError?.(error);
+      return false;
+    } finally {
+      signal?.removeEventListener('abort', abort);
+      if (safeRequest === task) safeRequest = null;
+    }
+  }
+
   async function navigate(target, options = {}) {
     if (!active) return false;
+    cancelSafe();
     const { preserveSearch, preserveSelection, revealName, background, editor } = options;
     if (!editor) editorBaseline = null;
     const token = ++generation;
@@ -579,14 +650,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
       const data = await task.promise;
       if (token !== generation || !data) return false;
       const { path: canonical, entries } = data;
-      loadedAt = Date.now();
-      applyListing(canonical, entries, background);
-      if (history[options.historyIndex] === canonical) historyIndex = options.historyIndex;
-      else if (canonical !== history[historyIndex]) {
-        history.splice(historyIndex + 1, history.length, canonical);
-        if (history.length > 100) history.shift();
-        historyIndex = history.length - 1;
-      }
+      const recentPaths = recordVisit(data, options);
       let selectedNames = []; let activeName = null;
       if (revealName != null || preserveSelection || state.activeName || state.selectedNames.length) {
         const visibleNames = new Set(filterRemoteEntries(entries, state.filter).map(entry => entry.name));
@@ -594,7 +658,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
         else { selectedNames = state.selectedNames.filter(name => visibleNames.has(name)); activeName = state.activeName && visibleNames.has(state.activeName) ? state.activeName : (selectedNames[0] || null); }
       }
       const inputPath = background || state.inputPath !== patch.inputPath ? state.inputPath : canonical;
-      publish({ status: 'ready', path: canonical, inputPath, data, error: null, selectedNames, activeName, refreshing: false, partial: false });
+      publish({ status: 'ready', path: canonical, inputPath, data, recentPaths, error: null, selectedNames, activeName, refreshing: false, partial: false });
       if (token === generation) scheduleParent();
       return true;
     } catch (error) {
@@ -647,7 +711,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
   function refresh() { return navigate(state.path || '', { force: true, preserveSearch: true, preserveSelection: true }); }
 
   function revalidate() {
-    if (!active || state.status !== 'ready' || state.refreshing || request || Date.now() - loadedAt < LISTING_TTL) return Promise.resolve(false);
+    if (!active || state.status !== 'ready' || state.refreshing || request || safeRequest || Date.now() - loadedAt < LISTING_TTL) return Promise.resolve(false);
     return navigate(state.path, { background: true, preserveSearch: true, preserveSelection: true });
   }
 
@@ -737,6 +801,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
   function rewriteTreePaths(oldPath, newPath) {
     const rewrite = value => value === oldPath ? newPath : value.startsWith(oldPath + '/') ? newPath + value.slice(oldPath.length) : value;
     history = history.map(rewrite);
+    state = { ...state, recentPaths: [...new Set(state.recentPaths.map(rewrite))] };
     if (!listedLinks.get(remoteParent(oldPath))?.has(oldPath) && !ancestorLinks.get(remoteParent(oldPath))?.has(oldPath)) return;
     const rewriteSet = set => { const next = new Set(); for (const value of set) next.add(rewrite(value)); set.clear(); for (const value of next) set.add(value); };
     const rewriteLinks = map => {
@@ -757,11 +822,13 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     };
     historyIndex = history.slice(0, historyIndex + 1).filter(keep).length - 1;
     history = history.filter(keep);
+    state = { ...state, recentPaths: state.recentPaths.filter(keep) };
   }
   // Invalidate tree tasks by identity (a replacement may already be loading when
   // the old task settles). Only reload the current table or a visible tree parent.
   async function changed(change, matches, source) {
     const { parents, removed, oldPath, newPath, names, editor } = change;
+    if (safeRequest && matches(safeRequest.path)) cancelSafe();
     const current = state.path;
     const reload = [...parents].filter(path => (loaded.has(path) && expanded.has(path)) || loading.has(path));
     for (const [path, task] of loading) if (matches(path)) { task.release(); loading.delete(path); }
@@ -840,6 +907,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
   }
   function detach() {
     active = false; generation += 1; cancelFilterTimer(); cancelParent();
+    cancelSafe();
     request?.release(); request = null;
     for (const task of loading.values()) task.release();
     loading.clear(); session.detach(pane);
@@ -848,16 +916,17 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
   function disconnect(reason) {
     detach();
     ancestorLinks.clear(); listedLinks.clear(); loaded.clear(); history = []; historyIndex = -1; treeDirty = true;
-    publish({ status: 'error', path: '', data: null, selectedNames: [], activeName: null, inputPath: '', refreshing: false, partial: false,
+    publish({ status: 'error', path: '', data: null, recentPaths: [], selectedNames: [], activeName: null, inputPath: '', refreshing: false, partial: false,
       error: { code: 'NOT_CONNECTED', message: reason || t("SSH 连接已断开") }, disconnected: true, searchOpen: false, searchText: '', filter: '' });
   }
   function invalidate(reason) { if (active) for (const other of [...session.panes]) other.disconnect(reason); }
-  function ensureLoaded() { if (active && state.status === 'idle') { const p = navigate(''); return p; } return Promise.resolve(); }
+  function ensureLoaded() { if (active && !safeRequest && state.status === 'idle') return navigate(''); return Promise.resolve(); }
   function dispose() { if (active) detach(); disposed = true; listeners.clear(); }
   const controller = {
     getSnapshot: () => state, subscribe(listener) { listeners.add(listener); listener(state); return () => listeners.delete(listener); },
     back: () => visitHistory(state.status === 'error' ? historyIndex : historyIndex - 1),
     forward: () => visitHistory(historyIndex + 1),
+    navigateSafe,
     ensureLoaded, navigate, refresh, revalidate, prefetch, setPrefetchEnabled, afterEditorSync, up, toggleTree, toggleSort, setLocale, openSearch, closeSearch, submitSearch, setSearchText, blurSearch, applyMutationResult, afterCreate, afterUpload, afterRename, afterDelete, clickEntry, keyboardMove, selectNames, setInput(value) { if (active) publish({ inputPath: String(value ?? '') }); }, invalidate, dispose,
     visibleEntries() { return state.visibleEntries.slice(); },
     selectedEntries() {

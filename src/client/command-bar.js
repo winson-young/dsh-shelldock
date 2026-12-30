@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import { CommandHistory } from './command-history.js';
 import { useCompletion } from './completion.js';
 import { isSafeHistoryCommand } from '../shared/history.js';
+import { acceptsPathDrag, takePathDrop, insertDraftText } from './terminal-path.js';
 
 const empty = Object.freeze({ text: '', expanded: false, sensitive: false });
 
@@ -32,6 +33,29 @@ export async function deliverDraft({ store, draft, text, write, guard, api, sess
   return true;
 }
 
+export function insertPaneDraft(cache, text, input) {
+  const store = paneDraft(cache), draft = store.read();
+  const saved = cache.composerSelection;
+  const selection = input && input.value === draft.text ? { start: input.selectionStart, end: input.selectionEnd }
+    : saved?.text === draft.text ? saved : { start: draft.text.length, end: draft.text.length };
+  const next = insertDraftText(draft.text, text, selection.start, selection.end);
+  cache.composerCaret = { start: next.start, end: next.end };
+  cache.composerSelection = { ...cache.composerCaret, text: next.text };
+  store.edit({ text: next.text, expanded: draft.expanded || next.text.includes('\n') });
+  return next;
+}
+
+export function applyCommandInsert(cache, commandInsert, input) {
+  if (!commandInsert?.text || cache.lastInsertNonce === commandInsert.nonce) return false;
+  cache.lastInsertNonce = commandInsert.nonce;
+  if (commandInsert.append) insertPaneDraft(cache, commandInsert.text, input);
+  else {
+    cache.composerCaret = { start: commandInsert.text.length, end: commandInsert.text.length };
+    paneDraft(cache).edit({ text: commandInsert.text });
+  }
+  return true;
+}
+
 export function CommandBar({ h, R, api, cache, commandRef, commandId, commandInsert, active,
   sessionId, paneId, hostId, destination, historyEnabled, review, sendInput, focusTerminal, split, notify }) {
   const store = paneDraft(cache);
@@ -49,11 +73,13 @@ export function CommandBar({ h, R, api, cache, commandRef, commandId, commandIns
     setHistory(null);
   };
   R.useLayoutEffect(() => {
-    if (!commandInsert?.text || cache.lastInsertNonce === commandInsert.nonce) return;
-    cache.lastInsertNonce = commandInsert.nonce;
-    insert(commandInsert.text, commandInsert.text.length);
+    if (applyCommandInsert(cache, commandInsert, commandRef.current)) setHistory(null);
   }, [cache, commandInsert?.nonce]);
   R.useLayoutEffect(() => {
+    if (cache.composerCaret) {
+      const next = cache.composerCaret; delete cache.composerCaret;
+      focus(); commandRef.current?.setSelectionRange(next.start, next.end); return;
+    }
     if (caret.current == null) return;
     focus(); commandRef.current?.setSelectionRange(caret.current, caret.current); caret.current = null;
   }, [draft]);
@@ -112,8 +138,14 @@ export function CommandBar({ h, R, api, cache, commandRef, commandId, commandIns
   const button = (label, title, onClick, attrs = {}) => h('button', { type: 'button', className: 'xd-compose-action',
     title, 'aria-label': title, disabled: !active, onClick, ...attrs }, label);
   const toggle = () => { caret.current = commandRef.current.selectionStart; store.edit({ expanded: !expanded }); };
+  const rememberSelection = event => {
+    const input = event.currentTarget;
+    cache.composerSelection = { text: input.value, start: input.selectionStart, end: input.selectionEnd };
+  };
   return h(R.Fragment, null,
     h('form', { className: 'sd-command-bar xd-term-command xd-composer', onSubmit: submit, onKeyDown,
+      onDragOver: event => { event.preventDefault(); event.stopPropagation(); if (event.dataTransfer) event.dataTransfer.dropEffect = active && acceptsPathDrag(event, sessionId, paneId) ? 'copy' : 'none'; },
+      onDrop: event => { const text = takePathDrop(event, sessionId, paneId); if (active && text) { insertPaneDraft(cache, text, commandRef.current); setHistory(null); } },
       onBlur: e => { if (!e.currentTarget.contains(e.relatedTarget)) setMenu(false); } },
       completion.popup,
       h('div', { className: 'xd-compose-line' },
@@ -123,6 +155,8 @@ export function CommandBar({ h, R, api, cache, commandRef, commandId, commandIns
           'aria-label': t('命令输入'), 'aria-describedby': targetId,
           placeholder: !active ? t('终端未就绪，命令栏只读，无法发送') : expanded ? t('Enter 换行，Ctrl / ⌘ + Enter 发送') : t('输入命令，Enter 发送'),
           value: draft.text, ...completion.inputProps, onPaste,
+           onSelect: event => { rememberSelection(event); completion.inputProps.onSelect?.(event); },
+           onBlur: event => { rememberSelection(event); completion.inputProps.onBlur?.(event); },
           readOnly: !active, autoComplete: 'off', spellCheck: false }),
         button(expanded ? '↙' : '↗', expanded ? t('收起多行输入') : t('展开多行输入'), toggle, { disabled: !active || multiline, 'aria-pressed': expanded }),
         h('button', { type: 'submit', className: 'sd-btn', title: destination, disabled: !active || sending || !draft.text.trim() }, t('发送'))),

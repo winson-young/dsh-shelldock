@@ -1,0 +1,28 @@
+/* Keep the disclosure in the toolbar flow, including when the files pane is narrow. */
+.xd-files .xd-places { display:flex; align-items:center; gap:2px; }
+.xd-files .xd-files-toolbar .xd-follow-cwd { gap:5px; padding-inline:5px; color:var(--sd-muted); }
+.xd-files .xd-places :is([aria-checked=true], [aria-expanded=true]).sd-btn { color:var(--sd-accent); }
+.xd-files .xd-follow-track { display:block; width:25px; height:15px; padding:2px; border-radius:10px; background:var(--sd-muted); box-sizing:border-box; }
+.xd-files .xd-follow-track::after { content:''; display:block; width:11px; height:11px; background:var(--sd-panel); border-radius:50%; }
+.xd-files [aria-checked=true] .xd-follow-track { background:var(--sd-accent); }
+.xd-files [aria-checked=true] .xd-follow-track::after { margin-inline-start:auto; }
+.xd-files .xd-places-panel { order:3; flex:1 0 100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-height:min(36vh,260px); overflow:auto; box-sizing:border-box; min-width:0; padding:8px; border:1px solid var(--sd-border); border-radius:7px; background:var(--sd-panel2); font-size:12px; }
+.xd-files .xd-places-panel section { min-width:0; }
+.xd-files .xd-places-panel strong { display:block; margin:2px 6px 4px; }
+.xd-files .xd-places-panel p { margin:5px 6px; color:var(--sd-muted); overflow-wrap:anywhere; }
+.xd-files .xd-place-row { display:flex; align-items:center; min-width:0; }
+.xd-files .xd-places-panel button { color:inherit; background:transparent; border:0; border-radius:5px; font:inherit; min-height:28px; padding:4px 6px; text-align:start; cursor:pointer; overflow-wrap:anywhere; }
+.xd-files .xd-places-panel button:hover:not(:disabled) { background:var(--sd-selected); }
+.xd-files .xd-places-panel button:disabled { opacity:.6; cursor:default; }
+.xd-files .xd-places-panel :is(.xd-place-save,[aria-current]) { color:var(--sd-accent); }
+.xd-files .xd-places-panel .xd-place-remove { flex:none; min-width:28px; text-align:center; font-size:16px; }
+.xd-files .xd-place-path { flex:auto; min-width:0; white-space:pre-wrap; }
+@container files (max-width:520px) {
+  .xd-files .xd-files-navigation :is(.sd-address,.xd-pathform) { order:1; flex-basis:100%; }
+  .xd-files .xd-files-navigation .xd-file-search { order:2; }
+  .xd-files .xd-places-panel { grid-template-columns:minmax(0,1fr); }
+}
+@container files (max-width:420px) {
+  .xd-files .xd-files-toolbar .xd-follow-cwd .xd-follow-label { display:none; }
+  .xd-files .xd-files-toolbar .sd-btn.xd-follow-cwd { padding-inline:2px; }
+}

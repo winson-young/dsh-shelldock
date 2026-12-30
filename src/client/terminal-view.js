@@ -6,7 +6,8 @@ import { hostMessage, t } from './i18n.js';
 import { mapTerminalKey } from '../shared/terminal-keys.js';
 import { matchesShortcut, shortcutPlatform } from '../shared/shortcuts.js';
 import { useTerminalMouse } from './terminal-mouse.js';
-import { CommandBar } from './command-bar.js';
+import { CommandBar, applyCommandInsert, insertPaneDraft } from './command-bar.js';
+import { acceptsPathDrag, takePathDrop } from './terminal-path.js';
 import { useInputReview } from './input-review.js';
 import { runLoginOnce } from './login-command.js';
 
@@ -153,6 +154,49 @@ export function applyTerminalOutput(cache, channel, output) {
   if (!output.replay && responses.length) return responses.join('');
 }
 
+// At most one bounded request; every response checks the current pane generation.
+export function createCwdProbe({ api, sessionId, terminalId, cache, channel, enabled, onCwd,
+  now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) {
+  let timer = null, request = null, stopped = false, generation = 0, queued = null;
+  const allowed = () => !stopped && cache.channel === channel && !channel.oscCwd && enabled();
+  function cancel() {
+    generation++; clearTimer(timer); timer = null; queued = null;
+    if (request) { request.controller.abort(); clearTimer(request.timeout); request = null; }
+  }
+  function trigger(reason = 'focus') {
+    if (!allowed()) return;
+    if (request) { queued = reason; return; }
+    clearTimer(timer);
+    const pause = reason === 'output' ? 450 : reason === 'submit' ? 150 : 0;
+    const throttle = channel.cwdLastProbe == null ? 0 : Math.max(0, 2000 - (now() - channel.cwdLastProbe));
+    timer = setTimer(check, Math.max(pause, throttle));
+  }
+  const drain = () => { const reason = queued; queued = null; if (reason) trigger(reason); };
+  async function check() {
+    timer = null;
+    if (!allowed() || request) return;
+    const token = generation, controller = new AbortController();
+    const pending = { controller, timeout: null }; request = pending;
+    channel.cwdLastProbe = now();
+    pending.timeout = setTimer(() => {
+      if (request === pending) { controller.abort(); generation++; request = null; drain(); }
+    }, 3000);
+    try {
+      const result = await api('/terminal/cwd', { method: 'POST', body: { sessionId, terminalId }, signal: controller.signal });
+      if (!allowed() || token !== generation || controller.signal.aborted || request !== pending) return;
+      const cwd = result?.ok === true && typeof result.cwd === 'string' ? result.cwd : '';
+      if (!cwd.startsWith('/') || cwd.length > 4096 || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(cwd) || cwd === cache.cwd) return;
+      cache.cwd = cwd; onCwd(cwd);
+    } catch { /* Cwd is an optional capability; terminal I/O remains independent. */ }
+    finally { clearTimer(pending.timeout); if (request === pending) { request = null; drain(); } }
+  }
+  return {
+    trigger,
+    cancel,
+    stop() { stopped = true; cancel(); },
+  };
+}
+
 // A closed channel can outlive its pane. Resolve UI messages when rendering,
 // not when the event arrives, so changing the language needs no new stream.
 function terminalMessage(error) {
@@ -169,7 +213,7 @@ function terminalMessage(error) {
   }
 }
 
-export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, paneNumber = 1, focused = true, environment = '', environmentKey = '', onSplit, onShellExit, onCwd, screenCache, paneId = 'primary', commandIdSuffix = '', onTerminalReady, onInputReady }) {
+export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, paneNumber = 1, focused = true, environment = '', environmentKey = '', onSplit, onShellExit, onCwd, onLocatePath, followCwd = true, screenCache, paneId = 'primary', commandIdSuffix = '', onTerminalReady, onInputReady }) {
   const sessionId = activeSession?.sessionId;
   const connected = Boolean(sessionId && activeSession.status === 'connected');
   const local = R.useRef({});
@@ -179,6 +223,9 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const settingsRef = R.useRef(settings);
   settingsRef.current = settings;
   const [status, setStatus] = R.useState('idle');
+  const cwdProbe = R.useRef(null);
+  const canProbe = followCwd && focused && connected && status === 'open' && activeSession?.execEnabled === true && Boolean(activeSession?.hostId) && !activeSession?.temporary;
+  const probeEnabled = R.useRef(false); probeEnabled.current = canProbe;
   const [frame, setFrame] = R.useState(() => cache.screen?.snapshot({ fixedCells: true }));
   const [error, setError] = R.useState('');
   const writer = R.useRef(null);
@@ -238,6 +285,8 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     const current = () => !disposed && cache.channel === channel;
     const stop = () => {
       disposed = true; writer.current = null;
+      cwdProbe.current?.stop(); cwdProbe.current = null;
+      channel.notifyCwd = null;
       clearTimeout(resizeTimer); resizeObserver?.disconnect(); source?.close();
     };
     const finish = message => {
@@ -272,7 +321,15 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         channel.terminalId = id;
         channel.encoding = term.encoding || values['terminal.encoding'] || 'utf-8';
         try { onTerminalReadyRef.current?.({ terminalId: id, paneId, sessionId }); } catch {}
-        const em = channel.emulator ??= createEmulator({ cols: term.cols, rows: term.rows, scrollback: 4000, onCwd: path => { cache.cwd = path; try { onCwdRef.current?.(path); } catch {} } });
+        channel.notifyCwd = path => {
+          if (!current() || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(path)) return;
+          channel.oscCwd = true; cwdProbe.current?.cancel(); cache.cwd = path;
+          try { onCwdRef.current?.(path); } catch {}
+        };
+        const em = channel.emulator ??= createEmulator({ cols: term.cols, rows: term.rows, scrollback: 4000, onCwd: path => channel.notifyCwd?.(path) });
+        cwdProbe.current = createCwdProbe({ api, sessionId, terminalId: id, cache, channel,
+          enabled: () => current() && probeEnabled.current && Boolean(writer.current),
+          onCwd: path => { try { onCwdRef.current?.(path); } catch {} } });
         em.resize(term.cols, term.rows, { reflow: true });
         const url = '/shelldock/api/terminal/stream?id=' + encodeURIComponent(id);
         source = new EventSource(url, { withCredentials: true });
@@ -320,6 +377,8 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
           channel.shellReady = true;
           activateWriter(); startLogin();
         });
+        // Includes application commands routed to this PTY even with echo off.
+        source.addEventListener('submitted', () => { if (current()) cwdProbe.current?.trigger('submit'); });
         source.addEventListener('output', event => {
           if (!current()) return;
           try {
@@ -330,6 +389,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
             activateWriter();
             if (response) writer.current?.(response);
             startLogin();
+            if (!output.replay && output.data) cwdProbe.current?.trigger('output');
           } catch (err) { finish({ kind: 'render-failed', detail: err?.message || String(err) }); }
         });
         source.addEventListener('exit', event => {
@@ -356,6 +416,12 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     // The tab still owns its shell; only tear down this pane's subscriptions.
     return stop;
   }, [api, cache, connected, sessionId, paint, notify, retryNonce]);
+
+  R.useLayoutEffect(() => {
+    if (canProbe) cwdProbe.current?.trigger('focus');
+    else cwdProbe.current?.cancel();
+    return () => cwdProbe.current?.cancel();
+  }, [canProbe, sessionId, cache]);
 
   const sendInput = R.useCallback((data, paste = false, guard) => {
     if (!writer.current || !data) return;
@@ -459,6 +525,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   };
   const onInput = event => {
     const native = event.nativeEvent;
+    if (native?.inputType === 'insertFromDrop') { clearCapture(event); return; }
     if (composing.current || native?.isComposing) return;
     const value = event.currentTarget.value;
     if (!value) return;
@@ -546,9 +613,17 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     if (!active && grid) grid.scrollTop = grid.scrollHeight;
   }, [active, hasScreen]);
   const focusInput = () => { if (!selectedText()) inputRef.current?.focus({ preventScroll: true }); };
+  const [selection, setSelection] = R.useState('');
+  R.useEffect(() => {
+    setSelection('');
+    const change = () => setSelection(selectedText());
+    document.addEventListener('selectionchange', change);
+    return () => document.removeEventListener('selectionchange', change);
+  }, [cache, sessionId]);
+  const locateSelection = text => { if (text && onLocatePath) onLocatePath(text); };
   const mouse = useTerminalMouse({ h, R, cache, settings: { ...settings, ...cache.channel?.inputSettings },
     screenRef, gridRef, probeRef, writer, paint, sendInput, copySelection, pasteClipboard, selectedText,
-    focusInput, active, hasScreen, notify, openFind });
+    focusInput, active, hasScreen, notify, openFind, onLocatePath });
   const sessionStatus = activeSession?.status;
   const commandId = 'sd-command-input' + (secondary ? '-secondary' : '') + (commandIdSuffix ? '-' + commandIdSuffix : '');
   const name = activeSession?.customName || activeSession?.title || activeSession?.address || t('远端主机');
@@ -568,7 +643,11 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     sendInput(cache.channel.emulator.bracketedPasteMode ? value : value.replace(/\n/g, '\r'), true, guard);
     focusTerminal();
   }, focusTerminal);
-  const commandBar = show => show && commandEnabled && settings?.['terminal.commandBar'] !== false && h(CommandBar, {
+  const showCommandBar = commandEnabled && settings?.['terminal.commandBar'] !== false;
+  R.useLayoutEffect(() => {
+    if (!showCommandBar && !secondary) applyCommandInsert(cache, commandInsert, commandRef.current);
+  }, [cache, showCommandBar, secondary, commandInsert?.nonce]);
+  const commandBar = show => show && showCommandBar && h(CommandBar, {
     h, R, api, cache, commandId, commandRef, active, destination, review, focusTerminal, sendInput,
     sessionId, paneId, hostId: activeSession?.hostId, notify, split: onSplit, commandInsert: secondary ? null : commandInsert,
     historyEnabled: settings?.['terminal.showHistory'] !== false,
@@ -588,7 +667,14 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const cursor = visible?.cursor;
   const inView = cursor && cursor.y < visible.rows;
   const position = inView ? { left: cursor.x + 'ch', top: 'calc(' + cursor.y + ' * var(--xd-line-height))' } : undefined;
-  return h('div', { className: 'xd-term' },
+  return h('div', { className: 'xd-term',
+    onDragOver: event => { event.preventDefault(); event.stopPropagation(); if (event.dataTransfer) event.dataTransfer.dropEffect = active && acceptsPathDrag(event, sessionId, paneId) ? 'copy' : 'none'; },
+    onDrop: event => {
+      const text = takePathDrop(event, sessionId, paneId);
+      if (!active || !text) return;
+      insertPaneDraft(cache, text, commandRef.current);
+      if (!showCommandBar) notify?.(t('路径已放入此分屏草稿；打开命令栏可查看。'), 'info');
+    } },
     h('div', { className: 'xd-compare-identity', title: identity },
       h('span', null, secondary ? t('对比终端') : t('主终端')),
       environment && h('span', { className: 'qh-env', 'data-env': environmentKey }, environment),
@@ -607,6 +693,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         h('div', { className: 'xd-term-placeholder', style: sessionStatus === 'connecting' ? { font: 'inherit', color: 'inherit' } : undefined },
           h('div', { className: 'xd-term-title' }, activeSession.title), !retry && message)),
     mouse.menu,
+    selection && onLocatePath && h('button', { type: 'button', className: 'sd-btn', style: { position: 'absolute', right: 8, top: 8, zIndex: 4 }, onMouseDown: event => event.preventDefault(), onClick: () => locateSelection(selection) }, t('在文件中定位')),
     message && (hasScreen || retry || openFailed) ? h('div', { className: 'xd-term-status', role: 'status' },
       h('span', null, message),
       retry && onReconnect && (activeSession.hostId || activeSession.quickTarget) ? h('button', { type: 'button', className: 'sd-btn', onClick: () => onReconnect(activeSession) }, t("重新连接")) : null,

@@ -1,8 +1,33 @@
 # ShellDock · 实现细节与验证记录
 
-[返回首页](../README.md) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
+[返回首页](../README.md) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
 
 以下按交付批次保留原有开发记录。各批的测试数量对应当时的版本，不等于当前版本的桌面验收结果。
+
+<a id="file-link"></a>
+
+## 2026-12-30 · Stage 09.2 · 终端与文件双向联动
+
+[用户指南](../README.md#终端与文件联动) · [分批计划](roadmap.md#stage09-plan) · [FILE-03](requirements/interactions.md#file-03) · [旅程](shelldock-journey.html#stage-09)
+
+**目录来源与隔离**
+
+- [全局设置](../src/shared/settings.js) `general.followCwd` 默认开启，走已有 SQLite 版本校验和窗口广播。文件工具栏与选项中心共用此值。切换焦点按 SSH 会话和分屏绑定目录，关闭单屏释放该屏控制器。
+- [终端](../src/client/terminal-view.js)优先用 OSC 7。没有上报时，焦点分屏首次就绪、输入含回车的命令、应用经 PTY 发送命令、输出停歇后可调用 `POST /terminal/cwd {sessionId, terminalId}`。SSE `submitted` 只携带终端编号和事件类型，不含输入。输出防抖 450 ms，分屏采样间隔至少 2 秒；失焦、关闭、收到 OSC 7 后停止探测。
+- [宿主](../src/host/terminal.js)核对终端归属、已保存主机及 `execEnabled`。通过同一 SSH 连接执行[固定只读探测](../src/host/terminal-cwd.js)，不往交互终端注入 `pwd`、钩子或用户选中的文本。需要 Linux `/proc`、可识别的 OpenSSH 进程关系及 `/usr/bin/python3 -I -S -B`。按连接内 PTY 数量、启动顺序与进程身份核对前台目录，拒绝不确定的对应关系。每连接合并请求，服务最多同时 4 个探测，2 秒超时，输出上限 64 KiB；不支持或受限时返回空目录并退避，解释器不可执行时本连接停用回退。
+- **边界**：非 Linux 无 OSC 7、禁用 exec、临时会话、受限 `/proc`、身份切换、tmux/screen、嵌套 SSH 等情形不能保证识别当前目录。回退不尝试提高权限或跨连接猜测；不能确认时维持手动浏览。OSC 7 是终端报告的路径，不是远端身份凭据。
+
+**文件与命令**
+
+- [目录控制器](../src/client/file-browser-model.js)只在 SFTP 读取成功后提交跟随、收藏跳转或反查的结果。普通输出、相同 cwd、面板重新挂载不会撤销手动浏览。读取失败保留原目录、筛选与选择；新导航、分屏切换和断线可取消旧请求。每屏保留 20 个近期目录；[收藏](../src/client/file-places.js)按主机 ID 存在浏览器本地，不保存临时连接的目录。
+- [选区反查](../src/client/file-link.js)把单行内容当作字面路径；相对路径使用源分屏 cwd，`~/` 使用 SFTP 起始目录。先打开目录，普通文件则打开父目录并选中目标行。路径不做 Shell 展开。
+- [路径拖放](../src/client/terminal-path.js)使用同窗口、同会话、同分屏的一次性令牌。拖到终端或命令栏只修改草稿，保留原文和选区。右键可复制绝对路径或插入 POSIX 单引号参数；进入目录仅在空草稿生成 `cd`。插入拒绝控制字符，不直接调用执行接口。
+
+**隔离验证**
+
+- `SHELLDOCK_LINUX_CWD_TEST=1 node --test test/stage092-*.test.js`：33/33 通过。覆盖[探测与权限](../test/stage092-cwd.test.js)、[跟随与收藏](../test/stage092-places.test.js)、[终端拖放](../test/stage092-terminal.test.js)、[反查与分屏释放](../test/stage092-link.test.js)。可选实测需要隔离的 Linux 环境（本机为 WSL Ubuntu）、root 启动临时回环 sshd、UID 1000 普通账户和 OpenSSH 工具。验证双 PTY、前台目录变化、嵌套 SSH / su 拒绝、关闭分屏后身份保持和普通用户读取。**实际插件探测不要求 root**。
+- 浏览器使用临时 SQLite、内存凭据、ssh2 回环与模拟 Shell。验证拖入保留 `cat` 草稿、空草稿生成 `cd`、按 Enter 前 PTY 收到 0 字节；手动浏览后 `ls` 不拉回，开关立即生效，收藏可回访，终端选区定位并选中 `sample.json`，切换或关闭分屏不串目录。不存在的目录保留原选择。另以无 OSC 7、无回显和模拟探测响应验证提交触发、停用和恢复。两组回环 SFTP 写请求均为 0。
+- `npm run build:client` 两次产物 SHA-256 一致（`ec5b53e0…`），`node test/browser/build.mjs`、`npm run check` 通过。`npm test` 共 782 项，780 通过、0 失败、2 跳过（Windows 不适用的 POSIX 执行位、已单独运行的 Linux 实测）。真实 DSH Desktop 与更多 Shell/服务端组合待验，不回填原始 AC。
 
 <a id="file-view"></a>
 
@@ -331,7 +356,7 @@ SD07_REQUIRE=1 SD07_SOAK_MINUTES=1 SD07_REPORT=.tmp-stage07-quality/report.json 
 | --- | --- |
 | 目录与凭据 | [connections.js](../src/host/connections.js)、[credentials.js](../src/host/credentials.js)：主机/文件夹 CRUD、最近记录、搜索、跳板引用、CSV/TSV/TXT/JSON 导入；凭据经 DSH 凭据服务，不降级写明文；并发由 SQLite 租约与修订号保护。 |
 | SSH 与代理 | ssh2 真实握手，密码/私钥、TOFU 首次确认与变化拒绝、逐跳跳板；独立免认证 HTTP CONNECT / SOCKS5 代理。 |
-| 工作台与设置 | [client.js](../client.js)（由 [ext.js](../src/client/ext.js) 与 [app.js](../src/client/app.js) 构建）：DSH 侧栏与独立主区、顶部会话、服务器导航、五项工具与底部监控、可拖动或用键盘调节的分隔条、[**44 项 / 5 组设置**](../src/shared/settings.js)分组保存（每项都有消费方与即时、下一连接/终端/传输或下次打开文件生效的时点）、布局/偏好 SQLite 恢复、保存失败保留草稿与旧值、冷启动坏值逐键回退并显示全部恢复警告、后台新标签与关闭确认。每窗口标签/活动会话经同页重挂载保留，切回聊天不丢；跨浏览器窗口计数隔离、选中强调与焦点分离。管理器自动关闭将焦点严格归还原触发按钮。支持会话内分屏和跨会话对比。只持久化服务器栏宽度、工具宽度、终端高度、当前工具及两侧显隐。无效旧布局重置为默认值，不转换旧槽位。 |
+| 工作台与设置 | [client.js](../client.js)（由 [ext.js](../src/client/ext.js) 与 [app.js](../src/client/app.js) 构建）：DSH 侧栏与独立主区、顶部会话、服务器导航、五项工具与底部监控、可拖动或用键盘调节的分隔条、[**45 项 / 5 组设置**](../src/shared/settings.js)分组保存（每项都有消费方与即时、下一连接/终端/传输或下次打开文件生效的时点）、布局/偏好 SQLite 恢复、保存失败保留草稿与旧值、冷启动坏值逐键回退并显示全部恢复警告、后台新标签与关闭确认。每窗口标签/活动会话经同页重挂载保留，切回聊天不丢；跨浏览器窗口计数隔离、选中强调与焦点分离。管理器自动关闭将焦点严格归还原触发按钮。支持会话内分屏和跨会话对比。只持久化服务器栏宽度、工具宽度、终端高度、当前工具及两侧显隐。无效旧布局重置为默认值，不转换旧槽位。 |
 | 键盘与可访问性 | 页头提供 `命令面板`、`选项中心` 与 `更多操作`；帮助和存储管理收在更多菜单内；选项/存储管理弹窗拦截焦点、Esc 关闭并归还焦点；状态点具可访问名称；深/浅色焦点环与字段对比度在隔离 Chrome 实测达标。终端内普通 `Tab` 仍发补全给 Shell，`F6` 只离开键盘捕获并聚焦命令输入框，不发送输入。 |
 | 会话标签 | 无活动会话时可返回欢迎页，空白标签不计入会话数。支持拖动排序、临时重命名、复制、断开、重连和关闭。断开后末屏只读，重连保留名称、分屏布局与主屏历史，但建立新 Shell，不迁移备用屏。分屏 × 只关该屏，标签 × 关闭整个会话，多分屏时先确认。[SSH 保活](../src/host/keepalive.js) 逐跳独立，默认 30 秒，可设 0–3600 秒（0 关闭），连续三轮超时主动断开。 |
 | 交互终端 | [terminal.js](../src/host/terminal.js)、[terminal-view.js](../src/client/terminal-view.js)、[terminal-core.js](../src/client/terminal-core.js)：真实 SSH PTY、输入/输出流、自适应尺寸、滚动、ANSI 颜色与控制序列、命令栏；编码和退格、Delete 映射在新连接生效，光标形状、右键操作和复制粘贴键在新终端生效，当前终端不重建；在连接关闭时回收。 |

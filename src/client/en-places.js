@@ -1,0 +1,17 @@
+export default {
+  "无法打开目录：{0}": "Cannot open folder: {0}",
+  "无法保存收藏，请检查浏览器存储权限或可用空间。": "Cannot save favorites. Check browser storage permissions or free space.",
+  "取消收藏": "Remove from favorites",
+  "取消收藏：{0}": "Remove {0} from favorites",
+  "最近目录与收藏": "Recent folders and favorites",
+  "跟随终端目录": "Follow terminal directory",
+  "跟随终端目录（全局）": "Follow terminal directory (global)",
+  "跟随": "Follow",
+  "收藏目录": "Favorite folders",
+  "临时连接不保存收藏。": "Favorites are unavailable for temporary connections.",
+  "无法读取收藏，请检查浏览器存储权限。": "Cannot read favorites. Check browser storage permissions.",
+  "取消收藏当前目录": "Remove current folder from favorites",
+  "收藏当前目录": "Add current folder to favorites",
+  "最近目录": "Recent folders",
+  "暂无访问记录": "No recent folders",
+}

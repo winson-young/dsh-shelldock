@@ -3,6 +3,7 @@ import crypto from 'node:crypto'
 import { ENCODINGS, eraseByte } from '../shared/terminal-keys.js'
 import { createDecoder, encodeInput } from './terminal-codec.js'
 import { releaseIdleDirectory } from './directory-channel.js'
+import { createCwdProbe } from './terminal-cwd.js'
 
 export const MAX_TERMINAL_BUFFER_BYTES = 1024 * 1024
 const MIN_SIZE = 2
@@ -53,6 +54,7 @@ function isClientOpen(client) {
 export function createTerminalService({ connections, logger = null } = {}) {
   const terminals = new Map()
   const clientWatchers = new Map()
+  const cwdProbe = createCwdProbe()
   let disposed = false
   const debug = message => {
     if (!logger) return
@@ -72,7 +74,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
   function watchClient(client) {
     let watcher = clientWatchers.get(client)
     if (watcher) return watcher
-    watcher = { terminals: new Set(), onClose: null, onError: null }
+    watcher = { terminals: new Set(), topology: 0, onClose: null, onError: null }
     watcher.onClose = () => lostClient(client, watcher)
     watcher.onError = () => lostClient(client, watcher)
     client.on('close', watcher.onClose)
@@ -172,6 +174,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
   function closeTerminal(term, reason, detail = null) {
     if (term.state === 'closed') return false
     term.state = 'closed'
+    topologyChanged(term.client)
     term.closedReason = CLOSE_REASONS.has(reason) ? reason : 'closed'
     term.closeCode = detail && detail.code ? String(detail.code) : null
     term.closeMessage = detail && detail.message ? String(detail.message) : null
@@ -210,6 +213,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
       return
     }
     term.stream = stream
+    topologyChanged(term.client)
     const handlers = {
       data: chunk => {
         if (term.state !== 'open' || term.stream !== stream) return
@@ -290,6 +294,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
     const watcher = watchClient(client)
     watcher.terminals.add(term.terminalId)
     terminals.set(term.terminalId, term)
+    topologyChanged(client)
     try { startChannel(term, client) } catch (error) {
       terminals.delete(term.terminalId)
       const current = clientWatchers.get(client)
@@ -302,6 +307,29 @@ export function createTerminalService({ connections, logger = null } = {}) {
   function list(sessionId) {
     const all = [...terminals.values()]
     return (sessionId === undefined ? all : all.filter(term => term.sessionId === sessionId)).map(publicTerminal)
+  }
+
+  function topologyChanged(client) {
+    const watcher = clientWatchers.get(client)
+    if (watcher) watcher.topology++
+    cwdProbe.invalidate(client)
+  }
+
+  // A topology change on a different SSH connection must not invalidate this sample.
+  async function cwd(sessionId, terminalId) {
+    const term = requireTerminal(terminalId)
+    if (term.sessionId !== sessionId) throw new TerminalError('TERMINAL_NOT_FOUND', '终端不存在或已释放', 404)
+    const allowed = () => !disposed && term.state === 'open' && !!term.stream && isClientOpen(term.client)
+      && connections?.getSessionClient?.(sessionId) === term.client && connections?.isExecEnabled?.(sessionId) === true
+      && !!connections?.getSessionHostId?.(sessionId) && typeof term.client.exec === 'function'
+    if (!allowed()) return ''
+    const watcher = clientWatchers.get(term.client)
+    if (!watcher) return ''
+    const generation = watcher.topology
+    const terms = [...watcher.terminals].map(id => ({ terminalId: id, ready: !!terminals.get(id)?.stream }))
+    const valid = () => generation === watcher.topology && allowed()
+    const values = await cwdProbe.read(term.client, terms, valid)
+    return valid() ? (values.get(terminalId) || '') : ''
   }
 
   function snapshot(terminalId) {
@@ -318,8 +346,12 @@ export function createTerminalService({ connections, logger = null } = {}) {
       try { listener({ type: 'closed', terminalId, reason: term.closedReason || 'closed', ...(term.closeCode ? { code: term.closeCode } : {}), ...(term.closeMessage ? { message: term.closeMessage } : {}) }) } catch { debug('终端订阅回调抛出异常，已忽略') }
       return () => {}
     }
-    // Only SSE clients request readiness; internal consumers keep the output-only contract.
-    const subscriber = options.ready ? listener : frame => { if (frame.type !== 'ready') listener(frame) }
+    // Integration events carry no input text and are opt-in for stream clients.
+    const subscriber = frame => {
+      if (frame.type === 'ready' && !options.ready) return
+      if (frame.type === 'submitted' && !options.submitted) return
+      listener(frame)
+    }
     term.listeners.add(subscriber)
     let active = true
     const unsubscribe = () => {
@@ -352,6 +384,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
       closeTerminal(term, 'closed')
       throw new TerminalError('TERMINAL_CLOSED', '终端通道已关闭，无法继续输入', 409)
     }
+    if (!rawMouse && /[\r\n]/.test(data)) emitFrame(term, { type: 'submitted', terminalId })
     return true
   }
 
@@ -381,6 +414,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
   function dispose() {
     if (disposed) return
     disposed = true
+    cwdProbe.dispose()
     for (const term of [...terminals.values()]) if (term.state === 'open') closeTerminal(term, 'disposed')
     for (const [client, watcher] of [...clientWatchers]) {
       try { client.removeListener?.('close', watcher.onClose) } catch {}
@@ -402,5 +436,5 @@ export function createTerminalService({ connections, logger = null } = {}) {
     return { reason: term.closedReason || 'closed', ...(term.closeCode ? { code: term.closeCode } : {}), ...(term.closeMessage ? { message: term.closeMessage } : {}) }
   }
 
-  return { create, list, snapshot, subscribe, input, resize, close, closeSession, dispose, describe, closeDetail }
+  return { create, list, cwd, snapshot, subscribe, input, resize, close, closeSession, dispose, describe, closeDetail }
 }

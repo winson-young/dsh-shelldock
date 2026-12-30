@@ -335,6 +335,7 @@
                   return h("div", { className: "sd-setting" + (item.key === "editor.program" ? " sd-setting-wide sd-setting-text" : item.type === "string" ? " sd-setting-text" : ""), key: item.key }, h("div", { className: "sd-setting-info" },
                     h("div", { className: "sd-setting-heading" }, h("label", { className: "sd-setting-label", htmlFor: id }, t(item.label)), h("span", { className: "sd-apply-tag " + (item.apply === "immediate" ? "" : "deferred") }, applyLabel(item))),
                     h("div", { className: "sd-setting-desc", id: item.type === "string" ? id + "-hint" : undefined }, h("code", { style: { fontSize: "9.5px", opacity: .7 } }, item.key), item.key === "general.language" ? t("。跟随系统使用浏览器报告的语言，非中文环境显示 English。切换时保留输入内容。") :
+                      item.key === "general.followCwd" ? t("。适用于所有会话。优先使用 OSC 7，必要时在已启用 exec 的 Linux 主机上只读查询目录。") :
                       item.key === "general.appearance" ? t("。跟随系统时实时切换；原生标题栏和菜单由宿主管理，可能保持原外观。") :
                       item.key === "transfer.concurrent" ? t("。控制同时运行的任务数，不是单个文件的请求数。") :
                       item.key === "transfer.mode" ? (val === "auto" ? t("。按响应调整，下载最多 32 路、上传最多 16 路。") : t("。模式只影响新启动的传输，不会中断正在运行的任务。")) :
@@ -973,7 +974,7 @@
               h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'close-pane', 'aria-label':ids.length > 1 ? t('关闭当前分屏') : t('关闭会话'), title:ids.length > 1 ? t('关闭当前分屏') : t('关闭会话'), onClick:() => actions.closePane(tab.key, paneId) }, actionIcon('close'))
             ),
             h('div', { className:'sd-pane-body' },
-              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, environment, environmentKey, paneNumber:index, focused, onSplit:dir => actions.splitPane(tab.key, paneId, dir), commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId || tab.quickTarget ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), onCwd:path => actions.paneCwd(tab.key, paneId, path), onInputReady:focused ? onInputReady : null, onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
+              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, environment, environmentKey, paneNumber:index, focused, onSplit:dir => actions.splitPane(tab.key, paneId, dir), commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId || tab.quickTarget ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (!commandInsert.sessionId || commandInsert.sessionId === tab.sessionId) && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), followCwd:actions.followCwd, onLocatePath:text => actions.locatePath(tab, paneId, cache, text), onCwd:path => actions.paneCwd(tab.key, paneId, path), onInputReady:focused ? onInputReady : null, onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
             ),
             drag && drag.target && drag.target.paneId === paneId ? h('div', { className:'sd-pane-drop sd-pane-drop-' + drag.target.side, 'data-pane-drop':drag.target.side, 'aria-hidden':true }, h('span', null, t('放到此处 · ') + t(PANE_DIRECTIONS[drag.target.side]))) : null
           );
@@ -1189,6 +1190,8 @@
         const [maxByTab, setMaxByTab] = useState({});
         const [paneMaxByTab, setPaneMaxByTab] = useState({});
         const [paneCwdTick, setPaneCwdTick] = useState(0);
+        const [locateRequest, setLocateRequest] = useState(null);
+        const finishLocate = useCallback(request => setLocateRequest(current => current === request ? null : current), []);
         const [terminalFullscreen, setTerminalFullscreen] = useState(false);
         const [drawer, setDrawer] = useState(false);
         const [peek, setPeek] = useState(false);
@@ -1286,7 +1289,28 @@
         };
         const showPalette = () => { setPopover(null); setDrawer(false); setPalette(true); };
         const toggleMaximize = () => { if (terminalFullscreen) return; const key = activeTabRef.current || "__blank__"; setMaxByTab(prev => ({ ...prev, [key]: !prev[key] })); };
-        const insertCommandToTerminal = text => { if (settingsRef.current.values['terminal.commandBar'] === false) { notify(() => t('请先在终端设置中开启命令输入框。'), 'error'); return; } const clean = String(text ?? "").replace(/[\r\n]+/g, " ").trim(); if (!clean) return; if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); } const key = activeTabRef.current || "no-session"; const insertTab = tabsRef.current.find(tab => tab.key === key); const paneId = insertTab && insertTab.status !== 'empty' ? activePaneOf(insertTab) : 'primary'; setMaxByTab(prev => { if (!prev[key]) return prev; const next = { ...prev }; delete next[key]; return next; }); setCommandInsert({ key, paneId, text: clean, nonce: ++commandNonce.current }); if (!plan.showTerminal) setPeek(false); notify(() => t("已放入命令输入框，尚未发送。"), ""); };
+        const insertCommandToTerminal = (text, pathRequest) => {
+          if (settingsRef.current.values['terminal.commandBar'] === false) { notify(() => t('请先在终端设置中开启命令输入框。'), 'error'); return; }
+          const clean = String(text ?? "").replace(/[\r\n]+/g, " ").trim();
+          if (!clean) return;
+          const key = activeTabRef.current || 'no-session';
+          const insertTab = tabsRef.current.find(tab => tab.key === key);
+          const paneId = insertTab && insertTab.status !== 'empty' ? activePaneOf(insertTab) : 'primary';
+          if (pathRequest) {
+            const cache = paneId === 'primary' ? insertTab?.screenCache : insertTab?.paneCaches?.[paneId];
+            if (insertTab?.status !== 'connected' || pathRequest.sessionId !== insertTab.sessionId || pathRequest.paneId !== paneId) {
+              notify(() => t('当前终端已切换，请重新选择路径。'), 'error'); return;
+            }
+            if (pathRequest.enterDirectory && cache?.composer?.read()?.text) {
+              notify(() => t('命令草稿不为空，请先发送或清空草稿。'), 'error'); return;
+            }
+          }
+          if (terminalFullscreen) { setTerminalFullscreen(false); exitBrowserFullscreen(); }
+          setMaxByTab(prev => { if (!prev[key]) return prev; const next = { ...prev }; delete next[key]; return next; });
+          setCommandInsert({ key, paneId, sessionId:pathRequest?.sessionId, append:Boolean(pathRequest), text:clean, nonce:++commandNonce.current });
+          if (!plan.showTerminal) setPeek(false);
+          notify(() => t('已放入命令输入框，尚未发送。'), '');
+        };
         const resetAllLayout = () => { updateLayout({ ...DEFAULT_LAYOUT }); setMaxByTab({}); setDrawer(false); setPeek(false); setPopover(null); };
         useEffect(() => {
           const onFs = () => {
@@ -1365,7 +1389,7 @@
         useEffect(() => { if (activeTab && tabsRef.current.some(tab => tab.key === activeTab && (tab.unread || tab.background))) { const next = tabsRef.current.map(tab => tab.key === activeTab ? { ...tab, unread:false, background:false } : tab); tabsRef.current = next; setTabs(next); } }, [activeTab]);
         const openBlankTab = useCallback(() => { const key = 'tab-' + Date.now() + '-' + Math.random().toString(36).slice(2,8); const tab = { key, hostId:null, title:'快速连接', status:'empty', sessionId:null }; const next = [...tabsRef.current, tab]; tabsRef.current = next; setTabs(next); activeTabRef.current = key; setActiveTab(key); }, []);
         const reloadCatalog = useCallback(async () => { try { const data = await api('/catalog?includeDeleted=1'); const next = { hosts:data.hosts || [], folders:data.folders || [], credentials:data.credentials || { available:false } }; catalogRef.current = next; setCatalog(next); try { catalogBroadcastRef.current?.postMessage({ type:'catalog-changed', origin:catalogInstanceId.current }); } catch {} return next; } catch (error) { notify(() => t('目录刷新失败：') + errorText(error), 'error'); return null; } }, [notify]);
-        const removeTab = useCallback(key => { const closing = tabsRef.current.find(tab => tab.key === key); if (closing) { const dropCache = cache => { if (!cache) return; cache.channel = null; cache.screen = null; cache.carry = null; cache.cwd = ''; }; dropCache(closing.screenCache); if (closing.paneCaches) Object.values(closing.paneCaches).forEach(dropCache); closing.screenCache = null; closing.paneCaches = null; } setPaneMaxByTab(prev => { if (!(key in prev)) return prev; const next = { ...prev }; delete next[key]; return next; }); const next = tabsRef.current.filter(tab => tab.key !== key); tabsRef.current = next; setTabs(next); if (splitRef.current === key) setSplitTab(null); if (activeTabRef.current === key) { const fallback = next[next.length - 1]?.key || null; activeTabRef.current = fallback; setActiveTab(fallback); if (fallback === splitRef.current) setSplitTab(null); } }, [setSplitTab, setTabs, setActiveTab]);
+        const removeTab = useCallback(key => { const closing = tabsRef.current.find(tab => tab.key === key); if (closing) { if (closing.sessionId) window.__ShellDockExt.invalidateFileBrowser(closing.sessionId); const dropCache = cache => { if (!cache) return; cache.channel = null; cache.screen = null; cache.carry = null; cache.cwd = ''; }; dropCache(closing.screenCache); if (closing.paneCaches) Object.values(closing.paneCaches).forEach(dropCache); closing.screenCache = null; closing.paneCaches = null; } setPaneMaxByTab(prev => { if (!(key in prev)) return prev; const next = { ...prev }; delete next[key]; return next; }); const next = tabsRef.current.filter(tab => tab.key !== key); tabsRef.current = next; setTabs(next); if (splitRef.current === key) setSplitTab(null); if (activeTabRef.current === key) { const fallback = next[next.length - 1]?.key || null; activeTabRef.current = fallback; setActiveTab(fallback); if (fallback === splitRef.current) setSplitTab(null); } }, [setSplitTab, setTabs, setActiveTab]);
         const updateTab = useCallback((key, patch) => { const next = tabsRef.current.map(tab => tab.key === key ? { ...tab, ...patch } : tab); tabsRef.current = next; setTabs(next); }, []);
         const tabTerminalSettings = tab => ({ ...settingsSnap.values, ...tab?.terminalProfile,
           ...terminalPreview, displayTheme: display.theme, userThemes, savedFont, fontRevision });
@@ -1592,6 +1616,7 @@
           if (ids.length <= 1) { closeTab(tab); return; }
           const cache = target === 'primary' ? tab.screenCache : tab.paneCaches && tab.paneCaches[target]; const terminalId = cache && cache.channel && cache.channel.terminalId;
           if (terminalId && !options.alreadyClosed) { try { api('/terminal/close', { method:'POST', body:{ terminalId } }).catch(() => {}); } catch {} }
+          window.__ShellDockExt.disposeFilePane(tab.sessionId, target);
           releasePaneCache(cache); if (tab.paneCaches) delete tab.paneCaches[target];
           const next = removePaneLeaf(layout, target) || paneLeaf('primary'); const nextIds = paneNodeIds(next);
           const index = ids.indexOf(target); let nextActive = tab.activePaneId; if (!nextIds.includes(nextActive) || target === nextActive) { nextActive = (index > 0 && ids[index - 1] !== target ? ids[index - 1] : null) || (ids[index + 1] && ids[index + 1] !== target ? ids[index + 1] : null) || nextIds[0]; }
@@ -1614,7 +1639,20 @@
           }));
           return { results };
         }, [api, marks]);
-        const paneActions = { splitPane, focusPane, closePane, setRatio:setPaneRatio, equalize:equalizePanes, movePane, toggleMax:togglePaneMax, shellExit:handlePaneShellExit, paneCwd:handlePaneCwd, paneReady:handlePaneReady, reconnect:reconnectTab };
+        const followCwd = settingsSnap.values['general.followCwd'] !== false;
+        const changeFollow = value => {
+          saveSettings({ 'general.followCwd':value }).catch(() => notify(() => t('未能保存目录跟随设置，请重试。'), 'error'));
+        };
+        const locatePath = (tab, paneId, cache, text) => {
+          if (tab.status !== 'connected' || !tab.sessionId) return;
+          const path = window.__ShellDockExt.selectedRemotePath(text, cache?.cwd);
+          if (!path) { notify(() => t('请选择单行路径。相对路径需要终端报告当前目录。'), 'error'); return; }
+          if (tab.key !== activeTabRef.current) selectTab(tab, false);
+          focusPane(tab.key, paneId);
+          restore(); openTool('files');
+          setLocateRequest({ sessionId:tab.sessionId, paneId, path });
+        };
+        const paneActions = { followCwd, locatePath, splitPane, focusPane, closePane, setRatio:setPaneRatio, equalize:equalizePanes, movePane, toggleMax:togglePaneMax, shellExit:handlePaneShellExit, paneCwd:handlePaneCwd, paneReady:handlePaneReady, reconnect:reconnectTab };
         const closeTab = tab => {
           const live = tab ? tabsRef.current.find(item => item.key === tab.key) || tab : null;
           const paneCount = live?.status === 'connected' ? countPaneLeaves(normalizePaneLayout(live.paneLayout, 'primary')) : 1;
@@ -1645,6 +1683,8 @@
         const target = activeSession?.status === 'connected' ? endpoint(activeSession) : null;
         const activePane = activeSession && activePaneOf(activeSession);
         const screen = activePane === 'primary' ? activeSession?.screenCache : activeSession?.paneCaches?.[activePane];
+        const locating = locateRequest && locateRequest.sessionId === activeSession?.sessionId && locateRequest.paneId === activePane && plan.showTool && layout.activeTool === 'files';
+        useEffect(() => { if (locateRequest && !locating) finishLocate(locateRequest); }, [locateRequest, locating]);
         const em = screen?.channel?.emulator;
         // Consume a click only when the selected pane has a writable Shell, not on SSH handshake.
         const focusPending = shellFocus && shellFocus.key === activeTab && activeSession && isActiveSession(activeSession);
@@ -1719,7 +1759,7 @@
           splitReady && iconButton('splitDown', t('向下拆分分屏'), () => splitPane(activeKey, activePane, 'col'), { 'data-pane-action':'split-down' }),
           iconButton(terminalFullscreen ? 'restore' : 'maximize', terminalFullscreen ? t('退出终端全屏') : t('终端全屏') + shortcutHint('fullscreen'), toggleTerminalFullscreen));
         const terminalZone = h(Zone, { block:'terminal', title:activeSession ? tabLabel(activeSession) : t('主会话'), subtitle:endpoint(activeSession), ariaLabel:t('中央：终端与命令输入'), icon:actionIcon('commands'), className:'sd-terminal', actions:terminalActions },
-          window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, onInputReady, environmentKey:mark?.env, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, activeSession: splitSession, environmentKey:marks[splitSession.hostId]?.env, environment:envName(marks[splitSession.hostId]), settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, environmentKey:mark?.env, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, commandInsert, onInputReady, fullscreen:terminalFullscreen, maximize: !terminalFullscreen && paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
+          window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, onInputReady, followCwd, onCwd:() => handlePaneCwd(activeTab), onLocatePath:text => locatePath(activeSession, 'primary', activeSession.screenCache, text), environmentKey:mark?.env, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, followCwd:false, onLocatePath:text => locatePath(splitSession, 'primary', splitSession.screenCache, text), activeSession: splitSession, environmentKey:marks[splitSession.hostId]?.env, environment:envName(marks[splitSession.hostId]), settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, environmentKey:mark?.env, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, commandInsert, onInputReady, fullscreen:terminalFullscreen, maximize: !terminalFullscreen && paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
         const toolButtons = TOOLS.map(tool => {
           const selected = plan.showTool && activeTool.id === tool.id;
           const badge = tool.id === 'transfers' && taskCount > 0;
@@ -1736,7 +1776,7 @@
         const toolsZone = h(Zone, { block:'tools', bodyClass:'sd-tools-body', className:'sd-zone-tools', title:t(activeTool.label), subtitle:activeSession && tabLabel(activeSession), actions:h(React.Fragment, null,
           plan.mode !== 'single' && iconButton(maximized ? 'restore' : 'maximize', maximized ? t('还原面板') : t('放大面板'), toggleMaximize, { 'data-testid':'tools-maximize', 'aria-pressed':maximized }),
           iconButton('close', t('收起工具面板'), hideTool, { 'data-action':'hide-dock' })), },
-          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, environmentKey:mark?.env, environment:envName(mark), productionTargets, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, onInsert: insertCommandToTerminal, onRunAll: onRunAllCommands, commandTargets: commandTargetsFor(tabs.map(tab => ({ ...tab, environment:envName(marks[tab.hostId]) }))), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.cwd || ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
+          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, environmentKey:mark?.env, environment:envName(mark), productionTargets, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, followCwd, onFollowChange:changeFollow, locateRequest:locating ? locateRequest : null, onLocated:finishLocate, onInsert: insertCommandToTerminal, onRunAll: onRunAllCommands, commandTargets: commandTargetsFor(tabs.map(tab => ({ ...tab, environment:envName(marks[tab.hostId]) }))), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache?.channel?.sessionId === activeSession.sessionId ? cache.cwd || '' : ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
         // Keep the same terminal subtree mounted through resize, focus mode and tool changes.
         const columns = [plan.left && !plan.drawer && plan.leftWidth + 'px 6px', 'minmax(0,1fr)', plan.side && '6px ' + plan.dockWidth + 'px', plan.rail && DOCK_STRIP_WIDTH + 'px'].filter(Boolean).join(' ');
         const gridNodes = h('div', { className:'sd-grid qh-grid', 'data-mode':plan.mode, ref:stageRef, 'data-testid':'workspace-grid', style:{ gridTemplateColumns:columns } },

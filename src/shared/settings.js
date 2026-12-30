@@ -48,6 +48,7 @@ export const PERFORMANCE_KEYS = Object.freeze(performanceRows.map(row => row[0])
 const rows = [
   ['general.reduceMotion', 'general', '减少动效', false, 'boolean', 'immediate'],
   ['general.addressBarStyle', 'general', '地址栏样式', 'breadcrumb', ['path', 'breadcrumb'], 'immediate'],
+  ['general.followCwd', 'general', '文件面板跟随终端目录', true, 'boolean', 'immediate'],
   ['general.language', 'general', '界面语言', 'system', ['system', 'en', 'zh-CN'], 'immediate'],
   ['general.appearance', 'general', '外观', 'system', ['system', 'light', 'dark'], 'immediate'],
   ['layout.autoSelectNewTab', 'layout', '新会话自动选中标签', true, 'boolean', 'immediate'],
