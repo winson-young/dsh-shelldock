@@ -666,7 +666,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
       if (policy === undefined) {
         let preview = { conflicts: [] }
         if (rec.direction === 'upload' || rec.destinationDir) preview = await previewForRecord(rec)
-        if (preview.conflicts.length) throw transferError(409, 'CONFLICT_CONFIRMATION_REQUIRED', 'Resolve the current target conflicts before retrying', { direction: rec.direction, conflicts: preview.conflicts })
+        if (preview.conflicts.length) throw transferError(409, 'CONFLICT_CONFIRMATION_REQUIRED', 'Resolve the current target conflicts before retrying', { sessionId: rec.sessionId, direction: rec.direction, conflicts: preview.conflicts })
       }
     } catch (error) { throw normalizeKernelError(error) }
     if (disposed) throw transferError(409, 'TRANSFER_DISPOSED', 'Transfer service was disposed')

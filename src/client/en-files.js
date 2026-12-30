@@ -1,4 +1,7 @@
 export default {
+  "环境：{0}": "Environment: {0}",
+  "远端目标：{0}": "Remote target: {0}",
+  "我已核对生产环境的服务器和目标路径": "I verified the production server and target path.",
   // Remote paths and name validation
   "远端路径包含无效字符": "Invalid character in the remote path",
   "未知错误": "Unknown error",

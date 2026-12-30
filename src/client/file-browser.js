@@ -1,7 +1,7 @@
 /** SFTP file browser helpers and UI for Stage 04.1 (FILE-01) and Stage 04.2 (FILE-02). Paths, sorting, filtering and browsing state are session-scoped; the address bar preference is global. */
 
 import { getLanguage, hostMessage, t } from './i18n.js';
-import { ConflictDialog } from './transfer-dialog.js';
+import { ConflictDialog, useProductionCheck } from './transfer-dialog.js';
 import { fileIconKind } from './file-icons.js';
 import { collectSelectedFiles, collectDirectoryHandle, collectDataTransfer, collectClipboardItems } from './upload-source.js';
 import { FILE_HEIGHT, TREE_HEIGHT, useRowWindow, useDirectoryDisplay, useDirectoryIntent, currentListing, canAct } from './directory-view.js';
@@ -18,6 +18,14 @@ import {
 } from './file-browser-model.js';
 
 function errorText(error) { return (error && error.message) || String(error); }
+
+export function productionFileNotice({ h, environmentKey, environment, sessionName, target, id }) {
+  if (environmentKey !== 'prod') return null;
+  return h('p', { id, className: 'xd-production-notice', 'data-environment': 'prod', title: t("环境：{0}", environment || t("生产环境")) },
+    h('strong', null, t("生产环境")),
+    sessionName ? ' · ' + t("连接：{0}", sessionName) : null,
+    h('span', null, t("远端目标：{0}", target)));
+}
 
 // Keep local UI messages rerenderable without remounting dialogs or losing drafts.
 function useLocalizedValue(R) {
@@ -212,8 +220,9 @@ function deleteResultNotice(job, task) {
   return { kind: 'success', status: 'completed', title: t("删除完成"), text: t("已删除 {0} 项（{1} 个选中项目）。", deleted, selected), detail: job.includesDirectory ? t("所选文件夹已连同内容递归删除，未回滚。") : '' };
 }
 
-function DeleteDialog({ h, R, job, api, sessionId, controller, pollMs = 70, onClose, onFinished }) {
+export function DeleteDialog({ h, R, job, api, sessionId, controller, environmentKey, environment, sessionName, pollMs = 70, onClose, onFinished }) {
   const [phase, setPhase] = R.useState('confirm'); const [task, setTask] = R.useState(null); const [cancelBusy, setCancelBusy] = R.useState(false); const [error, setError] = useLocalizedValue(R); const [cancelError, setCancelError] = useLocalizedValue(R);
+  const check = useProductionCheck(R, h, environmentKey === 'prod' ? job : null);
   const mounted = R.useRef(true); const runRef = R.useRef(0);
   R.useEffect(() => () => { mounted.current = false; runRef.current += 1; }, []);
   const uncertainNotice = () => ({ kind: 'uncertain', status: 'uncertain', title: t("删除结果未知"), text: (error || t("无法确认删除任务的最终状态。")) + t(" 已请求重新读取当前目录；已发出的删除请求可能已经生效，不会自动回滚，请核对剩余项目。") });
@@ -234,7 +243,7 @@ function DeleteDialog({ h, R, job, api, sessionId, controller, pollMs = 70, onCl
     }
   }
   async function start() {
-    if (phase !== 'confirm') return;
+    if (phase !== 'confirm' || check.blocked) return;
     if (!canAct(job.origin, controller.getSnapshot())) { onClose(null); return; }
     setError(null); setPhase('running'); let created;
     try { created = await api('/files/delete', { method: 'POST', body: { sessionId, dir: job.dir, names: job.names } }); }
@@ -257,14 +266,16 @@ function DeleteDialog({ h, R, job, api, sessionId, controller, pollMs = 70, onCl
   if (phase === 'confirm') {
     body = h(R.Fragment, null,
       h('div', { className: 'sd-dialog-body xd-file-dialog-body' },
+        productionFileNotice({ h, environmentKey, environment, sessionName, target: job.dir, id: 'xd-delete-production' }),
         h('p', { id: 'xd-delete-desc', className: 'xd-dialog-desc' }, t("将删除「{0}」中的以下 {1} 个选中项目：", job.dir, job.rootPaths.length)),
         h('ul', { className: 'xd-dialog-targets', 'aria-label': t("待删除项目") }, job.names.map((name, index) => h('li', { key: name }, job.targets && job.targets[index] && job.targets[index].type === 'directory' ? t("文件夹 ") : '', name))),
         job.includesDirectory ? h('p', { className: 'xd-dialog-danger' }, t("将递归删除所选文件夹及其中的全部内容，且不可恢复。")) : null,
         job.includesSymlink ? h('p', { className: 'xd-dialog-symlink' }, t("符号链接只删除链接本身，不跟随或删除链接目标的内容。")) : null,
         job.includesDirectory ? null : h('p', { className: 'xd-dialog-danger' }, t("所选项目删除后不可恢复。")),
         h('p', { className: 'xd-dialog-hint' }, t("此时尚未发送删除请求。取消不会删除任何内容。")),
+        check.control,
         error ? h('div', { className: 'xd-error-inline xd-dialog-error', role: 'alert' }, error) : null),
-      h('footer', { className: 'sd-dialog-foot xd-dialog-actions' }, h('button', { type: 'button', className: 'sd-btn ghost', autoFocus: true, onClick: () => onClose(null) }, t("取消")), h('button', { type: 'button', className: 'sd-btn danger xd-delete-confirm', disabled: !canAct(job.origin, controller.getSnapshot()), onClick: start }, t("删除"))));
+      h('footer', { className: 'sd-dialog-foot xd-dialog-actions' }, h('button', { type: 'button', className: 'sd-btn ghost', autoFocus: true, onClick: () => onClose(null) }, t("取消")), h('button', { type: 'button', className: 'sd-btn danger xd-delete-confirm', disabled: check.blocked || !canAct(job.origin, controller.getSnapshot()), onClick: start }, t("删除"))));
   } else if (phase === 'running') {
     body = h(R.Fragment, null,
       h('div', { className: 'sd-dialog-body xd-file-dialog-body', 'aria-busy': 'true' },
@@ -278,7 +289,7 @@ function DeleteDialog({ h, R, job, api, sessionId, controller, pollMs = 70, onCl
       h('footer', { className: 'sd-dialog-foot xd-dialog-actions' }, h('button', { type: 'button', className: 'sd-btn primary xd-delete-dismiss-error', onClick: dismiss }, t("关闭并核对目录"))));
   }
   return h('div', { className: 'sd-overlay2 xd-dialog-overlay', 'data-delete-phase': phase, onMouseDown: event => { if (event.target === event.currentTarget) dismiss(); } },
-    h('div', { className: 'sd-dialog small xd-file-dialog xd-delete-dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'xd-delete-title', 'aria-describedby': phase === 'confirm' ? 'xd-delete-desc' : undefined, 'aria-busy': phase === 'running' ? 'true' : undefined, onKeyDown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss(); } } }, header, body));
+    h('div', { className: 'sd-dialog small xd-file-dialog xd-delete-dialog', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'xd-delete-title', 'aria-describedby': phase === 'confirm' ? 'xd-delete-desc' + (environmentKey === 'prod' ? ' xd-delete-production' : '') : undefined, 'aria-busy': phase === 'running' ? 'true' : undefined, onKeyDown: event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); dismiss(); } } }, header, body));
 }
 
 function EditorSyncDetails({ h, session }) {
@@ -366,7 +377,7 @@ function EditorComparison({ h, session }) {
     h('p', { className: 'xd-dialog-hint' }, t("另存副本只在宿主电脑上保存独立的冲突文件，不上传、不更新基线。会话仍暂停回传，可再次查看差异。")));
 }
 
-function EditorConfirmDialog({ h, R, sessionName, request, onCancel, onConfirm }) {
+export function EditorConfirmDialog({ h, R, sessionName, environmentKey, environment, request, onCancel, onConfirm }) {
   const [action, setAction] = R.useState(request.action || 'review');
   const ref = R.useRef(null); const cancelRef = R.useRef(null);
   const cancelFn = R.useRef(onCancel); cancelFn.current = onCancel;
@@ -375,7 +386,7 @@ function EditorConfirmDialog({ h, R, sessionName, request, onCancel, onConfirm }
     const onKey = event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelFn.current(); return; }
       if (event.key !== 'Tab' || !ref.current) return;
-      const controls = ref.current.querySelectorAll('button:not(:disabled),summary,[tabindex="0"]');
+      const controls = ref.current.querySelectorAll('button:not(:disabled),input:not(:disabled),summary,[tabindex="0"]');
       const first = controls[0], last = controls[controls.length - 1], active = document.activeElement;
       if (event.shiftKey && (active === first || !ref.current.contains(active))) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && (active === last || !ref.current.contains(active))) { event.preventDefault(); first.focus(); }
@@ -389,6 +400,7 @@ function EditorConfirmDialog({ h, R, sessionName, request, onCancel, onConfirm }
   R.useEffect(() => { cancelRef.current?.focus({ preventScroll: true }); }, [action]);
   const { session } = request;
   const review = action === 'review', overwrite = action === 'overwrite';
+  const check = useProductionCheck(R, h, environmentKey === 'prod' && (overwrite || action === 'fallback') ? request : null);
   const recreate = session.conflict?.remoteMissing;
   const choice = request.action && externalEditorConfirmation(session, request.action, action === 'discard');
   const danger = overwrite || choice?.danger;
@@ -398,26 +410,29 @@ function EditorConfirmDialog({ h, R, sessionName, request, onCancel, onConfirm }
     ? (recreate ? t("远端文件已删除。将用已核对的本地副本在原路径重新创建远端文件。") : t("将先备份当前远端文件，再用已核对的本地副本覆盖远端。")) + t("写入前会再次检查；受服务器能力限制，改名时仍可能短暂中断访问或与其他写入冲突。")
     : t("将先备份本地已保存的修改，再用远端内容重写受管副本并更新基线。无法读取编辑器中尚未保存的修改，请先自行保留；完成后请在外部编辑器中重新加载文件。"));
   function accept(event) {
+    if (check.blocked) return;
     if (action === 'discard' && event.detail > 1) return; // A double-click on Continue is not consent to discard.
     if (choice && !choice.body) setAction('discard');
     else onConfirm(request.action || action, action === 'discard');
   }
   return h('div', { className: 'sd-overlay2 xd-dialog-overlay xd-editor-confirm-overlay', 'data-editor-confirm': action, onMouseDown: event => { if (event.target === event.currentTarget) onCancel(); } },
-    h('div', { ref, className: 'sd-dialog xd-file-dialog ' + (review ? 'xd-editor-review-dialog' : 'small xd-editor-confirm-dialog'), role: review ? 'dialog' : 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'xd-editor-confirm-title', 'aria-describedby': 'xd-editor-confirm-path xd-editor-confirm-desc', onKeyDown: event => event.stopPropagation() },
+    h('div', { ref, className: 'sd-dialog xd-file-dialog ' + (review ? 'xd-editor-review-dialog' : 'small xd-editor-confirm-dialog'), role: review ? 'dialog' : 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'xd-editor-confirm-title', 'aria-describedby': 'xd-editor-confirm-path xd-editor-confirm-desc' + (environmentKey === 'prod' && (overwrite || action === 'fallback') ? ' xd-editor-production' : ''), onKeyDown: event => event.stopPropagation() },
       h('header', { className: 'sd-dialog-head' }, h('span', { id: 'xd-editor-confirm-title' }, title), h('button', { type: 'button', className: 'sd-iconbtn', 'aria-label': t("取消并关闭对话框"), onClick: onCancel }, '✕')),
       h('div', { key: action, className: 'sd-dialog-body xd-file-dialog-body' },
+        overwrite || action === 'fallback' ? productionFileNotice({ h, environmentKey, environment, sessionName, target: session.resolvedLinkTarget || session.remotePath, id: 'xd-editor-production' }) : null,
         h('div', { id: 'xd-editor-confirm-path', className: 'xd-editor-location' },
           sessionName || session.hostId ? h('strong', null, t("连接：{0}", sessionName || session.hostId)) : null,
           h('code', { className: 'xd-editor-path' }, session.remotePath, session.resolvedLinkTarget ? ' → ' + session.resolvedLinkTarget : '')),
         review ? h(EditorComparison, { h, session }) : h('p', { id: 'xd-editor-confirm-desc', className: danger ? 'xd-dialog-danger' : 'xd-dialog-desc' }, description),
         choice ? h(EditorHashes, { h, versions: [[action === 'restoreBackup' ? t("远端前版备份 · 第 {0} 代", choice.version.generation) : t("本地落盘副本"), choice.version.sha256]] }) : null,
+        check.control,
         h('p', { className: 'xd-dialog-hint' }, choice ? t("取消或按 Esc 不执行此操作。") : t("取消或按 Esc 不会写入任何文件，会话保持冲突状态。"))),
       h('footer', { className: 'sd-dialog-foot xd-dialog-actions' },
         h('button', { ref: cancelRef, type: 'button', className: 'sd-btn ghost xd-editor-confirm-cancel', onClick: onCancel }, t("取消")),
         review ? externalEditorConflictActions(session).map(item => h('button', {
           key: item.action, type: 'button', className: 'sd-btn ' + (item.className || 'ghost'), 'data-editor-action': item.action, disabled: item.disabled,
           onClick: () => item.action === 'saveAs' ? onConfirm(item.action) : setAction(item.action),
-        }, item.label)) : h('button', { type: 'button', className: 'sd-btn ' + (danger ? 'danger' : 'primary') + ' xd-editor-confirm-ok', onClick: accept }, label))));
+        }, item.label)) : h('button', { type: 'button', className: 'sd-btn ' + (danger ? 'danger' : 'primary') + ' xd-editor-confirm-ok', disabled: check.blocked, onClick: accept }, label))));
 }
 
 /**
@@ -570,10 +585,10 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, fallba
 }
 
 /** The transfer queue is global; editor actions and receipts are scoped to this connection. */
-export function EditorSessionsPane({ h, R, api, sessionId, notify, history = false, sessionName = '' }) {
+export function EditorSessionsPane({ h, R, api, sessionId, notify, history = false, sessionName = '', environmentKey = '', environment = '' }) {
   const editor = useExternalEditorSessions({ R, h, api, sessionId, notify });
   const panel = editor.panelView(history, sessionName);
-  const dialog = editor.confirm ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, sessionName, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm }) : null;
+  const dialog = editor.confirm ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, sessionName, environmentKey, environment, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm }) : null;
   if (!history) return h(R.Fragment, null, panel, dialog);
   return panel || dialog ? h('section', { className: 'xd-files xd-editor-history', 'aria-label': t("当前连接的外部编辑记录") },
     h('strong', null, t("外部编辑 · 当前连接") + (sessionName ? ' · ' + sessionName : '')), panel, dialog) : null;
@@ -736,7 +751,7 @@ function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, s
         h('td', { colSpan: 5, style: { height } }))))));
 }
 
-export function FilesTool({ h, R, api, sessionId, activeSession, settings, notify, sessionName = '', paneKey = 'primary', paneCwd = '' }) {
+export function FilesTool({ h, R, api, sessionId, activeSession, settings, notify, sessionName = '', environmentKey = '', environment = '', paneKey = 'primary', paneCwd = '' }) {
   const editRestriction = activeSession?.quickTarget ? t('外部编辑需要已保存的连接，临时连接可使用下载。') : '';
   const controller = getFileBrowserController(api, sessionId, paneKey);
   const preferCrumbs = settings?.['general.addressBarStyle'] !== 'path';
@@ -1129,6 +1144,7 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
       h('input', { ref: fileRef, type: 'file', multiple: true, className: 'xd-file-input', 'aria-label': t("选择要上传的本机文件"), style: { display: 'none' }, onChange: event => uploadFiles(event.target.files) }),
       h('input', { ref: folderRef, type: 'file', multiple: true, className: 'xd-folder-input', 'aria-label': t("选择要上传的本机文件夹"), webkitdirectory: '', directory: '', style: { display: 'none' }, onChange: event => uploadFiles(event.target.files) }),
       h('div', { className: 'xd-file-actions', 'data-mode': selectedEntries.length ? 'selection' : 'directory' },
+        environmentKey === 'prod' ? h('span', { className: 'xd-production-badge', 'data-environment': 'prod', title: t("环境：{0}", environment || t("生产环境")) }, t("生产环境")) : null,
         !selectedEntries.length ? h('div', { className: 'xd-directory-actions' },
           h('div', { className: 'xd-files-transfers', role: 'group', 'aria-label': t("上传") },
             h('button', { ref: uploadButtonRef, type: 'button', className: 'sd-btn xd-files-upload', onClick: chooseUploadFiles,
@@ -1190,11 +1206,11 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
           h('div', null, t("外部编辑同步后，修改时间会变色，刷新或离开目录后恢复。到「传输」查看记录、结束编辑或管理副本。"))))),
     menu ? h(FileContextMenu, { h, R, menu, onClose: closeMenu, onAction: handleMenuAction }) : null,
     entryDialog ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: (snapshot.data && snapshot.data.path) || snapshot.path || '/', api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
-    deleteJob ? h(DeleteDialog, { key: deleteJob.key, h, R, job: deleteJob, api, sessionId, controller, onClose: onDeleteClose, onFinished: onDeleteFinished }) : null,
+    deleteJob ? h(DeleteDialog, { key: deleteJob.key, h, R, job: deleteJob, api, sessionId, controller, environmentKey, environment, sessionName, onClose: onDeleteClose, onFinished: onDeleteFinished }) : null,
     downloadPicker ? h(LocalDirectoryPicker, { h, R, api, initialPath: downloadPicker.initialPath, onCancel: cancelDownloadDestination, onSelect: chooseDownloadDestination }) : null,
     downloadConflicts ? h(ConflictDialog, { h, R, conflicts: downloadConflicts.conflicts, direction: 'download', destinationDir: downloadConflicts.destinationDir, remoteDir: '', retry: false, onChoose: chooseDownloadConflict, onCancel: cancelDownloadConflict }) : null,
-    conflictRequest ? h(ConflictDialog, { h, R, conflicts: conflictRequest.conflicts, direction: 'upload', remoteDir: conflictRequest.dir, retry: false, onChoose: policy => runStagedUpload(conflictRequest, policy), onCancel: cancelUploadDecision }) : null,
+    conflictRequest ? h(ConflictDialog, { h, R, conflicts: conflictRequest.conflicts, direction: 'upload', remoteDir: conflictRequest.dir, contextNotice: productionFileNotice({ h, environmentKey, environment, sessionName, target: conflictRequest.dir, id: 'xd-upload-production' }), retry: false, onChoose: policy => runStagedUpload(conflictRequest, policy), onCancel: cancelUploadDecision }) : null,
     editor.confirm
-      ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, sessionName, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm })
+      ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, sessionName, environmentKey, environment, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm })
       : null);
 }

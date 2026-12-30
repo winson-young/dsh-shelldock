@@ -1,7 +1,7 @@
 /** ShellDock remote tool pages: files, transfers, tunnels, processes, network, commands. Plain React.createElement so the harness bundle stays dependency-free. */
 
 import { getLanguage, hostMessage, t } from './i18n.js';
-import { FilesTool as FileBrowser, invalidateFileBrowser, EditorSessionsPane } from './file-browser.js';
+import { FilesTool as FileBrowser, invalidateFileBrowser, EditorSessionsPane, productionFileNotice } from './file-browser.js';
 import { ConflictDialog } from './transfer-dialog.js';
 
 export function formatBytes(n) {
@@ -75,7 +75,7 @@ function transferCounts(items) {
   const merged = items.filter(item => item.kind === 'directory' && item.status === 'merged').length;
   return t('已确认写入 {0} 个文件、创建 {1} 个文件夹', files, created) + (merged ? t('、沿用 {0} 个已有文件夹', merged) : '');
 }
-function TransfersTool({ h, R, api, activeSession, notify, settings, sessionNames = {} }) {
+function TransfersTool({ h, R, api, activeSession, environmentKey, environment, notify, settings, sessionNames = {}, productionTargets = {} }) {
   const view = transferView(api);
   const [items, setItems] = R.useState(() => view.items); const [error, setError] = R.useState(''); const [conflict, setConflict] = R.useState(null); const [retryBusyId, setRetryBusyId] = R.useState(''); const [cancellingId, setCancellingId] = R.useState(''); const [actionError, setActionError] = R.useState(''); const [localBusy, setLocalBusy] = R.useState(''); const retryLockRef = R.useRef(false); const cancelLockRef = R.useRef('');
   const load = R.useCallback(async () => { try { const res = await api('/transfers/list'); const next = (res.transfers || []).map(normalizeTransfer); view.items = next; view.loaded = true; setItems(next); setError(''); } catch (err) { setError(errorState(err)); } }, [api, view]);
@@ -84,7 +84,7 @@ function TransfersTool({ h, R, api, activeSession, notify, settings, sessionName
   const conflictFromError = (id, err) => {
     if (err && err.code === 'CONFLICT_CONFIRMATION_REQUIRED' && err.details && Array.isArray(err.details.conflicts) && err.details.conflicts.length) {
       const entry = view.items.find(item => item.id === id); const direction = err.details.direction || (entry && entry.direction) || 'upload';
-      setConflict({ id, direction, remoteDir: (entry && entry.remotePath) || '', destinationDir: (entry && entry.raw && entry.raw.destinationDir) || '', conflicts: err.details.conflicts }); return true;
+      setConflict({ id, sessionId:err.details.sessionId || entry?.sessionId, direction, remoteDir: (entry && entry.remotePath) || '', destinationDir: (entry && entry.raw && entry.raw.destinationDir) || '', conflicts: err.details.conflicts }); return true;
     } return false;
   };
   // Always preview the live target first with no policy. A previous decision is never reused for a later attempt.
@@ -164,8 +164,9 @@ function TransfersTool({ h, R, api, activeSession, notify, settings, sessionName
             localReady ? h('span', { className: 'xd-transfer-local-actions' }, h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-open', 'data-local-action': 'open', disabled: Boolean(localBusy), onClick: () => openLocal(transfer, 'open') }, localBusy === transfer.id + ':open' ? t('正在打开…') : t('打开')), h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-reveal', 'data-local-action': 'reveal', disabled: Boolean(localBusy), onClick: () => openLocal(transfer, 'reveal') }, localBusy === transfer.id + ':reveal' ? t('正在定位…') : t('在文件夹中显示'))) : null,
             transfer.state === 'failed' || transfer.state === 'cancelled' ? h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-retry', title: disconnected ? (hostMessage(raw.retryBlockedReason || '') || t('所属连接已断开，请重新连接后再重试。')) : t('重新读取当前目标后再确认处理方式'), disabled: retryDisabled, onClick: () => retry(transfer.id) }, retryBusyId === transfer.id ? t('检查目标…') : t('重试')) : null, disconnected && (transfer.state === 'failed' || transfer.state === 'cancelled') ? h('div', { className: 'xd-dim xd-retry-blocked' }, hostMessage(raw.retryBlockedReason || '') || t('所属连接已断开，请重新连接后再重试。')) : null))
       })))),
-    activeSession?.sessionId ? h(EditorSessionsPane, { key: activeSession.sessionId, h, R, api, sessionId: activeSession.sessionId, notify, history: true, sessionName: sessionNames[activeSession.sessionId] || '' }) : null,
-    conflict ? h(ConflictDialog, { h, R, conflicts: conflict.conflicts, direction: conflict.direction, remoteDir: conflict.remoteDir, destinationDir: conflict.destinationDir, retry: true, onChoose: chooseRetry, onCancel: cancelRetry }) : null);
+    activeSession?.sessionId ? h(EditorSessionsPane, { key: activeSession.sessionId, h, R, api, sessionId: activeSession.sessionId, notify, environmentKey, environment, history: true, sessionName: sessionNames[activeSession.sessionId] || '' }) : null,
+    // Retry may belong to a background tab, never use the focused server's mark.
+    conflict ? h(ConflictDialog, { h, R, conflicts: conflict.conflicts, direction: conflict.direction, remoteDir: conflict.remoteDir, destinationDir: conflict.destinationDir, retry: true, contextNotice: conflict.direction === 'upload' && productionTargets[conflict.sessionId] ? productionFileNotice({ h, environmentKey:'prod', sessionName:productionTargets[conflict.sessionId], target:conflict.remoteDir }) : null, onChoose: chooseRetry, onCancel: cancelRetry }) : null);
 }
 function TunnelsTool({ h }) {
   return h('div', { className: 'xd-tool xd-placeholder', role: 'note' }, h('strong', null, t('端口转发 · 能力边界')), h('p', null, t('隧道页保留在六页工具中，查看入口始终可用。本地端口转发、远程转发、动态代理及其生命周期管理属于后续阶段范围，当前版本不建立任何转发规则，也不展示虚假隧道。')), h('p', { className: 'xd-dim' }, t('现有 SSH 会话的终端、文件、传输、监控与进程网络视图不受影响。')));
@@ -328,7 +329,7 @@ function SessionUnavailable(props) {
     // SFTP listing is unavailable; retry is disabled with the disconnect reason until reconnect.
     return h('div', { className: 'xd-tool xd-files xd-files-unavailable', 'data-session-status': activeSession.status },
       h('div', { role: 'status' }, h('strong', null, title), h('p', null, text)),
-      sid ? h(EditorSessionsPane, { key: sid, h, R, api: props.api, sessionId: sid, notify: props.notify, sessionName: props.sessionName || '' }) : null);
+      sid ? h(EditorSessionsPane, { key: sid, h, R, api: props.api, sessionId: sid, notify: props.notify, environmentKey: props.environmentKey, environment: props.environment, sessionName: props.sessionName || '' }) : null);
   }
   return h('div', { className: 'xd-tool xd-placeholder', role: 'status' }, h('strong', null, t('{0} · 等待已连接的 SSH 会话', t(tool.label))), h('p', null, t('{0}。建立连接后此页自动载入当前会话的数据；尚未连接时不会展示模拟内容。', t(tool.hint))));
 }

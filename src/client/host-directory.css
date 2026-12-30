@@ -1,0 +1,32 @@
+.sd-root .sd-host-filters { display:flex; flex:1 0 100%; min-width:0; flex-wrap:wrap; align-items:center; gap:4px; font-size:12px; }
+.sd-root .sd-host-filters button, .sd-root .sd-edit-tags, .sd-root .sd-tag-choices button { display:inline-flex; align-items:center; min-height:26px; padding:3px 6px; gap:5px; border-radius:5px; background:transparent; color:var(--sd-muted); font:inherit; cursor:pointer; border:1px solid transparent; }
+.sd-root .sd-host-filters .sd-filter-toggle { flex:1; min-width:0; }
+.sd-root .sd-filter-toggle svg { flex:none; }
+.sd-root .sd-filter-toggle span, .sd-root .sd-tag-summary { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sd-root .sd-host-filters .sd-filter-toggle[data-active=true], .sd-root .sd-tag-choices button[aria-pressed=true] { color:var(--sd-accent); background:var(--sd-selected); }
+.sd-root :is(.sd-host-filters button,.sd-edit-tags,.sd-tag-choices button):hover:not(:disabled) { background:var(--sd-hover); color:var(--sd-text); }
+.sd-root .sd-host-filters button:disabled { opacity:.5; cursor:default; }
+.sd-root .sd-filter-options { display:flex; align-items:center; flex-wrap:wrap; gap:5px; flex:1 0 100%; min-width:0; }
+.sd-root .sd-filter-options label { display:flex; align-items:center; gap:4px; cursor:pointer; color:var(--sd-text); }
+.sd-root .sd-filter-options label input[type=checkbox] { flex:none; width:14px; min-width:0; height:14px; margin:2px; accent-color:var(--sd-accent); }
+.sd-root .sd-filter-options select.sd-input { flex:1 1 96px; width:0; min-width:0; height:28px; padding:2px 4px; font-size:12px; }
+.sd-root .sd-quick .sd-filter-options label { flex-basis:100%; }
+.sd-root .sd-manager-toolbar .sd-host-filters { flex:1 1 100%; }
+.sd-root .sd-manager-toolbar .sd-filter-toggle { flex:0 1 auto; }
+.sd-root .sd-manager-toolbar .sd-filter-options { flex:1 1 320px; }
+.sd-root .sd-manager > .qh-mark { flex:none; padding:6px 12px; }
+.sd-root .sd-manager .qh-mark-host, .sd-root .sd-manager .sd-tag-summary { flex:1 1 120px; }
+.sd-root .sd-manager .qh-mark select { flex:0 1 152px; }
+.sd-root .sd-edit-tags, .sd-root .sd-tag-choices button { color:var(--sd-text); border-color:var(--sd-border); font-size:12px; }
+.sd-root .sd-tag-summary { flex:1 0 100%; width:0; padding-inline:4px; font-size:12px; color:var(--sd-accent); }
+.sd-root .sd-tags-dialog { width:min(430px,90vw); max-height:85vh; padding:20px; border:1px solid var(--sd-border); border-radius:12px; background:var(--sd-panel); color:var(--sd-text); font:13px/1.6 system-ui,sans-serif; overflow-wrap:anywhere; }
+.sd-root .sd-tags-dialog::backdrop { background:#020b1766; }
+.sd-root .sd-tags-dialog label, .sd-root .sd-tags-dialog small { display:block; margin-top:12px; color:var(--sd-muted); }
+.sd-root .qh-mark .sd-tags-dialog input.sd-input { width:100%; height:34px; margin-top:6px; }
+.sd-root .sd-tags-dialog footer, .sd-root .sd-tag-choices { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
+.sd-root .sd-tags-dialog footer { justify-content:flex-end; }
+.sd-root .sd-tag-choices { max-height:22vh; overflow:auto; }
+.sd-root .sd-tag-choices button { max-width:100%; overflow-wrap:anywhere; }
+.sd-root :is(.sd-name-cell,.sd-session-tab-main,.sd-row-main) .qh-env { flex:none; margin:0 4px 0 0; }
+.sd-root .sd-split-pane .xd-compare-identity .qh-env { flex:none; margin:0; }
+.sd-root .sd-quick:has(.sd-filter-options) { min-height:345px; }

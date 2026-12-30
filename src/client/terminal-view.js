@@ -168,7 +168,7 @@ function terminalMessage(error) {
   }
 }
 
-export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, paneNumber = 1, focused = true, environment = '', onSplit, onShellExit, onCwd, screenCache, paneId = 'primary', commandIdSuffix = '', onTerminalReady, onInputReady }) {
+export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, paneNumber = 1, focused = true, environment = '', environmentKey = '', onSplit, onShellExit, onCwd, screenCache, paneId = 'primary', commandIdSuffix = '', onTerminalReady, onInputReady }) {
   const sessionId = activeSession?.sessionId;
   const connected = Boolean(sessionId && activeSession.status === 'connected');
   const local = R.useRef({});
@@ -573,6 +573,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   return h('div', { className: 'xd-term' },
     h('div', { className: 'xd-compare-identity', title: identity },
       h('span', null, secondary ? t('对比终端') : t('主终端')),
+      environment && h('span', { className: 'qh-env', 'data-env': environmentKey }, environment),
       h('strong', null, name),
       endpoint && endpoint !== name ? h('span', null, endpoint) : null),
     hasScreen ? h('div', { className: 'xd-term-screen sd-screen', ref: screenRef, role: 'log', 'aria-label': t("交互式终端输出"), 'data-cursor-shape': cursorShape, 'data-follow-appearance': settings?.['terminal.followAppearance'] === true, tabIndex: active ? -1 : 0, onKeyDown, ...mouse.screenProps, style: { ...display, cursor: 'text', userSelect: 'text' } },

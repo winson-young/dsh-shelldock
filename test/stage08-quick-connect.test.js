@@ -140,3 +140,14 @@ test('08.1 · normal search, keyboard wrapping, modifiers and IME retain existin
   assert.equal(legacy.input()['aria-describedby'], undefined)
   assert.equal(legacy.render().some(node => node.className === 'sd-palette-quick-hint'), false)
 })
+
+test('08.2 · saved metadata matches across fields without displaying private notes or dispatching a quick target', () => {
+  let selected = 0
+  const p = palette({ items:[{ id:'h', label:'[生产环境] Orders', detail:'ops@server · 财务 · API · 华东', search:'蓝鲸业务 22', run:() => { selected++ } }] })
+  p.change('华东 生产 财务 ＡＰＩ 蓝鲸 22')
+  assert.deepEqual(p.options().map(item => item['aria-label']), ['[生产环境] Orders · ops@server · 财务 · API · 华东'])
+  p.key('Enter', { nativeEvent:{ isComposing:true } })
+  assert.equal(selected, 0)
+  p.key('Enter')
+  assert.equal(selected, 1)
+})

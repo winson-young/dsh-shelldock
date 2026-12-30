@@ -8,7 +8,7 @@ function results(items, query) {
   const words = normalize(query).split(/\s+/).filter(Boolean)
   if (!words.length) return items
   return items.filter(item => {
-    const searchable = normalize([item.label, item.detail, item.group].join(' '))
+    const searchable = normalize([item.label, item.detail, item.group, item.search].join(' '))
     return words.every(word => searchable.includes(word))
   })
 }

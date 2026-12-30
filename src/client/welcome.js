@@ -44,7 +44,7 @@ function harbor(h) {
       h('circle', { r: 3.5, fill: 'var(--sd-bg)' })))
 }
 
-function serverRow(h, host, onConnect, endpoint) {
+function serverRow(h, host, onConnect, endpoint, mark) {
   const date = new Date(host.lastConnectAt)
   const locale = getLanguage()
   const stamp = host.lastConnectAt && Number.isFinite(date.getTime()) ? date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) : ''
@@ -53,13 +53,13 @@ function serverRow(h, host, onConnect, endpoint) {
       title: t('连接到 {0}', host.name) },
       h('span', { className: 'sd-welcome-glyph' }, icon(h, 'server', 21)),
       h('span', { className: 'sd-welcome-identity' },
-        h('bdi', null, host.name),
+        h('bdi', null, mark?.env === 'prod' && h('span', { className:'qh-env', 'data-env':'prod' }, t('生产环境')), host.name),
         h('small', { dir:'ltr', title:endpoint(host) }, endpoint(host))),
       stamp && h('time', { dateTime: date.toISOString(), title: t('上次连接：{0}', stamp) }, date.toLocaleDateString(locale)),
       icon(h, 'next', 15)))
 }
 
-export function Welcome({ h, hosts = [], onNew, onImport, onManager, onConnect, onWorkbench, onSearch, endpoint }) {
+export function Welcome({ h, hosts = [], marks = {}, onNew, onImport, onManager, onConnect, onWorkbench, onSearch, endpoint }) {
   const saved = hosts.filter(host => !host.deletedAt)
   const recent = saved.filter(host => host.lastConnectAt)
     .sort((a, b) => b.lastConnectAt.localeCompare(a.lastConnectAt))
@@ -83,7 +83,7 @@ export function Welcome({ h, hosts = [], onNew, onImport, onManager, onConnect, 
         first ? actions : search,
         h('div', { className: 'sd-welcome-line' },
           first ? search : h('h3', null, recent.length ? t('最近连接') : t('已保存的服务器')), manager),
-        !first && h('ul', null, (recent.length ? recent : saved).slice(0, 3).map(host => serverRow(h, host, onConnect, endpoint))),
+        !first && h('ul', null, (recent.length ? recent : saved).slice(0, 3).map(host => serverRow(h, host, onConnect, endpoint, marks[host.id]))),
         !first && actions,
         first && h('div', { className: 'sd-welcome-hint' }, icon(h, 'lock', 15), t('首次连接时，请核对服务器指纹。')))))
 }

@@ -2,6 +2,11 @@
 /* The tool can be much narrower and shorter than the host window. */
 .sd-root .xd-files.xd-tool { height:100%; min-height:0; padding:0; gap:0; overflow-x:hidden; overflow-y:auto; container:files / inline-size; color:var(--sd-text); }
 .xd-files .xd-files-toolbar { flex:none; padding:12px 14px; gap:10px; }
+.xd-production-badge { flex:none; padding:2px 6px; border:1px solid currentColor; border-radius:5px; color:var(--sd-danger); font-size:11px; font-weight:700; line-height:1.5; white-space:nowrap; }
+.xd-production-notice { margin:0 0 9px; padding:7px 9px; border-inline-start:3px solid var(--sd-danger); border-radius:4px; background:color-mix(in srgb, var(--sd-danger) 9%, var(--sd-panel)); color:var(--sd-danger); font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
+.xd-production-notice > span { display:block; }
+.sd-root .xd-production-check { display:flex; align-items:center; gap:8px; margin:10px 0; color:var(--sd-text); font-weight:600; cursor:pointer; }
+.sd-root .xd-production-check input { flex:none; width:16px; height:16px; accent-color:var(--sd-danger); }
 .xd-files :is(.xd-files-navigation, .xd-file-actions, .xd-files-transfers, .xd-directory-actions, .xd-selection-actions, .xd-selection-info) { display:flex; align-items:center; gap:3px; min-width:0; max-width:100%; }
 .xd-files .xd-files-navigation { flex:1 0 100%; flex-wrap:wrap; }
 .xd-files .xd-file-actions { flex:1 0 100%; gap:6px; }
