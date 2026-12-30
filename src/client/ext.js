@@ -26,6 +26,9 @@ import QUIET from './quiet.css'
 import INSTRUMENTS from './quiet-instruments.css'
 import COMPOSER from './command-bar.css'
 import HISTORY from './command-history.css'
+import COMMAND_LIBRARY from './command-library.css'
+import COMMAND_DRAFT from './command-draft.css'
+import COMMANDS from './commands.css'
 import QUIET_TOOLS from './quiet-tools.css'
 import WELCOME_STYLE from './welcome.css'
 import PALETTE_STYLE from './palette.css'
@@ -54,7 +57,7 @@ window.__ShellDockExt = Object.freeze({
   readDirectoryStream, brandIcon, SETTINGS, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, ENCODINGS, shortcutFor, matchesShortcut, ShortcutPreferences, TerminalPreferences, i18n, Welcome, CommandPalette,
   EditorProgramPicker, Directory, useConnectionBatch, useCatalogBatch, HostActionDialog, AgentOptions, LoginOptions, ImportDialog,
   MonitorPanel, TerminalPanel, ToolsPane, StoragePanel,
-  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE, COMPOSER, HISTORY, TERMINAL_GRID, TERMINAL_PREFERENCES, SHORTCUTS, COMPLETION, MOUSE, DIRECTORY, CONNECTION_BATCH, CATALOG_BATCH, FILE_VIEW, FILE_PLACES, FILE_SCAN, FILE_OPERATIONS].join('\n'),
+  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE, COMPOSER, HISTORY, TERMINAL_GRID, TERMINAL_PREFERENCES, SHORTCUTS, COMPLETION, MOUSE, DIRECTORY, CONNECTION_BATCH, CATALOG_BATCH, FILE_VIEW, FILE_PLACES, FILE_SCAN, FILE_OPERATIONS, COMMAND_LIBRARY, COMMAND_DRAFT, COMMANDS].join('\n'),
   selectedRemotePath, disposeFilePane, invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
   formatBytes: Tools.formatBytes, formatRate: Tools.formatRate, normalizeTransfer: Tools.normalizeTransfer,
   joinRemote: Tools.joinRemote, parentRemote: Tools.parentRemote, arrayBufferToBase64: Tools.arrayBufferToBase64,

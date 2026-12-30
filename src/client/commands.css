@@ -1,0 +1,7 @@
+.sd-root .xd-tool.xd-commands { padding:4px; gap:6px; min-height:0; flex:1; overflow:auto; }
+.sd-root .xd-commands-wrap > .xd-commands { flex:1 1 auto; min-height:185px; }
+.sd-root .xd-commands .xd-result { min-height:52px; max-height:34%; overflow:auto; flex:0 1 auto; }
+.sd-root .xd-commands .xd-result-head code { white-space:pre; max-width:60%; overflow:hidden; text-overflow:ellipsis; }
+.sd-root .xd-command-params .sd-field { display:grid; gap:4px; margin:8px 0; overflow-wrap:anywhere; }
+.sd-root .xd-command-params .sd-input { width:100%; min-width:0; }
+.sd-root .xd-commands .sd-banner { overflow-wrap:anywhere; flex:none; }

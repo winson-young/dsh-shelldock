@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ToolsPane } from '../src/client/tools.js'
+import { CommandActions } from '../src/client/tools.js'
+import { CommandLibrary } from '../src/client/command-library.js'
+import { DEFAULT_COMMANDS } from '../src/client/command-store.js'
 
 const first = { sessionId: 'a', paneId: 'primary', terminalId: 'p1', label: 'API', detail: '测试 · dev@api.test · 分屏 1' }
 const second = { sessionId: 'b', paneId: 'other', terminalId: 'p2', label: 'API', detail: '生产 · ops@api.test · 分屏 2' }
@@ -28,8 +30,9 @@ function commands() {
       if (type === 'input' && props.type === 'checkbox' && !props['data-command-return']) (controls.checks ??= []).push(props)
       return { type, props, children }
     }
-    ToolsPane({
-      h, R, tool: { id: 'commands' }, activeSession: { status: 'connected', sessionId: first.sessionId, execEnabled: true },
+    CommandActions({
+      h, R, sessionId:first.sessionId,
+      render:controls => h(CommandLibrary, { h, R, ...controls, library:{ revision:1, groups:[], commands:DEFAULT_COMMANDS } }),
       commandTargets, paneCount: 2, paneKey: first.paneId, terminalId: first.terminalId,
       onRunAll: async (_command, targets) => { calls.push(targets); return { results: [] } },
       api: async (_route, { body }) => { calls.push(body); return {} }, ...overrides,

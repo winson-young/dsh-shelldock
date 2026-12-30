@@ -828,7 +828,8 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       return send(res, 200, { ok: true, session }), true
     }
     if (route === '/commands/run') {
-      const body = await readJson(req, MAX_COMMAND + 1024)
+      // The command limit is in UTF-16 units, not in escaped JSON bytes.
+      const body = await readJson(req, MAX_COMMAND * 6 + 1024)
       if (typeof body.command !== 'string' || !body.command.trim()) throw fail(400, 'INVALID_COMMAND', '命令不能为空')
       const client = requireExecClient(connections, body.sessionId)
       if (body.command.length > MAX_COMMAND) throw fail(400, 'INVALID_COMMAND', '命令超过 16 KiB 上限')

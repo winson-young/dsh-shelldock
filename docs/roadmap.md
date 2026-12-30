@@ -1,6 +1,6 @@
 # ShellDock 产品路线 · Stage 07–15
 
-**2026-12-29 规划基线 · 2026-12-30 更新至 09.4。** ShellDock 是 DSH 内的 SSH 工作台。先让用户能在正确的服务器上找到问题、修改文件、验证结果，再让用户自主选择把哪些上下文交给 AI。
+**2026-12-29 规划基线 · 2026-12-30 更新至 09.5。** ShellDock 是 DSH 内的 SSH 工作台。先让用户能在正确的服务器上找到问题、修改文件、验证结果，再让用户自主选择把哪些上下文交给 AI。
 
 [开发旅程](shelldock-journey.html) · [当前交付状态](implementation.md) · [Stage 07 分批计划](stage07-plan.md) · [Stage 08 交付对照](stage08-status.md) · [Stage 09 分批计划](#stage09-plan) · [发布门槛](release-gates.md) · [原始验收清单](requirements/acceptance.md)
 
@@ -86,7 +86,7 @@
 | [09.2 · 终端与文件双向联动](implementation.md#file-link) | 目录跟随开关、反向进入、拖入路径、选区反查、最近目录与收藏 | 已实现，隔离验证 |
 | [09.3 · 文件管理增强](implementation.md#file-operations) | 名称与路径搜索、隐藏项、目录大小、批量改名、链接、权限、移动和合并 | 已实现，隔离验证 |
 | [09.4 · 外部编辑安全增强](implementation.md#editor-safety) | 复核普通文件、2 MiB 上限、全文 UTF-8 与 NUL；格式改写暂停回传，冲突和格式同时提示 | 已实现，隔离验证 |
-| 09.5 · 快捷命令与草稿 | 分组、搜索、收藏、参数模板、多行草稿、选区转存 | 计划 |
+| [09.5 · 快捷命令与草稿](implementation.md#command-workspace) | 分组与排序、搜索、收藏、参数模板、共享多行草稿、整行发送与选区转存 | 已实现，隔离验证 |
 | 09.6 · 多目标发送与性能验收 | 目标预览、勾选、防重发，弱网与大小文件传输实测 | 计划 |
 
 | 原始编号 | 决策 | 当前范围 |
@@ -94,7 +94,7 @@
 | [FILE-03](requirements/acceptance.md#file-03)、[FILE-05](requirements/acceptance.md#file-05)、[FILE-07](requirements/acceptance.md#file-07)、[FILE-11](requirements/acceptance.md#file-11) | 完善文件操作 | 目录跟随可关闭，路径可反向填回终端；完善链接、权限、移动、合并与部分失败提示。 |
 | [LINK-08](requirements/acceptance.md#link-08) | 调整外部编辑边界 | 以本页 2 MiB 和全文检查为准。BOM、换行格式或尾换行改变必须逐次确认，不提供自动接受或二进制、大文件的编辑回传。 |
 | [FILE-15](requirements/acceptance.md#file-15)、[FILE-19](requirements/acceptance.md#file-19) | 按结果验收 | 复用流式队列和进度入口，以真实弱网、小文件和大文件测试优化并发，不强制目录内 64 并发或重复弹窗。 |
-| [CMD-01](requirements/acceptance.md#cmd-01)、[CMD-02](requirements/acceptance.md#cmd-02)、[CMD-05](requirements/acceptance.md#cmd-05) | 暂存能力提前 | 分组、搜索、收藏、参数模板、多行命令草稿及选中转存。命令草稿不承担远端文件编辑。 |
+| [CMD-01](requirements/acceptance.md#cmd-01)、[CMD-02](requirements/acceptance.md#cmd-02)、[CMD-05](requirements/acceptance.md#cmd-05) | 09.5 按修订范围实现 | 分组、搜索、收藏、参数模板、多行命令草稿及选中转存。命令草稿不承担远端文件编辑。 |
 | [CMD-03](requirements/acceptance.md#cmd-03)、[CMD-04](requirements/acceptance.md#cmd-04) | 完善发送目标 | 默认当前焦点分屏；多目标预览、勾选、确认，每会话最多一份，不常驻广播，目标变化重新确认。 |
 | [FILE-10](requirements/acceptance.md#file-10)、[FILE-16](requirements/acceptance.md#file-16)、[FILE-17](requirements/acceptance.md#file-17) | 暂缓 | 按实际需求再评估菜单定制、剪贴板文件缓存、打包传输。 |
 | [FILE-09](requirements/acceptance.md#file-09) | 不做 | 保留普通删除确认和失败反馈，不引入快速 rm 删除。 |
@@ -105,6 +105,8 @@
 **验收场景**：同一文件先查看再编辑：查看无监听、无回传；外部保存后如远端已改，必须先展示冲突。09.1 已覆盖日志搜索、文本与图片只读预览，09.2 已覆盖路径收藏。09.3 已覆盖批量改名预检、权限回读、目录合并与部分失败保留。
 
 **09.4 验证**：已在隔离环境对同一文件先查看再编辑，检查格式变更、取消及非原子替换需另行确认；另用自动化覆盖远端并发修改、令牌失效及备份。未回填原始 LINK-08 的三条 AC。
+
+**09.5 验证**：隔离回环核对模板只填不发、整行选区、末行不回车、共享草稿恢复和普通命令登录。原分屏输入框仍独立，草稿仅向已核对的焦点终端发送。多目标发送完善与传输性能实测留在 09.6。
 
 ## Stage 10 · 服务器可观测与故障排查
 

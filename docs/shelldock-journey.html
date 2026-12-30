@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#061118">
-<meta name="description" content="ShellDock 远港 · 2026-12-30。09.4 外部编辑遇到 BOM、换行格式或尾换行变化先暂停回传。09.3 支持递归搜索、权限调整、批量改名和移动合并预览。09.2 支持终端目录跟随、选区反查与路径草稿。09.1 已实现文件只读查看、日志查找、JSON 与图片预览。07.5 终端质量回放 19/19。08.1–08.6 已实现临时直连、目录与生产提醒、批量管理、复制与回收站、SSH Agent 和配置导入，支持 Xshell、FinalShell、OpenSSH 与文本表格。15 站共 139 项原始需求、421 条验收标准；隔离验证不等于桌面签收。">
+<meta name="description" content="ShellDock 远港 · 2026-12-30。09.5 支持快捷命令分组收藏、参数模板和共享草稿，终端选区只转存不执行。09.4 外部编辑遇到 BOM、换行格式或尾换行变化先暂停回传。09.3 支持递归搜索、权限调整、批量改名和移动合并预览。09.2 支持终端目录跟随、选区反查与路径草稿。09.1 已实现文件只读查看、日志查找、JSON 与图片预览。07.5 终端质量回放 19/19。08.1–08.6 已实现临时直连、目录与生产提醒、批量管理、复制与回收站、SSH Agent 和配置导入，支持 Xshell、FinalShell、OpenSSH 与文本表格。15 站共 139 项原始需求、421 条验收标准；隔离验证不等于桌面签收。">
 <title>ShellDock 开发旅程 · 15 站航线与交付状态（2026-12-30）</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%2363ead0%22%2F%3E%3Cpath%20d%3D%22M20%207.5v6%22%20stroke%3D%22%2305262d%22%20stroke-width%3D%222.1%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M22%2011.2L30.2%2024.5H22V11.2ZM18%2014.8V24.5H11.4L18%2014.8Z%22%20fill%3D%22%2305262d%22%2F%3E%3Cpath%20d%3D%22M9.4%2027.2h21.2l-2.8%204.6H13.1l-3.7-4.6Z%22%20fill%3D%22%2305262d%22%2F%3E%3C%2Fsvg%3E">
 <style>
@@ -1093,12 +1093,12 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
   <section class="hero" aria-labelledby="heroTitle">
     <div class="hero-copy">
       <p class="hero-kicker"><span>QUIET HARBOR 2.0</span><span class="sep"></span><span class="cn">远港 · 产品路线</span></p>
-      <h1 id="heroTitle">编辑器改了换行，<br>回传前<span class="hl">先确认。</span></h1>
-      <p class="hero-lead"><strong>09.4 · 外部编辑安全增强。</strong>哪怕只改了一行，编辑器也可能重写整个文件的换行符。先看格式和内容差异，再决定是否覆盖远端。</p>
-      <div class="journey-links"><a href="#stage-09">演示格式确认 ↓</a><a href="#stage-08">导入与连接 ↓</a><a href="#delivery">交付明细 ↓</a></div>
+      <h1 id="heroTitle">选中两行，<br>只发<span class="hl">这两行。</span></h1>
+      <p class="hero-lead"><strong>09.5 · 快捷命令与共享草稿。</strong>把常用命令分组收藏，填好参数再看完整命令。选中半行也按整行预览，确认目标后才发送。</p>
+      <div class="journey-links"><a href="#stage-09">演示整行发送 ↓</a><a href="#stage-08">导入与连接 ↓</a><a href="#delivery">交付明细 ↓</a></div>
     </div>
     <aside class="baseline-card" aria-label="当前交付与验收基线">
-      <div class="baseline-head"><span class="eyebrow">DELIVERY / 交付与验收</span><span class="live-chip">已更新至 09.4</span></div>
+      <div class="baseline-head"><span class="eyebrow">DELIVERY / 交付与验收</span><span class="live-chip">已更新至 09.5</span></div>
       <div class="baseline-main">
         <div class="ring-wrap">
           <div class="ring" aria-hidden="true"><div class="ring-inner"><b>81</b><small>/ 81 AC</small></div></div>
@@ -1111,7 +1111,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
       </div>
       <div class="baseline-stats">
         <div><strong>139</strong><span>项功能需求 · 421 条 AC</span></div>
-        <div><strong>871</strong><span>项 Node 测试通过 · 共 873 项，0 失败，2 项跳过</span></div>
+        <div><strong>920</strong><span>项 Node 测试通过 · 共 922 项，0 失败，2 项跳过</span></div>
         <div><strong>0 / 421</strong><span>真实 desktop 全量成品签收</span></div>
       </div>
     </aside>
@@ -1181,7 +1181,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     </div>
   </section>
 
-  <!-- STATUS-DATA — 2026-12-30 · 07.5 回放、08.1–08.6 与 09.1–09.4 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
+  <!-- STATUS-DATA — 2026-12-30 · 07.5 回放、08.1–08.6 与 09.1–09.5 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
   <section class="snapshot" id="delivery" aria-labelledby="snapshotTitle">
     <div class="snapshot-head">
       <h2 id="snapshotTitle">交付状态一览<small>DELIVERY SNAPSHOT · 源码侧与验收侧分开看</small></h2>
@@ -1189,10 +1189,12 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     </div>
     <div class="snap-grid">
       <article class="snap-card progress" aria-labelledby="snapView">
-        <div class="snap-top"><span class="snap-stage">STAGE 09 · 文件与命令生产力</span><span class="snap-badge">09.4 · 外部编辑安全增强</span></div>
-        <h3 id="snapView">查看不回传，编辑先核对</h3>
+        <div class="snap-top"><span class="snap-stage">STAGE 09 · 文件与命令生产力</span><span class="snap-badge">09.5 · 快捷命令与共享草稿</span></div>
+        <h3 id="snapView">先把命令整理好，再核对发送范围</h3>
         <div class="snap-num"><b>22</b><span>项原始需求 · 67 条 AC，查看是新增体验</span></div>
         <ul>
+          <li><strong>命令库：</strong>分组、收藏与搜索可以叠加。参数按字面量填入；模板不参与自动登录。删除分组不删命令。</li>
+          <li><strong>草稿：</strong>可转存终端选区，按相交整行发送或存为命令。关闭末行回车时，前面的行仍会执行。<a href="implementation.md#command-workspace">新增专项 49/49</a>。</li>
           <li><strong>编辑：</strong>仅支持不超过 2 MiB、全文无 NUL 的有效 UTF-8 普通文件。BOM、换行格式或尾换行改变先暂停；确认后按原始字节回传。<a href="implementation.md#editor-safety">专项 38/38</a>。</li>
           <li><strong>查找：</strong>按名称或路径递归搜索，点结果定位。可隐藏点文件；统计包含隐藏项，不跟随链接。</li>
           <li><strong>整理：</strong>权限修改保留特殊位。批量改名与移动先预览，目录合并保留目标独有项。<a href="implementation.md#file-operations">专项 53/53</a>，生产标记回环验证。</li>
@@ -1202,7 +1204,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
           <li><strong>文本：</strong>UTF-8 日志按 64 KiB 分段，支持直达末段和段内搜索。单段 JSON 可格式化并切回原文。Markdown 只显示文本。</li>
           <li><strong>图片：</strong>PNG、JPEG、WebP 可切换适应窗口和原始尺寸，上限 4 MiB、1600 万像素。</li>
           <li><strong>09.1 验证：</strong><a href="implementation.md#file-view">专项 23/23</a>。浏览器回环 8 次只读打开，8 次关闭，无远端写入或编辑请求。桌面待验。</li>
-          <li><strong>后续：</strong><a href="roadmap.md#stage09-plan">09.5–09.6 分批计划</a>覆盖快捷命令与草稿、多目标发送和传输性能验收。</li>
+          <li><strong>后续：</strong><a href="roadmap.md#stage09-plan">09.6</a> 完善多目标发送，实测弱网与大小文件传输。</li>
         </ul>
       </article>
       <article class="snap-card progress" aria-labelledby="snapHosts">
@@ -1328,7 +1330,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
         </ul>
       </article>
     </div>
-    <p class="snap-source">状态来源：<a href="implementation.md#editor-safety">09.4 外部编辑安全增强</a> · <a href="implementation.md#file-operations">09.3 文件管理增强</a> · <a href="implementation.md#file-link">09.2 终端与文件联动</a> · <a href="implementation.md#file-view">09.1 只读查看</a> · <a href="stage08-status.md">Stage 08 交付对照</a> · <a href="stage06-status.md">Stage 06 当前状态</a> · <a href="stage07-plan.md">Stage 07 分批计划</a> · <a href="stage01-status.md">Stage 01</a> · <a href="stage02-status.md">Stage 02</a> · <a href="stage03-status.md">Stage 03</a> · <a href="stage04-status.md">Stage 04</a> · <a href="stage04-plan.md">第四站范围修订</a> · <a href="stage04.7-acceptance.md">EXT-01 验收</a> · <a href="stage05-status.md">Stage 05 / LINK-01R</a> · <a href="stage05-link02-acceptance.md">LINK-02</a> · <a href="stage05-link03-acceptance.md">LINK-03</a> · <a href="stage05-link04-acceptance.md">LINK-04</a> · <a href="stage05-link05-acceptance.md">LINK-05</a> · <a href="stage05-link06-acceptance.md">LINK-06</a> · <a href="stage05-link07-acceptance.md">LINK-07</a>。
+    <p class="snap-source">状态来源：<a href="implementation.md#command-workspace">09.5 快捷命令与草稿</a> · <a href="implementation.md#editor-safety">09.4 外部编辑安全增强</a> · <a href="implementation.md#file-operations">09.3 文件管理增强</a> · <a href="implementation.md#file-link">09.2 终端与文件联动</a> · <a href="implementation.md#file-view">09.1 只读查看</a> · <a href="stage08-status.md">Stage 08 交付对照</a> · <a href="stage06-status.md">Stage 06 当前状态</a> · <a href="stage07-plan.md">Stage 07 分批计划</a> · <a href="stage01-status.md">Stage 01</a> · <a href="stage02-status.md">Stage 02</a> · <a href="stage03-status.md">Stage 03</a> · <a href="stage04-status.md">Stage 04</a> · <a href="stage04-plan.md">第四站范围修订</a> · <a href="stage04.7-acceptance.md">EXT-01 验收</a> · <a href="stage05-status.md">Stage 05 / LINK-01R</a> · <a href="stage05-link02-acceptance.md">LINK-02</a> · <a href="stage05-link03-acceptance.md">LINK-03</a> · <a href="stage05-link04-acceptance.md">LINK-04</a> · <a href="stage05-link05-acceptance.md">LINK-05</a> · <a href="stage05-link06-acceptance.md">LINK-06</a> · <a href="stage05-link07-acceptance.md">LINK-07</a>。
       <br>2026-12-30 静态快照。<a href="requirements/catalog.json">原始需求目录</a>仍为 139 项 / 421 条 AC。前三站原始 82 条，按约定排除 SET-05/3 后完成 81/81。EXT-01 与 LINK-01R 各自单列，均不回填原始验收。
       <br>证据：<a href="product-acceptance-2026-12-24.md#desktop-check">用户补验与历轮记录</a> · <a href="evidence/restore-drill/report.md">历史恢复演练与风险</a>。</p>
   </section>
@@ -1810,19 +1812,19 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
 <template id="tpl-09">
   <div class="demo" data-step="0">
     <div class="mock-app">
-      <header><span class="app-icon">&gt;_</span><b>外部编辑 · /srv/api</b><small>api-01 / 测试</small></header>
+      <header><span class="app-icon">&gt;_</span><b>命令编辑器 · 共享草稿</b><small>api-01 / 测试</small></header>
       <div class="mock-main">
-        <div class="mock-row" data-focus="0"><b class="code">/srv/api/app.conf</b><small>外部编辑器已保存</small><strong>格式变化待确认</strong></div>
+        <div class="mock-row" data-focus="0"><b class="code">排查 · ★ 查日志</b><small>关键词：timeout</small><strong>仅填入草稿</strong></div>
         <div class="duo">
-          <div class="pane" data-focus="1"><h4>上次同步 <small>远端未变</small></h4><pre>UTF-8 BOM　无<br>换行符　LF<br>尾换行　无</pre><span class="chip">尚未写入远端</span></div>
-          <div class="pane" data-focus="2"><h4>本地已保存 <small>格式变化</small></h4><pre>UTF-8 BOM　有<br>换行符　CRLF<br>尾换行　有</pre><span class="chip">仅确认这次保存</span></div>
+          <div class="pane" data-focus="1"><h4>共享草稿 <small>选中前两行</small></h4><pre>1　pwd<br>2　grep -n 'timeout' api.log<br>3　df -h</pre><span class="chip">第三行保留</span></div>
+          <div class="pane" data-focus="2"><h4>发送预览 <small>api-01 · 分屏 1</small></h4><pre>pwd<br>grep -n 'timeout' api.log</pre><span class="chip">等待确认 · 2 行</span></div>
         </div>
-        <p class="hint">取消不改任一端。确认覆盖前会核对双方版本并备份远端原件，不会自动转换编码。</p>
+        <p class="hint">选区停在第三行行首，不包含第三行。取消不执行，也不删除草稿。</p>
       </div>
       <div class="app-status">
-        <b class="tone" data-show="0">已暂停自动回传</b>
-        <b class="tone" data-show="1">比较内容与格式 · Esc 取消</b>
-        <b class="tone" data-show="2">另行确认后才回传</b>
+        <b class="tone" data-show="0">模板参数填好后再看全文</b>
+        <b class="tone" data-show="1">选区自动扩展到完整行</b>
+        <b class="tone" data-show="2">核对目标和回车选项后再发送</b>
         <span>静态示例</span>
       </div>
     </div>
@@ -2962,19 +2964,19 @@ window.STAGES = [
   },
   {
     "short": "文件与命令生产力",
-    "headline": "只改了一行，为什么整个文件都变了？",
-    "problem": "编辑器保存时可能添加 UTF-8 BOM、把 LF 统一改成 CRLF，或补上文件末尾的换行。",
-    "after": "先暂停自动回传，显示格式与内容差异。确认保留本地格式后，按原始字节写入。",
+    "headline": "只想发两行，选区要对得多准？",
+    "problem": "临时排查时，终端里有一段输出，命令库里有常用模板，草稿中还有下一步才用的命令。",
+    "after": "把终端选区追加到草稿，或填入模板参数。发送时取选区相交的整行，不带上下一行。",
     "gains": [
-      "只读查看不监听保存；编辑另行核验类型、大小及全文编码。",
-      "远端同时被修改时，格式提示不取代冲突警告。",
-      "确认仅针对核对过的两个版本；任一端变化都需重新比较。"
+      "按分组和收藏筛选，名称与正文一起搜。",
+      "草稿在本机共享，切换会话不清空；也可按选区存为命令。",
+      "确认前显示目标和完整命令，取消不发送；只有最后一行可不回车。"
     ],
-    "caption": "示例：本地保存同时改变 BOM、换行符和尾换行；远端原件尚未替换。",
+    "caption": "示例：用参数模板准备日志搜索，框选到第三行行首时只预览前两行。",
     "steps": [
-      "本地保存",
-      "比较格式",
-      "核对本次"
+      "填写参数",
+      "选择整行",
+      "确认目标"
     ],
     "ids": [
       "FILE-03",
@@ -3079,14 +3081,14 @@ window.STAGES = [
         "title": "快捷命令分组按钮、搜索与溢出显示",
         "pri": "M2",
         "ac": 3,
-        "state": "规划 / 复核"
+        "state": "调整已实现 / 桌面待验"
       },
       {
         "id": "CMD-02",
         "title": "命令与分组的增删改、复制及拖放",
         "pri": "M2",
         "ac": 3,
-        "state": "规划 / 复核"
+        "state": "调整已实现 / 桌面待验"
       },
       {
         "id": "CMD-03",
@@ -3107,7 +3109,7 @@ window.STAGES = [
         "title": "命令编辑器：选择整行发送、暂存与存为命令",
         "pri": "M3",
         "ac": 3,
-        "state": "规划 / 复核"
+        "state": "调整已实现 / 桌面待验"
       },
       {
         "id": "LINK-08",
@@ -3162,9 +3164,9 @@ window.STAGES = [
     "itemCount": 22,
     "acCount": 67,
     "status": "progress",
-    "statusLabel": "09.4 · 外部编辑安全增强",
+    "statusLabel": "09.5 · 快捷命令与共享草稿",
     "statusShort": "分批交付",
-    "statusText": "09.1–09.4 已通过隔离验证。命令草稿、多目标发送与传输性能验收，以及真实桌面验收待完成。",
+    "statusText": "09.1–09.5 已通过隔离验证。多目标发送完善、传输性能实测与真实桌面验收待完成。",
     "afterLabel": "当前体验",
     "reqNote": "内置编辑与快速删除取消。只读查看为新增体验，不抵扣原始验收。下列为重新归组的原始编号、优先级与条数，含调整或暂缓项，不代表本阶段承诺或签收。",
     "nav": "文件命令"

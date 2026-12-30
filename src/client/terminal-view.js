@@ -117,15 +117,23 @@ export function terminalChannel(cache, sessionId, create) {
 // *after* earlier requests or clipboard reads finish, not just at keydown.
 export function terminalWriter(api, terminalId, isCurrent, onError) {
   let pending = Promise.resolve();
-  return (data, guard = () => true, rawMouse = false) => {
+  const write = (data, guard = () => true, rawMouse = false, verify = null) => {
     if (!data || !isCurrent() || !guard()) return Promise.resolve(false);
+    write.sequence++;
     pending = pending.then(async () => {
       if (!isCurrent() || !guard()) return false;
+      if (verify) {
+        // A lost command-library read must not poison later keyboard writes.
+        try { if (!await verify() || !isCurrent() || !guard()) return false; }
+        catch { return false; }
+      }
       try { await api('/terminal/input', { method: 'POST', body: { terminalId, data, ...(rawMouse ? { rawMouse: true } : {}) } }); return true; }
       catch (err) { if (isCurrent()) onError(err); return false; }
     });
     return pending;
   };
+  write.sequence = 0;
+  return write;
 }
 
 export function applyTerminalOutput(cache, channel, output) {
@@ -213,7 +221,7 @@ function terminalMessage(error) {
   }
 }
 
-export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, paneNumber = 1, focused = true, environment = '', environmentKey = '', onSplit, onShellExit, onCwd, onLocatePath, followCwd = true, screenCache, paneId = 'primary', commandIdSuffix = '', onTerminalReady, onInputReady }) {
+export function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, paneNumber = 1, focused = true, environment = '', environmentKey = '', onSplit, onShellExit, onCwd, onLocatePath, onSaveSelection, followCwd = true, screenCache, paneId = 'primary', commandIdSuffix = '', onTerminalReady, onInputReady }) {
   const sessionId = activeSession?.sessionId;
   const connected = Boolean(sessionId && activeSession.status === 'connected');
   const local = R.useRef({});
@@ -366,7 +374,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         const startLogin = () => {
           if (!channel.shellReady || !writer.current || exited || !current()) return;
           const send = writer.current;
-          void runLoginOnce({ state:activeSession.loginState || (channel.loginState ||= {}), sessionId, paneId,
+          void runLoginOnce({ api, state:activeSession.loginState || (channel.loginState ||= {}), sessionId, paneId,
             loginPaneId:activeSession.loginPaneId || 'primary', commandId:activeSession.loginCommandId, write:send,
             isCurrent:() => current() && writer.current === send && source.readyState === EventSource.OPEN, notify });
         };
@@ -623,7 +631,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const locateSelection = text => { if (text && onLocatePath) onLocatePath(text); };
   const mouse = useTerminalMouse({ h, R, cache, settings: { ...settings, ...cache.channel?.inputSettings },
     screenRef, gridRef, probeRef, writer, paint, sendInput, copySelection, pasteClipboard, selectedText,
-    focusInput, active, hasScreen, notify, openFind, onLocatePath });
+    focusInput, active, hasScreen, notify, openFind, onLocatePath, onSaveSelection });
   const sessionStatus = activeSession?.status;
   const commandId = 'sd-command-input' + (secondary ? '-secondary' : '') + (commandIdSuffix ? '-' + commandIdSuffix : '');
   const name = activeSession?.customName || activeSession?.title || activeSession?.address || t('远端主机');
@@ -693,7 +701,10 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         h('div', { className: 'xd-term-placeholder', style: sessionStatus === 'connecting' ? { font: 'inherit', color: 'inherit' } : undefined },
           h('div', { className: 'xd-term-title' }, activeSession.title), !retry && message)),
     mouse.menu,
-    selection && onLocatePath && h('button', { type: 'button', className: 'sd-btn', style: { position: 'absolute', right: 8, top: 8, zIndex: 4 }, onMouseDown: event => event.preventDefault(), onClick: () => locateSelection(selection) }, t('在文件中定位')),
+    selection && (onLocatePath || onSaveSelection) && h('div', { style: { position:'absolute', right:8, top:8, zIndex:4, display:'flex', flexWrap:'wrap', maxWidth:'95%', gap:4 },
+      onMouseDown:event => event.preventDefault() },
+      onLocatePath && h('button', { type:'button', className:'sd-btn', onClick:() => locateSelection(selection) }, t('在文件中定位')),
+      onSaveSelection && h('button', { type:'button', className:'sd-btn', title:t('追加到本机共享草稿，不发送。请勿转存凭据。'), onClick:() => onSaveSelection(selection) }, t('转存到命令草稿'))),
     message && (hasScreen || retry || openFailed) ? h('div', { className: 'xd-term-status', role: 'status' },
       h('span', null, message),
       retry && onReconnect && (activeSession.hostId || activeSession.quickTarget) ? h('button', { type: 'button', className: 'sd-btn', onClick: () => onReconnect(activeSession) }, t("重新连接")) : null,

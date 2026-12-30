@@ -2335,6 +2335,138 @@
     "\u540C\u6B65\u5BC6\u6587\u4FE1\u5C01": "Encrypted sync envelope"
   };
 
+  // src/client/en-command-library.js
+  var enCommandLibrary = {
+    "\u672A\u547D\u540D\u547D\u4EE4": "Untitled command",
+    "{0} \u884C": "{0} lines",
+    "\u547D\u4EE4\u540D\u79F0\u987B\u4E3A\u4E00\u884C\uFF0C\u6700\u591A 120 \u4E2A\u5B57\u7B26\u3002": "Command names must be a single line of up to 120 characters.",
+    "\u8BF7\u8F93\u5165\u975E\u7A7A\u547D\u4EE4\uFF0C\u6700\u591A 16384 \u4E2A\u5B57\u7B26\uFF0C\u4E0D\u80FD\u5305\u542B\u7A7A\u5B57\u7B26\u3002": "Enter a nonempty command of up to 16384 characters without null characters.",
+    "\u6240\u9009\u5206\u7EC4\u5DF2\u4E0D\u5B58\u5728\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002": "This group no longer exists. Select another group.",
+    "\u6A21\u677F\u81F3\u5C11\u9700\u8981\u4E00\u4E2A {{name}} \u53C2\u6570\u3002": "A template needs at least one {{name}} parameter.",
+    "\u547D\u4EE4\u5DF2\u4E0D\u5B58\u5728\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002": "This command no longer exists. Refresh and try again.",
+    "\u6700\u591A\u4FDD\u5B58 500 \u6761\u547D\u4EE4\u3002": "You can save up to 500 commands.",
+    "\uFF08\u526F\u672C\uFF09": " (copy)",
+    "\u5206\u7EC4\u540D\u79F0\u5FC5\u586B\uFF0C\u987B\u4E3A\u4E00\u884C\u4E14\u6700\u591A 60 \u4E2A\u5B57\u7B26\u3002": "Enter a single-line group name of up to 60 characters.",
+    "\u5DF2\u6709\u540C\u540D\u5206\u7EC4\u3002": "A group with this name already exists.",
+    "\u6700\u591A\u4FDD\u5B58 100 \u4E2A\u5206\u7EC4\u3002": "You can save up to 100 groups.",
+    "\u547D\u4EE4\u5E93\u64CD\u4F5C\u65E0\u6548\u3002": "Invalid command library operation.",
+    "\u547D\u4EE4\u5E93\u5DF2\u5728\u5176\u4ED6\u4F4D\u7F6E\u66F4\u65B0\uFF0C\u8BF7\u53D6\u6D88\u5E76\u91CD\u65B0\u6253\u5F00\u540E\u518D\u4FDD\u5B58\u3002": "The library changed elsewhere. Cancel and reopen before saving.",
+    "\u4FDD\u5B58\u547D\u4EE4\u5E93\u5931\u8D25\u3002": "Failed to save the command library.",
+    "\u5206\u7EC4\u540D\u79F0": "Group name",
+    "\u4FDD\u5B58": "Save",
+    "\u53D6\u6D88": "Cancel",
+    "\u672A\u5206\u7EC4": "Ungrouped",
+    "\u7F16\u8F91\u547D\u4EE4": "Edit command",
+    "\u65B0\u5EFA\u547D\u4EE4": "New command",
+    "\u79FB\u5230\u5206\u7EC4": "Move to group",
+    "\u5220\u9664\u5206\u7EC4": "Delete group",
+    "\u5220\u9664\u5FEB\u6377\u547D\u4EE4": "Delete command",
+    "\u5FEB\u6377\u547D\u4EE4\u5E93": "Command library",
+    "\u547D\u4EE4\u5206\u7EC4": "Command groups",
+    "\u5168\u90E8": "All",
+    "\u5206\u7EC4\u83DC\u5355 {0}": "Group menu: {0}",
+    "\u79FB\u5230\u672B\u5C3E": "Move to end",
+    "\u65B0\u5EFA\u5206\u7EC4": "New group",
+    "\u641C\u7D22\u547D\u4EE4\u540D\u79F0\u6216\u5185\u5BB9": "Search command names or content",
+    "\u6536\u85CF": "Favorites",
+    "\u5FEB\u6377\u547D\u4EE4": "Quick commands",
+    "\u8FD0\u884C {0}": "Run {0}",
+    "\u7F16\u8F91\u547D\u4EE4\u53EF\u67E5\u770B\u5168\u90E8\u5185\u5BB9\u3002": "Edit this command to view all content.",
+    "\u6A21\u677F": "Template",
+    "\u53D6\u6D88\u6536\u85CF {0}": "Unfavorite {0}",
+    "\u6536\u85CF {0}": "Favorite {0}",
+    "\u4EC5\u586B\u5165": "Insert only",
+    "\u4EC5\u5355\u884C\u547D\u4EE4\u53EF\u653E\u5165\u8F93\u5165\u6846\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u53D1\u9001": "Only single-line commands can be inserted; nothing is sent automatically",
+    "\u8FD0\u884C": "Run",
+    "\u5168\u90E8\u4F1A\u8BDD": "All sessions",
+    "\u547D\u4EE4\u83DC\u5355 {0}": "Command menu: {0}",
+    "\u6CA1\u6709\u5339\u914D\u7684\u547D\u4EE4\u3002": "No matching commands.",
+    "\u6B64\u5904\u6682\u65E0\u547D\u4EE4\uFF0C\u53EF\u70B9\u51FB\u201C\u65B0\u5EFA\u547D\u4EE4\u201D\u3002": "No commands here. Select New command to add one.",
+    "\u6B63\u5728\u4FDD\u5B58\u2026": "Saving\u2026",
+    "\u53F3\u952E\u6216\u83DC\u5355\u53EF\u7F16\u8F91\uFF1BAlt+\u2191/\u2193 \u8C03\u6574\u987A\u5E8F\uFF0CF2 \u7F16\u8F91\uFF0CDelete \u5220\u9664\u3002": "Right-click or open the menu to edit. Alt+\u2191/\u2193 reorders; F2 edits; Delete removes.",
+    "\u547D\u4EE4\u5E93\u83DC\u5355": "Command library menu",
+    "\u653E\u5165\u547D\u4EE4\u8F93\u5165\u6846\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u53D1\u9001": "Insert into the command input without sending",
+    "\u653E\u5165\u547D\u4EE4\u7F16\u8F91\u5668": "Open in command editor",
+    "\u590D\u5236\u547D\u4EE4": "Duplicate command",
+    "\u4E0A\u79FB": "Move up",
+    "\u4E0B\u79FB": "Move down",
+    "\u91CD\u547D\u540D\u5206\u7EC4": "Rename group",
+    "\u5FEB\u6377\u547D\u4EE4\u540D\u79F0": "Command name",
+    "\u7559\u7A7A\u65F6\u663E\u793A\u9996\u4E2A\u975E\u7A7A\u884C": "Leave blank to show the first nonempty line",
+    "\u5FEB\u6377\u547D\u4EE4\u5185\u5BB9": "Command content",
+    "\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF08\u5173\u95ED\u65F6\u672B\u884C\u4E0D\u6267\u884C\uFF09": "Press Return after each line (off leaves the final line unexecuted)",
+    "\u542F\u7528\u53C2\u6570\u6A21\u677F": "Enable parameter template",
+    "\u4EC5\u542F\u7528\u6A21\u677F\u65F6\u8BC6\u522B\u72EC\u7ACB\u53C2\u6570\uFF0C\u4F8B\u5982 grep {{\u5173\u952E\u8BCD}} {{\u6587\u4EF6}}\uFF1B\u586B\u5199\u7684\u503C\u81EA\u52A8\u6309 POSIX \u5355\u5F15\u53F7\u5904\u7406\u3002\u547D\u4EE4\u4FDD\u5B58\u5728\u672C\u673A\uFF0C\u8BF7\u52FF\u586B\u5199\u51ED\u636E\u3002": "Templates recognize standalone parameters, such as grep {{keyword}} {{file}}. Values are automatically POSIX single-quoted. Commands are stored locally; do not include credentials.",
+    "\u5220\u9664\u5206\u7EC4\u201C{0}\u201D\uFF1F\u5176\u4E2D\u7684 {1} \u6761\u547D\u4EE4\u5C06\u4FDD\u7559\u4E3A\u672A\u5206\u7EC4\u3002": "Delete group \u201C{0}\u201D? Its {1} commands will remain ungrouped.",
+    "\u5220\u9664\u547D\u4EE4\u201C{0}\u201D\uFF1F\u6B64\u64CD\u4F5C\u4E0D\u80FD\u64A4\u9500\u3002": "Delete command \u201C{0}\u201D? This cannot be undone.",
+    "\u786E\u8BA4\u5220\u9664": "Confirm deletion"
+  };
+
+  // src/client/en-command-draft.js
+  var enCommandDraft = {
+    "\u547D\u4EE4\u7F16\u8F91\u5668": "Command editor",
+    "\u8C03\u6574\u547D\u4EE4\u7F16\u8F91\u5668\u5927\u5C0F": "Resize command editor",
+    "\u5B58\u4E3A\u547D\u4EE4": "Save as command",
+    "\u6E05\u7A7A": "Clear",
+    "\u5171\u4EAB\u547D\u4EE4\u8349\u7A3F": "Shared command draft",
+    "Enter \u6362\u884C\uFF0CTab \u7F29\u8FDB\uFF0CCtrl / \u2318 + Enter \u53D1\u9001": "Enter for a new line, Tab to indent, Ctrl / \u2318 + Enter to send",
+    "\u6BCF\u884C\u56DE\u8F66": "Return after each line",
+    "\u53D1\u9001\u540E\u5220\u9664\u5DF2\u53D1\u9001\u884C": "Remove sent lines",
+    "\u53D1\u9001\u5230\uFF1A{0}": "Send to: {0}",
+    "\u65E0\u53EF\u7528\u76EE\u6807": "No available target",
+    "\u53D1\u9001\u9009\u4E2D": "Send selected",
+    "\u53D1\u9001": "Send",
+    "\u5355\u6B21\u6700\u591A\u53D1\u9001 16384 \u4E2A\u5B57\u7B26\uFF0C\u8BF7\u7F29\u5C0F\u9009\u533A\uFF1B\u5185\u5BB9\u672A\u622A\u65AD\u3002": "A send is limited to 16384 characters. Select fewer lines; your text has not been truncated.",
+    "\u6B63\u5728\u8BFB\u53D6\u8349\u7A3F\u2026": "Loading draft\u2026",
+    "\u6B63\u5728\u6682\u5B58\u2026": "Saving draft\u2026",
+    "\u8349\u7A3F\u5C1A\u672A\u4FDD\u5B58": "Draft has unsaved changes",
+    "\u8349\u7A3F\u5DF2\u5728\u672C\u673A\u6682\u5B58": "Draft saved on this device",
+    "\u8349\u7A3F\u5C1A\u672A\u8F7D\u5165": "Draft not loaded",
+    "\u672C\u673A\u81EA\u52A8\u6682\u5B58\uFF0C\u4E0D\u540C\u6B65\u3002\u8BF7\u52FF\u8F93\u5165\u5BC6\u7801\u3001\u4EE4\u724C\u6216\u79C1\u94A5\u3002": "Automatically saved on this device; not synced. Do not enter passwords, tokens or private keys.",
+    "\u91CD\u65B0\u8BFB\u53D6\u5E76\u91CD\u8BD5": "Reload and retry",
+    "\u5C06\u672A\u4FDD\u5B58\u5185\u5BB9\u8FFD\u52A0\u5230\u5DF2\u4FDD\u5B58\u8349\u7A3F": "Append unsaved text to the saved draft",
+    "\u8349\u7A3F\u5DF2\u5728\u53E6\u4E00\u7A97\u53E3\u66F4\u65B0\uFF1B\u672A\u4FDD\u5B58\u5185\u5BB9\u4ECD\u4FDD\u7559\uFF0C\u8BF7\u5408\u5E76\u540E\u91CD\u8BD5\u3002": "Another window updated this draft. Your unsaved text is preserved; merge it before retrying.",
+    "\u8349\u7A3F\u8BFB\u53D6\u5931\u8D25\uFF1B\u672A\u8986\u76D6\u672C\u673A\u5DF2\u4FDD\u5B58\u5185\u5BB9\u3002": "Unable to read the draft. Previously saved content has not been overwritten.",
+    "\u8349\u7A3F\u6682\u5B58\u5931\u8D25\uFF1B\u5185\u5BB9\u4ECD\u7559\u5728\u5F53\u524D\u7A97\u53E3\u3002": "Unable to save the draft. Your text remains in this window.",
+    "\u8349\u7A3F\u63D0\u4EA4\u7ED3\u679C\u65E0\u6548\uFF1B\u5185\u5BB9\u4ECD\u7559\u5728\u5F53\u524D\u7A97\u53E3\u3002": "The save response was invalid. Your text remains in this window.",
+    "\u53D1\u9001\u5931\u8D25\uFF1B\u8349\u7A3F\u5185\u5BB9\u5DF2\u4FDD\u7559\u3002": "Sending failed. Your draft has been preserved."
+  };
+
+  // src/client/en-commands.js
+  var en_commands_default = {
+    "\u65E0\u6CD5\u9A8C\u8BC1\u547D\u4EE4\u5E93\u7248\u672C\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002": "Cannot verify the command library revision. Reload it.",
+    "\u547D\u4EE4\u5E93\u6CA1\u6709\u786E\u8BA4\u4FDD\u5B58\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002": "Save was not confirmed. Reload the library.",
+    "\u65E7\u547D\u4EE4\u5E93\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u672A\u8FC1\u79FB\u3002": "The legacy library is incomplete and was not migrated.",
+    "\u65E0\u6CD5\u8FC1\u79FB\u65E7\u547D\u4EE4\u5E93\u3002\u65E7\u6570\u636E\u4ECD\u5728\u672C\u673A\uFF0C\u672A\u6267\u884C\u547D\u4EE4\u3002": "Migration failed. Your legacy commands are still on this device. Nothing was executed.",
+    "\u6A21\u677F\u4E3A\u7A7A\u3001\u8FC7\u957F\u6216\u542B\u4E0D\u652F\u6301\u7684\u63A7\u5236\u5B57\u7B26\u3002": "The template is empty, too long or contains unsupported control characters.",
+    "\u8BF7\u5C06 {{\u53C2\u6570\u540D}} \u5199\u6210\u5355\u72EC\u7684\u53C2\u6570\uFF0C\u4F7F\u7528\u7B80\u5355\u547D\u4EE4\uFF0C\u907F\u514D\u5F15\u53F7\u3001\u8F6C\u4E49\u3001\u6CE8\u91CA\u548C\u547D\u4EE4\u66FF\u6362\u3002": "Write {{name}} as a standalone argument in a simple command. Avoid quotes, escapes, comments and command substitution.",
+    "\u6BCF\u4E2A\u6A21\u677F\u6700\u591A\u4F7F\u7528 16 \u4E2A\u4E0D\u540C\u53C2\u6570\u3002": "Use up to 16 distinct parameters per template.",
+    "\u8BF7\u5728\u6A21\u677F\u4E2D\u6DFB\u52A0 {{\u53C2\u6570\u540D}}\u3002": "Add {{name}} to the template.",
+    "\u8BF7\u586B\u5199\u53C2\u6570\uFF1A{0}": "Enter a value for {0}",
+    "\u53C2\u6570\u4E0D\u80FD\u5305\u542B\u6362\u884C\u3001\u63A7\u5236\u5B57\u7B26\u6216\u8D85\u8FC7 4096 \u4E2A\u5B57\u7B26\uFF1A{0}": "No newlines or control characters; limit 4096 characters: {0}",
+    "\u5C55\u5F00\u540E\u7684\u547D\u4EE4\u8D85\u8FC7 16384 \u4E2A\u5B57\u7B26\uFF0C\u8BF7\u7F29\u77ED\u53C2\u6570\u3002": "The expanded command exceeds 16384 characters. Shorten the parameters.",
+    "\u53C2\u6570\u6A21\u677F\u4E0D\u80FD\u4F5C\u4E3A\u767B\u5F55\u547D\u4EE4\uFF0C\u672A\u81EA\u52A8\u53D1\u9001\u3002": "Templates cannot run on login. Nothing was sent.",
+    "\u53EA\u5217\u51FA\u4E0D\u8D85\u8FC7 2000 \u4E2A\u5B57\u7B26\u7684\u666E\u901A\u547D\u4EE4\u3002\u53C2\u6570\u6A21\u677F\u4E0D\u4F1A\u5728\u767B\u5F55\u65F6\u81EA\u52A8\u6267\u884C\u3002": "Only plain commands up to 2000 characters are listed. Templates never run on login.",
+    "\u586B\u5199\u547D\u4EE4\u53C2\u6570": "Enter command parameters",
+    "\u6309 POSIX Shell \u5355\u5F15\u53F7\u586B\u5165\uFF0C\u4E0D\u6539\u5199\u6A21\u677F\u3002\u8BF7\u52FF\u8F93\u5165\u51ED\u636E\uFF0C\u8F6C\u5B58\u8349\u7A3F\u4F1A\u5728\u672C\u673A\u4FDD\u5B58\u3002": "Values are single-quoted for POSIX shells without changing the template. Do not enter credentials. Drafts are saved locally.",
+    "\u8FFD\u52A0\u5230\u5171\u4EAB\u8349\u7A3F": "Append to shared draft",
+    "\u7EE7\u7EED\u6838\u5BF9\u76EE\u6807": "Review targets",
+    "\u786E\u8BA4\u53D1\u9001\u547D\u4EE4": "Confirm command",
+    "\u672B\u884C\u4E5F\u4F1A\u56DE\u8F66\uFF0C\u547D\u4EE4\u53EF\u80FD\u7ACB\u5373\u6267\u884C\u3002": "Return will be sent after the last line. Commands may execute immediately.",
+    "\u4E4B\u524D\u5404\u884C\u4ECD\u4F1A\u6267\u884C\uFF0C\u672B\u884C\u4E0D\u56DE\u8F66\u3002": "Earlier lines will execute. No Return after the last line.",
+    "\u6211\u5DF2\u6838\u5BF9\u751F\u4EA7\u73AF\u5883\u7684\u76EE\u6807\u548C\u547D\u4EE4": "I verified the production target and command",
+    "\u8FFD\u52A0\u5230\u672C\u673A\u5171\u4EAB\u8349\u7A3F\uFF0C\u4E0D\u53D1\u9001\u3002\u8BF7\u52FF\u8F6C\u5B58\u51ED\u636E\u3002": "Append to the local shared draft without sending. Do not save credentials.",
+    "\u8F6C\u5B58\u5230\u547D\u4EE4\u8349\u7A3F": "Add to command draft",
+    "\u8349\u7A3F\u4E3A\u7A7A\u3001\u8FC7\u957F\u6216\u5305\u542B\u4E0D\u5B89\u5168\u7684\u63A7\u5236\u5B57\u7B26\uFF0C\u672A\u53D1\u9001\u3002": "The draft is empty, too long or contains unsafe control characters. Nothing was sent.",
+    "\u547D\u4EE4\u8349\u7A3F": "Command draft",
+    "\u5173\u95ED\u8FD0\u884C\u7ED3\u679C": "Close command output",
+    "\u91CD\u65B0\u8BFB\u53D6": "Reload",
+    "\u786E\u8BA4\u4F7F\u7528\u7A7A\u5E93\uFF0C\u4FDD\u7559\u65E7\u6D4F\u89C8\u5668\u6570\u636E": "Start empty and keep old browser data",
+    "\u8DF3\u8FC7\u65E7\u5E93\u8FC1\u79FB\u2026": "Skip migration\u2026",
+    "\u547D\u4EE4\u5E93\u6682\u4E0D\u53EF\u7528\u3002": "The command library is unavailable.",
+    "\u6B63\u5728\u8BFB\u53D6\u547D\u4EE4\u5E93\u2026": "Loading commands\u2026"
+  };
+
   // src/client/en-terminal.js
   var en_terminal_default = {
     "\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D": "Locate in Files",
@@ -2699,6 +2831,13 @@
     "SSH Agent \u54CD\u5E94\u8D85\u65F6\uFF0C\u8BF7\u68C0\u67E5 Agent \u662F\u5426\u7B49\u5F85\u786E\u8BA4\u540E\u91CD\u8BD5": "SSH Agent timed out. Check whether it is waiting for confirmation and try again.",
     "SSH Agent \u672A\u63D0\u4F9B\u53EF\u7528\u5BC6\u94A5\uFF0C\u8BF7\u5148\u5411 Agent \u6DFB\u52A0\u5BC6\u94A5": "No usable SSH Agent keys. Add a key to the agent first.",
     "SSH Agent \u672A\u80FD\u5B8C\u6210\u7B7E\u540D\uFF0C\u8BF7\u68C0\u67E5\u5BC6\u94A5\u662F\u5426\u5DF2\u89E3\u9501\u6216\u9700\u8981\u786E\u8BA4": "SSH Agent signing failed. Unlock the key or check for a confirmation prompt.",
+    "\u547D\u4EE4\u5E93\u6216\u8349\u7A3F\u6570\u636E\u65E0\u6548": "Invalid library or draft data",
+    "\u547D\u4EE4\u5E93\u6216\u8349\u7A3F\u5B58\u6863\u635F\u574F\uFF0C\u5DF2\u505C\u6B62\u8BFB\u53D6\u548C\u4FDD\u5B58\uFF1B\u8BF7\u4ECE\u6709\u6548\u5907\u4EFD\u6062\u590D": "The command library or draft is corrupt. Reading and saving have stopped. Restore a valid backup.",
+    "\u547D\u4EE4\u5185\u5BB9\u7591\u4F3C\u5305\u542B\u51ED\u636E\uFF0C\u8BF7\u6539\u7528\u53C2\u6570\u5360\u4F4D\u7B26\u6216\u73AF\u5883\u53D8\u91CF\u540E\u518D\u4FDD\u5B58": "Possible credentials detected. Use parameters or environment variables instead.",
+    "\u547D\u4EE4\u5E93\u6700\u591A\u4FDD\u5B58 4 MiB JSON \u6570\u636E\uFF1B\u5185\u5BB9\u672A\u4FDD\u5B58\uFF0C\u4E5F\u672A\u622A\u65AD": "The library limit is 4 MiB of JSON. Nothing was saved or truncated.",
+    "\u5171\u4EAB\u8349\u7A3F\u6700\u591A\u4FDD\u5B58 1 MiB UTF-8 \u6587\u672C\uFF1B\u5185\u5BB9\u672A\u4FDD\u5B58\uFF0C\u4E5F\u672A\u622A\u65AD": "The shared draft limit is 1 MiB of UTF-8 text. Nothing was saved or truncated.",
+    "\u547D\u4EE4\u5E93\u6216\u8349\u7A3F\u64CD\u4F5C\u5931\u8D25\uFF1B\u8BF7\u91CD\u65B0\u8F7D\u5165\u6838\u5BF9\u5F53\u524D\u72B6\u6001": "Could not access commands or drafts. Reload to check the current state.",
+    "\u547D\u4EE4\u5E93\u6216\u8349\u7A3F\u5DF2\u5728\u5176\u4ED6\u7A97\u53E3\u66F4\u65B0\uFF0C\u8BF7\u91CD\u65B0\u8F7D\u5165\u540E\u518D\u4FDD\u5B58": "Another window changed the library or draft. Reload before saving.",
     "\u767B\u5F55\u547D\u4EE4\u5F15\u7528\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u5FEB\u6377\u547D\u4EE4": "Invalid login command reference. Select a quick command again.",
     "SSH Agent \u914D\u7F6E\u65E0\u6548\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740": "Invalid SSH Agent configuration. Check the address.",
     "\u4EC5 SSH Agent \u8BA4\u8BC1\u53EF\u6307\u5B9A Agent \u5730\u5740": "Only agent authentication accepts an agent address.",
@@ -3584,7 +3723,7 @@
   }
 
   // src/client/i18n.js
-  var english = Object.freeze({ ...en_files_default, ...en_places_default, ...en_scan_default, ...en_operations_default, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_shortcuts_default, ...en_completion_default, ...en_mouse_default, ...en_performance_default, ...en_connections_default, ...en_batch_default, ...en_workbench_default, ...EN_HARBOR });
+  var english = Object.freeze({ ...en_files_default, ...en_places_default, ...en_scan_default, ...en_operations_default, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_shortcuts_default, ...en_completion_default, ...en_mouse_default, ...en_performance_default, ...en_connections_default, ...en_batch_default, ...en_workbench_default, ...EN_HARBOR, ...enCommandLibrary, ...enCommandDraft, ...en_commands_default });
   function resolveLanguage(mode, systemLanguage) {
     if (mode === "en" || mode === "zh-CN") return mode;
     return /^zh(?:[-_]|$)/i.test(systemLanguage || "") ? "zh-CN" : "en";
@@ -5977,8 +6116,8 @@
     }
     // Import a previously captured main screen as frozen scrollback rows. The live main screen is
     // cleared and ready for the new shell; history can never exceed the configured scrollback limit.
-    importHistory(snapshot) {
-      if (!snapshot || !Array.isArray(snapshot.scrollback) || !Array.isArray(snapshot.screen)) return;
+    importHistory(snapshot3) {
+      if (!snapshot3 || !Array.isArray(snapshot3.scrollback) || !Array.isArray(snapshot3.screen)) return;
       const limit = this._scrollbackLimit;
       if (limit <= 0) return;
       const cols = this._cols;
@@ -5987,8 +6126,8 @@
         for (let x = 0; x < cols && x < row.length; x++) out[x] = row[x] || BLANK_CELL;
         return out;
       };
-      const cutoff = snapshot.cursorY == null ? snapshot.screen.length : snapshot.cursorY + 1;
-      const rows2 = snapshot.scrollback.map(fit).concat(snapshot.screen.slice(0, Math.max(0, Math.min(snapshot.screen.length, cutoff))).map(fit));
+      const cutoff = snapshot3.cursorY == null ? snapshot3.screen.length : snapshot3.cursorY + 1;
+      const rows2 = snapshot3.scrollback.map(fit).concat(snapshot3.screen.slice(0, Math.max(0, Math.min(snapshot3.screen.length, cutoff))).map(fit));
       const onScreen = Math.min(this._rows - 1, rows2.length);
       const older = rows2.slice(0, rows2.length - onScreen);
       this._scrollback = older.slice(Math.max(0, older.length - limit));
@@ -7188,7 +7327,7 @@
     const ancestorLinks = /* @__PURE__ */ new Map();
     const listedLinks = /* @__PURE__ */ new Map();
     const session = directorySession(api, sessionId);
-    const pane = { changed: changed3, disconnect };
+    const pane = { changed: changed2, disconnect };
     session.panes.add(pane);
     let request, safeRequest, loadedAt, treeDirty = true;
     state.recentPaths = [];
@@ -7199,7 +7338,7 @@
       if (!history[index] || state.status === "loading") return Promise.resolve(false);
       return navigate(history[index], { historyIndex: index });
     }
-    const visibleEntriesOf = (snapshot) => sortRemoteEntries(filterRemoteEntries(snapshot.data?.entries, snapshot.filter, snapshot.showHidden), snapshot.sort, snapshot.locale);
+    const visibleEntriesOf = (snapshot3) => sortRemoteEntries(filterRemoteEntries(snapshot3.data?.entries, snapshot3.filter, snapshot3.showHidden), snapshot3.sort, snapshot3.locale);
     const cancelFilterTimer = () => {
       if (filterTimer !== null) {
         timerApi.clearTimeout(filterTimer);
@@ -7695,7 +7834,7 @@
       history = history.filter(keep);
       state = { ...state, recentPaths: state.recentPaths.filter(keep) };
     }
-    async function changed3(change, matches2, source) {
+    async function changed2(change, matches2, source) {
       const { parents, removed, relocations, names, editor, operation } = change;
       const rewrite = (path) => {
         if (relocations?.size) for (let root = path; root && root !== "/"; root = remoteParent(root)) {
@@ -8036,20 +8175,20 @@
     };
     return { ...rows2, onScroll, reveal, hasPosition: positions.get(owner)?.has(path) ?? false };
   }
-  function currentListing(snapshot, now) {
-    return Boolean(snapshot?.status === "ready" && !snapshot.disconnected && snapshot.data && now?.status === "ready" && !now.disconnected && snapshot.path === now.path && snapshot.visit === now.visit && snapshot.data === now.data);
+  function currentListing(snapshot3, now) {
+    return Boolean(snapshot3?.status === "ready" && !snapshot3.disconnected && snapshot3.data && now?.status === "ready" && !now.disconnected && snapshot3.path === now.path && snapshot3.visit === now.visit && snapshot3.data === now.data);
   }
-  function canAct(snapshot, now = snapshot) {
-    return currentListing(snapshot, now) && !snapshot.refreshing && !snapshot.partial && !now.refreshing && !now.partial;
+  function canAct(snapshot3, now = snapshot3) {
+    return currentListing(snapshot3, now) && !snapshot3.refreshing && !snapshot3.partial && !now.refreshing && !now.partial;
   }
-  function useDirectoryDisplay(R, snapshot) {
+  function useDirectoryDisplay(R, snapshot3) {
     const last = R.useRef(null);
-    const loading = snapshot.status === "loading" || snapshot.status === "idle";
-    const pending = Boolean(loading || snapshot.refreshing || snapshot.partial);
+    const loading = snapshot3.status === "loading" || snapshot3.status === "idle";
+    const pending = Boolean(loading || snapshot3.refreshing || snapshot3.partial);
     const [delayed, setDelayed] = R.useState(false);
     R.useLayoutEffect(() => {
-      if (!loading || delayed) last.current = snapshot.status === "ready" ? snapshot : null;
-    }, [loading, snapshot, delayed]);
+      if (!loading || delayed) last.current = snapshot3.status === "ready" ? snapshot3 : null;
+    }, [loading, snapshot3, delayed]);
     R.useEffect(() => {
       if (!pending) {
         setDelayed(false);
@@ -8058,7 +8197,7 @@
       const timer = setTimeout(() => setDelayed(true), 150);
       return () => clearTimeout(timer);
     }, [pending]);
-    const listing = loading && !delayed ? last.current : snapshot.status === "ready" ? snapshot : null;
+    const listing = loading && !delayed ? last.current : snapshot3.status === "ready" ? snapshot3 : null;
     return { listing, loading, pending, showProgress: pending && delayed };
   }
   function directoryIntent(controller, enabled = true) {
@@ -8117,11 +8256,11 @@
     const previous = observed.get(controller);
     const cwd = absolute(paneCwd);
     const current = controller.getSnapshot();
-    const changed3 = cwd && (!previous?.enabled || previous.cwd !== cwd);
+    const changed2 = cwd && (!previous?.enabled || previous.cwd !== cwd);
     const observation = { enabled: followCwd && (!!cwd || !!previous?.enabled), cwd: cwd || previous?.cwd };
     observed.set(controller, observation);
     if (locating) return;
-    if (!followCwd || !changed3 || current.status === "ready" && current.path === cwd) {
+    if (!followCwd || !changed2 || current.status === "ready" && current.path === cwd) {
       void controller.ensureLoaded();
       return;
     }
@@ -8165,7 +8304,7 @@
       return null;
     }
   }
-  function Places({ h, R, controller, snapshot, activeSession, followCwd = true, onFollowChange, paneCwd, notify, locating }) {
+  function Places({ h, R, controller, snapshot: snapshot3, activeSession, followCwd = true, onFollowChange, paneCwd, notify, locating }) {
     const key2 = favoriteKey(activeSession);
     const [open, setOpen] = R.useState(false);
     const [favorites, setFavorites] = R.useState([]);
@@ -8215,7 +8354,7 @@
         title: path,
         className: "xd-place-path",
         onClick: () => go(path),
-        "aria-current": path === snapshot.path ? "location" : void 0
+        "aria-current": path === snapshot3.path ? "location" : void 0
       }, h("bdi", { dir: "ltr" }, path)),
       removable ? h("button", {
         type: "button",
@@ -8225,8 +8364,8 @@
         onClick: () => save(path, false)
       }, "\xD7") : null
     ));
-    const recent = snapshot.recentPaths || [];
-    const saved = favorites?.includes(snapshot.path);
+    const recent = snapshot3.recentPaths || [];
+    const saved = favorites?.includes(snapshot3.path);
     const title = t("\u6700\u8FD1\u76EE\u5F55\u4E0E\u6536\u85CF");
     return h(
       R.Fragment,
@@ -8287,8 +8426,8 @@
             {
               type: "button",
               className: "xd-place-save",
-              disabled: !canAct(snapshot, controller.getSnapshot()),
-              onClick: () => save(snapshot.path, !saved)
+              disabled: !canAct(snapshot3, controller.getSnapshot()),
+              onClick: () => save(snapshot3.path, !saved)
             },
             saved ? t("\u53D6\u6D88\u6536\u85CF\u5F53\u524D\u76EE\u5F55") : t("\u6536\u85CF\u5F53\u524D\u76EE\u5F55")
           ), list(favorites, true))
@@ -9325,16 +9464,16 @@
       h("path", { d: FILE_GLYPHS[name] })
     );
   }
-  function AddressBar({ h, R, controller, snapshot, breadcrumb, moveTarget }) {
+  function AddressBar({ h, R, controller, snapshot: snapshot3, breadcrumb, moveTarget }) {
     const [editing, setEditing] = R.useState(false);
-    const [editValue, setEditValue] = R.useState(snapshot.path || "/");
+    const [editValue, setEditValue] = R.useState(snapshot3.path || "/");
     const [menuOpen, setMenuOpen] = R.useState(false);
     const [width, setWidth] = R.useState(800);
     const barRef = R.useRef(null);
     const editRef = R.useRef(null);
     R.useEffect(() => {
-      if (!editing) setEditValue(snapshot.path || "/");
-    }, [snapshot.path, editing]);
+      if (!editing) setEditValue(snapshot3.path || "/");
+    }, [snapshot3.path, editing]);
     R.useEffect(() => {
       if (!breadcrumb) {
         setMenuOpen(false);
@@ -9377,7 +9516,7 @@
     }, [menuOpen]);
     function beginEdit() {
       setMenuOpen(false);
-      setEditValue(snapshot.path || snapshot.inputPath || "/");
+      setEditValue(snapshot3.path || snapshot3.inputPath || "/");
       setEditing(true);
       setTimeout(() => {
         editRef.current?.focus();
@@ -9398,12 +9537,12 @@
         if (event.key === "Escape") {
           event.preventDefault();
           setEditing(false);
-          setEditValue(snapshot.path || "/");
+          setEditValue(snapshot3.path || "/");
         }
       }, onBlur: (event) => {
         if (!event.currentTarget.parentElement.contains(event.relatedTarget)) {
           setEditing(false);
-          setEditValue(snapshot.path || "/");
+          setEditValue(snapshot3.path || "/");
         }
       } }),
       h("button", { type: "submit", className: "sd-btn ghost xd-icon-action", "aria-label": t("\u8F6C\u5230"), title: t("\u8F6C\u5230") }, fileGlyph(h, "forward"))
@@ -9412,12 +9551,12 @@
       "form",
       { className: "xd-pathform", onSubmit: (event) => {
         event.preventDefault();
-        submit(snapshot.inputPath);
+        submit(snapshot3.inputPath);
       } },
-      h("input", { className: "sd-input xd-path-input", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u8DEF\u5F84"), value: snapshot.inputPath, placeholder: t("\u8FDC\u7AEF\u76EE\u5F55\uFF0C\u4F8B\u5982 /home/user\uFF1B\u53EF\u8F93\u5165\u76F8\u5BF9\u8DEF\u5F84 ../x"), spellCheck: false, onChange: (event) => controller.setInput(event.target.value) }),
-      h("button", { type: "submit", className: "sd-btn ghost xd-icon-action", "aria-label": t("\u8F6C\u5230"), title: t("\u8F6C\u5230"), disabled: snapshot.status === "loading" }, fileGlyph(h, "forward"))
+      h("input", { className: "sd-input xd-path-input", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u8DEF\u5F84"), value: snapshot3.inputPath, placeholder: t("\u8FDC\u7AEF\u76EE\u5F55\uFF0C\u4F8B\u5982 /home/user\uFF1B\u53EF\u8F93\u5165\u76F8\u5BF9\u8DEF\u5F84 ../x"), spellCheck: false, onChange: (event) => controller.setInput(event.target.value) }),
+      h("button", { type: "submit", className: "sd-btn ghost xd-icon-action", "aria-label": t("\u8F6C\u5230"), title: t("\u8F6C\u5230"), disabled: snapshot3.status === "loading" }, fileGlyph(h, "forward"))
     );
-    const segments = breadcrumbSegments(snapshot.path || snapshot.inputPath || "/");
+    const segments = breadcrumbSegments(snapshot3.path || snapshot3.inputPath || "/");
     const compact = compactBreadcrumbs(segments, Math.max(0, width - 42));
     const go = (path) => {
       setMenuOpen(false);
@@ -9439,10 +9578,10 @@
           index > 0 ? h("span", { className: "sd-crumb-sep", "aria-hidden": true }, fileGlyph(h, "forward")) : null,
           segment ? h("button", {
             type: "button",
-            className: "sd-crumb" + (segment.path === snapshot.path ? " current" : ""),
+            className: "sd-crumb" + (segment.path === snapshot3.path ? " current" : ""),
             title: segment.path,
             ...moveTarget(segment.path),
-            "aria-current": segment.path === snapshot.path ? "page" : void 0,
+            "aria-current": segment.path === snapshot3.path ? "page" : void 0,
             onClick: () => go(segment.path)
           }, segment.label) : h("button", {
             type: "button",
@@ -9462,19 +9601,19 @@
       h("button", { type: "button", className: "sd-address-edit", "aria-label": t("\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84"), title: t("\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84"), onClick: beginEdit }, fileGlyph(h, "edit"))
     );
   }
-  function DirectoryTree({ h, R, controller, snapshot, showProgress, intent, onTreeContextMenu, startPathDrag, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop }) {
+  function DirectoryTree({ h, R, controller, snapshot: snapshot3, showProgress, intent, onTreeContextMenu, startPathDrag, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop }) {
     const ref3 = R.useRef(null);
-    const rows2 = useRowWindow(R, ref3, snapshot.treeItems.length, TREE_HEIGHT);
-    const current = R.useMemo(() => snapshot.treeItems.findIndex((item) => item.current), [snapshot.treeItems]);
+    const rows2 = useRowWindow(R, ref3, snapshot3.treeItems.length, TREE_HEIGHT);
+    const current = R.useMemo(() => snapshot3.treeItems.findIndex((item) => item.current), [snapshot3.treeItems]);
     R.useLayoutEffect(() => {
       if (rows2.virtual) rows2.reveal(current);
-    }, [current, snapshot.path]);
+    }, [current, snapshot3.path]);
     return h(
       "aside",
       { className: "xd-dir-pane", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u6811") },
       h("div", { className: "xd-dir-head" }, h("strong", null, t("\u76EE\u5F55")), h("span", { className: "xd-dim" }, " / ")),
       h("ul", { ref: ref3, onScroll: rows2.onScroll, className: "xd-tree", role: "tree", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u6811") }, rows2.render((index) => {
-        const item = snapshot.treeItems[index];
+        const item = snapshot3.treeItems[index];
         return h(
           "li",
           {
@@ -9503,7 +9642,7 @@
           h("button", { type: "button", className: "xd-tree-name", title: item.path, "aria-current": item.current ? "location" : void 0, onClick: () => controller.navigate(item.path) }, item.label)
         );
       }, (start, height) => h("li", { key: "gap:" + start, "aria-hidden": true, role: "presentation", style: { height } }))),
-      snapshot.status === "ready" || !showProgress && !snapshot.error ? null : h("div", { className: "xd-tree-status xd-dim", role: "status" }, snapshot.status === "loading" ? t("\u6B63\u5728\u540C\u6B65\u76EE\u5F55\u6811\u2026") : t("\u76EE\u5F55\u6811\u4EC5\u663E\u793A\u5DF2\u9A8C\u8BC1\u7684\u76EE\u5F55\u3002"))
+      snapshot3.status === "ready" || !showProgress && !snapshot3.error ? null : h("div", { className: "xd-tree-status xd-dim", role: "status" }, snapshot3.status === "loading" ? t("\u6B63\u5728\u540C\u6B65\u76EE\u5F55\u6811\u2026") : t("\u76EE\u5F55\u6811\u4EC5\u663E\u793A\u5DF2\u9A8C\u8BC1\u7684\u76EE\u5F55\u3002"))
     );
   }
   function formatFileMtime(value) {
@@ -10534,9 +10673,9 @@
       h("td", { className: "xd-file-perms" }, entry.permissions || "\u2014")
     );
   }
-  function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, startPathDrag, openTableMenu, openView, remoteOver, remoteDrop, leaveDrag, dragTarget }) {
-    const { visibleEntries, selectedNames, activeName, path, visit, filter, sort } = snapshot;
-    const active = snapshot.activeIndex ?? (activeName ? visibleEntries.findIndex((item) => item.name === activeName) : -1);
+  function DirectoryTable({ h, R, controller, snapshot: snapshot3, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, startPathDrag, openTableMenu, openView, remoteOver, remoteDrop, leaveDrag, dragTarget }) {
+    const { visibleEntries, selectedNames, activeName, path, visit, filter, sort } = snapshot3;
+    const active = snapshot3.activeIndex ?? (activeName ? visibleEntries.findIndex((item) => item.name === activeName) : -1);
     const names = R.useMemo(() => new Set(selectedNames), [selectedNames]);
     const Row = R.useMemo(() => R.memo?.(FileRow) || FileRow, [R]);
     const pendingFocus = R.useRef(null);
@@ -10546,10 +10685,10 @@
       owner: controller,
       path: JSON.stringify([path, filter]),
       pinned: active,
-      partial: snapshot.partial
+      partial: snapshot3.partial
     });
     const focusIndex = active < 0 ? rows2.first : active;
-    const current = () => !frozen && currentListing(snapshot, controller.getSnapshot());
+    const current = () => !frozen && currentListing(snapshot3, controller.getSnapshot());
     const enter = (entry) => {
       if (!current() || entry.pending || entry.broken) return;
       if (isDirectoryLike(entry)) controller.navigate(joinRemotePath(path, entry.name));
@@ -10615,7 +10754,7 @@
       }
       pendingFocus.current = null;
     }, [path, visit, active, activeName, filter, sort?.key, sort?.dir]);
-    const sortState = snapshot.sort || { key: "name", dir: "asc" };
+    const sortState = snapshot3.sort || { key: "name", dir: "asc" };
     const sortDir = sortState.dir === "desc" ? "desc" : "asc";
     return h(
       "div",
@@ -10658,7 +10797,7 @@
             editorSession,
             highlighted: !editorSession && matchesBaseline(entry, highlights.get(absolute2)),
             sessionId,
-            locale: snapshot.locale,
+            locale: snapshot3.locale,
             handlers
           });
         }, (start, height) => h(
@@ -10669,9 +10808,9 @@
       )
     );
   }
-  function planDrop(source, snapshot, destination2) {
-    if (!canAct(snapshot) || source.dir !== snapshot.path || source.visit !== snapshot.visit || source.data !== snapshot.data || !source.names.length || source.names.length > 128) return null;
-    const visible = new Set(snapshot.visibleEntries.filter((entry) => !entry.pending).map((entry) => entry.name));
+  function planDrop(source, snapshot3, destination2) {
+    if (!canAct(snapshot3) || source.dir !== snapshot3.path || source.visit !== snapshot3.visit || source.data !== snapshot3.data || !source.names.length || source.names.length > 128) return null;
+    const visible = new Set(snapshot3.visibleEntries.filter((entry) => !entry.pending).map((entry) => entry.name));
     if (!source.names.every((name) => visible.has(name))) return null;
     return { kind: "move", dir: source.dir, names: source.names, destination: destination2 };
   }
@@ -10695,7 +10834,7 @@
       observer.observe(element);
       return () => observer.disconnect();
     }, []);
-    const [snapshot, setSnapshot] = R.useState(() => controller ? controller.getSnapshot() : { status: "error", error: { code: "NOT_CONNECTED", message: t("\u7F3A\u5C11 SSH \u4F1A\u8BDD") }, data: null, selectedNames: [], activeName: null, treeItems: [], inputPath: "", path: "", sort: { key: "name", dir: "asc" }, locale: "zh", searchOpen: false, searchText: "", filter: "", visibleEntries: [] });
+    const [snapshot3, setSnapshot] = R.useState(() => controller ? controller.getSnapshot() : { status: "error", error: { code: "NOT_CONNECTED", message: t("\u7F3A\u5C11 SSH \u4F1A\u8BDD") }, data: null, selectedNames: [], activeName: null, treeItems: [], inputPath: "", path: "", sort: { key: "name", dir: "asc" }, locale: "zh", searchOpen: false, searchText: "", filter: "", visibleEntries: [] });
     const fileRef = R.useRef(null);
     const folderRef = R.useRef(null);
     const uploadButtonRef = R.useRef(null);
@@ -10728,15 +10867,15 @@
     const moreButtonRef = R.useRef(null);
     const downloadLockRef = R.useRef(false);
     const refreshRef = R.useRef(null);
-    const editor = useExternalEditorSessions({ R, h, api, sessionId, notify, fallbackFocus: refreshRef, fileVisit: snapshot.visit });
-    const highlights = editorTimeHighlights(editor.sessions, editor.initial, snapshot.path);
+    const editor = useExternalEditorSessions({ R, h, api, sessionId, notify, fallbackFocus: refreshRef, fileVisit: snapshot3.visit });
+    const highlights = editorTimeHighlights(editor.sessions, editor.initial, snapshot3.path);
     R.useEffect(() => {
-      if (!editor.initial || snapshot.status !== "ready") return;
-      if (snapshot.refreshing || snapshot.partial) return;
+      if (!editor.initial || snapshot3.status !== "ready") return;
+      if (snapshot3.refreshing || snapshot3.partial) return;
       controller?.afterEditorSync(editor.sessions).then((ok) => {
         if (ok === false && mountedRef.current) notify?.(t("\u5916\u90E8\u7F16\u8F91\u5DF2\u540C\u6B65\uFF0C\u4F46\u6587\u4EF6\u5217\u8868\u66F4\u65B0\u5931\u8D25\u3002\u8BF7\u70B9\u51FB\u300C\u5237\u65B0\u300D\u6838\u5BF9\u4FEE\u6539\u65F6\u95F4\u3002"), "error");
       });
-    }, [controller, editor.initial, editor.sessions, snapshot.status, snapshot.refreshing, snapshot.partial, notify]);
+    }, [controller, editor.initial, editor.sessions, snapshot3.status, snapshot3.refreshing, snapshot3.partial, notify]);
     R.useEffect(() => {
       mountedRef.current = true;
       return () => {
@@ -10756,11 +10895,11 @@
     const deleteSeqRef = R.useRef(0);
     const wrapRef = R.useRef(null);
     const pickerOrigin = R.useRef(null);
-    const { listing, loading, pending, showProgress } = useDirectoryDisplay(R, snapshot);
+    const { listing, loading, pending, showProgress } = useDirectoryDisplay(R, snapshot3);
     R.useLayoutEffect(() => {
       setMenu(null);
       setDragTarget(null);
-    }, [snapshot.visit, snapshot.data, snapshot.filter, snapshot.showHidden, pending]);
+    }, [snapshot3.visit, snapshot3.data, snapshot3.filter, snapshot3.showHidden, pending]);
     const intent = useDirectoryIntent(R, controller, settings?.["transfer.prefetch"] !== false);
     const searchBoxRef = R.useRef(null);
     const searchInputRef = R.useRef(null);
@@ -10785,14 +10924,14 @@
       setMenu(null);
     }, [controller, locale]);
     R.useEffect(() => {
-      if (snapshot.searchOpen && !wasSearchOpenRef.current) {
+      if (snapshot3.searchOpen && !wasSearchOpenRef.current) {
         searchInputRef.current?.focus();
         searchInputRef.current?.select?.();
       }
-      wasSearchOpenRef.current = Boolean(snapshot.searchOpen);
-    }, [snapshot.searchOpen]);
+      wasSearchOpenRef.current = Boolean(snapshot3.searchOpen);
+    }, [snapshot3.searchOpen]);
     R.useEffect(() => {
-      if (!controller || !snapshot.searchOpen) return void 0;
+      if (!controller || !snapshot3.searchOpen) return void 0;
       const onPointerDown = (event) => {
         const box = searchBoxRef.current;
         if (box && box.contains(event.target)) return;
@@ -10800,18 +10939,18 @@
       };
       document.addEventListener("pointerdown", onPointerDown, true);
       return () => document.removeEventListener("pointerdown", onPointerDown, true);
-    }, [controller, snapshot.searchOpen, snapshot.searchText]);
+    }, [controller, snapshot3.searchOpen, snapshot3.searchText]);
     if (!controller) return h("div", { className: "xd-tool xd-files" }, h("div", { className: "sd-banner error", role: "status" }, t("\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1A\u7F3A\u5C11 SSH \u4F1A\u8BDD")));
-    const errorInfo = snapshot.error ? fileBrowserErrorMessage(snapshot.error) : null;
-    const entries = snapshot.data && snapshot.data.entries || [];
-    const visibleEntries = snapshot.visibleEntries || [];
+    const errorInfo = snapshot3.error ? fileBrowserErrorMessage(snapshot3.error) : null;
+    const entries = snapshot3.data && snapshot3.data.entries || [];
+    const visibleEntries = snapshot3.visibleEntries || [];
     const selectedEntries = controller.selectedEntries();
     const selectedEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
-    const ready = !operation && canAct(snapshot) && !selectedEntries.some((entry) => entry.pending);
-    const actionable = () => ready && canAct(snapshot, controller.getSnapshot());
+    const ready = !operation && canAct(snapshot3) && !selectedEntries.some((entry) => entry.pending);
+    const actionable = () => ready && canAct(snapshot3, controller.getSnapshot());
     const canDownload = canDownloadSelection(selectedEntries);
     const clearSelection = () => {
-      controller.selectNames([], snapshot.activeName);
+      controller.selectNames([], snapshot3.activeName);
       wrapRef.current?.querySelector('tr[data-file-index][tabindex="0"]')?.focus();
     };
     const focusTransferAction = (ref3) => setTimeout(() => (ref3.current || moreButtonRef.current)?.focus(), 0);
@@ -11016,7 +11155,7 @@
         const conflicts = Array.from(preview && preview.conflicts || []);
         const skipConfirmation = Boolean(settings && settings["transfer.confirmOverwrite"] === false);
         if (preview && preview.hasConflicts && conflicts.length && !skipConfirmation) {
-          setConflictRequest({ origin: snapshot, source, files: source.files, roots: source.roots, dir, manifest, conflicts, direction: "upload" });
+          setConflictRequest({ origin: snapshot3, source, files: source.files, roots: source.roots, dir, manifest, conflicts, direction: "upload" });
           setBusy("");
           keepLock = true;
           return;
@@ -11048,7 +11187,7 @@
     };
     const pickUpload = (input) => {
       if (input && !uploadUnavailable() && actionable()) {
-        pickerOrigin.current = snapshot;
+        pickerOrigin.current = snapshot3;
         input.click();
       }
     };
@@ -11121,7 +11260,7 @@
       }
       if (!mountedRef.current || !actionable()) return;
       if (conflicts.length && (!settings || settings["transfer.confirmOverwrite"] !== false)) {
-        setDownloadConflicts({ origin: snapshot, items, destinationDir, conflicts, direction: "download" });
+        setDownloadConflicts({ origin: snapshot3, items, destinationDir, conflicts, direction: "download" });
         return;
       }
       await enqueueDownloadItems(items, destinationDir, conflicts.length ? "overwrite" : void 0);
@@ -11136,7 +11275,7 @@
         const directory = typeof preferences.directory === "string" ? preferences.directory : "";
         if (!mountedRef.current || !actionable()) return;
         if (mode === "choose" || preferences.askDownloadLocation) {
-          if (mountedRef.current) setDownloadPicker({ origin: snapshot, items, initialPath: directory });
+          if (mountedRef.current) setDownloadPicker({ origin: snapshot3, items, initialPath: directory });
           return;
         }
         if (!directory) throw Object.assign(new Error(t("\u670D\u52A1\u5668\u672A\u89E3\u6790\u9ED8\u8BA4\u4E0B\u8F7D\u76EE\u5F55")), { code: "DOWNLOAD_DIRECTORY_UNAVAILABLE" });
@@ -11313,7 +11452,7 @@
         notify?.(t("\u4E00\u6B21\u6700\u591A\u5904\u7406 128 \u9879"), "error");
         return;
       }
-      const source = names ? { names, visit: snapshot.visit, dir: currentDir(), data: snapshot.data } : null;
+      const source = names ? { names, visit: snapshot3.visit, dir: currentDir(), data: snapshot3.data } : null;
       if (beginPathDrag(event, sessionId, paneKey, paths, source)) return;
       event.preventDefault();
       notify?.(t("\u8DEF\u5F84\u542B\u63A7\u5236\u5B57\u7B26\u6216\u8FC7\u957F\uFF0C\u65E0\u6CD5\u5B89\u5168\u63D2\u5165\u3002"), "error");
@@ -11340,7 +11479,7 @@
     };
     const exploreActions = (folder = true) => [
       { id: "scan", label: t("\u641C\u7D22\u540D\u79F0\u6216\u8DEF\u5F84") },
-      { id: "hidden", label: snapshot.showHidden ? t("\u9690\u85CF\u70B9\u6587\u4EF6") : t("\u663E\u793A\u70B9\u6587\u4EF6") },
+      { id: "hidden", label: snapshot3.showHidden ? t("\u9690\u85CF\u70B9\u6587\u4EF6") : t("\u663E\u793A\u70B9\u6587\u4EF6") },
       ...folder ? [{ id: "size", label: t("\u7EDF\u8BA1\u76EE\u5F55\u5927\u5C0F") }] : []
     ];
     const operationActions = (selected) => {
@@ -11425,12 +11564,12 @@
     };
     const openRenameForEntry = (entry) => {
       const dir = currentDir();
-      setEntryDialog({ origin: snapshot, key: ++dialogSeqRef.current, mode: "rename", source: "table", dir, oldName: entry.name, type: entry.type || "file" });
+      setEntryDialog({ origin: snapshot3, key: ++dialogSeqRef.current, mode: "rename", source: "table", dir, oldName: entry.name, type: entry.type || "file" });
     };
     const requestTableDelete = (selected, dir) => {
       if (!selected.length) return;
       setDeleteNotice(null);
-      setDeleteJob({ origin: snapshot, key: ++deleteSeqRef.current, source: "table", dir, names: selected.map((entry) => entry.name), rootPaths: selected.map((entry) => joinRemotePath(dir, entry.name)), includesDirectory: selected.some((entry) => entry.type === "directory"), includesSymlink: selected.some((entry) => entry.type === "symlink"), targets: selected.map((entry) => ({ name: entry.name, type: entry.type || "file" })) });
+      setDeleteJob({ origin: snapshot3, key: ++deleteSeqRef.current, source: "table", dir, names: selected.map((entry) => entry.name), rootPaths: selected.map((entry) => joinRemotePath(dir, entry.name)), includesDirectory: selected.some((entry) => entry.type === "directory"), includesSymlink: selected.some((entry) => entry.type === "symlink"), targets: selected.map((entry) => ({ name: entry.name, type: entry.type || "file" })) });
     };
     const handleMenuAction = (id) => {
       const activeMenu = menu;
@@ -11438,14 +11577,14 @@
       setMenu(null);
       const dir = currentDir();
       if (id === "hidden") {
-        controller.setShowHidden(!snapshot.showHidden);
+        controller.setShowHidden(!snapshot3.showHidden);
         return;
       }
       if (id === "scan" || id === "size") {
         const selected = controller.selectedEntries();
         const folder = id === "size" && activeMenu.selection && selected.length === 1 && selected[0].type === "directory";
         const path = activeMenu.targetPath || (folder ? joinRemotePath(dir, selected[0].name) : dir);
-        setOperation({ kind: id === "size" ? "size" : "search", path, showHidden: snapshot.showHidden });
+        setOperation({ kind: id === "size" ? "size" : "search", path, showHidden: snapshot3.showHidden });
         return;
       }
       if (["chmod", "move", "rename-many"].includes(id)) {
@@ -11503,7 +11642,7 @@
       }
       if (id === "create-directory" || id === "create-file") {
         const targetDir = activeMenu.kind === "tree" ? activeMenu.targetPath : dir;
-        setEntryDialog({ origin: snapshot, key: ++dialogSeqRef.current, mode: id === "create-directory" ? "create-dir" : "create-file", source: activeMenu.kind, dir: targetDir });
+        setEntryDialog({ origin: snapshot3, key: ++dialogSeqRef.current, mode: id === "create-directory" ? "create-dir" : "create-file", source: activeMenu.kind, dir: targetDir });
         return;
       }
       if (id === "rename") {
@@ -11514,7 +11653,7 @@
         }
         const targetPath = activeMenu.targetPath;
         if (!targetPath || targetPath === "/") return;
-        setEntryDialog({ origin: snapshot, key: ++dialogSeqRef.current, mode: "rename", source: "tree", dir: remoteParent(targetPath), oldName: targetPath.slice(targetPath.lastIndexOf("/") + 1), type: "directory" });
+        setEntryDialog({ origin: snapshot3, key: ++dialogSeqRef.current, mode: "rename", source: "tree", dir: remoteParent(targetPath), oldName: targetPath.slice(targetPath.lastIndexOf("/") + 1), type: "directory" });
         return;
       }
       if (id === "delete") {
@@ -11526,11 +11665,11 @@
         if (!targetPath || targetPath === "/") return;
         const name = targetPath.slice(targetPath.lastIndexOf("/") + 1);
         setDeleteNotice(null);
-        setDeleteJob({ origin: snapshot, key: ++deleteSeqRef.current, source: "tree", dir: remoteParent(targetPath), names: [name], rootPaths: [targetPath], includesDirectory: true, includesSymlink: false, targets: [{ name, type: "directory" }] });
+        setDeleteJob({ origin: snapshot3, key: ++deleteSeqRef.current, source: "tree", dir: remoteParent(targetPath), names: [name], rootPaths: [targetPath], includesDirectory: true, includesSymlink: false, targets: [{ name, type: "directory" }] });
       }
     };
     const onTableKeyDown = (event) => {
-      if (!currentListing(snapshot, controller.getSnapshot()) || event.defaultPrevented || menu || entryDialog || deleteJob) return;
+      if (!currentListing(snapshot3, controller.getSnapshot()) || event.defaultPrevented || menu || entryDialog || deleteJob) return;
       const target = event.target;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
       if (event.key === "Escape" && selectedEntries.length) {
@@ -11569,7 +11708,7 @@
       setDeleteJob(null);
       setDeleteNotice(notice);
     };
-    const countText = snapshot.status === "ready" ? snapshot.filter || !snapshot.showHidden ? t("\u5171 {0} \u9879 \xB7 \u5339\u914D {1} \u9879", entries.length, visibleEntries.length) : t("\u5171 {0} \u9879", entries.length) : "";
+    const countText = snapshot3.status === "ready" ? snapshot3.filter || !snapshot3.showHidden ? t("\u5171 {0} \u9879 \xB7 \u5339\u914D {1} \u9879", entries.length, visibleEntries.length) : t("\u5171 {0} \u9879", entries.length) : "";
     const localActivity = uploadActivity && uploadActivity.phase !== "accepted" ? uploadActivity : null;
     const taskActive = busy === "uploading" && uploadProgress && ["queued", "running"].includes(uploadProgress.state) ? uploadProgress : null;
     const taskItems = taskActive ? Array.isArray(taskActive.items) ? taskActive.items : [] : [];
@@ -11588,7 +11727,7 @@
       onClick,
       ...options
     }, fileGlyph(h, name));
-    const progress = !loading && showProgress ? snapshot.partial ? t("\u6B63\u5728\u8BFB\u53D6\u76EE\u5F55\u2026\u5DF2\u663E\u793A {0} \u9879", visibleEntries.length) : t("\u6B63\u5728\u5237\u65B0\u76EE\u5F55\u2026") : "";
+    const progress = !loading && showProgress ? snapshot3.partial ? t("\u6B63\u5728\u8BFB\u53D6\u76EE\u5F55\u2026\u5DF2\u663E\u793A {0} \u9879", visibleEntries.length) : t("\u6B63\u5728\u5237\u65B0\u76EE\u5F55\u2026") : "";
     const closeOperation = () => {
       setOperation(null);
       setTimeout(() => moreButtonRef.current?.focus?.(), 0);
@@ -11603,18 +11742,18 @@
           "div",
           { className: "xd-files-navigation", role: "group", "aria-label": t("\u76EE\u5F55\u5BFC\u822A\u4E0E\u641C\u7D22") },
           iconButton("tree", treeVisible ? t("\u6536\u8D77\u76EE\u5F55\u6811") : t("\u5C55\u5F00\u76EE\u5F55\u6811"), () => setTreeOverride(!treeVisible), { "aria-expanded": treeVisible }),
-          iconButton("back", t("\u540E\u9000"), controller.back, { disabled: !snapshot.canBack || loading }),
-          iconButton("forward", t("\u524D\u8FDB"), controller.forward, { disabled: !snapshot.canForward || loading }),
-          iconButton("up", t("\u4E0A\u4E00\u7EA7"), () => controller.up(), { ...moveTarget(remoteParent(snapshot.path)), disabled: !snapshot.path || loading, title: t("\u8FD4\u56DE\u4E0A\u7EA7\u76EE\u5F55") }),
+          iconButton("back", t("\u540E\u9000"), controller.back, { disabled: !snapshot3.canBack || loading }),
+          iconButton("forward", t("\u524D\u8FDB"), controller.forward, { disabled: !snapshot3.canForward || loading }),
+          iconButton("up", t("\u4E0A\u4E00\u7EA7"), () => controller.up(), { ...moveTarget(remoteParent(snapshot3.path)), disabled: !snapshot3.path || loading, title: t("\u8FD4\u56DE\u4E0A\u7EA7\u76EE\u5F55") }),
           iconButton("home", t("\u8FD4\u56DE\u8FDC\u7AEF\u4E3B\u76EE\u5F55"), () => controller.navigateSafe(".", { onError: () => notify?.(t("\u65E0\u6CD5\u6253\u5F00\u8FDC\u7AEF\u4E3B\u76EE\u5F55\u3002"), "error") }), { disabled: loading }),
-          h(Places, { h, R, controller, snapshot, activeSession, followCwd, onFollowChange, paneCwd, notify, locating: Boolean(locateRequest) }),
-          h(AddressBar, { h, R, controller, snapshot, breadcrumb, moveTarget }),
+          h(Places, { h, R, controller, snapshot: snapshot3, activeSession, followCwd, onFollowChange, paneCwd, notify, locating: Boolean(locateRequest) }),
+          h(AddressBar, { h, R, controller, snapshot: snapshot3, breadcrumb, moveTarget }),
           iconButton(breadcrumb ? "path" : "crumbs", breadcrumb ? t("\u5207\u6362\u5230\u8DEF\u5F84\u8F93\u5165") : t("\u5207\u6362\u5230\u9762\u5305\u5C51"), () => setBreadcrumb(!breadcrumb)),
           iconButton("refresh", loading && showProgress ? t("\u8F7D\u5165\u4E2D\u2026") : t("\u5237\u65B0"), () => controller.refresh(), { ref: refreshRef, disabled: loading }),
-          snapshot.searchOpen ? h(
+          snapshot3.searchOpen ? h(
             "div",
             { ref: searchBoxRef, className: "xd-file-search", role: "search", "aria-label": t("\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D") },
-            h("input", { ref: searchInputRef, type: "text", className: "sd-input xd-file-search-input", "aria-label": t("\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D"), placeholder: t("\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D\u2026"), value: snapshot.searchText || "", spellCheck: false, autoComplete: "off", onChange: (event) => controller.setSearchText(event.target.value), onKeyDown: onSearchKeyDown, onBlur: (event) => {
+            h("input", { ref: searchInputRef, type: "text", className: "sd-input xd-file-search-input", "aria-label": t("\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D"), placeholder: t("\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D\u2026"), value: snapshot3.searchText || "", spellCheck: false, autoComplete: "off", onChange: (event) => controller.setSearchText(event.target.value), onKeyDown: onSearchKeyDown, onBlur: (event) => {
               const box = event.currentTarget.closest(".xd-file-search");
               if (box && !box.contains(event.relatedTarget)) controller.blurSearch();
             } }),
@@ -11729,7 +11868,7 @@
       h(
         "div",
         { className: "xd-files-main" },
-        treeVisible ? h(DirectoryTree, { h, R, controller, snapshot, showProgress, intent, startPathDrag, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }) : null,
+        treeVisible ? h(DirectoryTree, { h, R, controller, snapshot: snapshot3, showProgress, intent, startPathDrag, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }) : null,
         h(
           "section",
           { className: "xd-files-pane" + (dragTarget !== null && dragTarget === currentDir() ? " xd-drop-target" : ""), "aria-busy": pending, "data-drop-target": dragTarget !== null && dragTarget === currentDir() ? "true" : void 0, tabIndex: -1, "aria-label": t("\u5F53\u524D\u4F1A\u8BDD\u6587\u4EF6"), onContextMenu: openCurrentDirMenu, onDragOver: (event) => acceptDrag(event, currentDir()), onDragLeave: (event) => leaveDrag(event, currentDir()), onDrop: (event) => dropUpload(event, null) },
@@ -11755,14 +11894,14 @@
             h("span", { className: "xd-upload-progress-detail" }, t("\u5DF2\u63A5\u6536 {0} / {1} \u5B57\u8282\uFF08{2}%\uFF09 \xB7 \u5DF2\u5199\u5165 {3} \u4E2A\u6587\u4EF6\u3001\u521B\u5EFA {4} \u4E2A\u6587\u4EF6\u5939{5} \xB7 \u8DF3\u8FC7 {6} \u9879 \xB7 \u5931\u8D25 {7} \u9879\u3002\u5DF2\u53D1\u51FA\u7684\u8BF7\u6C42\u4F1A\u5B8C\u6210\uFF1B\u53D6\u6D88\u540E\u4E0D\u56DE\u6EDA\u5DF2\u5199\u5165\u5185\u5BB9\u3002", taskBytes, taskSize, taskPercent, taskDone, taskCreated, taskMerged ? t("\u3001\u6CBF\u7528 {0} \u4E2A\u5DF2\u6709\u6587\u4EF6\u5939", taskMerged) : "", Number(taskActive.skippedCount) || 0, Number(taskActive.failedCount) || 0)),
             uploadCancelError ? h("div", { className: "sd-banner error xd-upload-cancel-error", role: "alert" }, uploadCancelError) : null
           ) : null,
-          errorInfo ? h("div", { className: "sd-banner error xd-files-error", role: "status", "data-error-code": snapshot.error.code }, h("strong", null, t("\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1A{0}", errorInfo.title)), h("div", null, errorInfo.message), errorInfo.detail ? h("div", { className: "xd-dim" }, errorInfo.detail) : null) : null,
+          errorInfo ? h("div", { className: "sd-banner error xd-files-error", role: "status", "data-error-code": snapshot3.error.code }, h("strong", null, t("\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1A{0}", errorInfo.title)), h("div", null, errorInfo.message), errorInfo.detail ? h("div", { className: "xd-dim" }, errorInfo.detail) : null) : null,
           loading && showProgress ? h("div", { className: "xd-files-state xd-files-loading", role: "status" }, t("\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55\u2026\u65E7\u76EE\u5F55\u5185\u5BB9\u5DF2\u6E05\u9664\uFF0C\u7B49\u5F85 SFTP \u54CD\u5E94\u3002")) : null,
-          !pending && !errorInfo && snapshot.data && entries.length === 0 ? h("div", { className: "xd-files-state xd-files-empty", role: "status" }, t("\u7A7A\u76EE\u5F55\uFF1A\u6B64\u76EE\u5F55\u4E0B\u6CA1\u6709\u6587\u4EF6\u6216\u5B50\u76EE\u5F55\u3002")) : null,
-          !pending && !errorInfo && snapshot.data && entries.length > 0 && visibleEntries.length === 0 ? h(
+          !pending && !errorInfo && snapshot3.data && entries.length === 0 ? h("div", { className: "xd-files-state xd-files-empty", role: "status" }, t("\u7A7A\u76EE\u5F55\uFF1A\u6B64\u76EE\u5F55\u4E0B\u6CA1\u6709\u6587\u4EF6\u6216\u5B50\u76EE\u5F55\u3002")) : null,
+          !pending && !errorInfo && snapshot3.data && entries.length > 0 && visibleEntries.length === 0 ? h(
             "div",
-            { className: "xd-files-state xd-files-nomatch", role: "status", "data-filter": snapshot.filter },
+            { className: "xd-files-state xd-files-nomatch", role: "status", "data-filter": snapshot3.filter },
             h("strong", null, t("\u6CA1\u6709\u5339\u914D\u7684\u6587\u4EF6\u6216\u6587\u4EF6\u5939")),
-            !snapshot.filter && !snapshot.showHidden ? h("button", { className: "sd-btn ghost", onClick: () => controller.setShowHidden(true) }, t("\u4EC5\u6709\u9690\u85CF\u9879\uFF0C\u70B9\u6B64\u663E\u793A")) : h("span", null, t("\u5F53\u524D\u7B5B\u9009\uFF1A"), h("code", null, snapshot.filter), t("\u3002\u6309 Esc \u6216\u70B9 \xD7 \u6E05\u7A7A\u641C\u7D22\u5E76\u6536\u8D77\u3002"))
+            !snapshot3.filter && !snapshot3.showHidden ? h("button", { className: "sd-btn ghost", onClick: () => controller.setShowHidden(true) }, t("\u4EC5\u6709\u9690\u85CF\u9879\uFF0C\u70B9\u6B64\u663E\u793A")) : h("span", null, t("\u5F53\u524D\u7B5B\u9009\uFF1A"), h("code", null, snapshot3.filter), t("\u3002\u6309 Esc \u6216\u70B9 \xD7 \u6E05\u7A7A\u641C\u7D22\u5E76\u6536\u8D77\u3002"))
           ) : null,
           !errorInfo && listing?.visibleEntries?.length ? h(DirectoryTable, {
             h,
@@ -11790,7 +11929,7 @@
             { className: "xd-files-current" },
             h("span", { className: "xd-dim", "aria-live": "polite" }, progress || countText),
             h("strong", null, "SFTP"),
-            h("code", { "aria-label": t("\u5F53\u524D\u8FDC\u7AEF\u76EE\u5F55"), title: snapshot.path || void 0 }, snapshot.path || t("\u7B49\u5F85\u8FDC\u7AEF\u89E3\u6790\u2026"))
+            h("code", { "aria-label": t("\u5F53\u524D\u8FDC\u7AEF\u76EE\u5F55"), title: snapshot3.path || void 0 }, snapshot3.path || t("\u7B49\u5F85\u8FDC\u7AEF\u89E3\u6790\u2026"))
           ),
           h(
             "details",
@@ -11820,13 +11959,136 @@
       })),
       view && view.controller === controller ? h(FileView, { R, api, sessionId, sessionName, path: view.path, onClose: () => setView(null) }) : null,
       menu ? h(FileContextMenu, { h, R, menu, onClose: closeMenu, onAction: handleMenuAction }) : null,
-      entryDialog ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: snapshot.data && snapshot.data.path || snapshot.path || "/", api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
+      entryDialog ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: snapshot3.data && snapshot3.data.path || snapshot3.path || "/", api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
       deleteJob ? h(DeleteDialog, { key: deleteJob.key, h, R, job: deleteJob, api, sessionId, controller, environmentKey, environment, sessionName, onClose: onDeleteClose, onFinished: onDeleteFinished }) : null,
       downloadPicker ? h(LocalDirectoryPicker, { h, R, api, initialPath: downloadPicker.initialPath, onCancel: cancelDownloadDestination, onSelect: chooseDownloadDestination }) : null,
       downloadConflicts ? h(ConflictDialog, { h, R, conflicts: downloadConflicts.conflicts, direction: "download", destinationDir: downloadConflicts.destinationDir, remoteDir: "", retry: false, onChoose: chooseDownloadConflict, onCancel: cancelDownloadConflict }) : null,
       conflictRequest ? h(ConflictDialog, { h, R, conflicts: conflictRequest.conflicts, direction: "upload", remoteDir: conflictRequest.dir, contextNotice: productionFileNotice({ h, environmentKey, environment, sessionName, target: conflictRequest.dir, id: "xd-upload-production" }), retry: false, onChoose: (policy) => runStagedUpload(conflictRequest, policy), onCancel: cancelUploadDecision }) : null,
       editor.confirm ? h(EditorConfirmDialog, { key: editor.confirm.key, h, R, sessionName, environmentKey, environment, request: editor.confirm, onCancel: editor.cancelConfirm, onConfirm: editor.acceptConfirm }) : null
     );
+  }
+
+  // src/client/command-store.js
+  var COMMANDS_KEY = "shelldock.quickCommands.v1";
+  var RETURN_KEY = "shelldock.commandReturn.v1";
+  var ID = /^[a-zA-Z0-9_-]{1,80}$/;
+  var DEFAULT_COMMANDS = Object.freeze([
+    { id: "builtin-system", name: "\u7CFB\u7EDF\u4FE1\u606F", command: "uname -a", builtin: true },
+    { id: "builtin-disk", name: "\u78C1\u76D8\u4F7F\u7528", command: "df -h", builtin: true },
+    { id: "builtin-memory", name: "\u5185\u5B58\u6982\u89C8", command: "free -m", builtin: true },
+    { id: "builtin-user", name: "\u5F53\u524D\u7528\u6237", command: "whoami", builtin: true }
+  ]);
+  var browser = () => typeof window === "undefined" ? null : window;
+  var freshId = () => globalThis.crypto.randomUUID();
+  function loadCommands(win = browser(), strict = false) {
+    try {
+      if (!win?.localStorage) {
+        if (strict) throw new Error("storage unavailable");
+        return DEFAULT_COMMANDS.map((c) => ({ ...c }));
+      }
+      const text = win.localStorage.getItem(COMMANDS_KEY);
+      if (text === null) return DEFAULT_COMMANDS.map((c) => ({ ...c }));
+      const raw = JSON.parse(text);
+      if (!Array.isArray(raw)) throw new Error("invalid library");
+      const seen = /* @__PURE__ */ new Set();
+      let migrated = false;
+      const commands = raw.filter((c) => c && typeof c.name === "string" && typeof c.command === "string").slice(0, 50).map((c) => {
+        let id = c.id;
+        if (typeof id !== "string" || !ID.test(id) || seen.has(id)) {
+          id = freshId();
+          migrated = true;
+        }
+        seen.add(id);
+        return { id, name: c.name, command: c.command, ...c.builtin === true ? { builtin: true } : {} };
+      });
+      if (migrated) win.localStorage.setItem(COMMANDS_KEY, JSON.stringify(commands));
+      return commands;
+    } catch {
+      if (strict) throw new Error(t("\u65E0\u6CD5\u8BFB\u53D6\u672C\u673A\u5FEB\u6377\u547D\u4EE4\uFF0C\u767B\u5F55\u547D\u4EE4\u672A\u53D1\u9001\u3002"));
+      return [];
+    }
+  }
+  function readAppendReturn(win = browser()) {
+    try {
+      return win?.localStorage?.getItem(RETURN_KEY) !== "false";
+    } catch {
+      return true;
+    }
+  }
+  var LIBRARY = "/commands/library";
+  function snapshot(response) {
+    const library = response?.library;
+    if (!Number.isSafeInteger(library?.revision) || library.revision < 0 || !Array.isArray(library.commands) || !Array.isArray(library.groups)) {
+      throw new Error(t("\u65E0\u6CD5\u9A8C\u8BC1\u547D\u4EE4\u5E93\u7248\u672C\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002"));
+    }
+    return library;
+  }
+  async function saveLibrary(api, baseRevision, { commands, groups }) {
+    const result = snapshot(await api(LIBRARY, { method: "POST", body: { baseRevision, commands, groups } }));
+    if (result.revision <= baseRevision) throw new Error(t("\u547D\u4EE4\u5E93\u6CA1\u6709\u786E\u8BA4\u4FDD\u5B58\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002"));
+    return result;
+  }
+  function legacySeed(win) {
+    const raw = win.localStorage.getItem(COMMANDS_KEY);
+    if (raw !== null) {
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list) || list.length > 50 || list.some((c) => !c || typeof c.name !== "string" || typeof c.command !== "string")) {
+        throw new Error(t("\u65E7\u547D\u4EE4\u5E93\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u672A\u8FC1\u79FB\u3002"));
+      }
+    }
+    const appendReturn = win.localStorage.getItem(RETURN_KEY) !== "false";
+    return loadCommands(win, true).map((c) => ({
+      ...c,
+      groupId: null,
+      favorite: false,
+      appendReturn,
+      template: false,
+      command: c.command.replace(/\r\n?/g, "\n")
+    }));
+  }
+  async function readLibrary(api, win = browser()) {
+    const current = snapshot(await api(LIBRARY));
+    if (current.revision) return current;
+    try {
+      return await saveLibrary(api, 0, { commands: legacySeed(win), groups: [] });
+    } catch (error) {
+      const latest = snapshot(await api(LIBRARY));
+      if (latest.revision) return latest;
+      throw Object.assign(new Error(t("\u65E0\u6CD5\u8FC1\u79FB\u65E7\u547D\u4EE4\u5E93\u3002\u65E7\u6570\u636E\u4ECD\u5728\u672C\u673A\uFF0C\u672A\u6267\u884C\u547D\u4EE4\u3002") + (error?.code ? " " + error.message : "")), { uninitialized: true });
+    }
+  }
+  function useCommandLibrary(R, api) {
+    const [library, setLibrary] = R.useState(null);
+    const [error, setError] = R.useState(null);
+    const [reload, setReload] = R.useState(0);
+    R.useEffect(() => {
+      let live = true;
+      readLibrary(api).then(
+        (value) => {
+          if (live) {
+            setLibrary(value);
+            setError(null);
+          }
+        },
+        (err) => {
+          if (live) setError(err);
+        }
+      );
+      return () => {
+        live = false;
+      };
+    }, [api, reload]);
+    async function save(next) {
+      try {
+        const result = await saveLibrary(api, library?.revision ?? 0, next);
+        setLibrary(result);
+        setError(null);
+      } catch (err) {
+        setError(err);
+        throw err;
+      }
+    }
+    return { library, save, error, refresh: () => setReload((n) => n + 1) };
   }
 
   // src/client/input-review.js
@@ -11885,7 +12147,7 @@
         current.current = null;
       };
     });
-    const valid = (snapshot) => Boolean(snapshot && snapshot.writer === writer.current && sameInputTarget(snapshot, current.current));
+    const valid = (snapshot3) => Boolean(snapshot3 && snapshot3.writer === writer.current && sameInputTarget(snapshot3, current.current));
     const review = (value, kind, accept, restore) => {
       if (!value || !valid(target)) return;
       const input = inspectInput(value);
@@ -11907,91 +12169,6 @@
   }
 
   // src/client/login-command.js
-  var COMMANDS_KEY = "shelldock.quickCommands.v1";
-  var RETURN_KEY = "shelldock.commandReturn.v1";
-  var CHANGED = "shelldock-command-library";
-  var ID = /^[a-zA-Z0-9_-]{1,80}$/;
-  var DEFAULT_COMMANDS = Object.freeze([
-    { id: "builtin-system", name: "\u7CFB\u7EDF\u4FE1\u606F", command: "uname -a", builtin: true },
-    { id: "builtin-disk", name: "\u78C1\u76D8\u4F7F\u7528", command: "df -h", builtin: true },
-    { id: "builtin-memory", name: "\u5185\u5B58\u6982\u89C8", command: "free -m", builtin: true },
-    { id: "builtin-user", name: "\u5F53\u524D\u7528\u6237", command: "whoami", builtin: true }
-  ]);
-  var browser = () => typeof window === "undefined" ? null : window;
-  var freshId = () => globalThis.crypto.randomUUID();
-  var changed = (win) => win?.dispatchEvent?.(new Event(CHANGED));
-  function loadCommands(win = browser(), strict = false) {
-    try {
-      if (!win?.localStorage) {
-        if (strict) throw new Error("storage unavailable");
-        return DEFAULT_COMMANDS.map((c) => ({ ...c }));
-      }
-      const text = win.localStorage.getItem(COMMANDS_KEY);
-      if (text === null) return DEFAULT_COMMANDS.map((c) => ({ ...c }));
-      const raw = JSON.parse(text);
-      if (!Array.isArray(raw)) throw new Error("invalid library");
-      const seen = /* @__PURE__ */ new Set();
-      let migrated = false;
-      const commands = raw.filter((c) => c && typeof c.name === "string" && typeof c.command === "string").slice(0, 50).map((c) => {
-        let id = c.id;
-        if (typeof id !== "string" || !ID.test(id) || seen.has(id)) {
-          id = freshId();
-          migrated = true;
-        }
-        seen.add(id);
-        return { id, name: c.name, command: c.command, ...c.builtin === true ? { builtin: true } : {} };
-      });
-      if (migrated) win.localStorage.setItem(COMMANDS_KEY, JSON.stringify(commands));
-      return commands;
-    } catch {
-      if (strict) throw new Error(t("\u65E0\u6CD5\u8BFB\u53D6\u672C\u673A\u5FEB\u6377\u547D\u4EE4\uFF0C\u767B\u5F55\u547D\u4EE4\u672A\u53D1\u9001\u3002"));
-      return [];
-    }
-  }
-  function saveCommands(commands, win = browser()) {
-    if (!win?.localStorage) throw new Error(t("\u65E0\u6CD5\u4FDD\u5B58\u672C\u673A\u5FEB\u6377\u547D\u4EE4\u3002"));
-    const ids = /* @__PURE__ */ new Set();
-    const next = commands.slice(0, 50).map((command) => {
-      const id = command.id || freshId();
-      if (typeof id !== "string" || !ID.test(id) || ids.has(id) || typeof command.name !== "string" || typeof command.command !== "string") throw new Error(t("\u5FEB\u6377\u547D\u4EE4\u6570\u636E\u65E0\u6548\u3002"));
-      ids.add(id);
-      return { id, name: command.name, command: command.command, ...command.builtin === true ? { builtin: true } : {} };
-    });
-    win.localStorage.setItem(COMMANDS_KEY, JSON.stringify(next));
-    changed(win);
-    return next;
-  }
-  function loginChoices(win = browser()) {
-    return loadCommands(win).map((command) => {
-      const preset = command.builtin && DEFAULT_COMMANDS.find((c) => c.id === command.id && c.name === command.name && c.command === command.command);
-      return { id: command.id, name: preset ? t(command.name) : command.name };
-    });
-  }
-  function readAppendReturn(win = browser()) {
-    try {
-      return win?.localStorage?.getItem(RETURN_KEY) !== "false";
-    } catch {
-      return true;
-    }
-  }
-  function saveAppendReturn(enabled, win = browser()) {
-    if (!win?.localStorage) throw new Error(t("\u65E0\u6CD5\u4FDD\u5B58\u672C\u673A\u5FEB\u6377\u547D\u4EE4\u3002"));
-    win.localStorage.setItem(RETURN_KEY, String(enabled === true));
-    changed(win);
-  }
-  function watchCommands(listener, win = browser()) {
-    if (!win?.addEventListener) return () => {
-    };
-    const onStorage = (event) => {
-      if (event.key === null || event.key === COMMANDS_KEY || event.key === RETURN_KEY) listener();
-    };
-    win.addEventListener("storage", onStorage);
-    win.addEventListener(CHANGED, listener);
-    return () => {
-      win.removeEventListener("storage", onStorage);
-      win.removeEventListener(CHANGED, listener);
-    };
-  }
   function loginPayload(command, appendReturn) {
     if (typeof command !== "string" || command.length > 2e3) return null;
     const input = inspectInput(command);
@@ -12000,23 +12177,32 @@
     const text = input.text.split(String.fromCharCode(10)).join(enter);
     return appendReturn ? text + (text.endsWith(enter) ? "" : enter) : text.endsWith(enter) ? text.slice(0, -1) : text;
   }
-  async function runLoginOnce({ state, sessionId, paneId, loginPaneId = "primary", commandId, write, isCurrent, notify, win = browser() }) {
+  async function runLoginOnce({ state, sessionId, paneId, loginPaneId = "primary", commandId, write, isCurrent, notify, api, win }) {
     if (!state || state.sessionId === sessionId || paneId !== loginPaneId || !isCurrent()) return false;
     state.sessionId = sessionId;
     state.status = "skipped";
     if (!commandId) return false;
+    const sequence = write.sequence;
     let source;
     try {
-      source = loadCommands(win, true).find((c) => c.id === commandId);
+      source = (api ? (await readLibrary(api, win)).commands : loadCommands(win, true)).find((c) => c.id === commandId);
     } catch (error) {
       notify?.(error.message, "error");
+      return false;
+    }
+    if (api && (write.sequence !== sequence || !isCurrent())) {
+      if (isCurrent()) notify?.(t("\u767B\u5F55\u547D\u4EE4\u672A\u53D1\u9001\u6216\u7ED3\u679C\u672A\u77E5\uFF0C\u8BF7\u6838\u5BF9\u7EC8\u7AEF\u540E\u624B\u52A8\u6267\u884C\u3002"), "warning");
       return false;
     }
     if (!source) {
       notify?.(t("\u767B\u5F55\u547D\u4EE4\u5DF2\u5220\u9664\u6216\u4E0D\u5728\u672C\u673A\uFF0C\u672A\u81EA\u52A8\u53D1\u9001\u3002"), "warning");
       return false;
     }
-    const appendReturn = readAppendReturn(win);
+    if (source.template) {
+      notify?.(t("\u53C2\u6570\u6A21\u677F\u4E0D\u80FD\u4F5C\u4E3A\u767B\u5F55\u547D\u4EE4\uFF0C\u672A\u81EA\u52A8\u53D1\u9001\u3002"), "warning");
+      return false;
+    }
+    const appendReturn = source.appendReturn ?? readAppendReturn(win);
     const data = loginPayload(source.command, appendReturn);
     if (!data) {
       notify?.(t("\u767B\u5F55\u547D\u4EE4\u4E3A\u7A7A\u6216\u5305\u542B\u4E0D\u652F\u6301\u7684\u5B57\u7B26\uFF0C\u672A\u81EA\u52A8\u53D1\u9001\u3002"), "warning");
@@ -12024,15 +12210,20 @@
     }
     const guard = () => {
       if (!isCurrent()) return false;
+      if (api) return true;
       try {
         return loadCommands(win, true).find((c) => c.id === commandId)?.command === source.command && readAppendReturn(win) === appendReturn;
       } catch {
         return false;
       }
     };
+    const verify = api && (async () => {
+      const current = (await readLibrary(api, win)).commands.find((item) => item.id === commandId);
+      return current && !current.template && current.command === source.command && current.appendReturn === appendReturn;
+    });
     state.status = "queued";
     try {
-      const sent = await write(data, guard);
+      const sent = await write(data, guard, false, verify);
       state.status = sent ? "sent" : "stopped";
       if (!sent && isCurrent()) notify?.(t("\u767B\u5F55\u547D\u4EE4\u672A\u53D1\u9001\u6216\u7ED3\u679C\u672A\u77E5\uFF0C\u8BF7\u6838\u5BF9\u7EC8\u7AEF\u540E\u624B\u52A8\u6267\u884C\u3002"), "warning");
       return Boolean(sent);
@@ -12041,6 +12232,1020 @@
       if (isCurrent()) notify?.(t("\u767B\u5F55\u547D\u4EE4\u672A\u53D1\u9001\u6216\u7ED3\u679C\u672A\u77E5\uFF0C\u8BF7\u6838\u5BF9\u7EC8\u7AEF\u540E\u624B\u52A8\u6267\u884C\u3002"), "warning");
       return false;
     }
+  }
+
+  // src/client/command-template.js
+  function templateNames(command) {
+    const text = inspectInput(command)?.text;
+    if (!text || text.length > 16384) throw new Error(t("\u6A21\u677F\u4E3A\u7A7A\u3001\u8FC7\u957F\u6216\u542B\u4E0D\u652F\u6301\u7684\u63A7\u5236\u5B57\u7B26\u3002"));
+    const names = /* @__PURE__ */ new Set();
+    if (!text.includes("{{") && !text.includes("}}")) return [];
+    const syntax = () => new Error(t("\u8BF7\u5C06 {{\u53C2\u6570\u540D}} \u5199\u6210\u5355\u72EC\u7684\u53C2\u6570\uFF0C\u4F7F\u7528\u7B80\u5355\u547D\u4EE4\uFF0C\u907F\u514D\u5F15\u53F7\u3001\u8F6C\u4E49\u3001\u6CE8\u91CA\u548C\u547D\u4EE4\u66FF\u6362\u3002"));
+    if (/["'`\\#;&|<>()]|\$\{/.test(text)) throw syntax();
+    for (const line of text.split("\n")) {
+      if (line.includes("{{") && line.trimStart().split(/[ \t]/, 1)[0].includes("{{")) throw syntax();
+    }
+    for (const word of text.split(/[ \t\n]+/)) {
+      if (!word.includes("{{") && !word.includes("}}")) continue;
+      const match = /^\{\{([\p{L}_][\p{L}\p{N}_-]{0,39})\}\}$/u.exec(word);
+      if (!match) throw syntax();
+      names.add(match[1]);
+      if (names.size > 16) throw new Error(t("\u6BCF\u4E2A\u6A21\u677F\u6700\u591A\u4F7F\u7528 16 \u4E2A\u4E0D\u540C\u53C2\u6570\u3002"));
+    }
+    return [...names];
+  }
+  function expandTemplate(command, values) {
+    const names = templateNames(command);
+    if (!names.length) throw new Error(t("\u8BF7\u5728\u6A21\u677F\u4E2D\u6DFB\u52A0 {{\u53C2\u6570\u540D}}\u3002"));
+    const quoted = /* @__PURE__ */ new Map();
+    for (const name of names) {
+      const value = values.get(name);
+      if (typeof value !== "string" || !value.trim()) throw new Error(t("\u8BF7\u586B\u5199\u53C2\u6570\uFF1A{0}", name));
+      try {
+        quoted.set(name, quotePath(value));
+      } catch {
+        throw new Error(t("\u53C2\u6570\u4E0D\u80FD\u5305\u542B\u6362\u884C\u3001\u63A7\u5236\u5B57\u7B26\u6216\u8D85\u8FC7 4096 \u4E2A\u5B57\u7B26\uFF1A{0}", name));
+      }
+    }
+    const expanded = command.replace(/\{\{([^{}]+)\}\}/gu, (_, key2) => quoted.get(key2));
+    if (expanded.length > 16384) throw new Error(t("\u5C55\u5F00\u540E\u7684\u547D\u4EE4\u8D85\u8FC7 16384 \u4E2A\u5B57\u7B26\uFF0C\u8BF7\u7F29\u77ED\u53C2\u6570\u3002"));
+    return expanded;
+  }
+
+  // src/client/command-library.js
+  var freshId2 = () => globalThis.crypto.randomUUID();
+  var cleanText = (value) => String(value ?? "").replace(/\r\n?/g, "\n");
+  var sameBuiltin = (cmd) => cmd.builtin === true && DEFAULT_COMMANDS.some((item) => item.id === cmd.id && item.name === cmd.name && item.command === cmd.command);
+  function commandLabel(cmd) {
+    return (sameBuiltin(cmd) ? t(cmd.name) : cmd.name.trim()) || cmd.command.split("\n").find((line) => line.trim())?.trim() || t("\u672A\u547D\u540D\u547D\u4EE4");
+  }
+  function commandSummary(cmd) {
+    const count = cmd.command.split("\n").length;
+    return count > 1 ? t("{0} \u884C", count) : cmd.command;
+  }
+  function visibleCommands(library, scope2 = "all", query = "", favorites = false) {
+    const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    return library.commands.filter((cmd) => (scope2 === "all" || (scope2 === "ungrouped" ? !cmd.groupId : cmd.groupId === scope2)) && (!favorites || cmd.favorite) && words.every((word) => (commandLabel(cmd) + "\n" + cmd.command).toLocaleLowerCase().includes(word)));
+  }
+  function prepareCommand(input, groups, original = null) {
+    const name = String(input.name ?? "").trim(), command = cleanText(input.command);
+    if (name.length > 120 || /[\r\n\x00]/.test(name)) throw new Error(t("\u547D\u4EE4\u540D\u79F0\u987B\u4E3A\u4E00\u884C\uFF0C\u6700\u591A 120 \u4E2A\u5B57\u7B26\u3002"));
+    if (!command.trim() || command.length > 16384 || command.includes("\0")) throw new Error(t("\u8BF7\u8F93\u5165\u975E\u7A7A\u547D\u4EE4\uFF0C\u6700\u591A 16384 \u4E2A\u5B57\u7B26\uFF0C\u4E0D\u80FD\u5305\u542B\u7A7A\u5B57\u7B26\u3002"));
+    const groupId = input.groupId || null;
+    if (groupId && !groups.some((group) => group.id === groupId)) throw new Error(t("\u6240\u9009\u5206\u7EC4\u5DF2\u4E0D\u5B58\u5728\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002"));
+    if (input.template && !templateNames(command).length) throw new Error(t("\u6A21\u677F\u81F3\u5C11\u9700\u8981\u4E00\u4E2A {{name}} \u53C2\u6570\u3002"));
+    const result = { id: original?.id || input.id || freshId2(), name, command, groupId, favorite: input.favorite === true, appendReturn: input.appendReturn !== false, template: input.template === true };
+    if (original && sameBuiltin(original) && original.name === name && original.command === command && !result.template) result.builtin = true;
+    return result;
+  }
+  function changeLibrary(library, change) {
+    let commands = library.commands.slice(), groups = library.groups.slice();
+    const commandIndex = commands.findIndex((item) => item.id === change.id);
+    const groupIndex = groups.findIndex((item) => item.id === change.id);
+    const requireCommand = () => {
+      if (commandIndex < 0) throw new Error(t("\u547D\u4EE4\u5DF2\u4E0D\u5B58\u5728\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002"));
+      return commands[commandIndex];
+    };
+    const requireGroup = () => {
+      if (groupIndex < 0) throw new Error(t("\u6240\u9009\u5206\u7EC4\u5DF2\u4E0D\u5B58\u5728\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002"));
+      return groups[groupIndex];
+    };
+    if (change.type === "save-command") {
+      const original = change.id ? requireCommand() : null;
+      const value = prepareCommand(change.value, groups, original);
+      if (original) commands[commandIndex] = value;
+      else {
+        if (commands.length >= 500) throw new Error(t("\u6700\u591A\u4FDD\u5B58 500 \u6761\u547D\u4EE4\u3002"));
+        commands.push(value);
+      }
+    } else if (change.type === "copy") {
+      const original = requireCommand();
+      if (commands.length >= 500) throw new Error(t("\u6700\u591A\u4FDD\u5B58 500 \u6761\u547D\u4EE4\u3002"));
+      const suffix = t("\uFF08\u526F\u672C\uFF09"), name = commandLabel(original).slice(0, 120 - suffix.length) + suffix;
+      const copy = { ...original, id: freshId2(), name };
+      delete copy.builtin;
+      commands.splice(commandIndex + 1, 0, copy);
+    } else if (change.type === "delete-command") {
+      requireCommand();
+      commands.splice(commandIndex, 1);
+    } else if (change.type === "favorite") commands[commandIndex] = { ...requireCommand(), favorite: !commands[commandIndex].favorite };
+    else if (change.type === "move-command") {
+      const original = requireCommand(), target = change.targetId ? commands.find((item) => item.id === change.targetId) : null;
+      if (change.targetId === change.id) return { commands, groups };
+      if (change.targetId && !target) throw new Error(t("\u547D\u4EE4\u5DF2\u4E0D\u5B58\u5728\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002"));
+      const groupId = change.groupId === void 0 ? original.groupId : change.groupId;
+      if (groupId && !groups.some((group) => group.id === groupId)) throw new Error(t("\u6240\u9009\u5206\u7EC4\u5DF2\u4E0D\u5B58\u5728\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002"));
+      commands.splice(commandIndex, 1);
+      const index = target ? commands.findIndex((item) => item.id === target.id) + (change.after ? 1 : 0) : commands.length;
+      commands.splice(index, 0, { ...original, groupId: groupId || null });
+    } else if (change.type === "save-group") {
+      const name = String(change.name ?? "").trim();
+      if (!name || name.length > 60 || /[\r\n\x00]/.test(name)) throw new Error(t("\u5206\u7EC4\u540D\u79F0\u5FC5\u586B\uFF0C\u987B\u4E3A\u4E00\u884C\u4E14\u6700\u591A 60 \u4E2A\u5B57\u7B26\u3002"));
+      if (groups.some((group) => group.id !== change.id && group.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new Error(t("\u5DF2\u6709\u540C\u540D\u5206\u7EC4\u3002"));
+      if (change.id) groups[groupIndex] = { ...requireGroup(), name };
+      else {
+        if (groups.length >= 100) throw new Error(t("\u6700\u591A\u4FDD\u5B58 100 \u4E2A\u5206\u7EC4\u3002"));
+        groups.push({ id: freshId2(), name });
+      }
+    } else if (change.type === "delete-group") {
+      requireGroup();
+      groups.splice(groupIndex, 1);
+      commands = commands.map((cmd) => cmd.groupId === change.id ? { ...cmd, groupId: null } : cmd);
+    } else if (change.type === "move-group") {
+      const original = requireGroup();
+      if (change.targetId === change.id) return { commands, groups };
+      groups.splice(groupIndex, 1);
+      const index = change.targetId ? groups.findIndex((item) => item.id === change.targetId) : groups.length;
+      if (index < 0) throw new Error(t("\u6240\u9009\u5206\u7EC4\u5DF2\u4E0D\u5B58\u5728\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002"));
+      groups.splice(index + (change.targetId && change.after ? 1 : 0), 0, original);
+    } else throw new Error(t("\u547D\u4EE4\u5E93\u64CD\u4F5C\u65E0\u6548\u3002"));
+    return { commands, groups };
+  }
+  function CommandLibrary({ h, R, library, save, canRun, canBatch, canInsert: canInsert2, busy, onUse, seed, onSeedUsed, editorButton }) {
+    const [scope2, setScope] = R.useState("all"), [query, setQuery] = R.useState(""), [favorites, setFavorites] = R.useState(false);
+    const [dialog, setDialog] = R.useState(null), [groupEdit, setGroupEdit] = R.useState(null), [menu, setMenu] = R.useState(null);
+    const [error, setError] = R.useState(""), [saving, setSaving] = R.useState(false), [drop, setDrop] = R.useState(null);
+    const root = R.useRef(null), modal = R.useRef(null), menuRoot = R.useRef(null), drag2 = R.useRef(null), lock = R.useRef(false), consumed = R.useRef(null);
+    const latest = R.useRef(null);
+    latest.current = { library, busy, dialog, groupEdit };
+    const disabled = Boolean(busy || saving), commands = library.commands, groups = library.groups;
+    const shown = visibleCommands(library, scope2, query, favorites);
+    R.useEffect(() => {
+      if (scope2 !== "all" && scope2 !== "ungrouped" && !groups.some((group) => group.id === scope2)) setScope("all");
+    }, [scope2, groups]);
+    R.useEffect(() => {
+      if (!seed || consumed.current === seed.nonce || dialog || groupEdit || saving) return;
+      consumed.current = seed.nonce;
+      setDialog({ kind: "edit", revision: library.revision, value: { name: "", command: seed.command, appendReturn: seed.appendReturn !== false, favorite: false, template: false, groupId: groups.some((group) => group.id === scope2) ? scope2 : null } });
+      setError("");
+      onSeedUsed?.();
+    }, [seed, dialog, groupEdit, saving, library.revision, scope2]);
+    R.useEffect(() => {
+      if (!dialog && !menu) return;
+      const node = dialog ? modal.current : menuRoot.current, doc = node?.ownerDocument;
+      if (!node || !doc) return;
+      const previous = doc.activeElement;
+      const focusable = () => [...node.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex="0"]')];
+      focusable()[0]?.focus();
+      const keys = (event) => {
+        if (event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!lock.current) {
+            setDialog(null);
+            setMenu(null);
+            setError("");
+          }
+        }
+        if (event.key === "Tab") {
+          const list = focusable(), i = list.indexOf(doc.activeElement);
+          if (!list.length) {
+            event.preventDefault();
+            node.focus?.();
+          } else if (event.shiftKey && i <= 0) {
+            event.preventDefault();
+            list.at(-1)?.focus();
+          } else if (!event.shiftKey && (i < 0 || i === list.length - 1)) {
+            event.preventDefault();
+            list[0]?.focus();
+          }
+        }
+        if (!dialog && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+          event.preventDefault();
+          const list = focusable(), i = list.indexOf(doc.activeElement);
+          const next = event.key === "Home" ? 0 : event.key === "End" ? list.length - 1 : (i + (event.key === "ArrowDown" ? 1 : -1) + list.length) % list.length;
+          list[next]?.focus();
+        }
+      };
+      doc.addEventListener("keydown", keys, true);
+      return () => {
+        doc.removeEventListener("keydown", keys, true);
+        if (previous?.isConnected) previous.focus?.();
+      };
+    }, [Boolean(dialog), Boolean(menu)]);
+    const clearDrag = () => {
+      drag2.current = null;
+      setDrop(null);
+    };
+    const persist = async (change, revision = library.revision, done) => {
+      if (lock.current || latest.current.busy) return false;
+      lock.current = true;
+      setSaving(true);
+      setError("");
+      try {
+        if (latest.current.library.revision !== revision) throw new Error(t("\u547D\u4EE4\u5E93\u5DF2\u5728\u5176\u4ED6\u4F4D\u7F6E\u66F4\u65B0\uFF0C\u8BF7\u53D6\u6D88\u5E76\u91CD\u65B0\u6253\u5F00\u540E\u518D\u4FDD\u5B58\u3002"));
+        const next = changeLibrary(latest.current.library, change);
+        await save(next);
+        done?.(next);
+        return true;
+      } catch (err) {
+        setError(hostMessage(err.message || t("\u4FDD\u5B58\u547D\u4EE4\u5E93\u5931\u8D25\u3002")));
+        return false;
+      } finally {
+        lock.current = false;
+        setSaving(false);
+      }
+    };
+    const editCommand = (cmd) => {
+      if (disabled) return;
+      setMenu(null);
+      setError("");
+      setDialog({ kind: "edit", id: cmd?.id, revision: library.revision, value: cmd ? { ...cmd } : { name: "", command: "", groupId: groups.some((group) => group.id === scope2) ? scope2 : null, favorite: false, appendReturn: true, template: false } });
+    };
+    const use = (cmd, action) => {
+      if (disabled || action === "run" && !canRun || action === "batch" && !canBatch || action === "insert" && (!canInsert2 || /[\r\n]/.test(cmd.command))) return;
+      setMenu(null);
+      onUse?.(cmd, action);
+    };
+    const openMenu = (event, kind, id) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (disabled) return;
+      const rect = event.currentTarget.getBoundingClientRect?.();
+      setMenu({ kind, id, x: Math.max(8, Math.min(event.clientX || rect?.left || 8, (globalThis.innerWidth || 800) - 250)), y: Math.max(8, Math.min(event.clientY || rect?.bottom || 8, (globalThis.innerHeight || 600) - 380)) });
+      setError("");
+    };
+    const newGroup = (id) => {
+      setMenu(null);
+      setError("");
+      setGroupEdit({ id, name: groups.find((group) => group.id === id)?.name || "", revision: library.revision });
+    };
+    const confirmDelete = (kind, id) => {
+      setMenu(null);
+      setError("");
+      setDialog({ kind, id, revision: library.revision });
+    };
+    const dragStart = (event, kind, id) => {
+      if (disabled || dialog || groupEdit) {
+        event.preventDefault();
+        return;
+      }
+      ;
+      drag2.current = { kind, id, revision: library.revision };
+      event.dataTransfer?.setData("application/x-shelldock-command-library", id);
+      if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+      setMenu(null);
+      setDrop({ kind: "source", id });
+    };
+    const dragOver = (event, target) => {
+      const source = drag2.current;
+      if (!source || disabled || source.kind !== target.kind && target.kind !== "group-target") return;
+      if (target.kind === "group-target" && source.kind !== "command") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      let after = false;
+      if (target.kind === "group") {
+        const rect = event.currentTarget.getBoundingClientRect();
+        after = event.clientY > rect.top + rect.height / 2;
+      }
+      setDrop({ ...target, after });
+    };
+    const finishDrop = (event, target) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const source = drag2.current, mark = drop;
+      clearDrag();
+      if (!source || !mark || mark.id !== target.id || mark.kind !== target.kind || disabled) return;
+      const change = source.kind === "group" ? { type: "move-group", id: source.id, targetId: target.id, after: mark.after } : { type: "move-command", id: source.id, ...target.kind === "group-target" ? { groupId: target.id } : { targetId: target.id, ...target.id ? {} : { groupId: scope2 === "all" ? void 0 : scope2 === "ungrouped" ? null : scope2 } } };
+      void persist(change, source.revision);
+    };
+    const dropProps = (target) => ({ onDragOver: (event) => dragOver(event, target), onDrop: (event) => finishDrop(event, target), "data-library-drop": drop?.kind === target.kind && drop.id === target.id ? target.kind === "group-target" ? "inside" : drop.after ? "after" : "before" : void 0 });
+    const reorder = (kind, id, direction) => {
+      const items = kind === "group" ? groups : shown, i = items.findIndex((item) => item.id === id), next = items[i + direction];
+      if (next) void persist({ type: kind === "group" ? "move-group" : "move-command", id, targetId: next.id, after: direction > 0 });
+    };
+    const itemKeys = (event, kind, id) => {
+      if (event.isComposing || event.keyCode === 229 || disabled) return;
+      if (event.key === "F2") {
+        event.preventDefault();
+        event.stopPropagation();
+        kind === "group" ? newGroup(id) : editCommand(commands.find((cmd) => cmd.id === id));
+      } else if (event.key === "Delete") {
+        event.preventDefault();
+        event.stopPropagation();
+        confirmDelete("delete-" + kind, id);
+      } else if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") openMenu(event, kind, id);
+      else if (event.altKey && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        reorder(kind, id, event.key === "ArrowDown" ? 1 : -1);
+      }
+    };
+    const button = (label4, onClick, extra = {}) => h("button", { type: "button", className: "sd-btn ghost", disabled, onClick, ...extra }, label4);
+    const groupForm = (id) => groupEdit && groupEdit.id === id ? h(
+      "form",
+      { className: "cl-group-form", onSubmit: (event) => {
+        event.preventDefault();
+        void persist({ type: "save-group", id: groupEdit.id, name: groupEdit.name }, groupEdit.revision, () => setGroupEdit(null));
+      } },
+      h("input", { className: "sd-input", autoFocus: true, "aria-label": t("\u5206\u7EC4\u540D\u79F0"), value: groupEdit.name, disabled, onChange: (event) => setGroupEdit({ ...groupEdit, name: event.target.value }), onKeyDown: (event) => {
+        if (event.key === "Escape" && !event.isComposing && !lock.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          setGroupEdit(null);
+          setError("");
+        }
+      } }),
+      h("button", { type: "submit", className: "sd-btn", disabled }, t("\u4FDD\u5B58")),
+      button(t("\u53D6\u6D88"), () => setGroupEdit(null))
+    ) : null;
+    const menuCommand = menu?.kind === "command" ? commands.find((cmd) => cmd.id === menu.id) : null;
+    const menuGroup = menu?.kind === "group" ? groups.find((group) => group.id === menu.id) : null;
+    const menuButton = (label4, action, unavailable = false) => button(label4, () => {
+      setMenu(null);
+      action();
+    }, { role: "menuitem", disabled: disabled || unavailable });
+    const field = (label4, node) => h("label", { className: "cl-field" }, h("span", null, label4), node);
+    const updateValue = (patch) => setDialog({ ...dialog, value: { ...dialog.value, ...patch } });
+    const selectGroups = (value, onChange, label4) => h("select", { className: "sd-input", value: value || "", disabled, "aria-label": label4, onChange: (event) => onChange(event.target.value || null) }, h("option", { value: "" }, t("\u672A\u5206\u7EC4")), groups.map((group) => h("option", { key: group.id, value: group.id }, group.name)));
+    const modalTitle = dialog?.kind === "edit" ? t(dialog.id ? "\u7F16\u8F91\u547D\u4EE4" : "\u65B0\u5EFA\u547D\u4EE4") : dialog?.kind === "move" ? t("\u79FB\u5230\u5206\u7EC4") : t(dialog?.kind === "delete-group" ? "\u5220\u9664\u5206\u7EC4" : "\u5220\u9664\u5FEB\u6377\u547D\u4EE4");
+    return h(
+      "section",
+      { className: "cl-library", ref: root, "aria-label": t("\u5FEB\u6377\u547D\u4EE4\u5E93"), onKeyDown: (event) => {
+        if (event.key === "Escape" && drag2.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          clearDrag();
+        }
+      }, onDragEnd: clearDrag },
+      h(
+        "aside",
+        { className: "cl-sidebar", "aria-label": t("\u547D\u4EE4\u5206\u7EC4") },
+        button(t("\u5168\u90E8") + " (" + commands.length + ")", () => setScope("all"), { className: "sd-btn ghost cl-group", "aria-pressed": scope2 === "all" }),
+        h(
+          "div",
+          { className: "cl-group-list" },
+          button(t("\u672A\u5206\u7EC4") + " (" + commands.filter((cmd) => !cmd.groupId).length + ")", () => setScope("ungrouped"), { className: "sd-btn ghost cl-group", "aria-pressed": scope2 === "ungrouped", ...dropProps({ kind: "group-target", id: null }) }),
+          groups.map((group) => h(
+            "div",
+            { key: group.id, className: "cl-group-wrap", ...dropProps({ kind: drag2.current?.kind === "command" ? "group-target" : "group", id: group.id }) },
+            groupEdit?.id === group.id ? groupForm(group.id) : h(
+              "div",
+              { className: "cl-group-row" },
+              button(group.name + " (" + commands.filter((cmd) => cmd.groupId === group.id).length + ")", () => setScope(group.id), { className: "sd-btn ghost cl-group", title: group.name, "aria-pressed": scope2 === group.id, draggable: !disabled, onDragStart: (event) => dragStart(event, "group", group.id), onContextMenu: (event) => openMenu(event, "group", group.id), onKeyDown: (event) => itemKeys(event, "group", group.id) }),
+              button("\u22EF", (event) => openMenu(event, "group", group.id), { className: "sd-iconbtn cl-more", "aria-label": t("\u5206\u7EC4\u83DC\u5355 {0}", group.name) })
+            )
+          )),
+          h("div", { className: "cl-group-end", ...dropProps({ kind: "group", id: null }) }, drag2.current?.kind === "group" ? t("\u79FB\u5230\u672B\u5C3E") : null)
+        ),
+        groupEdit && !groupEdit.id ? groupForm(void 0) : button(t("\u65B0\u5EFA\u5206\u7EC4"), () => newGroup(void 0), { className: "sd-btn ghost cl-new-group", disabled: disabled || Boolean(groupEdit) || groups.length >= 100 })
+      ),
+      h(
+        "div",
+        { className: "cl-main" },
+        h(
+          "div",
+          { className: "cl-toolbar" },
+          h("input", { type: "search", className: "sd-input cl-search", value: query, "aria-label": t("\u641C\u7D22\u547D\u4EE4\u540D\u79F0\u6216\u5185\u5BB9"), placeholder: t("\u641C\u7D22\u547D\u4EE4\u540D\u79F0\u6216\u5185\u5BB9"), onChange: (event) => setQuery(event.target.value) }),
+          button(t("\u6536\u85CF"), () => setFavorites(!favorites), { "aria-pressed": favorites }),
+          button(t("\u65B0\u5EFA\u547D\u4EE4"), () => editCommand(null), { disabled: disabled || commands.length >= 500 }),
+          editorButton
+        ),
+        error && !dialog ? h("div", { className: "sd-banner error cl-error", role: "alert" }, error) : null,
+        h(
+          "div",
+          { className: "cl-command-list", role: "list", "aria-label": t("\u5FEB\u6377\u547D\u4EE4"), ...dropProps({ kind: "command", id: null }) },
+          shown.map((cmd) => h(
+            "div",
+            { key: cmd.id, className: "cl-command xd-quickrow", role: "listitem", draggable: !disabled, onDragStart: (event) => dragStart(event, "command", cmd.id), onContextMenu: (event) => openMenu(event, "command", cmd.id), onKeyDown: (event) => itemKeys(event, "command", cmd.id), ...dropProps({ kind: "command", id: cmd.id }) },
+            h(
+              "button",
+              { type: "button", className: "cl-command-face", disabled: disabled || !canRun, "aria-label": t("\u8FD0\u884C {0}", commandLabel(cmd)) + " \xB7 " + commandSummary(cmd), title: commandLabel(cmd) + "\n" + cmd.command.slice(0, 2e3) + (cmd.command.length > 2e3 ? "\n" + t("\u7F16\u8F91\u547D\u4EE4\u53EF\u67E5\u770B\u5168\u90E8\u5185\u5BB9\u3002") : ""), onClick: () => use(cmd, "run") },
+              h("strong", null, commandLabel(cmd)),
+              h("code", { className: "xd-quickcmd cl-summary" }, commandSummary(cmd)),
+              cmd.template ? h("span", { className: "cl-template" }, t("\u6A21\u677F")) : null
+            ),
+            h(
+              "div",
+              { className: "cl-actions" },
+              button(cmd.favorite ? "\u2605" : "\u2606", () => persist({ type: "favorite", id: cmd.id }), { className: "sd-iconbtn", "aria-label": t(cmd.favorite ? "\u53D6\u6D88\u6536\u85CF {0}" : "\u6536\u85CF {0}", commandLabel(cmd)), "aria-pressed": cmd.favorite }),
+              button(t("\u4EC5\u586B\u5165"), () => use(cmd, "insert"), { className: "sd-btn ghost xd-command-insert", "data-command-insert": cmd.name, disabled: disabled || !canInsert2 || /[\r\n]/.test(cmd.command), title: t("\u4EC5\u5355\u884C\u547D\u4EE4\u53EF\u653E\u5165\u8F93\u5165\u6846\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u53D1\u9001") }),
+              button(t("\u8FD0\u884C"), () => use(cmd, "run"), { className: "sd-btn xd-command-run", disabled: disabled || !canRun, "aria-label": t("\u8FD0\u884C {0}", commandLabel(cmd)) }),
+              button(t("\u5168\u90E8\u4F1A\u8BDD") + "\u2026", () => use(cmd, "batch"), { className: "sd-btn ghost xd-command-all", "data-command-all": cmd.name, disabled: disabled || !canBatch }),
+              button("\u22EF", (event) => openMenu(event, "command", cmd.id), { className: "sd-iconbtn", "aria-label": t("\u547D\u4EE4\u83DC\u5355 {0}", commandLabel(cmd)) })
+            )
+          )),
+          !shown.length ? h("p", { className: "cl-empty", role: "status" }, t(query || favorites ? "\u6CA1\u6709\u5339\u914D\u7684\u547D\u4EE4\u3002" : "\u6B64\u5904\u6682\u65E0\u547D\u4EE4\uFF0C\u53EF\u70B9\u51FB\u201C\u65B0\u5EFA\u547D\u4EE4\u201D\u3002")) : null,
+          h("div", { className: "cl-command-end", ...dropProps({ kind: "command", id: null }) }, drag2.current?.kind === "command" ? t("\u79FB\u5230\u672B\u5C3E") : null)
+        ),
+        h("div", { className: "cl-help" }, saving ? t("\u6B63\u5728\u4FDD\u5B58\u2026") : t("\u53F3\u952E\u6216\u83DC\u5355\u53EF\u7F16\u8F91\uFF1BAlt+\u2191/\u2193 \u8C03\u6574\u987A\u5E8F\uFF0CF2 \u7F16\u8F91\uFF0CDelete \u5220\u9664\u3002"))
+      ),
+      menu && (menuCommand || menuGroup) ? h(
+        "div",
+        { className: "cl-menu-backdrop", onMouseDown: (event) => {
+          if (event.target === event.currentTarget) setMenu(null);
+        } },
+        h(
+          "div",
+          { className: "cl-menu", role: "menu", ref: menuRoot, style: { left: menu.x, top: menu.y }, "aria-label": t("\u547D\u4EE4\u5E93\u83DC\u5355") },
+          menuCommand ? [
+            menuButton(t("\u8FD0\u884C"), () => use(menuCommand, "run"), !canRun),
+            menuButton(t("\u5168\u90E8\u4F1A\u8BDD") + "\u2026", () => use(menuCommand, "batch"), !canBatch),
+            menuButton(t("\u653E\u5165\u547D\u4EE4\u8F93\u5165\u6846\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u53D1\u9001"), () => use(menuCommand, "insert"), !canInsert2 || /[\r\n]/.test(menuCommand.command)),
+            menuButton(t("\u653E\u5165\u547D\u4EE4\u7F16\u8F91\u5668"), () => use(menuCommand, "draft")),
+            menuButton(t("\u7F16\u8F91\u547D\u4EE4"), () => editCommand(menuCommand)),
+            menuButton(t("\u590D\u5236\u547D\u4EE4"), () => persist({ type: "copy", id: menuCommand.id }), commands.length >= 500),
+            menuButton(t("\u79FB\u5230\u5206\u7EC4"), () => setDialog({ kind: "move", id: menuCommand.id, groupId: menuCommand.groupId, revision: library.revision })),
+            menuButton(t("\u4E0A\u79FB"), () => reorder("command", menuCommand.id, -1), shown[0]?.id === menuCommand.id),
+            menuButton(t("\u4E0B\u79FB"), () => reorder("command", menuCommand.id, 1), shown.at(-1)?.id === menuCommand.id),
+            menuButton(t("\u79FB\u5230\u672B\u5C3E"), () => persist({ type: "move-command", id: menuCommand.id })),
+            menuButton(t("\u5220\u9664\u5FEB\u6377\u547D\u4EE4"), () => confirmDelete("delete-command", menuCommand.id))
+          ] : [menuButton(t("\u91CD\u547D\u540D\u5206\u7EC4"), () => newGroup(menuGroup.id)), menuButton(t("\u4E0A\u79FB"), () => reorder("group", menuGroup.id, -1), groups[0]?.id === menuGroup.id), menuButton(t("\u4E0B\u79FB"), () => reorder("group", menuGroup.id, 1), groups.at(-1)?.id === menuGroup.id), menuButton(t("\u79FB\u5230\u672B\u5C3E"), () => persist({ type: "move-group", id: menuGroup.id })), menuButton(t("\u5220\u9664\u5206\u7EC4"), () => confirmDelete("delete-group", menuGroup.id))]
+        )
+      ) : null,
+      dialog ? h("div", { className: "cl-overlay" }, h(
+        "form",
+        { className: "cl-dialog", ref: modal, role: "dialog", tabIndex: -1, "aria-modal": true, "aria-label": modalTitle, onSubmit: (event) => {
+          event.preventDefault();
+          const change = dialog.kind === "edit" ? { type: "save-command", id: dialog.id, value: dialog.value } : dialog.kind === "move" ? { type: "move-command", id: dialog.id, groupId: dialog.groupId } : { type: dialog.kind, id: dialog.id };
+          void persist(change, dialog.revision, () => setDialog(null));
+        } },
+        h("h3", null, modalTitle),
+        dialog.kind === "edit" ? [
+          field(t("\u5FEB\u6377\u547D\u4EE4\u540D\u79F0"), h("input", { className: "sd-input", "aria-label": t("\u5FEB\u6377\u547D\u4EE4\u540D\u79F0"), value: dialog.value.name, disabled, placeholder: t("\u7559\u7A7A\u65F6\u663E\u793A\u9996\u4E2A\u975E\u7A7A\u884C"), onChange: (event) => updateValue({ name: event.target.value }) })),
+          field(t("\u547D\u4EE4\u5206\u7EC4"), selectGroups(dialog.value.groupId, (groupId) => updateValue({ groupId }), t("\u547D\u4EE4\u5206\u7EC4"))),
+          field(t("\u5FEB\u6377\u547D\u4EE4\u5185\u5BB9"), h("textarea", { className: "sd-input cl-editor", rows: 8, spellCheck: false, "aria-label": t("\u5FEB\u6377\u547D\u4EE4\u5185\u5BB9"), value: dialog.value.command, disabled, onChange: (event) => updateValue({ command: event.target.value }) })),
+          h("div", { className: "cl-help" }, dialog.value.command.length + " / 16384"),
+          h("label", { className: "cl-check" }, h("input", { type: "checkbox", checked: dialog.value.appendReturn, disabled, onChange: (event) => updateValue({ appendReturn: event.target.checked }) }), t("\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF08\u5173\u95ED\u65F6\u672B\u884C\u4E0D\u6267\u884C\uFF09")),
+          h("label", { className: "cl-check" }, h("input", { type: "checkbox", checked: dialog.value.favorite, disabled, onChange: (event) => updateValue({ favorite: event.target.checked }) }), t("\u6536\u85CF")),
+          h("label", { className: "cl-check" }, h("input", { type: "checkbox", "aria-label": t("\u542F\u7528\u53C2\u6570\u6A21\u677F"), checked: dialog.value.template, disabled, onChange: (event) => updateValue({ template: event.target.checked }) }), t("\u542F\u7528\u53C2\u6570\u6A21\u677F")),
+          h("p", { className: "cl-help" }, t("\u4EC5\u542F\u7528\u6A21\u677F\u65F6\u8BC6\u522B\u72EC\u7ACB\u53C2\u6570\uFF0C\u4F8B\u5982 grep {{\u5173\u952E\u8BCD}} {{\u6587\u4EF6}}\uFF1B\u586B\u5199\u7684\u503C\u81EA\u52A8\u6309 POSIX \u5355\u5F15\u53F7\u5904\u7406\u3002\u547D\u4EE4\u4FDD\u5B58\u5728\u672C\u673A\uFF0C\u8BF7\u52FF\u586B\u5199\u51ED\u636E\u3002"))
+        ] : dialog.kind === "move" ? field(t("\u547D\u4EE4\u5206\u7EC4"), selectGroups(dialog.groupId, (groupId) => setDialog({ ...dialog, groupId }), t("\u547D\u4EE4\u5206\u7EC4"))) : h("p", null, dialog.kind === "delete-group" ? t("\u5220\u9664\u5206\u7EC4\u201C{0}\u201D\uFF1F\u5176\u4E2D\u7684 {1} \u6761\u547D\u4EE4\u5C06\u4FDD\u7559\u4E3A\u672A\u5206\u7EC4\u3002", groups.find((group) => group.id === dialog.id)?.name || "", commands.filter((cmd) => cmd.groupId === dialog.id).length) : t("\u5220\u9664\u547D\u4EE4\u201C{0}\u201D\uFF1F\u6B64\u64CD\u4F5C\u4E0D\u80FD\u64A4\u9500\u3002", commandLabel(commands.find((cmd) => cmd.id === dialog.id) || { name: "", command: "" }))),
+        error ? h("div", { className: "sd-banner error", role: "alert" }, error) : null,
+        h("div", { className: "cl-dialog-actions" }, button(t("\u53D6\u6D88"), () => {
+          setDialog(null);
+          setError("");
+        }), h("button", { type: "submit", className: "sd-btn primary cl-submit", disabled }, t(dialog.kind.startsWith("delete-") ? "\u786E\u8BA4\u5220\u9664" : "\u4FDD\u5B58")))
+      )) : null
+    );
+  }
+
+  // src/client/command-draft.js
+  var stores = /* @__PURE__ */ new WeakMap();
+  var layoutKey = "shelldock.commandDraft.layout.v1";
+  var revisionKey = "shelldock.commandDraft.revision.v1";
+  var defaults5 = { revision: 0, text: "", appendReturn: true, removeSent: false };
+  var lf = (text) => text.replace(/\r\n?/g, "\n");
+  var same = (a, b) => a.text === b.text && a.appendReturn === b.appendReturn && a.removeSent === b.removeSent;
+  function draftLines(text, start = 0, end = start) {
+    start = Math.max(0, Math.min(text.length, start));
+    end = Math.max(start, Math.min(text.length, end));
+    const selected = end > start;
+    const from = selected && start > 0 ? text.lastIndexOf("\n", start - 1) + 1 : 0;
+    const next = selected ? text.indexOf("\n", end - (text[end - 1] === "\n" ? 1 : 0)) : -1;
+    const to = selected && next !== -1 ? next + 1 : text.length;
+    let trimmedEnd = to;
+    for (let index = to - 1; index >= from; index--) {
+      const char = text[index];
+      if (char === "\n") trimmedEnd = index;
+      else if (char !== " " && char !== "	") break;
+    }
+    const command = text.slice(from, trimmedEnd);
+    return { start: from, end: to, command: command.trim() ? command : "", selected };
+  }
+  function snapshot2(value) {
+    if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0 || typeof value.text !== "string" || value.text.includes("\r") || typeof value.appendReturn !== "boolean" || typeof value.removeSent !== "boolean") {
+      throw Error("\u8349\u7A3F\u8BFB\u53D6\u5931\u8D25\uFF1B\u672A\u8986\u76D6\u672C\u673A\u5DF2\u4FDD\u5B58\u5185\u5BB9\u3002");
+    }
+    return { revision: value.revision, text: value.text, appendReturn: value.appendReturn, removeSent: value.removeSent };
+  }
+  function createCommandDraftStore(api, { win = globalThis.window, delay = 1e3 } = {}) {
+    let value = { ...defaults5, loaded: false, loading: false, dirty: false, saving: false, error: "", remote: null };
+    let committed = null, loading = null, writing = null, timer = null, blocked = false, attached = 0, poll = null;
+    const listeners = /* @__PURE__ */ new Set(), consumed = /* @__PURE__ */ new Set(), undo = [], redo = [];
+    const publish = (patch) => {
+      value = { ...value, ...patch };
+      for (const fn of listeners) fn();
+    };
+    const clearTimer = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    };
+    const schedule = () => {
+      clearTimer();
+      if (!blocked) {
+        timer = setTimeout(() => {
+          timer = null;
+          void store.flush();
+        }, delay);
+        timer.unref?.();
+      }
+    };
+    const fail2 = (error, fallback) => publish({ error: error?.message || fallback });
+    const remember2 = (text) => {
+      undo.push(text);
+      redo.length = 0;
+      let size = undo.reduce((sum, item) => sum + item.length, 0);
+      while (undo.length > 40 || size > 8 * 1024 * 1024 && undo.length > 1) size -= undo.shift().length;
+    };
+    const change = (patch) => {
+      if (Object.hasOwn(patch, "text")) patch = { ...patch, text: lf(patch.text) };
+      publish({ ...patch, dirty: !committed || !same({ ...value, ...patch }, committed) });
+      if (value.dirty) schedule();
+    };
+    const store = {
+      read: () => value,
+      subscribe(fn) {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+      async load() {
+        if (loading) return loading;
+        if (writing) await writing;
+        if (loading) return loading;
+        publish({ loading: true });
+        loading = (async () => {
+          try {
+            const response = await api("/commands/draft");
+            if (response?.ok === false) throw Error(response.error?.message || "\u8349\u7A3F\u8BFB\u53D6\u5931\u8D25\uFF1B\u672A\u8986\u76D6\u672C\u673A\u5DF2\u4FDD\u5B58\u5185\u5BB9\u3002");
+            const remote = snapshot2(response?.draft);
+            if (value.dirty) {
+              if (same(remote, value)) {
+                committed = remote;
+                blocked = false;
+                publish({ revision: remote.revision, dirty: false, remote: null, error: "" });
+              } else if (!committed || remote.revision !== committed.revision) {
+                blocked = true;
+                publish({ remote, error: "\u8349\u7A3F\u5DF2\u5728\u53E6\u4E00\u7A97\u53E3\u66F4\u65B0\uFF1B\u672A\u4FDD\u5B58\u5185\u5BB9\u4ECD\u4FDD\u7559\uFF0C\u8BF7\u5408\u5E76\u540E\u91CD\u8BD5\u3002" });
+              }
+            } else {
+              committed = remote;
+              blocked = false;
+              publish({ ...remote, loaded: true, remote: null, error: "" });
+            }
+            return true;
+          } catch (error) {
+            blocked = true;
+            fail2(error, "\u8349\u7A3F\u8BFB\u53D6\u5931\u8D25\uFF1B\u672A\u8986\u76D6\u672C\u673A\u5DF2\u4FDD\u5B58\u5185\u5BB9\u3002");
+            return false;
+          } finally {
+            loading = null;
+            publish({ loading: false });
+          }
+        })();
+        return loading;
+      },
+      edit(patch, recordUndo = true) {
+        if (!value.loaded) return false;
+        if (Object.hasOwn(patch, "text") && patch.text !== value.text && recordUndo) remember2(value.text);
+        change(patch);
+        return true;
+      },
+      append(request) {
+        if (!request || typeof request.text !== "string" || !value.loaded || consumed.has(request.nonce)) return false;
+        consumed.add(request.nonce);
+        if (consumed.size > 256) consumed.delete(consumed.values().next().value);
+        const text = lf(request.text);
+        store.edit({ text: value.text + (value.text && text && !value.text.endsWith("\n") ? "\n" : "") + text });
+        return true;
+      },
+      undo() {
+        if (!undo.length || !value.loaded) return false;
+        redo.push(value.text);
+        change({ text: undo.pop() });
+        return true;
+      },
+      redo() {
+        if (!redo.length || !value.loaded) return false;
+        undo.push(value.text);
+        change({ text: redo.pop() });
+        return true;
+      },
+      async flush({ keepalive = false, retry = false } = {}) {
+        clearTimer();
+        if (loading) await loading;
+        if (writing) {
+          await writing;
+          return value.dirty && !blocked ? store.flush({ keepalive }) : !value.dirty;
+        }
+        if (!value.loaded || !committed || !value.dirty || value.remote || blocked && !retry) return !value.dirty && value.loaded;
+        blocked = false;
+        const sent = { baseRevision: committed.revision, text: value.text, appendReturn: value.appendReturn, removeSent: value.removeSent };
+        publish({ saving: true, error: "" });
+        writing = (async () => {
+          try {
+            const response = await api("/commands/draft", { method: "POST", body: sent, ...keepalive ? { keepalive: true } : {} });
+            if (response?.ok === false) throw Error(response.error?.message || "\u8349\u7A3F\u6682\u5B58\u5931\u8D25\uFF1B\u5185\u5BB9\u4ECD\u7559\u5728\u5F53\u524D\u7A97\u53E3\u3002");
+            const saved = snapshot2(response?.draft);
+            if (saved.revision <= sent.baseRevision || !same(saved, sent)) throw Error("\u8349\u7A3F\u63D0\u4EA4\u7ED3\u679C\u65E0\u6548\uFF1B\u5185\u5BB9\u4ECD\u7559\u5728\u5F53\u524D\u7A97\u53E3\u3002");
+            committed = saved;
+            publish({ revision: saved.revision, dirty: !same(value, sent), error: "", remote: null });
+            try {
+              win?.localStorage.setItem(revisionKey, String(saved.revision));
+            } catch {
+            }
+            return true;
+          } catch (error) {
+            blocked = true;
+            fail2(error, "\u8349\u7A3F\u6682\u5B58\u5931\u8D25\uFF1B\u5185\u5BB9\u4ECD\u7559\u5728\u5F53\u524D\u7A97\u53E3\u3002");
+            return false;
+          } finally {
+            writing = null;
+            publish({ saving: false });
+            if (value.dirty && !blocked) schedule();
+          }
+        })();
+        return writing;
+      },
+      async retry() {
+        if (!value.loaded) return store.load();
+        if (!await store.load() || value.remote) return false;
+        blocked = false;
+        return store.flush({ retry: true });
+      },
+      merge() {
+        if (!value.remote) return false;
+        const remote = value.remote, local2 = value.text;
+        remember2(local2);
+        committed = remote;
+        blocked = false;
+        publish({ revision: remote.revision, remote: null, error: "" });
+        change({ text: remote.text + (remote.text && local2 && !remote.text.endsWith("\n") ? "\n" : "") + local2 });
+        return true;
+      },
+      attach() {
+        attached++;
+        if (attached === 1) {
+          void store.load();
+          win?.addEventListener("pagehide", hide);
+          win?.addEventListener("focus", refresh);
+          win?.addEventListener("storage", storage);
+          poll = setInterval(() => {
+            if (win?.document?.visibilityState !== "hidden" && !value.dirty && !value.saving) void store.load();
+          }, 3e3);
+          poll.unref?.();
+        }
+        return () => {
+          if (--attached > 0) return;
+          clearInterval(poll);
+          poll = null;
+          win?.removeEventListener("pagehide", hide);
+          win?.removeEventListener("focus", refresh);
+          win?.removeEventListener("storage", storage);
+          void store.flush();
+        };
+      },
+      dispose() {
+        clearTimer();
+        clearInterval(poll);
+      }
+    };
+    const hide = () => {
+      void store.flush({ keepalive: true });
+    };
+    const refresh = () => {
+      void store.load();
+    };
+    const storage = (event) => {
+      if (event.key === revisionKey) refresh();
+    };
+    return store;
+  }
+  function commandDraftStore(api) {
+    if (!stores.has(api)) stores.set(api, createCommandDraftStore(api));
+    return stores.get(api);
+  }
+  function draftLayout(width, saved = {}) {
+    return {
+      open: saved.open === true,
+      narrow: width < 670,
+      width: Math.max(280, Math.min(Math.max(280, width - 228), Number.isFinite(saved.width) ? saved.width : 460)),
+      ratio: Math.max(0.2, Math.min(0.8, Number.isFinite(saved.ratio) ? saved.ratio : 0.4))
+    };
+  }
+  function readLayout() {
+    try {
+      return JSON.parse(globalThis.window?.localStorage.getItem(layoutKey) || "{}") || {};
+    } catch {
+      return {};
+    }
+  }
+  function CommandDraftLayout({ h, R, api, renderLibrary, onSaveCommand, onSend, canSend, targetLabel, request, onConsumed, onEscape, busy }) {
+    const store = commandDraftStore(api);
+    const draft = R.useSyncExternalStore(store.subscribe, store.read, store.read);
+    const [saved, setSaved] = R.useState(readLayout);
+    const [size, setSize] = R.useState({ width: 800, height: 500 });
+    const [selection, setSelection] = R.useState({ start: 0, end: 0 });
+    const [viewport, setViewport] = R.useState({ top: 0, height: 300 });
+    const [sending, setSending] = R.useState(false);
+    const [error, setError] = R.useState("");
+    const root = R.useRef(null), input = R.useRef(null), drag2 = R.useRef(null), pendingCaret = R.useRef(null), lock = R.useRef(false);
+    const layout = draftLayout(size.width, saved);
+    const persist = (patch) => {
+      setSaved((previous) => {
+        const next = { ...previous, ...patch };
+        try {
+          globalThis.window?.localStorage.setItem(layoutKey, JSON.stringify(next));
+        } catch {
+        }
+        return next;
+      });
+    };
+    R.useEffect(() => store.attach(), [store]);
+    R.useLayoutEffect(() => {
+      const node = root.current;
+      if (!node) return;
+      const update = () => {
+        const box = node.getBoundingClientRect();
+        setSize({ width: box.width, height: box.height });
+      };
+      update();
+      const Observer = node.ownerDocument.defaultView.ResizeObserver;
+      if (!Observer) return;
+      const observer = new Observer(update);
+      observer.observe(node);
+      return () => observer.disconnect();
+    }, []);
+    R.useLayoutEffect(() => {
+      if (!request) return;
+      persist({ open: true });
+      if (!draft.loaded) return;
+      if (store.append(request)) pendingCaret.current = store.read().text.length;
+      onConsumed?.();
+    }, [request?.nonce, draft.loaded, store]);
+    R.useLayoutEffect(() => {
+      if (pendingCaret.current === null || !layout.open || !input.current) return;
+      const caret = pendingCaret.current;
+      pendingCaret.current = null;
+      input.current.focus({ preventScroll: true });
+      input.current.setSelectionRange(caret, caret);
+      setSelection({ start: caret, end: caret });
+    }, [draft.text, layout.open]);
+    const range = draftLines(draft.text, selection.start, selection.end);
+    const tooLong = range.command.length > 16384;
+    const rememberSelection = (event) => setSelection({ start: event.currentTarget.selectionStart, end: event.currentTarget.selectionEnd });
+    const focus = () => input.current?.focus({ preventScroll: true });
+    const submit = async () => {
+      if (lock.current || busy || !canSend || !draft.loaded) return;
+      const original = store.read();
+      const selected = draftLines(original.text, input.current?.selectionStart ?? selection.start, input.current?.selectionEnd ?? selection.end);
+      if (!selected.command) return;
+      if (selected.command.length > 16384) {
+        setError("\u5355\u6B21\u6700\u591A\u53D1\u9001 16384 \u4E2A\u5B57\u7B26\uFF0C\u8BF7\u7F29\u5C0F\u9009\u533A\uFF1B\u5185\u5BB9\u672A\u622A\u65AD\u3002");
+        return;
+      }
+      lock.current = true;
+      setSending(true);
+      setError("");
+      try {
+        const ok = await onSend({ command: selected.command, appendReturn: original.appendReturn });
+        if (ok === true && original.removeSent && store.read().text === original.text) {
+          store.edit({ text: original.text.slice(0, selected.start) + original.text.slice(selected.end) });
+          pendingCaret.current = selected.start;
+        }
+      } catch {
+        setError("\u53D1\u9001\u5931\u8D25\uFF1B\u8349\u7A3F\u5185\u5BB9\u5DF2\u4FDD\u7559\u3002");
+      } finally {
+        lock.current = false;
+        setSending(false);
+        focus();
+      }
+    };
+    const keyDown = (event) => {
+      if (event.nativeEvent?.isComposing || event.isComposing || event.keyCode === 229) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onEscape?.();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) void submit();
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        event.stopPropagation();
+        event.shiftKey ? store.redo() : store.undo();
+        return;
+      }
+      if (event.key === "Tab" && event.target === input.current && draft.loaded) {
+        event.preventDefault();
+        const { selectionStart: start, selectionEnd: end } = input.current;
+        store.edit({ text: draft.text.slice(0, start) + "	" + draft.text.slice(end) });
+        pendingCaret.current = start + 1;
+      }
+    };
+    const resize = (event) => {
+      if (!drag2.current) return;
+      const delta = layout.narrow ? event.clientY - drag2.current.y : event.clientX - drag2.current.x;
+      persist(layout.narrow ? { ratio: draftLayout(size.width, { ratio: drag2.current.ratio - delta / Math.max(1, size.height) }).ratio } : { width: draftLayout(size.width, { width: drag2.current.width - delta }).width });
+    };
+    const startLine = Math.max(0, Math.floor(viewport.top / 20) - 2);
+    const lineCount = R.useMemo(() => draft.text.split("\n").length, [draft.text]);
+    const visibleLines = Math.max(1, Math.min(lineCount - startLine, Math.ceil(viewport.height / 20) + 5));
+    const action = (label4, onClick, attrs = {}) => h("button", { type: "button", className: "sd-btn", onClick, ...attrs }, t(label4));
+    const editorButton = action("\u547D\u4EE4\u7F16\u8F91\u5668", () => persist({ open: !layout.open }), { "aria-pressed": layout.open, "data-command-editor-toggle": true });
+    const checkbox = (key2, label4) => h("label", null, h("input", {
+      type: "checkbox",
+      checked: draft[key2],
+      disabled: !draft.loaded,
+      onChange: (event) => store.edit({ [key2]: event.target.checked })
+    }), t(label4));
+    return h(
+      "div",
+      {
+        className: "xd-draft-layout" + (layout.narrow ? " is-narrow" : ""),
+        ref: root,
+        style: { "--xd-draft-width": layout.width + "px", "--xd-draft-ratio": layout.ratio * 100 + "%" }
+      },
+      h("div", { className: "xd-draft-library" }, renderLibrary(editorButton)),
+      layout.open && h("div", {
+        role: "separator",
+        tabIndex: 0,
+        className: "xd-draft-separator",
+        "aria-label": t("\u8C03\u6574\u547D\u4EE4\u7F16\u8F91\u5668\u5927\u5C0F"),
+        "aria-orientation": layout.narrow ? "horizontal" : "vertical",
+        "aria-valuemin": layout.narrow ? 20 : 280,
+        "aria-valuemax": layout.narrow ? 80 : Math.max(280, size.width - 228),
+        "aria-valuenow": layout.narrow ? Math.round(layout.ratio * 100) : layout.width,
+        onDoubleClick: () => persist(layout.narrow ? { ratio: 0.4 } : { width: 460 }),
+        onPointerDown: (event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          drag2.current = { x: event.clientX, y: event.clientY, width: layout.width, ratio: layout.ratio };
+          event.currentTarget.setPointerCapture?.(event.pointerId);
+        },
+        onPointerMove: resize,
+        onPointerUp: () => {
+          drag2.current = null;
+        },
+        onPointerCancel: () => {
+          drag2.current = null;
+        },
+        onKeyDown: (event) => {
+          const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? 1 : event.key === "ArrowRight" || event.key === "ArrowDown" ? -1 : 0;
+          if (event.key === "Home") {
+            event.preventDefault();
+            persist(layout.narrow ? { ratio: 0.4 } : { width: 460 });
+          }
+          if (delta) {
+            event.preventDefault();
+            persist(layout.narrow ? { ratio: draftLayout(size.width, { ratio: layout.ratio + delta * 0.05 }).ratio } : { width: draftLayout(size.width, { width: layout.width + delta * 20 }).width });
+          }
+        }
+      }),
+      layout.open && h(
+        "section",
+        { className: "xd-draft-editor", "aria-label": t("\u547D\u4EE4\u7F16\u8F91\u5668"), onKeyDown: keyDown },
+        h(
+          "header",
+          { className: "xd-draft-toolbar" },
+          h("strong", null, t("\u547D\u4EE4\u7F16\u8F91\u5668")),
+          action("\u5B58\u4E3A\u547D\u4EE4", () => onSaveCommand({ command: range.command, appendReturn: draft.appendReturn }), { disabled: !draft.loaded || !range.command || tooLong || busy }),
+          action("\u6E05\u7A7A", () => {
+            store.edit({ text: "" });
+            pendingCaret.current = 0;
+            focus();
+          }, { disabled: !draft.loaded || !draft.text })
+        ),
+        h(
+          "div",
+          { className: "xd-draft-textarea-wrap" },
+          h("div", { className: "xd-draft-gutter", "aria-hidden": true }, h(
+            "div",
+            { style: { transform: "translateY(" + (startLine * 20 - viewport.top) + "px)" } },
+            ...Array.from({ length: visibleLines }, (_, i) => h("div", { key: startLine + i }, startLine + i + 1))
+          )),
+          h("textarea", {
+            ref: input,
+            className: "xd-draft-input",
+            value: draft.text,
+            readOnly: !draft.loaded,
+            spellCheck: false,
+            wrap: "off",
+            "aria-label": t("\u5171\u4EAB\u547D\u4EE4\u8349\u7A3F"),
+            placeholder: t("Enter \u6362\u884C\uFF0CTab \u7F29\u8FDB\uFF0CCtrl / \u2318 + Enter \u53D1\u9001"),
+            onChange: (event) => {
+              store.edit({ text: event.target.value });
+              rememberSelection(event);
+            },
+            onSelect: rememberSelection,
+            onScroll: (event) => setViewport({ top: event.currentTarget.scrollTop, height: event.currentTarget.clientHeight })
+          })
+        ),
+        h("div", { className: "xd-draft-options" }, checkbox("appendReturn", "\u6BCF\u884C\u56DE\u8F66"), checkbox("removeSent", "\u53D1\u9001\u540E\u5220\u9664\u5DF2\u53D1\u9001\u884C")),
+        h(
+          "div",
+          { className: "xd-draft-send" },
+          h("span", { title: targetLabel }, t("\u53D1\u9001\u5230\uFF1A{0}", targetLabel || t("\u65E0\u53EF\u7528\u76EE\u6807"))),
+          action(range.selected ? "\u53D1\u9001\u9009\u4E2D" : "\u53D1\u9001", submit, { disabled: !draft.loaded || !range.command || !canSend || sending || busy || tooLong, "data-draft-send": true })
+        ),
+        tooLong && h("p", { className: "xd-draft-notice", role: "status" }, t("\u5355\u6B21\u6700\u591A\u53D1\u9001 16384 \u4E2A\u5B57\u7B26\uFF0C\u8BF7\u7F29\u5C0F\u9009\u533A\uFF1B\u5185\u5BB9\u672A\u622A\u65AD\u3002")),
+        h(
+          "div",
+          { className: "xd-draft-status", role: "status", "aria-live": "polite" },
+          t(draft.loading && !draft.loaded ? "\u6B63\u5728\u8BFB\u53D6\u8349\u7A3F\u2026" : draft.saving ? "\u6B63\u5728\u6682\u5B58\u2026" : draft.dirty ? "\u8349\u7A3F\u5C1A\u672A\u4FDD\u5B58" : draft.loaded ? "\u8349\u7A3F\u5DF2\u5728\u672C\u673A\u6682\u5B58" : "\u8349\u7A3F\u5C1A\u672A\u8F7D\u5165")
+        ),
+        h("p", { className: "xd-draft-notice" }, t("\u672C\u673A\u81EA\u52A8\u6682\u5B58\uFF0C\u4E0D\u540C\u6B65\u3002\u8BF7\u52FF\u8F93\u5165\u5BC6\u7801\u3001\u4EE4\u724C\u6216\u79C1\u94A5\u3002")),
+        (draft.error || error) && h(
+          "div",
+          { className: "xd-draft-error", role: "alert" },
+          h("span", null, t(draft.error || error)),
+          draft.error && action("\u91CD\u65B0\u8BFB\u53D6\u5E76\u91CD\u8BD5", () => {
+            void store.retry();
+          }),
+          draft.remote && action("\u5C06\u672A\u4FDD\u5B58\u5185\u5BB9\u8FFD\u52A0\u5230\u5DF2\u4FDD\u5B58\u8349\u7A3F", () => store.merge())
+        )
+      )
+    );
+  }
+
+  // src/client/command-use.js
+  function useModal(R) {
+    const ref3 = R.useRef(null);
+    R.useLayoutEffect(() => {
+      const dialog = ref3.current;
+      dialog.showModal();
+      dialog.querySelector("input:not([type=checkbox]), button")?.focus();
+      return () => dialog.close();
+    }, []);
+    return ref3;
+  }
+  function ParameterDialog({ h, R, request, stale, onCancel, onAccept }) {
+    const ref3 = useModal(R);
+    const [values, setValues] = R.useState(() => /* @__PURE__ */ new Map());
+    const { cmd, names, action } = request;
+    let expanded = "", message2 = "";
+    try {
+      expanded = expandTemplate(cmd.command, values);
+    } catch (err) {
+      message2 = err.message;
+    }
+    const label4 = action === "insert" ? t("\u4EC5\u586B\u5165") : action === "draft" ? t("\u8FFD\u52A0\u5230\u5171\u4EAB\u8349\u7A3F") : t("\u7EE7\u7EED\u6838\u5BF9\u76EE\u6807");
+    return h(
+      "dialog",
+      {
+        ref: ref3,
+        className: "xd-command-preview xd-command-params",
+        "aria-label": t("\u586B\u5199\u547D\u4EE4\u53C2\u6570"),
+        onCancel: (event) => {
+          event.preventDefault();
+          onCancel();
+        },
+        onKeyDown: (event) => event.stopPropagation()
+      },
+      h("header", null, h("strong", null, t("\u586B\u5199\u547D\u4EE4\u53C2\u6570")), cmd.name),
+      h("p", null, t("\u6309 POSIX Shell \u5355\u5F15\u53F7\u586B\u5165\uFF0C\u4E0D\u6539\u5199\u6A21\u677F\u3002\u8BF7\u52FF\u8F93\u5165\u51ED\u636E\uFF0C\u8F6C\u5B58\u8349\u7A3F\u4F1A\u5728\u672C\u673A\u4FDD\u5B58\u3002")),
+      names.map((name) => h("label", { key: name, className: "sd-field" }, name, h("input", {
+        className: "sd-input",
+        type: "text",
+        autoComplete: "off",
+        spellCheck: false,
+        value: values.get(name) ?? "",
+        onChange: (event) => setValues(new Map(values).set(name, event.target.value)),
+        onPaste: (event) => {
+          if (/[\r\n]/.test(event.clipboardData.getData("text"))) event.preventDefault();
+        }
+      }))),
+      h("pre", { className: "xd-command-code", dir: "ltr", "aria-label": t("\u547D\u4EE4\u9884\u89C8") }, expanded || cmd.command),
+      h(
+        "footer",
+        null,
+        h("span", { role: "status" }, stale ? t("\u76EE\u6807\u5DF2\u53D8\u5316\uFF0C\u5DF2\u505C\u6B62\u53D1\u9001\u3002") : message2),
+        h("button", { type: "button", className: "sd-btn ghost", onClick: onCancel }, t("\u53D6\u6D88")),
+        h("button", { type: "button", className: "sd-btn primary", disabled: !expanded || stale, onClick: () => {
+          if (expanded && !stale) onAccept(expanded);
+        } }, label4)
+      )
+    );
+  }
+  function SendDialog({ h, R, request, stale, onCancel, onAccept }) {
+    const ref3 = useModal(R);
+    const [checked, setChecked] = R.useState(false);
+    const { cmd, destination: destination2, production: production2 } = request;
+    const disabled = stale || production2 && !checked;
+    return h(
+      "dialog",
+      {
+        ref: ref3,
+        className: "xd-command-preview",
+        "aria-label": t("\u786E\u8BA4\u53D1\u9001\u547D\u4EE4"),
+        onCancel: (event) => {
+          event.preventDefault();
+          onCancel();
+        },
+        onKeyDown: (event) => event.stopPropagation()
+      },
+      h("header", null, h("strong", null, t("\u786E\u8BA4\u53D1\u9001\u547D\u4EE4"))),
+      h("p", null, destination2),
+      h("pre", { className: "xd-command-code", tabIndex: 0, dir: "ltr" }, cmd.command),
+      h("p", null, cmd.appendReturn ? t("\u672B\u884C\u4E5F\u4F1A\u56DE\u8F66\uFF0C\u547D\u4EE4\u53EF\u80FD\u7ACB\u5373\u6267\u884C\u3002") : t("\u4E4B\u524D\u5404\u884C\u4ECD\u4F1A\u6267\u884C\uFF0C\u672B\u884C\u4E0D\u56DE\u8F66\u3002")),
+      production2 && h("label", { className: "xd-production-check" }, h("input", { type: "checkbox", checked, onChange: (event) => setChecked(event.target.checked) }), t("\u6211\u5DF2\u6838\u5BF9\u751F\u4EA7\u73AF\u5883\u7684\u76EE\u6807\u548C\u547D\u4EE4")),
+      h(
+        "footer",
+        null,
+        stale && h("span", { role: "status" }, t("\u76EE\u6807\u5DF2\u53D8\u5316\uFF0C\u5DF2\u505C\u6B62\u53D1\u9001\u3002")),
+        h("button", { type: "button", className: "sd-btn ghost", onClick: onCancel }, t("\u53D6\u6D88")),
+        h("button", { type: "button", className: "sd-btn primary", disabled, onClick: (event) => {
+          if (!disabled && event.detail <= 1) onAccept();
+        } }, t("\u786E\u8BA4\u53D1\u9001"))
+      )
+    );
   }
 
   // src/client/tools.js
@@ -12441,12 +13646,8 @@
       h("div", { className: "xd-tablewrap" }, h("table", { className: "xd-table", "aria-label": t("\u8FDC\u7AEF\u7F51\u7EDC\u8FDE\u63A5") }, h("thead", null, h("tr", null, h("th", { scope: "col" }, t("\u534F\u8BAE")), h("th", { scope: "col" }, t("\u672C\u5730\u5730\u5740")), h("th", { scope: "col" }, t("\u8FDC\u7AEF\u5730\u5740")), h("th", { scope: "col" }, t("\u72B6\u6001")), h("th", { scope: "col" }, t("\u8FDB\u7A0B")))), h("tbody", null, entries.length === 0 ? h("tr", null, h("td", { colSpan: 5, className: "xd-dim" }, loading ? t("\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u7F51\u7EDC\u8FDE\u63A5\u2026") : entries.length ? "" : t("\u6682\u65E0\u8FDE\u63A5\u6458\u8981\uFF1B\u5DF2\u8FDE\u63A5\u540E\u53EF\u5237\u65B0\u3002"))) : entries.map((c, i) => h("tr", { key: String(i) }, h("td", null, c.proto || "\u2014"), h("td", { className: "xd-name" }, c.local || "\u2014"), h("td", { className: "xd-name" }, c.remote || "\u2014"), h("td", null, c.state || "\u2014"), h("td", null, c.process || "\u2014"))))))
     );
   }
-  function commandName(cmd) {
-    const preset = cmd.builtin === true && DEFAULT_COMMANDS.find((item) => item.name === cmd.name && item.command === cmd.command);
-    return preset ? t(preset.name) : cmd.name;
-  }
   function commandResult({ cmd, response, sessions }) {
-    const label4 = commandName(cmd);
+    const label4 = commandLabel(cmd);
     if (!sessions) {
       const routed = response.routed === "pane";
       return {
@@ -12519,7 +13720,7 @@
         "header",
         null,
         h("strong", { id: "xd-command-title" }, t("\u786E\u8BA4\u6279\u91CF\u6267\u884C")),
-        h("span", { className: "xd-dim" }, commandName(cmd))
+        h("span", { className: "xd-dim" }, commandLabel(cmd))
       ),
       h("pre", { className: "xd-command-code", tabIndex: 0, "aria-label": t("\u547D\u4EE4\u9884\u89C8") }, cmd.command),
       h("p", { id: "xd-command-description" }, t("\u8BF7\u6838\u5BF9\u547D\u4EE4\u548C\u6267\u884C\u901A\u9053\u3002\u6BCF\u4E2A\u52FE\u9009\u7684\u76EE\u6807\u53EA\u6267\u884C\u4E00\u6B21\u3002")),
@@ -12549,106 +13750,176 @@
       )
     );
   }
-  function CommandsTool({ h, R, api, sessionId, onInsert, terminalId = null, onRunAll = null, commandTargets = [], paneCount = 1, paneKey = "primary" }) {
-    const [commands, setCommands] = R.useState(loadCommands);
-    const [name, setName] = R.useState("");
-    const [command, setCommand] = R.useState("");
+  function CommandActions({ h, R, api, sessionId, onInsert, onDraft, render, terminalId = null, onRunAll = null, commandTargets = [], paneCount = 1, paneKey = "primary", environmentKey, sessionName }) {
     const [lastRun, setResult] = R.useState(null);
-    const [busy, setBusy] = R.useState("");
-    const [error, setError] = R.useState("");
+    const [busy, setBusy] = R.useState(false), [error, setError] = R.useState("");
     const [preview, setPreview] = R.useState(null);
-    const [appendReturn, setAppendReturn] = R.useState(readAppendReturn);
-    R.useEffect(() => watchCommands(() => {
-      setCommands(loadCommands());
-      setAppendReturn(readAppendReturn());
-    }), []);
-    const runLock = R.useRef(false);
-    const splitReady = paneCount <= 1 || terminalId && commandTargets.some((target) => !target.blocked && target.sessionId === sessionId && target.paneId === paneKey && target.terminalId === terminalId);
-    const persist = (next) => {
-      try {
-        setCommands(saveCommands(next));
-        setError("");
-        return true;
-      } catch (err) {
-        setError(errorState(err));
-        return false;
-      }
+    const runLock = R.useRef(false), pending = R.useRef(null);
+    R.useEffect(() => () => {
+      pending.current?.(false);
+      pending.current = null;
+    }, []);
+    const live = commandTargets.find((target) => !target.blocked && target.sessionId === sessionId && target.paneId === paneKey && target.terminalId === terminalId);
+    const canRun = Boolean(sessionId && (paneCount <= 1 || terminalId && live));
+    const canBatch = typeof onRunAll === "function" && commandTargets.length > 0;
+    const destination2 = live ? [live.label, live.detail].filter(Boolean).join(" \xB7 ") : sessionName || sessionId || "";
+    const identity = JSON.stringify([sessionId, terminalId, paneKey, paneCount, environmentKey, destination2]);
+    const stale = preview && preview.identity !== identity;
+    const cancel = () => {
+      setPreview(null);
+      pending.current?.(false);
+      pending.current = null;
     };
-    const add = (event) => {
-      event.preventDefault();
-      const n = name.trim(), c = command.trim();
-      if (!n || !c || commands.length >= 50) return;
-      if (persist([...commands, { name: n, command: c }])) {
-        setName("");
-        setCommand("");
-      }
-    };
-    const run = async (cmd, chosen) => {
-      if (runLock.current || (chosen ? !chosen.length || typeof onRunAll !== "function" : !sessionId)) return;
+    const run = async (cmd, chosen, draft = false) => {
+      if (runLock.current || (chosen ? !chosen.length || !canBatch : !canRun)) return;
+      const appendReturn = cmd.appendReturn !== false;
       runLock.current = true;
       setPreview(null);
-      setBusy(cmd.command);
+      setBusy(true);
       setError("");
       setResult(null);
+      const finish = pending.current;
+      pending.current = null;
+      let ok = false;
       try {
         if (chosen) {
           const out = await onRunAll(cmd.command, chosen, { appendReturn });
           if (!out?.results?.length) throw new Error(t("\u6CA1\u6709\u53EF\u7528\u7684\u76EE\u6807\u4F1A\u8BDD\uFF0C\u672A\u6267\u884C\u547D\u4EE4\u3002"));
-          setResult({ cmd, sessions: out.results });
+          setResult({ identity, cmd, sessions: out.results });
         } else {
           const body = { sessionId, command: cmd.command, appendReturn };
-          if (!splitReady || !appendReturn && !terminalId) throw new Error(t("\u5206\u5C4F\u5C1A\u672A\u5C31\u7EEA\uFF0C\u8BF7\u7A0D\u540E\u91CD\u65B0\u9884\u89C8"));
-          if (paneCount > 1 || !appendReturn) body.terminalId = terminalId;
+          if ((paneCount > 1 || !appendReturn || draft) && !live?.terminalId) throw new Error(t("\u5206\u5C4F\u5C1A\u672A\u5C31\u7EEA\uFF0C\u8BF7\u7A0D\u540E\u91CD\u65B0\u9884\u89C8"));
+          if (paneCount > 1 || !appendReturn || draft) body.terminalId = terminalId;
           const response = await api("/commands/run", { method: "POST", body });
-          setResult({ cmd, response });
+          ok = response.routed === "pane" ? response.terminalId === terminalId : !draft && response.code === 0;
+          setResult({ identity, cmd, response });
         }
       } catch (err) {
         setError(errorState(err));
       } finally {
         runLock.current = false;
-        setBusy("");
+        setBusy(false);
+        finish?.(ok);
       }
     };
-    const result = lastRun && commandResult(lastRun);
-    return h(
-      "div",
-      { className: "xd-tool xd-commands" },
-      h("label", { className: "xd-hint" }, h("input", { type: "checkbox", "data-command-return": true, checked: appendReturn, onChange: (event) => {
+    const use = (cmd, action, snapshot3 = null) => {
+      if (runLock.current || pending.current || action === "run" && !canRun || action === "batch" && !canBatch) return;
+      const input = inspectInput(cmd.command);
+      if (!input || !input.text.trim()) {
+        setError(t("\u8F93\u5165\u542B\u6709\u4E0D\u5B89\u5168\u7684\u63A7\u5236\u5B57\u7B26\uFF0C\u5DF2\u963B\u6B62\u3002"));
+        return;
+      }
+      cmd = { ...cmd, command: input.text.replace(/\n+$/, ""), appendReturn: cmd.appendReturn !== false };
+      const route = paneCount > 1 || !cmd.appendReturn ? destination2 : [sessionName, t("\u72EC\u7ACB\u6267\u884C\u901A\u9053")].filter(Boolean).join(" \xB7 ");
+      const request = { identity, destination: route, production: environmentKey === "prod", targets: snapshot3 || commandTargets, cmd, action };
+      setError("");
+      if (cmd.template) {
         try {
-          saveAppendReturn(event.target.checked);
-          setAppendReturn(event.target.checked);
-          setError("");
+          const names = templateNames(cmd.command);
+          if (!names.length) throw new Error(t("\u8BF7\u5728\u6A21\u677F\u4E2D\u6DFB\u52A0 {{\u53C2\u6570\u540D}}\u3002"));
+          setPreview({ ...request, type: "params", names });
         } catch (err) {
           setError(errorState(err));
         }
-      } }), t("\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF08\u5173\u95ED\u65F6\u672B\u884C\u4E0D\u6267\u884C\uFF09")),
-      h("div", { className: "xd-quicklist", role: "list", "aria-label": t("\u5FEB\u6377\u547D\u4EE4") }, commands.map((cmd, index) => h(
-        "div",
-        { key: cmd.id, className: "xd-quickrow", role: "listitem" },
-        h("strong", null, commandName(cmd)),
-        h("code", { className: "xd-quickcmd" }, cmd.command),
-        h(
-          "div",
-          { className: "xd-quick-actions" },
-          h("button", { type: "button", className: "sd-btn ghost xd-command-insert", "data-command-insert": cmd.name, disabled: typeof onInsert !== "function", title: t("\u653E\u5165\u547D\u4EE4\u8F93\u5165\u6846\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u53D1\u9001"), onClick: () => onInsert?.(cmd.command) }, t("\u4EC5\u586B\u5165")),
-          h("button", { type: "button", className: "sd-btn xd-command-run", disabled: !splitReady || !sessionId || Boolean(busy) || !appendReturn && !terminalId, onClick: () => run(cmd), title: cmd.command, "aria-label": t("\u8FD0\u884C {0}", commandName(cmd)) }, busy === cmd.command ? t("\u6267\u884C\u4E2D\u2026") : t("\u8FD0\u884C")),
-          h("button", {
-            type: "button",
-            className: "sd-btn ghost xd-command-all",
-            "data-command-all": cmd.name,
-            disabled: typeof onRunAll !== "function" || Boolean(busy) || !commandTargets.length,
-            title: commandTargets.length ? t("\u9884\u89C8\u547D\u4EE4\u5E76\u9009\u62E9\u6267\u884C\u4F1A\u8BDD") : t("\u6CA1\u6709\u53EF\u6267\u884C\u547D\u4EE4\u7684\u4F1A\u8BDD"),
-            onClick: () => setPreview({ cmd, targets: commandTargets })
-          }, t("\u5168\u90E8\u4F1A\u8BDD") + "\u2026"),
-          h("button", { type: "button", className: "sd-iconbtn", "aria-label": t("\u5220\u9664\u5FEB\u6377\u547D\u4EE4 {0}", commandName(cmd)), onClick: () => persist(commands.filter((_, i) => i !== index)) }, "\xD7")
-        )
-      ))),
-      h("form", { className: "xd-quickadd", onSubmit: add }, h("input", { className: "sd-input", "aria-label": t("\u5FEB\u6377\u547D\u4EE4\u540D\u79F0"), placeholder: t("\u540D\u79F0"), value: name, onChange: (event) => setName(event.target.value), maxLength: 40 }), h("textarea", { rows: 2, style: { minHeight: "54px" }, className: "sd-input xd-quickadd-cmd", "aria-label": t("\u5FEB\u6377\u547D\u4EE4\u5185\u5BB9"), placeholder: t("\u8981\u6267\u884C\u7684\u547D\u4EE4\uFF0C\u4F8B\u5982 uptime"), value: command, onChange: (event) => setCommand(event.target.value), maxLength: 2e3, spellCheck: false }), h("button", { type: "submit", className: "sd-btn ghost", disabled: !name.trim() || !command.trim() || commands.length >= 50 }, t("\u6DFB\u52A0\u5FEB\u6377\u547D\u4EE4"))),
-      h("div", { className: "xd-hint" }, paneCount > 1 ? t("\u4EC5\u586B\u5165\u4E0D\u4F1A\u53D1\u9001\u3002\u8FD0\u884C\u53EA\u4F5C\u7528\u4E8E\u7126\u70B9\u5206\u5C4F\u3002\u6279\u91CF\u6267\u884C\u524D\u9700\u786E\u8BA4\u76EE\u6807\u4F1A\u8BDD\u3002") : t("\u4EC5\u586B\u5165\u4E0D\u4F1A\u53D1\u9001\u3002\u8FD0\u884C\u53EA\u4F5C\u7528\u4E8E\u5F53\u524D\u4F1A\u8BDD\u3002\u6279\u91CF\u6267\u884C\u524D\u9700\u786E\u8BA4\u76EE\u6807\u4F1A\u8BDD\u3002")),
-      preview ? h(CommandPreview, { h, R, ...preview, commandTargets, onCancel: () => setPreview(null), onConfirm: run }) : null,
+        return;
+      }
+      setPreview(null);
+      if (action === "insert") {
+        if (!input.multiline) onInsert?.(input.text);
+        return;
+      }
+      if (action === "draft") {
+        onDraft(input.text);
+        return;
+      }
+      if (action === "batch") {
+        setPreview({ ...request, type: "batch" });
+        return;
+      }
+      if (input.multiline || cmd.expanded || request.production) {
+        setPreview({ ...request, type: "single" });
+        return;
+      }
+      void run(cmd);
+    };
+    const send = (cmd) => {
+      if (!canRun || !live?.terminalId || runLock.current || pending.current || preview) return Promise.resolve(false);
+      const input = inspectInput(cmd.command);
+      if (!input || !input.text.trim() || input.text.length > 16384) {
+        setError(t("\u8349\u7A3F\u4E3A\u7A7A\u3001\u8FC7\u957F\u6216\u5305\u542B\u4E0D\u5B89\u5168\u7684\u63A7\u5236\u5B57\u7B26\uFF0C\u672A\u53D1\u9001\u3002"));
+        return Promise.resolve(false);
+      }
+      return new Promise((resolve) => {
+        pending.current = resolve;
+        setPreview({
+          type: "single",
+          draft: true,
+          identity,
+          destination: destination2,
+          production: environmentKey === "prod",
+          cmd: { ...cmd, name: t("\u547D\u4EE4\u8349\u7A3F"), command: input.text }
+        });
+      });
+    };
+    const result = lastRun?.identity === identity ? commandResult(lastRun) : null;
+    return h(
+      "div",
+      { className: "xd-tool xd-commands" },
+      render({ onUse: use, onSend: send, busy, canRun, canBatch, canInsert: typeof onInsert === "function", canSend: canRun && Boolean(live?.terminalId), targetLabel: destination2 }),
+      preview?.type === "params" && h(ParameterDialog, {
+        h,
+        R,
+        request: preview,
+        stale: preview.action !== "draft" && stale,
+        onCancel: cancel,
+        onAccept: (command) => use({ ...preview.cmd, command, template: false, expanded: true }, preview.action, preview.targets)
+      }),
+      preview?.type === "single" && h(SendDialog, {
+        h,
+        R,
+        request: preview,
+        stale: stale || !canRun,
+        onCancel: cancel,
+        onAccept: () => {
+          if (!stale) void run(preview.cmd, null, preview.draft);
+        }
+      }),
+      preview?.type === "batch" && h(CommandPreview, { h, R, ...preview, commandTargets, onCancel: cancel, onConfirm: run }),
       error ? h("div", { className: "sd-banner error", role: "status" }, t("\u547D\u4EE4\u6267\u884C\u5931\u8D25\uFF1A{0}", errorText3(error))) : null,
-      result ? h("div", { className: "xd-result" }, h("div", { className: "xd-result-head" }, h("strong", null, result.label || ""), h("code", null, result.command || ""), h("span", { className: "sd-pill" }, t("\u9000\u51FA\u7801 {0}", result.code ?? "\u2014"))), h("pre", { className: "xd-output", tabIndex: 0, "aria-label": t("\u547D\u4EE4\u8F93\u51FA") }, (result.stdout || "") + (result.stderr ? (result.stdout ? "\n" : "") + "[stderr]\n" + result.stderr : "") || t("\uFF08\u65E0\u8F93\u51FA\uFF09"))) : null
+      result ? h("div", { className: "xd-result" }, h("div", { className: "xd-result-head" }, h("strong", null, result.label || ""), h("code", null, result.command || ""), h("button", { type: "button", className: "sd-iconbtn", "aria-label": t("\u5173\u95ED\u8FD0\u884C\u7ED3\u679C"), onClick: () => setResult(null) }, "\xD7"), h("span", { className: "sd-pill" }, t("\u9000\u51FA\u7801 {0}", result.code ?? "\u2014"))), h("pre", { className: "xd-output", tabIndex: 0, "aria-label": t("\u547D\u4EE4\u8F93\u51FA") }, (result.stdout || "") + (result.stderr ? (result.stdout ? "\n" : "") + "[stderr]\n" + result.stderr : "") || t("\uFF08\u65E0\u8F93\u51FA\uFF09"))) : null
     );
+  }
+  function CommandsTool(props) {
+    const { h, R, api, draftRequest, onDraftConsumed, onEscape } = props;
+    const { library, error, save, refresh } = useCommandLibrary(R, api);
+    const [seed, setSeed] = R.useState(null), [addition, setAddition] = R.useState(null);
+    const [reset, setReset] = R.useState(false);
+    const request = draftRequest || addition;
+    const banner = error && h(
+      "div",
+      { className: "sd-banner error", role: "alert" },
+      error.message,
+      h("button", { type: "button", className: "sd-btn", onClick: refresh }, t("\u91CD\u65B0\u8BFB\u53D6")),
+      error.uninitialized && h("button", { type: "button", className: "sd-btn", onClick: () => {
+        if (!reset) setReset(true);
+        else save({ groups: [], commands: [] }).catch(() => setReset(false));
+      } }, reset ? t("\u786E\u8BA4\u4F7F\u7528\u7A7A\u5E93\uFF0C\u4FDD\u7559\u65E7\u6D4F\u89C8\u5668\u6570\u636E") : t("\u8DF3\u8FC7\u65E7\u5E93\u8FC1\u79FB\u2026"))
+    );
+    const render = (controls) => h(R.Fragment, null, banner, h(CommandDraftLayout, {
+      h,
+      R,
+      api,
+      onEscape,
+      request,
+      onConsumed: () => draftRequest ? onDraftConsumed?.(draftRequest.nonce) : setAddition(null),
+      onSend: controls.onSend,
+      canSend: controls.canSend,
+      targetLabel: controls.targetLabel,
+      busy: controls.busy,
+      onSaveCommand: (cmd) => setSeed({ ...cmd, nonce: crypto.randomUUID() }),
+      renderLibrary: (editorButton) => library ? h(CommandLibrary, { h, R, library, save, ...controls, seed, onSeedUsed: () => setSeed(null), editorButton }) : h("div", { className: "xd-hint" }, editorButton, error ? t("\u547D\u4EE4\u5E93\u6682\u4E0D\u53EF\u7528\u3002") : t("\u6B63\u5728\u8BFB\u53D6\u547D\u4EE4\u5E93\u2026"))
+    }));
+    return h(CommandActions, { ...props, render, onDraft: (text) => setAddition({ text, nonce: crypto.randomUUID() }) });
   }
   function execDisabledNotice(h, label4) {
     return h(
@@ -13466,7 +14737,8 @@
     hasScreen,
     notify,
     openFind,
-    onLocatePath
+    onLocatePath,
+    onSaveSelection
   }) {
     const [popup, setPopup] = R.useState(null);
     const gesture = R.useRef({});
@@ -13638,6 +14910,7 @@
       ];
       if (target) items.push([target.href ? t("\u590D\u5236\u94FE\u63A5") : t("\u590D\u5236\u8DEF\u5F84"), () => copy(target.value), false, target.value]);
       if (selection && onLocatePath) items.push([t("\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D"), () => onLocatePath(selection)]);
+      if (selection && onSaveSelection) items.push([t("\u8F6C\u5B58\u5230\u547D\u4EE4\u8349\u7A3F"), () => onSaveSelection(selection)]);
       menu = h(MouseMenu, { h, R, state: popup, close, items });
     }
     return { screenProps, menu, cursorShape: active ? channel?.emulator?.cursorShape || "" : "" };
@@ -14535,10 +15808,18 @@
   }
   function terminalWriter(api, terminalId, isCurrent, onError) {
     let pending = Promise.resolve();
-    return (data, guard = () => true, rawMouse = false) => {
+    const write = (data, guard = () => true, rawMouse = false, verify = null) => {
       if (!data || !isCurrent() || !guard()) return Promise.resolve(false);
+      write.sequence++;
       pending = pending.then(async () => {
         if (!isCurrent() || !guard()) return false;
+        if (verify) {
+          try {
+            if (!await verify() || !isCurrent() || !guard()) return false;
+          } catch {
+            return false;
+          }
+        }
         try {
           await api("/terminal/input", { method: "POST", body: { terminalId, data, ...rawMouse ? { rawMouse: true } : {} } });
           return true;
@@ -14549,6 +15830,8 @@
       });
       return pending;
     };
+    write.sequence = 0;
+    return write;
   }
   function applyTerminalOutput(cache2, channel, output) {
     if (cache2.channel !== channel || output.terminalId !== channel.terminalId) return;
@@ -14673,7 +15956,7 @@
         return error;
     }
   }
-  function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, paneNumber = 1, focused = true, environment = "", environmentKey = "", onSplit, onShellExit, onCwd, onLocatePath, followCwd = true, screenCache, paneId = "primary", commandIdSuffix = "", onTerminalReady, onInputReady }) {
+  function TerminalPanel({ h, R, api, activeSession, secondary = false, settings, notify, onReconnect, commandInsert, commandEnabled = true, paneNumber = 1, focused = true, environment = "", environmentKey = "", onSplit, onShellExit, onCwd, onLocatePath, onSaveSelection, followCwd = true, screenCache, paneId = "primary", commandIdSuffix = "", onTerminalReady, onInputReady }) {
     const sessionId = activeSession?.sessionId;
     const connected = Boolean(sessionId && activeSession.status === "connected");
     const local2 = R.useRef({});
@@ -14880,6 +16163,7 @@
             if (!channel.shellReady || !writer.current || exited || !current()) return;
             const send = writer.current;
             void runLoginOnce({
+              api,
               state: activeSession.loginState || (channel.loginState || (channel.loginState = {})),
               sessionId,
               paneId,
@@ -15234,7 +16518,8 @@
       hasScreen,
       notify,
       openFind,
-      onLocatePath
+      onLocatePath,
+      onSaveSelection
     });
     const sessionStatus = activeSession?.status;
     const commandId = "sd-command-input" + (secondary ? "-secondary" : "") + (commandIdSuffix ? "-" + commandIdSuffix : "");
@@ -15355,7 +16640,15 @@
         )
       ),
       mouse.menu,
-      selection && onLocatePath && h("button", { type: "button", className: "sd-btn", style: { position: "absolute", right: 8, top: 8, zIndex: 4 }, onMouseDown: (event) => event.preventDefault(), onClick: () => locateSelection(selection) }, t("\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D")),
+      selection && (onLocatePath || onSaveSelection) && h(
+        "div",
+        {
+          style: { position: "absolute", right: 8, top: 8, zIndex: 4, display: "flex", flexWrap: "wrap", maxWidth: "95%", gap: 4 },
+          onMouseDown: (event) => event.preventDefault()
+        },
+        onLocatePath && h("button", { type: "button", className: "sd-btn", onClick: () => locateSelection(selection) }, t("\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D")),
+        onSaveSelection && h("button", { type: "button", className: "sd-btn", title: t("\u8FFD\u52A0\u5230\u672C\u673A\u5171\u4EAB\u8349\u7A3F\uFF0C\u4E0D\u53D1\u9001\u3002\u8BF7\u52FF\u8F6C\u5B58\u51ED\u636E\u3002"), onClick: () => onSaveSelection(selection) }, t("\u8F6C\u5B58\u5230\u547D\u4EE4\u8349\u7A3F"))
+      ),
       message2 && (hasScreen || retry || openFailed) ? h(
         "div",
         { className: "xd-term-status", role: "status" },
@@ -16786,6 +18079,15 @@
   // src/client/command-history.css
   var command_history_default = "/* Overlay only: never grow the command bar or resize a running shell. */\n.sd-root .xd-history {\n  --history-offset: min(40%, var(--xd-history-bottom, 72px));\n  position: absolute; z-index: 5; right: 6px; bottom: var(--history-offset);\n  display: flex; flex-direction: column; box-sizing: border-box;\n  width: min(450px, calc(100% - 12px)); max-height: calc(100% - var(--history-offset) - 6px);\n  overflow: auto; overscroll-behavior: contain;\n  color: var(--sd-text); background: var(--sd-panel); border: 1px solid var(--sd-border);\n  border-radius: 10px; box-shadow: var(--sd-shadow, 0 6px 22px #0004);\n  font: 500 12px/1.4 system-ui, sans-serif;\n}\n.sd-root .xd-history-head, .sd-root .xd-history-actions {\n  flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 6px;\n}\n.sd-root .xd-history-head { border-bottom: 1px solid var(--sd-border); }\n.sd-root .xd-history-head input {\n  flex: 1 1 96px; min-width: 0; padding: 5px 7px; background: var(--sd-field); color: inherit;\n  border: 1px solid var(--sd-border); border-radius: 6px;\n}\n.sd-root .xd-history-head input::placeholder { color: var(--sd-muted); }\n.sd-root .xd-history button {\n  min-width: 26px; min-height: 26px; padding: 2px 6px; border-radius: 5px; border: 1px solid transparent;\n  color: var(--sd-muted); background: transparent; font: inherit;\n}\n.sd-root .xd-history button:hover:not(:disabled), .sd-root .xd-history button[aria-pressed=true] {\n  color: var(--sd-accent); border-color: var(--sd-border); background: var(--sd-selected);\n}\n.sd-root .xd-history :focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 1px; }\n.sd-root .xd-history-list { flex: 0 1 auto; min-height: 34px; max-height: 210px; overflow: auto; overscroll-behavior: contain; }\n.sd-root .xd-history-list:empty { display: none; }\n.sd-root .xd-history-row { display: flex; align-items: center; gap: 5px; padding: 2px 6px 2px 10px; }\n.sd-root .xd-history-row:hover { background: var(--sd-hover); }\n.sd-root .xd-history-row[aria-selected=true] { background: var(--sd-selected); box-shadow: inset 3px 0 var(--sd-accent); }\n.sd-root .xd-history-row > :last-child { flex: none; color: var(--sd-muted); font-size: 11px; }\n.sd-root .xd-history-row button, .sd-root .xd-history-head button:last-child { font-size: 15px; }\n.sd-root .xd-history-value {\n  flex: 1; min-width: 0; padding: 4px 0; white-space: pre; overflow: hidden; text-overflow: ellipsis;\n  font: 13px/1.5 ui-monospace, Consolas, monospace; cursor: pointer;\n}\n.sd-root .xd-history-row[aria-selected=true] .xd-history-value { white-space: pre-wrap; overflow-wrap: anywhere; }\n.sd-root .xd-history-value mark { background: var(--sd-accent); color: var(--sd-panel); border-radius: 3px; }\n.sd-root .xd-history :is([role=status], [role=alert]), .sd-root .xd-history-hint {\n  flex: none; padding: 5px 10px; color: var(--sd-muted); overflow-wrap: anywhere;\n}\n.sd-root .xd-history-hint { font-size: 11px; }\n.sd-root .xd-history-actions { border-top: 1px solid var(--sd-border); background: var(--sd-panel2); }\n.sd-root .xd-history-actions label { display: flex; align-items: center; gap: 3px; min-height: 26px; padding-right: 7px; cursor: pointer; }\n.sd-root .xd-history-actions input { accent-color: var(--sd-accent); }\n.sd-root .xd-history-actions button:last-child { margin-left: auto; }\n.sd-root .xd-history [role=alert], .sd-root .xd-history .xd-history-danger { color: var(--sd-danger); }\n.sd-root .xd-history-actions span[role=alert] { width: 100%; padding: 2px 4px; box-sizing: border-box; }\n";
 
+  // src/client/command-library.css
+  var command_library_default = '.sd-root .xd-commands:has(.cl-library) { container-type:normal; }\n.cl-library { display:flex; flex:1; min-height:0; min-width:0; overflow:hidden; position:relative; color:var(--sd-text); }\n.cl-sidebar { width:clamp(104px, 25%, 176px); flex:0 0 clamp(104px, 25%, 176px); min-width:0; display:flex; flex-direction:column; gap:6px; padding:6px; border-right:1px solid var(--sd-border); }\n.cl-group-list { flex:1; min-height:60px; overflow:auto; padding:3px; margin:-3px; }\n.cl-group-row { display:flex; align-items:center; min-width:0; gap:2px; }\n.cl-library .cl-group { display:block; width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; padding:8px; }\n.cl-group-wrap { position:relative; margin:3px 0; border-radius:5px; }\n.cl-library [aria-pressed="true"] { background:var(--sd-selected, var(--sd-hover)); color:var(--sd-accent); }\n.cl-more { flex:0 0 26px; }\n.cl-group-form { display:flex; flex-wrap:wrap; gap:5px; padding:3px 0; }\n.cl-group-form input { width:100%; min-width:0; }\n.cl-new-group { flex-shrink:0; }\n.cl-main { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; gap:8px; padding:10px; overflow:hidden; }\n.cl-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; flex-shrink:0; }\n.cl-search { flex:1 1 150px; min-width:80px; width:100px; }\n.cl-command-list { flex:1; min-height:0; overflow:auto; display:flex; flex-flow:row wrap; align-content:flex-start; align-items:flex-start; gap:8px; padding:3px; margin:-3px; }\n.cl-library .cl-command-list .cl-command.xd-quickrow { box-sizing:border-box; display:flex; flex-flow:column nowrap; align-items:stretch; width:100%; max-width:420px; min-width:0; flex:1 1 240px; gap:5px; padding:9px; border:1px solid var(--sd-border); border-radius:7px; background:var(--sd-panel2, var(--sd-panel)); position:relative; }\n.cl-command-face { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:0; min-width:0; width:100%; border:0; border-radius:3px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }\n.cl-command-face:disabled { cursor:default; opacity:.75; }\n.cl-library .cl-command.xd-quickrow .cl-command-face strong { font-size:13px; line-height:1.5; width:100%; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.cl-library .cl-command.xd-quickrow .cl-command-face .cl-summary { box-sizing:border-box; display:block; flex:none; max-width:100%; width:100%; padding:0; border:0; background:transparent; color:var(--sd-muted); font:12px/1.5 ui-monospace,monospace; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }\n.cl-template { font-size:10px; color:var(--sd-accent2); }\n.cl-actions { display:flex; flex-wrap:wrap; gap:5px; align-items:center; min-width:0; }\n.cl-actions .sd-btn { font-size:11px; padding:4px 7px; }\n.cl-library .cl-command.xd-quickrow .cl-actions .sd-iconbtn { width:24px; height:25px; margin-inline-start:0; }\n.cl-help, .cl-empty { color:var(--sd-muted); font-size:11px; line-height:1.5; overflow-wrap:anywhere; margin:0; }\n.cl-help { flex-shrink:0; }\n.cl-empty { padding:16px 4px; }\n.cl-group-end { min-height:12px; font-size:11px; color:var(--sd-muted); padding:3px; }\n.cl-command-end { min-height:32px; width:100%; flex:1 0 100%; font-size:11px; color:var(--sd-muted); padding:5px; box-sizing:border-box; }\n.cl-library [data-library-drop="before"] { box-shadow:0 -3px 0 var(--sd-focus, #2787ff); }\n.cl-library [data-library-drop="after"] { box-shadow:0 3px 0 var(--sd-focus, #2787ff); }\n.cl-library [data-library-drop="inside"], .cl-library .cl-command[data-library-drop] { outline:2px solid var(--sd-focus, #2787ff); outline-offset:-2px; background:var(--sd-selected, var(--sd-hover)); }\n.cl-library :focus-visible, .cl-dialog :focus-visible, .cl-menu :focus-visible { outline:2px solid var(--sd-focus, #2787ff); outline-offset:2px; }\n.cl-menu-backdrop, .cl-overlay { position:fixed; inset:0; z-index:1100; }\n.cl-menu { position:fixed; width:234px; max-width:calc(100vw - 16px); max-height:min(380px, calc(100vh - 16px)); overflow:auto; display:flex; flex-direction:column; gap:2px; padding:6px; box-sizing:border-box; border:1px solid var(--sd-border); border-radius:7px; background:var(--sd-panel, #18212c); box-shadow:0 8px 24px #0005; }\n.cl-menu .sd-btn { text-align:left; white-space:normal; font-size:12px; padding:6px 8px; }\n.cl-overlay { display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; background:#0007; z-index:1101; }\n.cl-dialog { display:flex; flex-direction:column; gap:12px; box-sizing:border-box; width:min(600px, 100%); max-height:100%; overflow:auto; padding:20px; border:1px solid var(--sd-border); border-radius:9px; background:var(--sd-panel, #18212c); color:var(--sd-text); box-shadow:0 12px 48px #0007; }\n.cl-dialog h3, .cl-dialog p { margin:0; overflow-wrap:anywhere; }\n.cl-dialog h3 { font-size:16px; }\n.cl-field { display:flex; flex-direction:column; gap:6px; font-size:12px; min-width:0; }\n.cl-field .sd-input { box-sizing:border-box; width:100%; min-width:0; }\n.cl-editor { resize:vertical; min-height:120px; font-family:ui-monospace,monospace; line-height:1.5; white-space:pre; }\n.cl-check { display:flex; align-items:flex-start; gap:7px; font-size:12px; line-height:1.5; }\n.cl-check input { margin-top:3px; }\n.cl-dialog-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }\n.cl-error { flex-shrink:0; overflow-wrap:anywhere; }\n@media (max-width:440px) { .cl-sidebar { width:104px; flex-basis:104px; padding:5px; } .cl-main { padding:7px; } .cl-library .cl-group { padding:6px 3px; font-size:11px; } .cl-more { flex-basis:20px; } .cl-search { flex-basis:100%; } .cl-toolbar .sd-btn { font-size:11px; padding:5px; } .cl-library .cl-command { padding:6px; } }\n@media (max-width:420px) { .cl-overlay { padding:8px; } .cl-dialog { padding:12px; } }\n';
+
+  // src/client/command-draft.css
+  var command_draft_default = '.xd-draft-layout { display:flex; flex:1; min-width:0; min-height:0; overflow:hidden; }\n.xd-draft-library { display:flex; flex:1; min-width:220px; min-height:0; overflow:hidden; }\n.xd-draft-editor { display:flex; flex-direction:column; flex:0 0 var(--xd-draft-width,460px); min-width:280px; min-height:0; gap:6px; padding:8px; box-sizing:border-box; overflow:auto; border:1px solid var(--sd-line,#64748b55); border-radius:6px; }\n.xd-draft-separator { flex:0 0 8px; cursor:col-resize; touch-action:none; position:relative; }\n.xd-draft-separator::after { content:""; position:absolute; inset:12px 3px; background:var(--sd-line,#64748b55); border-radius:4px; }\n.xd-draft-separator:focus-visible { outline:2px solid var(--sd-accent,#3b82f6); outline-offset:-2px; }\n.xd-draft-toolbar,.xd-draft-options,.xd-draft-send { display:flex; align-items:center; flex-wrap:wrap; gap:6px; flex:none; }\n.xd-draft-toolbar strong { flex:1; white-space:nowrap; }\n.xd-draft-toolbar .sd-btn,.xd-draft-send .sd-btn { white-space:nowrap; }\n.xd-draft-options { font-size:12px; }\n.xd-draft-options label { display:flex; align-items:center; gap:4px; }\n.xd-draft-send span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }\n.xd-draft-textarea-wrap { display:flex; flex:1 0 100px; min-height:100px; position:relative; overflow:hidden; border:1px solid var(--sd-line,#64748b55); border-radius:4px; }\n.xd-draft-gutter { width:48px; flex:none; overflow:hidden; text-align:right; padding:6px 7px 6px 2px; box-sizing:border-box; color:var(--sd-muted,#8793a7); user-select:none; font:12px/20px ui-monospace,SFMono-Regular,Consolas,monospace; }\n.xd-draft-gutter>div>div { height:20px; }\n.xd-draft-input { display:block; flex:1; width:0; min-width:0; height:100%; min-height:100px; box-sizing:border-box; padding:6px; border:0; border-radius:0; resize:none; color:inherit; background:transparent; font:13px/20px ui-monospace,SFMono-Regular,Consolas,monospace; white-space:pre; tab-size:4; }\n.xd-draft-input:focus { outline:2px solid var(--sd-accent,#3b82f6); outline-offset:-2px; }\n.xd-draft-status,.xd-draft-notice { flex:none; margin:0; font-size:11px; line-height:1.4; color:var(--sd-muted,#8793a7); }\n.xd-draft-error { flex:none; display:flex; flex-wrap:wrap; gap:6px; align-items:center; color:var(--sd-danger,#ef6464); font-size:12px; }\n.xd-draft-error span { flex:1 1 100%; overflow-wrap:anywhere; }\n.xd-draft-layout.is-narrow { flex-direction:column; }\n.xd-draft-layout.is-narrow .xd-draft-library { min-width:0; min-height:100px; }\n.xd-draft-layout.is-narrow .xd-draft-editor { flex:0 0 var(--xd-draft-ratio,40%); min-width:0; width:100%; min-height:210px; }\n.xd-draft-layout.is-narrow .xd-draft-separator { cursor:row-resize; }\n.xd-draft-layout.is-narrow .xd-draft-separator::after { inset:3px 12px; }\n';
+
+  // src/client/commands.css
+  var commands_default = ".sd-root .xd-tool.xd-commands { padding:4px; gap:6px; min-height:0; flex:1; overflow:auto; }\n.sd-root .xd-commands-wrap > .xd-commands { flex:1 1 auto; min-height:185px; }\n.sd-root .xd-commands .xd-result { min-height:52px; max-height:34%; overflow:auto; flex:0 1 auto; }\n.sd-root .xd-commands .xd-result-head code { white-space:pre; max-width:60%; overflow:hidden; text-overflow:ellipsis; }\n.sd-root .xd-command-params .sd-field { display:grid; gap:4px; margin:8px 0; overflow-wrap:anywhere; }\n.sd-root .xd-command-params .sd-input { width:100%; min-width:0; }\n.sd-root .xd-commands .sd-banner { overflow-wrap:anywhere; flex:none; }\n";
+
   // src/client/quiet-tools.css
   var quiet_tools_default = '/* Quiet Harbor: a shared queue, and a separate, session-scoped editor history. */\n.sd-root .xd-tool.xd-transfers, .sd-root .xd-tool.xd-commands {\n  min-width: 0; padding: 14px 16px; gap: 10px; color: var(--sd-text);\n}\n.sd-root .xd-transfers { container: sd-queue / inline-size; }\n.sd-root :is(.xd-queue-heading,.xd-quickadd) > .sd-btn { min-height: 34px; }\n.sd-root :is(.xd-processes,.xd-network) > .xd-toolbar .sd-btn,\n.sd-root .xd-quickadd > .sd-btn { margin-inline-start: auto; }\n.sd-root :is(.xd-processes,.xd-network,.xd-transfers) .xd-toolbar .sd-btn,\n.sd-root :is(.xd-conflict-actions,.xd-quickadd,.xd-quick-actions) .sd-btn {\n  max-width: 100%; white-space: normal; overflow-wrap: anywhere; justify-content: center;\n}\n.sd-root .xd-queue-heading strong { flex: 1 1 auto; font-size: 16px; }\n.sd-root .xd-queue-heading .xd-queue-scope { width: auto; min-width: 0; max-width: 100%; }\n.sd-root .xd-queue-summary { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }\n.sd-root .xd-transfers > .xd-tablewrap {\n  border: 0; border-top: 1px solid var(--sd-border); border-radius: 0; background: transparent; min-height: 120px;\n}\n.sd-root .xd-transfers .xd-table { color: var(--sd-text); font-size: 12px; }\n.sd-root .xd-transfers .xd-table :is(th,td) { padding: 10px 6px; border-color: var(--sd-border); }\n.sd-root .xd-transfers .xd-table th { background: var(--sd-panel); color: var(--sd-muted); }\n.sd-root .xd-transfers .xd-transfer-title { font: 650 13px/1.5 system-ui, sans-serif; }\n.sd-root .xd-transfers .xd-transfer-label { font-weight: 600; color: var(--sd-muted); }\n.sd-root .xd-transfers :is(.xd-transfer-running,.xd-transfer-done) .xd-transfer-label,\n.sd-root .xd-transfers .xd-transfer-direction { color: var(--sd-accent); }\n.sd-root .xd-transfers [data-transfer-direction="download"] .xd-transfer-direction { color: var(--sd-accent2); }\n.sd-root .xd-transfers :is(.xd-transfer-skipped,.xd-transfer-offline,.xd-transfer-cancel-pending) { color: var(--sd-warn); }\n.sd-root .xd-transfers .xd-transfer-failed .xd-transfer-label,\n.sd-root .xd-transfers :is(.xd-transfer-failed-count,.xd-transfer-failures,.xd-error-inline) { color: var(--sd-danger); }\n.sd-root .xd-transfers .xd-transfer-progress progress {\n  display: block; appearance: none; width: 100%; height: 5px; border: none; border-radius: 4px; overflow: hidden;\n  background: var(--sd-border); accent-color: var(--sd-accent); margin: 3px 0 7px;\n}\n.sd-root .xd-transfer-progress progress::-webkit-progress-bar { background: var(--sd-border); }\n.sd-root .xd-transfer-progress progress::-webkit-progress-value { background: var(--sd-accent); border-radius: 4px; }\n.sd-root .xd-transfer-stats { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--sd-muted); font-variant-numeric: tabular-nums; }\n.sd-root .xd-transfer-rate { margin-inline-start: auto; }\n\n@container sd-queue (max-width: 780px) {\n  .sd-root .xd-transfers .xd-table, .sd-root .xd-transfers .xd-table tbody { display: block; }\n  .sd-root .xd-transfers .xd-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }\n  .sd-root .xd-transfers .xd-transfer-row {\n    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; align-items: baseline;\n    padding: 14px 2px; border-bottom: 1px solid var(--sd-border); overflow-wrap: anywhere;\n  }\n  .sd-root .xd-transfers .xd-table .xd-transfer-row td { display: block; padding: 0; border: none; background: transparent; }\n  .sd-root .xd-transfers .xd-table .xd-transfer-row :is(td.xd-name,td.xd-transfer-state) { display: contents; }\n  .sd-root .xd-transfers .xd-transfer-direction { font-size: 11px; }\n  .sd-root .xd-transfers .xd-transfer-title { grid-column: 2; }\n  .sd-root .xd-transfers .xd-transfer-label { grid-column: 3; grid-row: 1; }\n  .sd-root .xd-transfers .xd-transfer-progress, .sd-root .xd-transfers .xd-transfer-state > :not(.xd-transfer-label),\n  .sd-root .xd-transfers .xd-transfer-path, .sd-root .xd-transfers .xd-transfer-actions { grid-column: 1 / -1; }\n  .sd-root .xd-transfers .xd-transfer-progress { grid-row: 2; }\n  .sd-root .xd-transfers .xd-transfer-path { order: 1; }\n  .sd-root .xd-transfers .xd-transfer-actions { order: 2; }\n  .sd-root .xd-transfers .xd-transfer-actions .sd-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }\n  .sd-root .xd-transfers .xd-table .xd-transfer-row .xd-transfer-actions:empty,\n  .sd-root .xd-transfers .xd-transfer-path:empty { display: none; }\n}\n@container sd-queue (max-width: 310px) {\n  .sd-root .xd-queue-heading strong { flex-basis: 100%; }\n  .sd-root .xd-queue-heading .xd-queue-scope { flex: 1 1 0; }\n  .sd-root .xd-transfers .xd-transfer-row { grid-template-columns: auto minmax(0, 1fr); }\n  .sd-root .xd-transfers .xd-transfer-label { grid-column: 1 / -1; grid-row: 2; }\n  .sd-root .xd-transfers .xd-transfer-progress { grid-row: 3; }\n}\n\n/* Keep insertion and execution distinct, even when the side dock is narrow. */\n.sd-root .xd-commands { container: sd-commands / inline-size; }\n.sd-root .xd-commands-wrap > .xd-commands { flex: 1 0 auto; height: auto; padding: 0; }\n.sd-root .xd-commands .xd-quicklist { gap: 0; max-height: max(180px, 50%); }\n.sd-root .xd-commands .xd-quickrow {\n  flex-wrap: wrap; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--sd-border);\n}\n.sd-root .xd-commands .xd-quickrow strong { max-width: 40%; overflow-wrap: anywhere; }\n.sd-root .xd-commands .xd-quickrow .xd-quickcmd {\n  flex: 1 1 5rem; max-height: 6em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;\n  color: var(--sd-muted); border-color: var(--sd-border); background: var(--sd-field);\n}\n.sd-root .xd-quick-actions {\n  display: flex; flex: none; max-width: 100%; flex-wrap: wrap; gap: 6px; align-items: center;\n}\n.sd-root .xd-quick-actions .sd-btn { flex: none; }\n.sd-root .xd-commands .xd-command-insert { color: var(--sd-accent); }\n.sd-root .xd-commands .xd-quickrow .sd-iconbtn { margin-inline-start: auto; }\n.sd-root .xd-commands .xd-result { border-color: var(--sd-border); background: var(--sd-field); box-shadow: none; }\n.sd-root .xd-commands :is(.xd-hint,.xd-result-head) { color: var(--sd-muted); overflow-wrap: anywhere; }\n.sd-root .xd-commands .xd-output { color: var(--sd-text); }\n@container sd-commands (max-width: 580px) {\n  .sd-root .xd-quick-actions { width: 100%; }\n}\n@container sd-commands (max-width: 340px) {\n  .sd-root .xd-quick-actions { display: grid; grid-template-columns: repeat(3, auto) 28px; gap: 4px; }\n  .sd-root .xd-quick-actions .sd-btn { align-self: stretch; padding-inline: 4px; }\n}\n\n/* A native modal keeps background panes inert and restores keyboard focus on close. */\n.sd-root .xd-command-preview {\n  width: min(460px, 94vw); max-height: 88vh; margin: auto; padding: 18px; overflow: auto;\n  background: var(--sd-panel); color: var(--sd-text); border: 1px solid var(--sd-border);\n  border-radius: 14px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere;\n}\n.sd-root .xd-command-preview::backdrop { background: color-mix(in srgb, var(--sd-bg) 66%, transparent); }\n.sd-root .xd-command-preview :is(header,footer) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }\n.sd-root .xd-command-preview header strong { font-size: 16px; }\n.sd-root .xd-command-preview .xd-command-code {\n  padding: 10px 12px; max-height: 20vh; overflow: auto; white-space: pre-wrap; color: var(--sd-text);\n  background: var(--sd-field); border: 1px solid var(--sd-border); border-radius: 8px;\n}\n.sd-root .xd-command-targets { max-height: 32vh; overflow: auto; }\n.sd-root .xd-command-targets label {\n  display: flex; align-items: center; gap: 10px; padding: 8px; cursor: pointer; border-bottom: 1px solid var(--sd-border);\n}\n.sd-root .xd-command-targets label:hover { background: var(--sd-panel2); }\n.sd-root .xd-command-targets input { flex: none; accent-color: var(--sd-accent); width: 16px; height: 16px; }\n.sd-root .xd-command-targets small { display: block; color: var(--sd-muted); }\n.sd-root .xd-command-targets small.xd-command-stale { color: var(--sd-warn); }\n.sd-root .xd-command-preview footer { padding-top: 14px; justify-content: flex-end; }\n.sd-root .xd-command-preview footer span { margin-inline-end: auto; color: var(--sd-muted); }\n';
 
@@ -17638,7 +18940,7 @@
       )
     );
   }
-  function changed2(plan, index, visible) {
+  function changed(plan, index, visible) {
     if (plan.selected.some((row) => !visible.has(key(row)) !== plan.hidden.has(row))) return true;
     if (plan.index === index) return false;
     if (plan.index.size !== index.size) return true;
@@ -17781,7 +19083,7 @@
     }
     const connectSelected = () => start("connect");
     async function submit(edit) {
-      if (pending.current || busy || changed2(draft.plan, index, visible)) return;
+      if (pending.current || busy || changed(draft.plan, index, visible)) return;
       const { plan, target, position } = draft;
       const { items, action } = plan;
       if (action === "connect") {
@@ -17852,7 +19154,7 @@
           e.preventDefault();
           const position = landing(e);
           finishDrag();
-          if (position !== "invalid" && !changed2(plan, index, visible)) open(plan, plan.index.get(id), position, true);
+          if (position !== "invalid" && !changed(plan, index, visible)) open(plan, plan.index.get(id), position, true);
         },
         onDragEnd: finishDrag
       };
@@ -17894,7 +19196,7 @@
       button(t("\u79FB\u52A8\u5230\u2026"), () => start("move"), !count || stale),
       button(t("\u6279\u91CF\u6807\u8BB0"), () => start("mark"), !hostCount || stale, t("\u53EA\u4FEE\u6539\u660E\u786E\u9009\u4E2D\u7684\u4E3B\u673A\u6807\u8BB0\u3002"))
     );
-    const dialog = draft && previewDialog(h, dialogRef, draft, changed2(draft.plan, index, visible), busy, setDraft, submit);
+    const dialog = draft && previewDialog(h, dialogRef, draft, changed(draft.plan, index, visible), busy, setDraft, submit);
     return { toolbar, dialog, rowProps, checkbox, selected, onKey, clear, connectSelected, count, hostCount };
   }
 
@@ -18085,32 +19387,38 @@
       )
     );
   }
-  function LoginOptions({ R, value, update }) {
+  function LoginOptions({ R, api, value, update }) {
     const h = R.createElement;
-    const [, refresh] = R.useReducer((n) => n + 1, 0);
-    R.useEffect(() => watchCommands(refresh), []);
-    const choices = loginChoices();
-    const missing = value && !choices.some((item) => item.id === value);
+    const { library, error, refresh } = useCommandLibrary(R, api);
+    const choices = (library?.commands ?? []).filter((c) => !c.template && loginPayload(c.command, c.appendReturn));
+    const selected = choices.find((c) => c.id === value);
+    const missing = library && value && !selected;
     return h(
       "div",
       { className: "sd-form-grid" },
+      error && h("div", { role: "alert" }, error.message, h("button", { type: "button", className: "sd-btn", onClick: refresh }, t("\u91CD\u65B0\u8BFB\u53D6"))),
       h(
         "label",
         { className: "sd-field wide" },
         t("\u767B\u5F55\u547D\u4EE4"),
         h(
           "select",
-          { className: "sd-select", id: "sd-host-loginCommandId", value, onChange: (event) => update("loginCommandId", event.target.value) },
+          { className: "sd-select", id: "sd-host-loginCommandId", value, disabled: !library, onChange: (event) => update("loginCommandId", event.target.value) },
           h("option", { value: "" }, t("\u4E0D\u81EA\u52A8\u53D1\u9001\uFF08\u9ED8\u8BA4\uFF09")),
           missing && h("option", { value, disabled: true }, t("\u539F\u5FEB\u6377\u547D\u4EE4\u4E0D\u53EF\u7528")),
-          choices.map((item) => h("option", { key: item.id, value: item.id }, item.name))
+          choices.map((item) => {
+            const preset = item.builtin && DEFAULT_COMMANDS.some((c) => c.id === item.id && c.name === item.name && c.command === item.command);
+            const name = preset ? t(item.name) : item.name || item.command.trim().split("\n")[0].slice(0, 80);
+            return h("option", { key: item.id, value: item.id }, name);
+          })
         ),
         missing && h("small", { className: "sd-error-text" }, t("\u5F15\u7528\u5DF2\u5931\u6548\uFF0C\u8FDE\u63A5\u65F6\u4F1A\u8DF3\u8FC7\u3002\u8BF7\u91CD\u65B0\u9009\u62E9\u6216\u5173\u95ED\u767B\u5F55\u547D\u4EE4\u3002"))
       ),
       h(
         "div",
         { className: "sd-warn wide", role: "note" },
-        h("strong", null, readAppendReturn() ? t("\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF1A\u5F00") : t("\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF1A\u5173\uFF0C\u672B\u884C\u505C\u7559\u5728\u7EC8\u7AEF")),
+        selected && h("strong", null, selected.appendReturn ? t("\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF1A\u5F00") : t("\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF1A\u5173\uFF0C\u672B\u884C\u505C\u7559\u5728\u7EC8\u7AEF")),
+        h("p", null, t("\u53EA\u5217\u51FA\u4E0D\u8D85\u8FC7 2000 \u4E2A\u5B57\u7B26\u7684\u666E\u901A\u547D\u4EE4\u3002\u53C2\u6570\u6A21\u677F\u4E0D\u4F1A\u5728\u767B\u5F55\u65F6\u81EA\u52A8\u6267\u884C\u3002")),
         h("p", null, t("\u5728\u300C\u547D\u4EE4\u300D\u5DE5\u5177\u91CC\u7BA1\u7406\u672C\u673A\u5FEB\u6377\u547D\u4EE4\u548C\u56DE\u8F66\u9009\u9879\u3002\u65B0\u8FDE\u63A5\u548C\u91CD\u8FDE\u4EC5\u5728\u9996\u4E2A Shell \u5C31\u7EEA\u540E\u53D1\u9001\u4E00\u6B21\uFF0C\u65B0\u589E\u5206\u5C4F\u4E0D\u91CD\u590D\u53D1\u9001\u3002")),
         h("p", null, t("\u547D\u4EE4\u7531\u8FDC\u7AEF Shell \u6267\u884C\uFF0C\u4E0D\u9700\u8981\u989D\u5916\u7684 exec \u901A\u9053\u3002\u5FEB\u6377\u547D\u4EE4\u4EE5\u660E\u6587\u4FDD\u5B58\uFF0C\u8BF7\u52FF\u5199\u5165\u5BC6\u7801\u6216\u4EE4\u724C\u3002"))
       )
@@ -18986,7 +20294,7 @@
     TerminalPanel,
     ToolsPane: ToolsPane2,
     StoragePanel,
-    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default, host_directory_default, connection_batch_default, catalog_batch_default, file_view_default, file_places_default, file_scan_default, file_operations_default].join("\n"),
+    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default, host_directory_default, connection_batch_default, catalog_batch_default, file_view_default, file_places_default, file_scan_default, file_operations_default, command_library_default, command_draft_default, commands_default].join("\n"),
     selectedRemotePath,
     disposeFilePane,
     invalidateFileBrowser,
@@ -19164,7 +20472,7 @@
         const jsonBody = !rawBody && options.body !== undefined;
         const headers = { ...(jsonBody ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) };
         try {
-          response = await fetch(API_BASE + path, { method: options.method || "GET", credentials: "same-origin", cache: "no-store", headers: Object.keys(headers).length ? headers : undefined, body: rawBody ? options.rawBody : jsonBody ? JSON.stringify(options.body) : undefined, signal: options.signal });
+          response = await fetch(API_BASE + path, { method: options.method || "GET", credentials: "same-origin", cache: "no-store", headers: Object.keys(headers).length ? headers : undefined, body: rawBody ? options.rawBody : jsonBody ? JSON.stringify(options.body) : undefined, signal: options.signal, keepalive: options.keepalive === true });
         } catch (error) {
           if (error && error.name === "AbortError") throw error;
           throw Object.assign(new Error(t("无法连接 ShellDock 本地服务，请确认插件宿主已加载")), { code: "NETWORK_ERROR" });
@@ -19483,7 +20791,7 @@
         else if (tab === 'auth') { const pwd = draft.authType === 'password'; body = h('div', { className:'sd-form-grid' }, field('authType',t('认证方式 *'),{ wide:true, options:[h('option',{key:'password',value:'password'},t('密码认证')), h('option',{key:'privateKey',value:'privateKey'},t('私钥文件')), h('option',{key:'agent',value:'agent'},'SSH Agent')] }),
           draft.authType === 'agent' ? h(window.__ShellDockExt.AgentOptions, { R:React, api, field, errorText, configured, busy, address:draft.agentAddress }) :
           h(React.Fragment, null, pwd ? field('password', configured && sameAuth ? t('替换密码（已保存，不回显）') : t('密码'),{ wide:true, type:'password', autoComplete:'new-password', placeholder: configured && sameAuth ? t('已保存；留空表示保持不变') : t('输入密码') }) : field('privateKeyPath',t('本机私钥文件路径 *'),{ wide:true, placeholder:t('例如 C:\\Users\\you\\.ssh\\id_ed25519 或 ~/.ssh/id_ed25519') }), pwd ? null : h('div', { className:'sd-field wide' }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, 'aria-haspopup':'dialog', onClick:() => setPickerOpen(true) }, draft.privateKeyPath ? t('更换私钥文件…') : t('选择私钥文件…')), h('small', { 'aria-live':'polite' }, draft.privateKeyPath ? t('已选文件：') + draft.privateKeyPath : t('尚未选择私钥文件'))), pwd ? null : field('passphrase', configured && sameAuth ? t('替换私钥口令（已保存，不回显）') : t('私钥口令（无口令可留空）'),{ wide:true, type:'password', autoComplete:'new-password', placeholder: configured && sameAuth ? t('已保存；留空保留仅限仍勾选记住时，取消记住会清除') : t('仅加密私钥需要') }), h('div', { className:'sd-field wide' }, h('label', { style:{display:'flex',gap:'6px',alignItems:'center'} }, h('input', { type:'checkbox', checked:draft.remember && credentialsAvailable, disabled:!credentialsAvailable, onChange:e => update('remember', e.target.checked) }), t('在 DSH 凭据服务中记住本次输入的') + (pwd ? t('密码') : t('口令')) + t('（默认勾选）')), h('small', null, credentialsAvailable ? t('勾选时仅保存于 DSH 宿主凭据服务，SQLite 与主机存档只保留主机资料，界面不回显已保存值；取消勾选时：输入的密码或口令只用于保存后立即建立的本次会话，不写入凭据服务；若未输入新值，保存时会清除已保存的旧密码或私钥口令，下次需重新输入。') : t('DSH 凭据服务当前不可用，不能保存密码或口令；仍可用于本次连接，不会降级为明文或写入 SQLite。')), configured ? h('div', { style:{display:'flex',gap:'8px',alignItems:'center',marginTop:'4px'} }, h('span', { className:'sd-saved-pill' }, t('已保存凭据')), h('button', { type:'button', className:'sd-btn ghost', onClick:() => update('clearCredential', !draft.clearCredential) }, draft.clearCredential ? t('撤销清除（保留已保存凭据）') : t('清除已保存凭据'))) : null, draft.clearCredential ? h('small', { className:'sd-error-text' }, t('保存后将删除该连接在 DSH 凭据服务中的记录；下次连接需重新输入。')) : null), pwd ? null : h('div', { className:'sd-field wide' }, h('small', null, t('支持 OpenSSH 私钥；连接时校验文件存在、格式、Unix 权限与口令。文件缺失或口令错误会停止并提示，不会改用其他身份。'))))); }
-        else if (tab === 'login') body = h(window.__ShellDockExt.LoginOptions, { R:React, value:draft.loginCommandId, update });
+        else if (tab === 'login') body = h(window.__ShellDockExt.LoginOptions, { R:React, api, value:draft.loginCommandId, update });
         else if (tab === 'terminal') {
           const inheritedBackspace = terminalSettings['terminal.backspaceSend'] || 'del';
           const inheritedDelete = terminalSettings['terminal.deleteSend'] || 'sequence';
@@ -19980,7 +21288,7 @@
               h('button', { type:'button', className:'sd-iconbtn', 'data-pane-action':'close-pane', 'aria-label':ids.length > 1 ? t('关闭当前分屏') : t('关闭会话'), title:ids.length > 1 ? t('关闭当前分屏') : t('关闭会话'), onClick:() => actions.closePane(tab.key, paneId) }, actionIcon('close'))
             ),
             h('div', { className:'sd-pane-body' },
-              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, environment, environmentKey, paneNumber:index, focused, onSplit:dir => actions.splitPane(tab.key, paneId, dir), commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId || tab.quickTarget ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (!commandInsert.sessionId || commandInsert.sessionId === tab.sessionId) && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), followCwd:actions.followCwd, onLocatePath:text => actions.locatePath(tab, paneId, cache, text), onCwd:path => actions.paneCwd(tab.key, paneId, path), onInputReady:focused ? onInputReady : null, onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
+              h(window.__ShellDockExt.TerminalPanel, { key:tab.sessionId + '|' + paneId, h, R, api, activeSession:paneSession, screenCache:cache, paneId, environment, environmentKey, paneNumber:index, focused, onSplit:dir => actions.splitPane(tab.key, paneId, dir), commandIdSuffix:paneId === 'primary' ? '' : paneId, settings, notify, onReconnect:tab.hostId || tab.quickTarget ? actions.reconnect : null, commandInsert:tab.key === commandInsert?.key && (!commandInsert.sessionId || commandInsert.sessionId === tab.sessionId) && (commandInsert.paneId || 'primary') === paneId ? commandInsert : null, onShellExit:info => actions.shellExit(tab.key, paneId, info), followCwd:actions.followCwd, onSaveSelection:actions.saveSelection, onLocatePath:text => actions.locatePath(tab, paneId, cache, text), onCwd:path => actions.paneCwd(tab.key, paneId, path), onInputReady:focused ? onInputReady : null, onTerminalReady:info => actions.paneReady(tab.key, paneId, info) })
             ),
             drag && drag.target && drag.target.paneId === paneId ? h('div', { className:'sd-pane-drop sd-pane-drop-' + drag.target.side, 'data-pane-drop':drag.target.side, 'aria-hidden':true }, h('span', null, t('放到此处 · ') + t(PANE_DIRECTIONS[drag.target.side]))) : null
           );
@@ -20211,6 +21519,7 @@
         useEffect(() => { setDrawer(false); setPeek(false); }, [viewport >= 960, viewport >= 1280, viewport >= 640]);
         const [commandInsert, setCommandInsert] = useState(null);
         const commandNonce = useRef(0);
+        const [draftRequest, setDraftRequest] = useState(null);
         const [tabs, setTabsRaw] = useState(() => windowShellState.tabs); const tabsRef = useRef(windowShellState.tabs); const [activeTab, setActiveTabRaw] = useState(() => windowShellState.activeTab); const activeTabRef = useRef(windowShellState.activeTab);
         const setTabs = useCallback(next => { const value = typeof next === "function" ? next(windowShellState.tabs) : next; windowShellState.tabs = value; tabsRef.current = value; setTabsRaw(value); }, []);
         const setActiveTab = useCallback(next => { const value = typeof next === "function" ? next(windowShellState.activeTab) : next; windowShellState.activeTab = value; activeTabRef.current = value; setActiveTabRaw(value); }, []);
@@ -20295,6 +21604,15 @@
         };
         const showPalette = () => { setPopover(null); setDrawer(false); setPalette(true); };
         const toggleMaximize = () => { if (terminalFullscreen) return; const key = activeTabRef.current || "__blank__"; setMaxByTab(prev => ({ ...prev, [key]: !prev[key] })); };
+        const saveSelection = text => {
+          if (!text?.trim()) return;
+          setDraftRequest({ text, nonce:++commandNonce.current });
+          restore(); openTool('commands');
+        };
+        const focusFromDraft = () => {
+          if (!plan.showTerminal) setPeek(false);
+          requestShellFocus(activeTabRef.current);
+        };
         const insertCommandToTerminal = (text, pathRequest) => {
           if (settingsRef.current.values['terminal.commandBar'] === false) { notify(() => t('请先在终端设置中开启命令输入框。'), 'error'); return; }
           const clean = String(text ?? "").replace(/[\r\n]+/g, " ").trim();
@@ -20658,7 +21976,7 @@
           restore(); openTool('files');
           setLocateRequest({ sessionId:tab.sessionId, paneId, path });
         };
-        const paneActions = { followCwd, locatePath, splitPane, focusPane, closePane, setRatio:setPaneRatio, equalize:equalizePanes, movePane, toggleMax:togglePaneMax, shellExit:handlePaneShellExit, paneCwd:handlePaneCwd, paneReady:handlePaneReady, reconnect:reconnectTab };
+        const paneActions = { followCwd, locatePath, saveSelection, splitPane, focusPane, closePane, setRatio:setPaneRatio, equalize:equalizePanes, movePane, toggleMax:togglePaneMax, shellExit:handlePaneShellExit, paneCwd:handlePaneCwd, paneReady:handlePaneReady, reconnect:reconnectTab };
         const closeTab = tab => {
           const live = tab ? tabsRef.current.find(item => item.key === tab.key) || tab : null;
           const paneCount = live?.status === 'connected' ? countPaneLeaves(normalizePaneLayout(live.paneLayout, 'primary')) : 1;
@@ -20765,7 +22083,7 @@
           splitReady && iconButton('splitDown', t('向下拆分分屏'), () => splitPane(activeKey, activePane, 'col'), { 'data-pane-action':'split-down' }),
           iconButton(terminalFullscreen ? 'restore' : 'maximize', terminalFullscreen ? t('退出终端全屏') : t('终端全屏') + shortcutHint('fullscreen'), toggleTerminalFullscreen));
         const terminalZone = h(Zone, { block:'terminal', title:activeSession ? tabLabel(activeSession) : t('主会话'), subtitle:endpoint(activeSession), ariaLabel:t('中央：终端与命令输入'), icon:actionIcon('commands'), className:'sd-terminal', actions:terminalActions },
-          window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, onInputReady, followCwd, onCwd:() => handlePaneCwd(activeTab), onLocatePath:text => locatePath(activeSession, 'primary', activeSession.screenCache, text), environmentKey:mark?.env, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, followCwd:false, onLocatePath:text => locatePath(splitSession, 'primary', splitSession.screenCache, text), activeSession: splitSession, environmentKey:marks[splitSession.hostId]?.env, environment:envName(marks[splitSession.hostId]), settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, environmentKey:mark?.env, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, commandInsert, onInputReady, fullscreen:terminalFullscreen, maximize: !terminalFullscreen && paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
+          window.__ShellDockExt ? (splitSession ? h("div", { className: "sd-terminal-split", "data-testid": "terminal-split", style: { display: "flex", gap: 0, flex: "1 1 0%", minHeight: 0, minWidth: 0, overflow: "hidden" } }, [h("div", { key: "primary-pane", className: "sd-split-pane", role: "group", "aria-label": t("主终端 · ") + tabLabel(activeSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "primary-" + activeTab, h, R: React, api, activeSession, onInputReady, followCwd, onCwd:() => handlePaneCwd(activeTab), onSaveSelection:saveSelection, onLocatePath:text => locatePath(activeSession, 'primary', activeSession.screenCache, text), environmentKey:mark?.env, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, onReconnect: reconnectTab, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })), h("div", { key: "split-pane", className: "sd-split-pane", role: "group", "aria-label": t("对比终端 · ") + tabLabel(splitSession), style: { display: "flex", flexDirection: "column", flex: "1 1 0%", minWidth: 0, minHeight: 0, overflow: "hidden" } }, h(window.__ShellDockExt.TerminalPanel, { key: "split-" + splitSession.key, h, R: React, api, secondary: true, followCwd:false, onSaveSelection:saveSelection, onLocatePath:text => locatePath(splitSession, 'primary', splitSession.screenCache, text), activeSession: splitSession, environmentKey:marks[splitSession.hostId]?.env, environment:envName(marks[splitSession.hostId]), settings: tabTerminalSettings(splitSession), notify, onReconnect: reconnectTab }))]) : activeSession && activeSession.status !== 'empty' && window.__ShellDockExt.TerminalPanel ? h(PaneWorkspace, { key: activeSession.key, h, R: React, tab: activeSession, api, environmentKey:mark?.env, environment:envName(mark), settings: tabTerminalSettings(activeSession), notify, commandInsert, onInputReady, fullscreen:terminalFullscreen, maximize: !terminalFullscreen && paneMaxByTab[activeSession.key] === true && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) > 1, actions: paneActions }) : h(window.__ShellDockExt.TerminalPanel, { key: activeTab || "no-session", h, R: React, api, activeSession, settings: tabTerminalSettings(activeSession), notify, onReconnect: activeSession && hostForTab(activeSession) ? reconnectTab : null, commandInsert: activeTab === commandInsert?.key ? commandInsert : null })) : h(Empty, { title: t("终端扩展未载入"), text: t("扩展脚本未载入") }));
         const toolButtons = TOOLS.map(tool => {
           const selected = plan.showTool && activeTool.id === tool.id;
           const badge = tool.id === 'transfers' && taskCount > 0;
@@ -20782,7 +22100,7 @@
         const toolsZone = h(Zone, { block:'tools', bodyClass:'sd-tools-body', className:'sd-zone-tools', title:t(activeTool.label), subtitle:activeSession && tabLabel(activeSession), actions:h(React.Fragment, null,
           plan.mode !== 'single' && iconButton(maximized ? 'restore' : 'maximize', maximized ? t('还原面板') : t('放大面板'), toggleMaximize, { 'data-testid':'tools-maximize', 'aria-pressed':maximized }),
           iconButton('close', t('收起工具面板'), hideTool, { 'data-action':'hide-dock' })), },
-          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, environmentKey:mark?.env, environment:envName(mark), productionTargets, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, followCwd, onFollowChange:changeFollow, locateRequest:locating ? locateRequest : null, onLocated:finishLocate, onInsert: insertCommandToTerminal, onRunAll: onRunAllCommands, commandTargets: commandTargetsFor(tabs.map(tab => ({ ...tab, environment:envName(marks[tab.hostId]) }))), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache?.channel?.sessionId === activeSession.sessionId ? cache.cwd || '' : ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
+          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, environmentKey:mark?.env, environment:envName(mark), productionTargets, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, followCwd, onFollowChange:changeFollow, locateRequest:locating ? locateRequest : null, onLocated:finishLocate, draftRequest, onDraftConsumed:nonce => setDraftRequest(prev => prev?.nonce === nonce ? null : prev), onEscape:focusFromDraft, onInsert: insertCommandToTerminal, onRunAll: onRunAllCommands, commandTargets: commandTargetsFor(tabs.map(tab => ({ ...tab, environment:envName(marks[tab.hostId]) }))), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache?.channel?.sessionId === activeSession.sessionId ? cache.cwd || '' : ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
         // Keep the same terminal subtree mounted through resize, focus mode and tool changes.
         const columns = [plan.left && !plan.drawer && plan.leftWidth + 'px 6px', 'minmax(0,1fr)', plan.side && '6px ' + plan.dockWidth + 'px', plan.rail && DOCK_STRIP_WIDTH + 'px'].filter(Boolean).join(' ');
         const gridNodes = h('div', { className:'sd-grid qh-grid', 'data-mode':plan.mode, ref:stageRef, 'data-testid':'workspace-grid', style:{ gridTemplateColumns:columns } },

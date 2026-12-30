@@ -100,7 +100,7 @@ function MouseMenu({ h, R, state, close, items }) {
 }
 
 export function useTerminalMouse({ h, R, cache, settings = {}, screenRef, gridRef, probeRef, writer, paint,
-  sendInput, copySelection, pasteClipboard, selectedText, focusInput, active, hasScreen, notify, openFind, onLocatePath }) {
+  sendInput, copySelection, pasteClipboard, selectedText, focusInput, active, hasScreen, notify, openFind, onLocatePath, onSaveSelection }) {
   const [popup, setPopup] = R.useState(null);
   const gesture = R.useRef({});
   const clearLink = () => {
@@ -242,6 +242,7 @@ export function useTerminalMouse({ h, R, cache, settings = {}, screenRef, gridRe
     ];
     if (target) items.push([target.href ? t('复制链接') : t('复制路径'), () => copy(target.value), false, target.value]);
     if (selection && onLocatePath) items.push([t('在文件中定位'), () => onLocatePath(selection)]);
+    if (selection && onSaveSelection) items.push([t('转存到命令草稿'), () => onSaveSelection(selection)]);
     menu = h(MouseMenu, { h, R, state: popup, close, items });
   }
   return { screenProps, menu, cursorShape: active ? channel?.emulator?.cursorShape || '' : '' };
