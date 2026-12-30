@@ -5,6 +5,7 @@ import { listTerminalThemes } from './terminal-themes.js'
 import { createHistoryService } from './history.js'
 import { createCommandSender } from './command-send.js'
 import { createCommandLibraryService, COMMAND_LIBRARY_BODY_BYTES, COMMAND_DRAFT_BODY_BYTES } from './command-library.js'
+import { createMonitorPreferencesService } from './monitor-preferences.js'
 import { listLocalFiles, listLocalPrograms, programLocations } from './local-files.js'
 import { createCompletionService } from './completion.js'
 import { execRemote, handleRemoteApi } from './api-remote.js'
@@ -53,6 +54,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
   const history = createHistoryService(store, catalog)
   const sendCommands = createCommandSender({ connections: catalog, terminal, history })
   const commands = createCommandLibraryService(store)
+  const monitorPreferences = createMonitorPreferencesService(store)
   // The managed workspace is host-local application data. Supplying editor/workspace stays
   // an explicit injection point for isolated tests; production defaults to durable copies.
   // Protocol-only tests may inject unrelated services without a SQLite store.
@@ -112,6 +114,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
       if (closing) return send(res, 503, { ok: false, error: { code: 'SERVICE_CLOSING', message: 'ShellDock 正在关闭。' } })
       if (route === '/events') { if (req.method !== 'GET') return send(res, 405, { ok:false, error:{ code:'METHOD_NOT_ALLOWED', message:'事件流仅支持 GET' } }); openEvents(req, res); return }
       if (req.method === 'GET') {
+        if (route === '/monitor/preferences') return send(res, 200, { ok: true, preferences: monitorPreferences.read() })
         if (route === '/commands/library') return send(res, 200, { ok: true, library: commands.readLibrary() })
         if (route === '/commands/draft') return send(res, 200, { ok: true, draft: commands.readDraft() })
         if (route === '/terminal-themes') return send(res, 200, { ok: true, themes: await listTerminalThemes(store.dir) })
@@ -147,6 +150,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
         return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅传输暂存文件接口支持 PUT' } })
       }
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅支持 GET 与 POST' } })
+      if (route === '/monitor/preferences') return send(res, 200, { ok: true, preferences: monitorPreferences.save(await readJson(req, MAX_JSON)) })
       if (route === '/commands/library') return send(res, 200, { ok: true, library: commands.saveLibrary(await readJson(req, COMMAND_LIBRARY_BODY_BYTES)) })
       if (route === '/commands/draft') return send(res, 200, { ok: true, draft: commands.saveDraft(await readJson(req, COMMAND_DRAFT_BODY_BYTES)) })
       if (route === '/commands/send') return send(res, 200, sendCommands(await readJson(req, MAX_JSON)))

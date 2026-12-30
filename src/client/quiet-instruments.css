@@ -31,55 +31,11 @@
 .sd-root .xd-monitor > * { flex: none; min-width: 0; }
 .sd-root .xd-monitor-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .sd-root .xd-monitor .xd-placeholder { min-height: 0; padding: 0; text-align: start; align-items: start; }
-.sd-root[data-theme] .xd-monitor .xd-metrics {
-  height: auto; overflow: visible; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; gap: 10px;
-}
-.sd-root[data-theme] .xd-monitor .sd-metric {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center;
-  grid-template-rows: auto 48px; gap: 0 4px;
-  margin: 0; padding: 0; min-height: 0; overflow: hidden;
-  border: 0; background: none; box-shadow: none; border-radius: 0;
-  color: var(--sd-accent);
-}
-.sd-root .xd-monitor .sd-metric::before { display: none; }
-.sd-root[data-theme] .xd-monitor .xd-mem-metric { color: var(--sd-accent2); }
-.sd-root[data-theme] .xd-monitor .sd-metric-label {
-  margin: 0; color: var(--sd-muted); font-family: inherit; font-size: 12px; line-height: 16px; letter-spacing: 0;
-}
-.sd-root[data-theme] .xd-monitor .sd-metric .sd-metric-value {
-  font: 600 13px/16px Consolas, monospace; letter-spacing: 0; color: inherit;
-  text-align: end; text-shadow: none; font-variant-numeric: tabular-nums;
-}
-.sd-root[data-theme] .xd-monitor .sd-metric-value small {
-  color: inherit; margin: 0; font: inherit; opacity: 1;
-}
-.sd-root .xd-trace {
-  grid-column: 1 / -1; position: relative; align-self: stretch; margin: 3px;
-}
-.sd-root .xd-trace svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.sd-root .xd-trace span {
-  position: absolute; right: 0; width: 5px; height: 5px; border-radius: 50%;
-  background: currentColor; transform: translate(50%, -50%);
-}
-.sd-root[data-theme] .xd-monitor .xd-net-metric { display: block; grid-column: 1 / -1; }
-.sd-root[data-theme] .xd-monitor .xd-net-metric .xd-netvalue {
-  display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; white-space: nowrap;
-  color: var(--sd-text); font-size: 12px; font-weight: 400; line-height: 16px;
-}
-.sd-root .xd-netvalue span::first-letter { color: var(--sd-accent); }
-.sd-root .xd-netvalue span:first-child::first-letter { color: var(--sd-accent2); }
 .sd-root[data-theme] .xd-monitor .xd-monitor-id {
   white-space: normal; overflow-wrap: anywhere; color: var(--sd-muted); font-size: 12px;
 }
 .sd-root[data-theme] .xd-monitor .xd-monitor-id[data-error=true] { color: var(--sd-warn); }
-.sd-root .xd-sample { color: var(--sd-muted); font-size: 12px; overflow-wrap: anywhere; }
-.sd-root .xd-sample-at[data-stale=true] { color: var(--sd-warn); font-weight: 600; }
-.sd-root .xd-sample dl { margin: 6px 0; }
-.sd-root .xd-sample dl div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 8px; padding-block: 1px; }
-.sd-root .xd-sample dd { margin: 0 0 0 auto; font-variant-numeric: tabular-nums; color: var(--sd-text); }
-.sd-root .xd-sample summary { color: var(--sd-accent); cursor: pointer; }
 .sd-root .xd-monitor .xd-monitor-jumps { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; margin: 0; padding-top: 10px; border-top: 1px solid var(--sd-border); }
-.sd-root[data-theme] .xd-monitor .xd-monitor-jumps .sd-btn.ghost { min-height: 28px; padding: 3px 10px; font-size: 12px; }
 
 /* Five actions must fit even when a split reaches its 120px minimum. */
 .sd-root .sd-pane { container: sd-pane / inline-size; }

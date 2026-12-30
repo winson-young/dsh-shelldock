@@ -1,0 +1,48 @@
+/* The top-layer popup is constrained by the workbench, not the browser viewport. */
+.sd-root[data-theme] .xd-monitor {
+  container: monitor-detail / inline-size; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums; scroll-padding-block-start: 52px;
+}
+.sd-root .xd-monitor-heading {
+  position: sticky; z-index: 1; top: -10px; margin: -10px 0 0; padding-block: 8px;
+  background: var(--sd-panel); border-bottom: 1px solid var(--sd-border); flex-wrap: wrap;
+}
+.sd-root .xd-monitor-heading strong { margin-inline-end: auto; font-size: 14px; }
+.sd-root[data-theme] .xd-monitor .sd-btn.ghost { min-height: 28px; padding: 3px 10px; font-size: 12px; }
+.sd-root .xd-mon-picker {
+  margin: 0; padding: 8px 10px; border: 1px solid var(--sd-border); border-radius: 6px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)); gap: 2px;
+}
+.sd-root .xd-mon-picker legend { padding: 0 6px; color: var(--sd-muted); font-size: 12px; }
+.sd-root .xd-mon-picker label { display: flex; align-items: center; gap: 6px; padding: 4px; cursor: pointer; }
+.sd-root .xd-mon-picker label:is(:hover, :focus-within) { background: var(--sd-hover); border-radius: 4px; }
+.sd-root .xd-mon-picker input { margin: 0; accent-color: var(--sd-accent); cursor: pointer; }
+.sd-root .xd-monitor :is(input,summary):focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }
+.sd-root .xd-mon-identity, .sd-root .xd-sample-at, .sd-root .xd-mon-pref-error, .sd-root .xd-mon-reading, .sd-root .xd-mon-pair {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 2px 8px; flex-wrap: wrap;
+}
+.sd-root .xd-mon-identity { font-size: 12px; }
+.sd-root .xd-mon-identity details[open] { flex-basis: 100%; }
+.sd-root .xd-mon-identity summary { width: fit-content; color: var(--sd-accent); cursor: pointer; }
+.sd-root .xd-mon-dashboard { display: grid; gap: 8px; font-size: 12px; color: var(--sd-muted); }
+.sd-root .xd-monitor [data-stale=true], .sd-root .xd-mon-pref-error { color: var(--sd-warn); font-weight: 600; }
+.sd-root .xd-mon-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.sd-root .xd-mon-grid > :only-child { grid-column: 1 / -1; }
+@container monitor-detail (max-width: 510px) { .sd-root .xd-mon-grid { grid-template-columns: minmax(0,1fr); } }
+.sd-root .xd-mon-grid section { padding: 8px 10px; min-width: 0; border-radius: 6px; background: var(--sd-panel2); }
+.sd-root .xd-mon-reading strong { font-weight: 500; color: var(--sd-text); }
+.sd-root[data-theme] .xd-monitor .xd-mon-reading .sd-metric-value {
+  color: var(--sd-accent); text-shadow: none; font: 600 14px/1.4 Consolas, monospace; letter-spacing: normal;
+  white-space: normal; overflow: visible; max-width: 100%;
+}
+.sd-root .xd-mon-pair { font: 600 12px/1.5 Consolas, monospace; }
+.sd-root .xd-mon-pair span:last-child { color: var(--sd-accent2); }
+.sd-root .xd-mon-pair span::before { content: ""; display: inline-block; width: 10px; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }
+.sd-root .xd-mon-pair span:last-child::before { border-top-style: dashed; }
+.sd-root .xd-mon-trace, .sd-root .xd-mon-empty { height: 48px; margin: 4px 0; position: relative; }
+.sd-root .xd-mon-empty { display: grid; place-items: center; }
+.sd-root .xd-mon-trace svg { width: 100%; height: 100%; display: block; }
+.sd-root .xd-mon-trace span { position: absolute; top: 2px; left: 2px; font: 11px/1.2 Consolas, monospace; }
+.sd-root .xd-mon-grid ol { list-style: none; margin: 4px 0 0; padding: 0; }
+.sd-root .xd-mon-grid li { display: flex; justify-content: space-between; gap: 6px; }
+.sd-root .xd-mon-grid li b { flex: none; font-weight: 500; color: var(--sd-text); }

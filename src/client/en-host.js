@@ -763,6 +763,8 @@ export default {
   "受管副本仍有待上传修改，不能释放映射。": "The managed copy still has pending changes. Cannot release the mapping.",
 
   // Monitoring
+  "监控显示偏好必须指定有效分区和布尔显隐值": "Monitor preferences require a valid section and a Boolean visibility value.",
+  "监控显示偏好操作失败；请重新载入核对当前状态": "Could not access monitor preferences. Reload to check the current state.",
   "远端会话尚未连接，无法采集监控数据": "Session not connected. Cannot collect monitoring data.",
   "监控服务已释放，采样已取消": "The monitoring service has closed. Sampling canceled.",
   "当前连接不支持远程命令执行": "This connection does not support remote command execution.",

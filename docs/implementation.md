@@ -1,8 +1,37 @@
 # ShellDock · 实现细节与验证记录
 
-[返回首页](../README.md) · [10.1 监控采集与可靠性](#monitor-sampling) · [09.6 多目标发送与传输实测](#command-delivery) · [09.5 快捷命令与共享草稿](#command-workspace) · [09.4 外部编辑安全增强](#editor-safety) · [09.3 文件管理增强](#file-operations) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
+[返回首页](../README.md) · [10.2 服务器监控仪表盘](#monitor-dashboard) · [10.1 监控采集与可靠性](#monitor-sampling) · [09.6 多目标发送与传输实测](#command-delivery) · [09.5 快捷命令与共享草稿](#command-workspace) · [09.4 外部编辑安全增强](#editor-safety) · [09.3 文件管理增强](#file-operations) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
 
 以下按交付批次保留原有开发记录。各批的测试数量对应当时的版本，不等于当前版本的桌面验收结果。
+
+<a id="monitor-dashboard"></a>
+
+## 2026-12-30 · Stage 10.2 · 服务器监控仪表盘
+
+对应 [MON-02](requirements/acceptance.md#mon-02)，见[第十站六批计划](roadmap.md#stage10-plan)。独立验证通过，真实 DSH Desktop 待验。
+
+### 如何使用
+
+1. 点底栏监控摘要。展开后可看运行时间和负载、CPU、内存、交换空间、进程、网络、采样延迟和磁盘。默认全开；CPU、内存和网络的开关也控制底栏摘要。宽时两列，内容宽度不超过 510 px 改为单列。受高度限制时在详情内滚动。沿用 [WS-03 响应式工作台](stage06-status.md)，不恢复旧的左右换栏。
+2. 右键监控区或点 **显示分区**。键盘聚焦底栏后按 `Shift+F10` 或菜单键，用 `Tab` 和空格切换原生复选框。`Esc` 先收起选择区并返回显示按钮，再按一次回到底栏。未连接也可设置；全隐藏仍有主机与 IP 行、系统信息、恢复提示及工具入口。
+3. [仪表盘](../src/client/monitor-dashboard.js)只使用已有采样。网络为非回环接口合计；磁盘读写来自整盘汇总，容量为根分区；延迟是包含远端执行的采样耗时，不是 ping。系统信息展开已有的 Linux、逻辑核数、运行时间、内存和根分区读数，不额外执行命令。多网卡选择、完整系统信息及复制留给 10.3。
+
+### 采样与配置的边界
+
+- [底栏](../src/client/monitor-view.js)持有当前会话的轮询。隐藏分区或收起详情均不停止，工作台不可见或切到其他会话才暂停原会话。断线或出错时，旧数据标出采样时间和「非实时」。切回同一会话可看原历史；换连接从新基线开始。
+- [曲线](../src/client/monitor-series.js)仅在对应标签内存中，横轴为最后一个有效样本之前的 120 秒，最多 120 点。百分比固定 0–100%，双速率同图共用纵轴，实线为收或读、虚线为发或写。缺项只断对应曲线，真实零值保留；暂停、失败、重启或间隔超过 1.75 倍周期时断线。时钟倒退清空旧时间轴。历史不存主机名、进程名或命令。
+- [本机偏好](../src/host/monitor-preferences.js)独立保存在 SQLite `meta.monitor_preferences`，全主机共用，不参与远程同步。`GET /monitor/preferences` 读取；`POST` 仅接收一个 `{section, visible}`，事务内读最新值并合并、回读核验。不改 schema 或通用设置。缺失或损坏默认全开，下次合法保存修复。
+- [客户端](../src/client/monitor-visibility.js)先更新显示，串行保存并合并同项连续变化。失败时退回最后确认的状态，可重新读取。窗口重新获得焦点或收到同源更新通知后重读本机数据，通知不携带指标。
+
+### 验证
+
+```sh
+SHELLDOCK_LINUX_MONITOR_TEST=1 node --test test/monitor.test.js test/monitor-view.test.js test/stage03-exec.test.js test/stage101-*.test.js test/stage102-*.test.js
+```
+
+- **87/87**，其中新增 25 项：[SQLite 与 API](../test/stage102-preferences.test.js)、[数值和断点](../test/stage102-series.test.js)、[分区与保存队列](../test/stage102-dashboard.test.js)、[隐藏期间持续采样及会话隔离](../test/stage101-view.test.js)。真实 Linux OpenSSH 普通用户回环一次登录，6 个 exec 已结束，峰值 1；阻塞约 10.003 秒超时，之后采样恢复。
+- 隔离浏览器 + 临时 SQLite + ssh2 合成指标：键盘连续隐藏八项，刷新后仍全隐藏，主机 IP 和系统信息可用。第 15 次采样时恢复网络，立即显示 14 个收速率点（第 1 次只建立基线）。模拟整次失败，恢复后的折线分为两段；部分指标失败保留其他读数。宽窗两列，660 / 430 px 浏览器视口下弹层分别为 410 / 180 px，八区单列无横向溢出。跳转进程工具可用，交互终端未写入字符。
+- `npm run build:client` 两次 SHA-256 一致，`node test/browser/build.mjs`、`npm run check` 通过。`npm test` 共 1,014 项，1,010 通过、0 失败、4 跳过（Windows POSIX 执行位、09.2 可选 SSH、10.1 两项可选 SSH；后两项已在上述专项启用）。未改安装版，不推定多会话长稳结果。
 
 <a id="monitor-sampling"></a>
 

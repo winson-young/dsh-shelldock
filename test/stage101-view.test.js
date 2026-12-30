@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MonitorPanel } from '../src/client/monitor-view.js'
+import { allVisible } from '../src/client/monitor-visibility.js'
 
 const valid = { available: true, sampledAt: '2026-12-30T04:00:00.000Z', hostname: 'sample-A', cpuPercent: 35, memory: { percent: 67 }, network: { rxBps: null, txBps: null } }
 const flush = () => new Promise(resolve => setImmediate(resolve))
@@ -31,14 +32,15 @@ function mount(t, { hidden = false, interval = 2000 } = {}) {
     },
   }
   const session = { sessionId: 'A', hostId: 'h', screenCache: {}, status: 'connected', execEnabled: true }
+  const visibility = { visible: { ...allVisible } }
   const api = (url, { signal }) => new Promise((resolve, reject) => { requests.push({ url, signal }); pending.push({ resolve, reject }) })
   const render = () => {
     index = 0; effect = null
-    const tree = MonitorPanel({ h, R, api, activeSession: session, settings: { 'monitor.refreshMs': interval } })
+    const tree = MonitorPanel({ h, R, api, visibility, activeSession: session, settings: { 'monitor.refreshMs': interval } })
     mounted = true; tree.props.ref.current = {}
     if (effect) { cleanup?.(); cleanup = effect() }
     const [button, popup] = tree.children
-    return { button, popup: JSON.stringify(popup), live: tree.props['data-live'] }
+    return { button, tree: popup, popup: JSON.stringify(popup), live: tree.props['data-live'] }
   }
   t.after(() => { cleanup?.(); delete globalThis.document; delete globalThis.IntersectionObserver })
   const advance = () => {
@@ -48,7 +50,7 @@ function mount(t, { hidden = false, interval = 2000 } = {}) {
   const hide = value => { doc.hidden = value; doc.dispatchEvent(new Event('visibilitychange')) }
   const finish = async sample => { pending.shift().resolve({ sample }); await flush() }
   render().button.props.onClick({ currentTarget: {} })
-  return { render, timers, session, requests, pending, hide, intersect: visible => observe([{ isIntersecting: visible }]), advance, finish }
+  return { visibility, render, timers, session, requests, pending, hide, intersect: visible => observe([{ isIntersecting: visible }]), advance, finish }
 }
 
 test('10.1: invisible documents and panels do not poll; foreground resumes once without overlapping', async t => {
@@ -115,4 +117,30 @@ test('10.1: non-Linux response stops automatic retries, even across visibility c
   assert.match(m.render().popup, /Linux only/)
   assert.equal(m.requests.length, 1)
   assert.equal(m.timers.size, 0)
+})
+
+test('10.2: hidden network keeps accumulating in the same poll; pause and failure split the trace', async t => {
+  const m = mount(t)
+  const finish = i => m.finish({ ...valid, sampledAt: new Date(i * 2000).toISOString(), network: { rxBps: 100 * i, txBps: 0 } })
+  const trace = () => {
+    const path = m.render().tree.children.flatMap(function find(node) {
+      if (node?.props?.['data-series'] === 'rx') return [node.children[0].props.d]
+      return Array.isArray(node) ? node.flatMap(find) : node?.children?.flatMap(find) || []
+    })
+    return path[0]?.replace(/[^ML]/g, '')
+  }
+  await finish(1)
+  m.visibility.visible.network = false
+  m.advance(); await finish(2); m.advance(); await finish(3)
+  assert.equal(trace(), undefined)
+  assert.doesNotMatch(m.render().button.props.title, /网络|↓/)
+  m.visibility.visible.network = true
+  assert.equal(trace(), 'MLL')
+  assert.equal(m.requests.length, 3)
+  m.hide(true); m.hide(false); await finish(4)
+  assert.equal(trace(), 'MLLM')
+  m.advance(); await m.finish({ available: false }); m.advance(); await finish(5)
+  assert.equal(trace(), 'MLLMM')
+  m.session.screenCache = {}; m.session.sessionId = "B"; m.render(); await finish(6)
+  assert.equal(trace(), 'M')
 })

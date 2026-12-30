@@ -1177,6 +1177,7 @@
         }, [settingsOpen, savedFont["terminal.theme"], savedFont["terminal.lightTheme"], savedFont["terminal.darkTheme"]]);
         const [storageOpen, setStorageOpen] = useState(false);
         const [, setMonitorStatus] = useState({ active: false, get label() { return t("监控未连接，无遥测数据"); } });
+        const monitorVisibility = window.__ShellDockExt.useMonitorVisibility(React, api, boot.phase === 'ready');
         const [settingsGroup, setSettingsGroup] = useState("general");
         const [toast, setToast] = useState(null);
         const [saveState, setSaveState] = useState("idle");
@@ -1740,7 +1741,7 @@
           setMarks(next);
           try { window.localStorage.setItem(markKey, JSON.stringify(next)); } catch { notify(() => t('标记仅在当前窗口生效。')); }
         };
-        const monitorZone = h(window.__ShellDockExt.MonitorPanel, { h, R:React, api, activeSession:activeSession?.status === 'empty' ? null : activeSession, settings, onStatus:setMonitorStatus, onJump:openTool });
+        const monitorZone = h(window.__ShellDockExt.MonitorPanel, { h, R:React, api, activeSession:activeSession?.status === 'empty' ? null : activeSession, settings, visibility:monitorVisibility, onStatus:setMonitorStatus, onJump:openTool });
         const sessionTabs = tabs.length > 0 && h(SessionTabs, { tabs, marks, attention, activeTab, splitTab, activeSession, renameRequest, onRename: (tab, value) => renameTab(tab, value), onRestoreName: restoreTabName, onSelect:selectTab, onClose: closeTab, onToggleSplit: toggleSplit, onReorder: (source, target, edge) => setTabs(prev => reorderTabs(prev, source, target, edge)), onOpenMenu: (tab, point, trigger) => setTabMenu({ tabKey: tab.key, ...point, trigger }), onOpenBlankMenu: point => { setTabMenu(null); setBlankMenu(point); } });
         const serverPane = h('aside', { key:'catalog', className:'qh-catalog', 'aria-label':t('服务器'), 'data-drawer':plan.drawer, hidden:!plan.left },
           h(QuickConnect, { hosts:catalog.hosts, folders:catalog.folders, tabs, marks, markHost, activeId:activeSession?.hostId, onSelectTab:selectTab, onConnect:startConnect, onNew:() => openEditor(null, {}), onManager:() => setManagerOpen(true), onImport:openImportNotice, onClearRecent:clearRecent }));
