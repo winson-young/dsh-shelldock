@@ -4,6 +4,31 @@
 
 以下按交付批次保留原有开发记录。各批的测试数量对应当时的版本，不等于当前版本的桌面验收结果。
 
+<a id="connection-import"></a>
+
+## 2026-12-30 · Stage 08.6 · 连接配置导入与去重
+
+本批在 IMP-01、IMP-06 与 IMP-07 文本部分之外，提前实现 Xshell 和 FinalShell 的手动导入。只处理 SSH 连接配置，不提供外部客户端密码或密钥库迁移。不会后台查找、改写第三方数据目录，也不会试连。
+
+### 可用来源与边界
+
+- [客户端会话](../src/host/import-clients.js)：Xshell 按 INI 段和键白名单提取连接、会话与认证字段，缺协议按 SSH、缺端口按 22，公钥转待选私钥。支持 UTF-8、UTF-16 与 GBK。[XTS](../src/host/import-xts.js) 在内存读取标准 ZIP 中储存或 Deflate 的 `.xsh` 条目，检查路径、大小、CRC 与中央目录，不解包到磁盘；展开总量上限 32 MiB。加密、损坏、无会话或非标准容器请改选原始 Sessions。
+- FinalShell 选 `conn` 或 `*_connect_config.json`，结合 `folder.json` 的文件夹名、ID 与父 ID 还原目录。映射损坏时保留上传目录并提示。识别 `type:100` / SSH、`user_name`、`authentication_type:1/2`（密码/私钥）以及 `enable_monitor` 等监控开关，显式关闭时禁用 exec。非 SSH 或未知协议跳过；未识别的认证不猜测。未迁移源时间、代理、转发、命令或外观偏好。
+- [OpenSSH](../src/host/import-openssh.js)：每个具体别名一行，通配与否定匹配、首值优先、令牌展开、首个 IdentityFile 和末跳 ProxyJump。Include 仅匹配上传集合（相对目录、glob、最多 16 层、256 次读取、展开后 10000 行）；点默认配置只读宿主 `~/.ssh/config`，需要 Include 时请手选文件夹。不会执行 Match、ProxyCommand、转发或命令。只关联唯一候选，取消勾选、歧义、循环或不支持的跳板在预览中提示不设置。
+- [表格](../src/host/import-table.js)：前十行匹配中英文主机列，支持 `sep=`、引号、跨行、分号、Tab、逗号、`user@host`、`[IPv6]:port` 及双向斜杠分层。空名称回退地址；没有用户名时可在读文件前填写默认值。双语 CSV 模板可回读。XLSX、XLS、ODS 尚不支持。旧连接数组 / `{hosts:[...]}` JSON 每文件保留 2 MiB、2000 条限制，不导入秘密列。
+
+### 预览、确认与敏感数据
+
+- [导入弹窗](../src/client/import-dialog.js) 记忆本次运行最后手选的来源。多选同一格式；文件夹模式仅发送匹配的配置文件，最多 10000 个、合计 10 MiB。文件按字节传给宿主，**Base64 并非加密**。只向可信宿主发送配置，尤其是包含表格明码密码的文件。导入不等于加密备份。
+- [导入计划](../src/host/import-plan.js) 按规范地址、端口、区分大小写的用户名跨目录去重，并保留同级同名保护。新接口的预览令牌绑定请求与解析结果；确认时重新校验，按来源顺序只建勾选行及需要的祖先，目录写入同一 SQLite 事务。来源、行号、说明、未选/已存在/重复/跳过/失败按页展示；成功后在管理器定位首条。旧 `{filename,text}` 接口仍按原元数据契约工作。
+- 外部客户端仅映射允许字段，不解密认证信息。新接口的私钥路径只作预览提示，私钥行存空字符串而非 Agent 使用的 NULL；选定本机私钥前拒绝 SSH 和保存口令。表格密码默认丢弃，仅用户显式选择后将选中密码认证行的原值写入 DSH 凭据服务。密码通过请求内 WeakMap 关联，不进入预览、报告或 SQLite。新凭据回读核对，异步操作后在事务里重验目录；出错时逆序补偿，清除失败明确报告。此补偿不承诺跨进程崩溃的分布式事务。
+
+### 验证
+
+- `node --test test/imports.test.js test/stage086-*.test.js`：68 项全部通过。解析、编码、XTS、目录、身份、跳板、预览绑定、撤选、私钥状态、模板回读、模拟凭据写入及 SQL 中途失败、目录并发变化，含原导入回归。
+- `npm run build:client` 两次产物 SHA-256 一致（`6e4e2313…`）；`node test/browser/build.mjs`、`npm run check` 通过；`npm test` 共 726 项，725 通过、0 失败，Windows 跳过 1 项 POSIX 执行位测试。
+- 隔离浏览器、临时 SQLite、内存凭据：多选 Xshell SSH/Telnet，回车和空格勾选、导入公钥行并定位；FinalShell 目录恢复为“研发”，端口 2201，exec 关闭；CSV 跨来源重名地址识别、掩码与默认不保存，取消后目录不变；OpenSSH 取消勾选末跳后目标无跳板引用。仅用合成样本，未读取真实配置、未修改安装版或验证各客户端实际版本。
+
 <a id="host-access"></a>
 
 ## 2026-12-30 · Stage 08.5 · SSH Agent、登录命令与终端继承

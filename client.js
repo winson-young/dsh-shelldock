@@ -793,6 +793,37 @@
 
   // src/client/en-connections.js
   var en_connections_default = {
+    "\u5DF2\u8DF3\u8FC7": "Skipped",
+    "\u8BF7\u9009\u62E9\u540C\u4E00\u6765\u6E90\u7684\u8FDE\u63A5\u914D\u7F6E\u6587\u4EF6\uFF1BExcel \u548C ODS \u8BF7\u53E6\u5B58\u4E3A CSV\u3002": "Select files of one type. Save Excel and ODS files as CSV first.",
+    "\u6CA1\u6709\u627E\u5230\u5BF9\u5E94\u7684\u8FDE\u63A5\u914D\u7F6E\uFF0C\u8BF7\u6838\u5BF9\u6765\u6E90\u548C\u6240\u9009\u6587\u4EF6": "No matching sessions. Check your source and files.",
+    "\u6700\u591A 10000 \u4E2A\u6587\u4EF6\uFF0C\u5408\u8BA1\u4E0D\u80FD\u8D85\u8FC7 10 MiB\u3002": "Select up to 10,000 files, 10 MiB total.",
+    "{0} \u4E2A\u6587\u4EF6": "{0} files",
+    "\u5F85\u9009\u79C1\u94A5": "Key required",
+    "\u76D1\u63A7\u53CA\u6267\u884C\u901A\u9053\u5DF2\u5173\u95ED": "Monitoring and exec disabled",
+    "\u8DF3\u677F\uFF1A": "Jump: ",
+    "\u8DF3\u677F\u672A\u9009\u4E2D\u3001\u65E0\u6CD5\u552F\u4E00\u5339\u914D\u6216\u6210\u73AF\uFF0C\u6539\u4E3A\u76F4\u8FDE\uFF1A": "Jump unavailable, ambiguous, cyclic or unchecked. Connecting directly instead: ",
+    "\u5C06\u65B0\u5EFA\u6587\u4EF6\u5939\uFF1A": "New folders: ",
+    "\u4E0A\u4E00\u9875": "Previous",
+    "\u4E0B\u4E00\u9875": "Next",
+    "\u6765\u6E90 / \u884C": "Source / row",
+    "\u672A\u52FE\u9009": "Unchecked",
+    "\u5BFC\u5165\u6765\u6E90": "Import source",
+    "\u9ED8\u8BA4\u7528\u6237\u540D\uFF08\u4EC5\u8865\u7A7A\u7F3A\uFF09": "Default user (fill blanks only)",
+    "\u9009\u62E9\u6587\u4EF6\u5939\uFF08\u4FDD\u7559\u5C42\u7EA7\uFF09": "Choose folder (preserve tree)",
+    "\u53EF\u591A\u9009\u540C\u4E00\u6765\u6E90\u7684\u6587\u4EF6\uFF0C\u5408\u8BA1 10 MiB\uFF0C\u6700\u591A 10000 \u6761\u3002\u53D6\u6D88\u4E0D\u5199\u5165\u3002\u9009\u4E2D\u7684\u914D\u7F6E\u5C06\u53D1\u7ED9 ShellDock \u5BBF\u4E3B\u89E3\u6790\uFF0C\u8BF7\u52FF\u9009\u62E9\u5BC6\u94A5\u6587\u4EF6\u3002": "Select one or more files of one type (10 MiB or 10,000 entries total). Cancel writes nothing. Files are sent to the ShellDock host for parsing. Do not select private keys.",
+    "Xshell\uFF1A\u9009\u62E9 .xsh\u3001\u672A\u52A0\u5BC6\u7684 .xts \u6216\u5207\u6362\u5230 Xshell \u9009\u62E9 Sessions \u6587\u4EF6\u5939\u3002": "Xshell: choose .xsh, unencrypted .xts, or select Xshell to choose the Sessions folder.",
+    "FinalShell\uFF1A\u9009\u62E9 *_connect_config.json \u6216\u5207\u6362\u5230 FinalShell \u9009\u62E9 conn \u6587\u4EF6\u5939\u3002": "FinalShell: choose *_connect_config.json or select FinalShell to choose the conn folder.",
+    "OpenSSH\uFF1A\u9009\u62E9 config\uFF0C\u6216\u6307\u5B9A OpenSSH \u540E\u9009\u62E9\u5176\u4ED6\u6587\u4EF6\u6216\u6587\u4EF6\u5939\u3002\u6587\u4EF6\u5939\u53EA\u8BFB config \u548C .conf\uFF0CInclude \u4EC5\u5339\u914D\u6240\u9009\u6587\u4EF6\uFF0C\u4E0D\u6267\u884C\u547D\u4EE4\u3002": "OpenSSH: select config, or choose OpenSSH for other files and folders. Folders include only config and .conf files. Include is limited to your selection; no commands run.",
+    "CSV / TSV / TXT \u9700\u542B\u4E3B\u673A\u5217\uFF0C\u652F\u6301 UTF-8\u3001UTF-16 \u548C GBK\uFF1B\u4EC5\u5728\u9884\u89C8\u4E2D\u4E3B\u52A8\u52FE\u9009\u624D\u4FDD\u5B58\u8868\u683C\u5BC6\u7801\u3002": "CSV / TSV / TXT requires a host column. UTF-8, UTF-16 and GBK supported. Passwords are saved only if enabled during preview.",
+    "\u7B2C\u4E09\u65B9\u5BA2\u6237\u7AEF\u5BC6\u7801\u3001\u79C1\u94A5\u3001\u4EE3\u7406\u4E0E\u8F6C\u53D1\u4E0D\u4F1A\u8FC1\u79FB\u3002\u79C1\u94A5\u8DEF\u5F84\u4EC5\u4F9B\u6838\u5BF9\uFF0C\u5BFC\u5165\u540E\u8BF7\u91CD\u65B0\u9009\u62E9\u3002\u5730\u5740\u3001\u7AEF\u53E3\u3001\u7528\u6237\u540D\u76F8\u540C\u6216\u540C\u7EA7\u540C\u540D\u7684\u8FDE\u63A5\u4E0D\u4F1A\u8986\u76D6\u3002": "No client passwords, keys, proxies or forwarding settings are transferred. Reselect keys after import. Existing endpoints or names in the same folder are never overwritten.",
+    "\u8BFB\u53D6\u5BBF\u4E3B\u9ED8\u8BA4 SSH \u914D\u7F6E": "Read default SSH config on host",
+    "\u4FDD\u5B58 CSV \u6A21\u677F": "Save CSV template",
+    " \xB7 \u8DF3\u8FC7 {0}": " \xB7 Skipped {0}",
+    "\u5C06\u52FE\u9009\u884C\u4E2D\u7684 {0} \u4E2A\u8868\u683C\u5BC6\u7801\u4FDD\u5B58\u5230 DSH \u5B89\u5168\u51ED\u636E\u670D\u52A1\uFF08\u9ED8\u8BA4\u4E22\u5F03\uFF09": "Save {0} selected table passwords to DSH secure credentials (discarded by default)",
+    "\u65B0\u5EFA\u6587\u4EF6\u5939 {0} \u4E2A \xB7 \u8DF3\u8FC7 {1} \u6761 \xB7 \u5931\u8D25 {2} \u6761 \xB7 \u5F85\u9009\u79C1\u94A5 {3} \u6761": "{0} folders created \xB7 {1} skipped \xB7 {2} failed \xB7 {3} need keys",
+    "\u5DF2\u4FDD\u5B58 {0} \u4E2A\u8868\u683C\u5BC6\u7801\u3002": "Saved {0} table passwords.",
+    "\u5BC6\u7801\u4E0E\u79C1\u94A5\u672A\u5BFC\u5165\u3002": "No passwords or private keys imported.",
+    "\u81EA\u52A8\u8BC6\u522B": "Auto-detect",
     "SSH Agent \u5730\u5740\uFF08\u53EF\u9009\uFF09": "SSH Agent address (optional)",
     "\u7559\u7A7A\u4F7F\u7528\u672C\u673A\u9ED8\u8BA4 Agent": "Leave blank for the default local agent",
     "\u4F7F\u7528\u8FD0\u884C DSH \u7684\u7535\u8111\u4E0A\u7684 SSH_AUTH_SOCK \u6216 Windows OpenSSH \u7BA1\u9053\u3002\u4E5F\u53EF\u586B\u5199\u672C\u673A socket \u7EDD\u5BF9\u8DEF\u5F84\u6216\u547D\u540D\u7BA1\u9053\u3002": "Uses SSH_AUTH_SOCK or the Windows OpenSSH pipe on the DSH host. You can specify an absolute local socket path or named pipe.",
@@ -2336,6 +2367,97 @@
 
   // src/client/en-host.js
   var en_host_default = {
+    "\u65E0\u6CD5\u8BC6\u522B\u4F1A\u8BDD\u8BA4\u8BC1\u65B9\u5F0F\uFF1B\u8BF7\u624B\u52A8\u914D\u7F6E": "Unknown authentication method. Configure it manually.",
+    "\u7F3A\u5C11\u7528\u6237\u540D\uFF0C\u8BF7\u586B\u5199\u9ED8\u8BA4\u7528\u6237\u540D\u540E\u91CD\u65B0\u9884\u89C8": "Username missing. Enter a default username and preview again.",
+    "\u5DF2\u6709\u76F8\u540C\u5730\u5740\u3001\u7AEF\u53E3\u548C\u7528\u6237\u540D\u7684\u8FDE\u63A5": "The same address, port and user already exist.",
+    "\u6587\u4EF6\u5185\u524D\u9762\u7684\u884C\u5DF2\u4F7F\u7528\u76F8\u540C\u5730\u5740\u3001\u7AEF\u53E3\u548C\u7528\u6237\u540D": "An earlier entry has the same address, port and user.",
+    "\u5BC6\u7801\u8D85\u8FC7\u51ED\u636E\u670D\u52A1\u7684\u957F\u5EA6\u4E0A\u9650": "Password exceeds the credential limit.",
+    "\u79C1\u94A5\u5217\u53EA\u80FD\u586B\u5199\u6587\u4EF6\u8DEF\u5F84\uFF0C\u4E0D\u80FD\u586B\u5199\u79C1\u94A5\u5185\u5BB9": "Enter a path, not private key data.",
+    "\u51ED\u636E\u672A\u80FD\u4FDD\u5B58\uFF0C\u5BFC\u5165\u5DF2\u53D6\u6D88": "Could not save credentials. Import cancelled.",
+    "\u5BFC\u5165\u5931\u8D25\uFF0C\u90E8\u5206\u65B0\u51ED\u636E\u53EF\u80FD\u672A\u6E05\u9664\uFF0C\u8BF7\u68C0\u67E5\u51ED\u636E\u670D\u52A1": "Import failed. Check the credential service for residual new entries.",
+    "\u9ED8\u8BA4 SSH \u914D\u7F6E\u4E0D\u5B58\u5728\u3001\u65E0\u6CD5\u8BFB\u53D6\u6216\u8FC7\u5927\uFF0C\u8BF7\u624B\u52A8\u9009\u62E9\u6587\u4EF6": "Default SSH config missing, unreadable or too large. Choose a file.",
+    "\u8D85\u8FC7 10000 \u884C\u4E0A\u9650\uFF1B\u672C\u884C\u53CA\u540E\u7EED\u5185\u5BB9\u672A\u8BFB\u53D6": "Limit of 10,000 rows reached. This and later rows were not read.",
+    "\u9ED8\u8BA4\u7528\u6237\u540D\u65E0\u6548": "Invalid default user.",
+    "\u9ED8\u8BA4\u914D\u7F6E\u53EA\u80FD\u7528\u4E8E OpenSSH": "Default config is only available for OpenSSH.",
+    "\u8BF7\u9009\u62E9\u652F\u6301\u7684\u5BFC\u5165\u6765\u6E90": "Choose a supported source.",
+    "\u6CA1\u6709\u627E\u5230\u5BF9\u5E94\u7684\u8FDE\u63A5\u914D\u7F6E\uFF0C\u8BF7\u6838\u5BF9\u6765\u6E90\u548C\u6240\u9009\u6587\u4EF6": "No matching sessions. Check your source and files.",
+    "\u65E0\u6CD5\u8BC6\u522B\u6587\u4EF6\u7F16\u7801\uFF0C\u8BF7\u53E6\u5B58\u4E3A UTF-8 \u6587\u672C": "Unknown encoding. Save as UTF-8 text.",
+    "\u8BF7\u9009\u62E9 1 \u81F3 10000 \u4E2A\u914D\u7F6E\u6587\u4EF6": "Select 1\u201310,000 configuration files.",
+    "\u6587\u4EF6\u76F8\u5BF9\u8DEF\u5F84\u91CD\u590D\u6216\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9": "Duplicate or invalid relative path. Select files again.",
+    "\u6587\u4EF6\u5185\u5BB9\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9": "Invalid file content. Select files again.",
+    "\u672C\u6B21\u5BFC\u5165\u6587\u4EF6\u5408\u8BA1\u4E0D\u80FD\u8D85\u8FC7 10 MiB": "Total upload cannot exceed 10 MiB.",
+    "\u65E0\u6CD5\u8BFB\u53D6 XTS\uFF1A\u4EC5\u652F\u6301\u672A\u52A0\u5BC6\u4E14\u542B XSH \u7684\u6807\u51C6 ZIP\uFF0C\u5C55\u5F00\u4E0A\u9650 32 MiB\uFF1B\u53EF\u6539\u9009 Sessions \u6587\u4EF6\u5939": "Unreadable XTS. Use a standard unencrypted ZIP with XSH files (32 MiB expanded) or select Sessions instead.",
+    "\u5DF2\u5FFD\u7565\u4EE3\u7406\u547D\u4EE4\u3001\u8F6C\u53D1\u3001\u8BC1\u4E66\u53CA\u5176\u4ED6\u4E0D\u652F\u6301\u7684\u8BBE\u7F6E\uFF1B\u4E0D\u4F1A\u6267\u884C\u4EFB\u4F55\u547D\u4EE4": "Commands, forwarding, certificates and unsupported options ignored. No commands executed.",
+    "\u5DF2\u5FFD\u7565 Match \u6761\u4EF6\u6BB5\uFF1B\u4E0D\u4F1A\u6267\u884C\u6761\u4EF6\u547D\u4EE4": "Match sections ignored. No conditions executed.",
+    "Include \u672A\u5339\u914D\u4E0A\u4F20\u6587\u4EF6\uFF0C\u6216\u8DEF\u5F84\u65E0\u6CD5\u5728\u4E0A\u4F20\u6587\u4EF6\u5185\u89E3\u6790\uFF1B\u672A\u8BBF\u95EE\u672C\u673A\u6587\u4EF6": "Include did not resolve within the uploaded files. No local files were accessed.",
+    "\u542B\u672A\u8BC6\u522B\u6216\u7F3A\u5C11\u4E0A\u4E0B\u6587\u7684\u4EE4\u724C\uFF0C\u5DF2\u4FDD\u7559\u539F\u8BB0\u53F7\uFF1B\u8BF7\u6838\u5BF9\u540E\u5BFC\u5165": "Unknown or unresolved tokens kept as written. Review before importing.",
+    "\u4EC5\u4FDD\u7559\u79C1\u94A5\u8DEF\u5F84\uFF1B\u672A\u8BFB\u53D6\u79C1\u94A5\uFF0C\u5BFC\u5165\u540E\u9700\u8981\u91CD\u65B0\u9009\u62E9\u79C1\u94A5\u6587\u4EF6": "Path shown only. Select the key file again after import.",
+    "ProxyJump \u4E0D\u662F\u53EF\u76F4\u63A5\u5173\u8054\u7684\u8FDE\u63A5\u522B\u540D\uFF0C\u672A\u8BBE\u7F6E\u8DF3\u677F": "ProxyJump is not a plain alias. No jump host set.",
+    "ProxyJump \u94FE\u4EC5\u4FDD\u7559\u6700\u540E\u4E00\u8DF3\uFF0C\u9700\u5728\u9884\u89C8\u4E2D\u786E\u8BA4\u4F9D\u8D56": "Only the last ProxyJump hop is kept. Check its dependency.",
+    "\u8BF7\u9009\u62E9 OpenSSH \u914D\u7F6E\u6587\u4EF6": "Choose an OpenSSH config.",
+    "OpenSSH \u4E0A\u4F20\u6587\u4EF6\u8D85\u8FC7 10000 \u4E2A\u4E0A\u9650": "OpenSSH limit: 10,000 files.",
+    "\u672C\u673A\u7528\u6237\u6216\u4E3B\u76EE\u5F55\u4E0A\u4E0B\u6587\u65E0\u6548": "Invalid local user or home directory.",
+    "\u4E0A\u4F20\u6587\u4EF6\u8DEF\u5F84\u65E0\u6548\u3001\u91CD\u590D\u6216\u5185\u5BB9\u4E0D\u662F\u5B57\u8282\u6570\u636E": "Invalid file data or duplicate path.",
+    "OpenSSH \u5BFC\u5165\u5185\u5BB9\u8D85\u8FC7 10 MiB \u4E0A\u9650": "OpenSSH input exceeds 10 MiB.",
+    "\u6240\u9009 OpenSSH \u5165\u53E3\u4E0D\u5728\u4E0A\u4F20\u6587\u4EF6\u4E2D": "OpenSSH entry point not found in the upload.",
+    "OpenSSH \u914D\u7F6E\u5339\u914D\u8FC7\u4E8E\u590D\u6742\uFF1B\u8BF7\u62C6\u5206\u6587\u4EF6\u540E\u5BFC\u5165": "Matching is too complex. Split the OpenSSH config.",
+    "OpenSSH \u914D\u7F6E\u884C\u8FC7\u957F\uFF1B\u8BE5\u884C\u672A\u89E3\u6790": "OpenSSH line too long. Skipped.",
+    "OpenSSH \u6307\u4EE4\u8BED\u6CD5\u65E0\u6548": "Invalid OpenSSH syntax.",
+    "OpenSSH \u914D\u7F6E\u5B58\u5728\u672A\u95ED\u5408\u5F15\u53F7": "Unclosed quote in OpenSSH config.",
+    "OpenSSH \u6307\u4EE4\u53C2\u6570\u65E0\u6548": "Invalid OpenSSH arguments.",
+    "OpenSSH Include \u8D85\u8FC7 16 \u5C42\u4E0A\u9650\uFF1B\u8BE5\u6587\u4EF6\u672A\u8BFB\u53D6": "Include exceeds 16 levels. File skipped.",
+    "OpenSSH Include \u8D85\u8FC7 256 \u6587\u4EF6\u4E0A\u9650\uFF1B\u540E\u7EED\u5305\u542B\u672A\u8BFB\u53D6": "Include exceeds 256 files. Remaining includes skipped.",
+    "OpenSSH Include \u5B58\u5728\u5FAA\u73AF\uFF1B\u8BE5\u5305\u542B\u672A\u8BFB\u53D6": "Cyclic Include skipped.",
+    "OpenSSH \u914D\u7F6E\u6216\u5305\u542B\u5C55\u5F00\u8D85\u8FC7 10000 \u884C\u4E0A\u9650\uFF1B\u540E\u7EED\u5185\u5BB9\u672A\u8BFB\u53D6": "OpenSSH expansion exceeds 10,000 lines. Remaining lines skipped.",
+    "OpenSSH \u4E3B\u673A\u522B\u540D\u65E0\u6548": "Invalid OpenSSH alias.",
+    "OpenSSH \u8FDE\u63A5\u8D85\u8FC7 10000 \u6761\u4E0A\u9650\uFF1B\u540E\u7EED\u8FDE\u63A5\u672A\u8BFB\u53D6": "OpenSSH exceeds 10,000 hosts. Remaining hosts skipped.",
+    "OpenSSH \u9002\u7528\u914D\u7F6E\u5305\u542B\u8BED\u6CD5\u9519\u8BEF\uFF1B\u8BF7\u4FEE\u6B63\u540E\u5BFC\u5165": "Fix syntax errors in the applicable OpenSSH settings.",
+    "OpenSSH \u7AEF\u53E3\u5FC5\u987B\u662F 1 \u5230 65535 \u7684\u6574\u6570": "OpenSSH port must be an integer from 1 to 65535.",
+    "OpenSSH \u5730\u5740\u6216\u7528\u6237\u5B57\u6BB5\u65E0\u6548": "Invalid OpenSSH address or user.",
+    "\u4EC5\u5BFC\u5165\u8FDE\u63A5\u5143\u6570\u636E\uFF1B\u5BC6\u7801\u3001\u79C1\u94A5\u5E93\u3001\u4EE3\u7406\u3001\u8F6C\u53D1\u53CA\u7EC8\u7AEF\u8BBE\u7F6E\u672A\u8FC1\u79FB": "Metadata only. No passwords, key store, proxy, forwarding or terminal preferences migrated.",
+    "\u79C1\u94A5\u8BA4\u8BC1\u9700\u8981\u91CD\u65B0\u9009\u62E9\u79C1\u94A5\u6587\u4EF6": "Select a new private key file.",
+    "\u6587\u4EF6\u5939\u6620\u5C04\u7F3A\u5931\u3001\u51B2\u7A81\u6216\u5C42\u7EA7\u65E0\u6548\uFF1B\u4FDD\u7559\u4E0A\u4F20\u76EE\u5F55\u5C42\u7EA7": "Missing or invalid folder mapping. Using the uploaded folder structure.",
+    "\u8FDE\u63A5\u5B57\u6BB5\u8FC7\u957F\u6216\u5305\u542B\u63A7\u5236\u5B57\u7B26": "Field too long or contains control characters.",
+    "\u7AEF\u53E3\u5FC5\u987B\u662F 1 \u81F3 65535 \u7684\u6574\u6570": "Port must be an integer from 1 to 65535.",
+    "\u6587\u4EF6\u5939\u5C42\u7EA7\u6216\u540D\u79F0\u65E0\u6548": "Invalid folder depth or name.",
+    "\u4F1A\u8BDD\u5305\u542B\u91CD\u590D\u7684\u8FDE\u63A5\u5B57\u6BB5": "Duplicate connection fields.",
+    "\u975E SSH \u4F1A\u8BDD\u672A\u5BFC\u5165": "Non-SSH session skipped.",
+    "\u4F1A\u8BDD\u7F3A\u5C11\u4E3B\u673A\u5730\u5740": "Missing host address.",
+    "\u76D1\u63A7\u5F00\u5173\u683C\u5F0F\u65E0\u6CD5\u8BC6\u522B\uFF1B\u8BF7\u624B\u52A8\u914D\u7F6E": "Unrecognized monitoring flag. Configure it manually.",
+    "\u6587\u4EF6\u5939\u6620\u5C04\u8D85\u8FC7 10000 \u6761\u4E0A\u9650": "Folder mapping exceeds 10,000 entries.",
+    "\u6587\u4EF6\u5939\u6620\u5C04\u683C\u5F0F\u65E0\u6548": "Invalid folder mapping.",
+    "\u4F1A\u8BDD JSON \u65E0\u6CD5\u89E3\u6790": "Cannot parse session JSON.",
+    "\u4F1A\u8BDD JSON \u5FC5\u987B\u662F\u8FDE\u63A5\u5BF9\u8C61": "Expected a single JSON session object.",
+    "\u975E SSH \u6216\u65E0\u6CD5\u786E\u8BA4\u534F\u8BAE\u7684\u4F1A\u8BDD\u672A\u5BFC\u5165": "Unknown protocol or non-SSH session skipped.",
+    "\u8BF7\u9009\u62E9\u652F\u6301\u7684\u5BA2\u6237\u7AEF\u683C\u5F0F": "Select a supported client format.",
+    "\u5BFC\u5165\u6587\u4EF6\u5217\u8868\u65E0\u6548\u6216\u6587\u4EF6\u6570\u91CF\u8FC7\u591A": "Invalid list or too many files.",
+    "\u5BFC\u5165\u6587\u4EF6\u8DEF\u5F84\u6216\u5185\u5BB9\u65E0\u6548": "Invalid file path or content.",
+    "\u4EC5\u5904\u7406\u524D 10000 \u4E2A\u4F1A\u8BDD\uFF1B\u6B64\u9879\u53CA\u540E\u7EED\u4F1A\u8BDD\u672A\u8BFB\u53D6": "Only the first 10,000 sessions were processed.",
+    "\u6682\u4E0D\u652F\u6301 Xshell .xts \u5BFC\u51FA\u5BB9\u5668\uFF1B\u8BF7\u9009\u62E9\u539F\u59CB .xsh \u4F1A\u8BDD\u6587\u4EF6": "Select original .xsh files instead of this archive.",
+    "\u4F1A\u8BDD\u6587\u4EF6\u65E0\u6CD5\u89E3\u6790": "Cannot parse session file.",
+    "\u79C1\u94A5\u6587\u4EF6\u8DEF\u5F84": "Private key path",
+    "\u5355\u5143\u683C\u8D85\u8FC7 65536 \u5B57\u7B26\u4E0A\u9650": "Cell exceeds 65,536 characters.",
+    "\u8868\u683C\u8D85\u8FC7 256 \u5217\u4E0A\u9650": "Table exceeds 256 columns.",
+    "\u5F15\u53F7\u5B57\u6BB5\u540E\u6709\u591A\u4F59\u5B57\u7B26": "Extra characters after quoted field.",
+    "\u5B57\u6BB5\u4E2D\u7684\u5F15\u53F7\u683C\u5F0F\u65E0\u6548": "Invalid quotes in field.",
+    "\u8BE5\u884C\u6709\u672A\u95ED\u5408\u7684\u5F15\u53F7": "Unclosed quoted field.",
+    "\u975E SSH \u534F\u8BAE\u5DF2\u8DF3\u8FC7": "Non-SSH protocol skipped.",
+    "\u8BE5\u884C\u7F3A\u5C11\u4E3B\u673A\u5730\u5740": "Missing host address.",
+    "\u4E3B\u673A\u5730\u5740\u3001\u7AEF\u53E3\u6216\u7528\u6237\u540D\u65E0\u6548": "Invalid address, port or username.",
+    "\u540D\u79F0\u6216\u5907\u6CE8\u683C\u5F0F\u65E0\u6548": "Invalid name or notes.",
+    "\u6587\u4EF6\u5939\u8DEF\u5F84\u65E0\u6548": "Invalid folder path.",
+    "\u8BA4\u8BC1\u65B9\u5F0F\u65E0\u6548": "Invalid authentication method.",
+    "\u79C1\u94A5\u6587\u4EF6\u5C1A\u672A\u8BFB\u53D6\uFF0C\u5BFC\u5165\u540E\u9700\u91CD\u65B0\u9009\u62E9\uFF1B\u8BE5\u884C\u5BC6\u7801\u5DF2\u5FFD\u7565": "Select the key again after import. Password ignored for this row.",
+    "\u8BF7\u9009\u62E9 1 \u81F3 10000 \u4E2A\u6587\u672C\u8868\u683C\u6587\u4EF6": "Select 1\u201310,000 delimited files.",
+    "\u5BC6\u7801\u63A5\u6536\u65B9\u5F0F\u65E0\u6548": "Invalid password destination.",
+    "\u5BFC\u5165\u6587\u4EF6\u603B\u5927\u5C0F\u8D85\u8FC7 10 MiB \u4E0A\u9650": "Total input exceeds 10 MiB.",
+    "\u6B64\u89E3\u6790\u5668\u4EC5\u652F\u6301\u6587\u672C\u8868\u683C\uFF0C\u8BF7\u53E6\u5B58\u4E3A CSV \u6216 TSV": "Text tables only. Save as CSV or TSV.",
+    "sep= \u4EC5\u652F\u6301\u9017\u53F7\u3001\u5206\u53F7\u6216 Tab \u5206\u9694\u7B26": "Use a comma, semicolon or tab in sep=.",
+    "\u5DF2\u5FFD\u7565\u53E3\u4EE4\u3001\u4EE4\u724C\u53CA\u79C1\u94A5\u5185\u5BB9\u7B49\u79D8\u5BC6\u5217": "Passphrase, token and key material columns ignored.",
+    "\u91CD\u590D\u8868\u5934\u5DF2\u8DF3\u8FC7": "Repeated header skipped.",
+    "\u672A\u914D\u7F6E\u5BC6\u7801\u63A5\u6536\u65B9\u5F0F\uFF0C\u5BC6\u7801\u5DF2\u5FFD\u7565": "No credential destination. Password ignored.",
+    "\u524D\u5341\u884C\u672A\u627E\u5230\u4E3B\u673A\u5217\u8868\u5934\uFF1B\u8BF7\u4F7F\u7528 host\u3001hostname\u3001address\u3001ip \u6216\u4E3B\u673A\u5217": "No host header in the first ten lines. Use host, hostname, address or ip.",
+    "\u5BFC\u5165\u7684\u8FDE\u63A5\u5C1A\u672A\u6307\u5B9A\u79C1\u94A5\uFF0C\u8BF7\u5728 SSH \u8BA4\u8BC1\u4E2D\u9009\u62E9\u672C\u673A\u79C1\u94A5\u6587\u4EF6": "Select a local private key in SSH authentication before connecting.",
     "SSH Agent \u5730\u5740\u65E0\u6548\uFF0C\u8BF7\u586B\u5199\u672C\u673A socket \u7EDD\u5BF9\u8DEF\u5F84\u6216\u672C\u5730\u547D\u540D\u7BA1\u9053": "Invalid SSH Agent address. Enter an absolute local socket path or a local named pipe.",
     "SSH Agent \u672A\u8FD0\u884C\u6216\u9ED8\u8BA4\u5730\u5740\u4E0D\u53EF\u7528\uFF0C\u8BF7\u542F\u52A8 Agent \u5E76\u6838\u5BF9\u5730\u5740": "No SSH Agent at the default address. Start the agent and check its address.",
     "\u6307\u5B9A\u7684 SSH Agent \u5730\u5740\u4E0D\u5B58\u5728\u6216\u672A\u76D1\u542C\uFF0C\u8BF7\u6838\u5BF9 socket \u6216\u547D\u540D\u7BA1\u9053\u8DEF\u5F84": "No SSH Agent is listening at that address. Check the socket or named pipe path.",
@@ -3990,7 +4112,7 @@
     const preview = { ...settings, displayTheme: appearance };
     const theme = resolveTerminalTheme(preview);
     const term = query.trim().toLowerCase();
-    const matches = [...BUILTIN_THEMES, ...settings.userThemes || []].filter((item) => item.name.toLowerCase().includes(term) || item.id.toLowerCase().includes(term));
+    const matches2 = [...BUILTIN_THEMES, ...settings.userThemes || []].filter((item) => item.name.toLowerCase().includes(term) || item.id.toLowerCase().includes(term));
     const selectMode = (mode) => {
       setQuery("");
       setTargetMode(mode === settings.displayTheme ? null : mode);
@@ -4034,9 +4156,9 @@
       h(
         "div",
         { className: "sd-tp-cards", role: "radiogroup", "aria-label": label2(key2), id: follow ? void 0 : control(key2) },
-        matches.map((item) => themeCard(h, item, settings[key2], (value) => onChange({ [key2]: value })))
+        matches2.map((item) => themeCard(h, item, settings[key2], (value) => onChange({ [key2]: value })))
       ),
-      !matches.length && h("small", { role: "status" }, t("\u6CA1\u6709\u5339\u914D\u7684\u914D\u8272\uFF0C\u8BF7\u5C1D\u8BD5\u5176\u4ED6\u5173\u952E\u8BCD\u3002")),
+      !matches2.length && h("small", { role: "status" }, t("\u6CA1\u6709\u5339\u914D\u7684\u914D\u8272\uFF0C\u8BF7\u5C1D\u8BD5\u5176\u4ED6\u5173\u952E\u8BCD\u3002")),
       h("div", { className: "sd-tp-row" }, h("span", null, label2(key2), " \xB7 ", theme.name), h("small", null, "ANSI 16")),
       settings[key2] !== theme.id && h("small", { role: "status" }, t("\u627E\u4E0D\u5230\u5DF2\u9009\u914D\u8272\uFF0C\u5DF2\u56DE\u9000\u5230\u9ED8\u8BA4\u914D\u8272\u3002")),
       h(
@@ -6167,8 +6289,8 @@
     const files = [];
     let binary = 0;
     for (const item of Array.from(items || [])) {
-      const types = Array.from(item.types || []);
-      const type = types.find((value) => !value.startsWith("text/") && value !== "text/uri-list");
+      const types2 = Array.from(item.types || []);
+      const type = types2.find((value) => !value.startsWith("text/") && value !== "text/uri-list");
       if (!type || typeof item.getType !== "function") continue;
       binary += 1;
       let blob;
@@ -6416,14 +6538,14 @@
       this.requests.delete(job.path);
       job.abort.abort();
     }
-    invalidate(matches) {
-      for (const path of this.pages.keys()) if (matches(path)) this.drop(path);
-      for (const [path, job] of this.requests) if (matches(path) || matches(job.preview?.path)) this.cancel(job);
+    invalidate(matches2) {
+      for (const path of this.pages.keys()) if (matches2(path)) this.drop(path);
+      for (const [path, job] of this.requests) if (matches2(path) || matches2(job.preview?.path)) this.cancel(job);
     }
     // Invalidate before notifying panes. All resulting reloads can share a fresh request.
     change(source, change) {
       const { parents, roots } = change;
-      const matches = (path) => {
+      const matches2 = (path) => {
         if (path == null) return false;
         if (!path.startsWith("/") || parents.has(path)) return true;
         for (let cursor = path; cursor; cursor = cursor.slice(0, cursor.lastIndexOf("/"))) {
@@ -6431,10 +6553,10 @@
         }
         return false;
       };
-      this.invalidate(matches);
+      this.invalidate(matches2);
       let result;
       for (const pane of this.panes) {
-        const work = pane.changed(change, matches, pane === source);
+        const work = pane.changed(change, matches2, pane === source);
         if (pane === source) result = work;
       }
       return result;
@@ -7432,22 +7554,22 @@
       historyIndex = history.slice(0, historyIndex + 1).filter(keep).length - 1;
       history = history.filter(keep);
     }
-    async function changed3(change, matches, source) {
+    async function changed3(change, matches2, source) {
       const { parents, removed, oldPath, newPath, names, editor } = change;
       const current = state.path;
       const reload = [...parents].filter((path) => loaded.has(path) && expanded.has(path) || loading.has(path));
-      for (const [path, task] of loading) if (matches(path)) {
+      for (const [path, task] of loading) if (matches2(path)) {
         task.release();
         loading.delete(path);
       }
       if (editor && parents.has(current) && state.status === "ready" && (!state.refreshing || editorBaseline)) return refreshEditor();
-      for (const path of loaded) if (matches(path)) loaded.delete(path);
+      for (const path of loaded) if (matches2(path)) loaded.delete(path);
       if (oldPath) rewriteTreePaths(oldPath, newPath);
       if (removed) pruneHistory(removed);
       for (const path of expanded) if (removed?.has(path)) expanded.delete(path);
       for (const links of [ancestorLinks, listedLinks]) {
         for (const [path, children] of links) {
-          if (matches(path)) links.delete(path);
+          if (matches2(path)) links.delete(path);
           else if (removed) {
             for (const child of children) if (removed.has(child)) children.delete(child);
           }
@@ -7462,7 +7584,7 @@
         for (let path = current; path && path !== "/"; path = remoteParent(path)) if (removed.has(path)) next = remoteParent(path);
         if (current !== next) return navigate(next);
       }
-      if (state.status !== "idle" && (matches(current) || matches(request?.path))) {
+      if (state.status !== "idle" && (matches2(current) || matches2(request?.path))) {
         if (source && names?.length && parents.has(current)) return reveal(names);
         return refresh();
       }
@@ -11907,9 +12029,9 @@
     const [cursor, setCursor] = R.useState(null);
     const [word, setWord] = R.useState(-1);
     const rows2 = R.useMemo(() => data ? historyRows(data) : [], [data]);
-    const matches = R.useMemo(() => filterHistory(rows2, query, fuzzy, favorites), [rows2, query, fuzzy, favorites]);
-    const index = Math.min(cursor ?? matches.length - 1, matches.length - 1);
-    const active = matches[index];
+    const matches2 = R.useMemo(() => filterHistory(rows2, query, fuzzy, favorites), [rows2, query, fuzzy, favorites]);
+    const index = Math.min(cursor ?? matches2.length - 1, matches2.length - 1);
+    const active = matches2[index];
     const fields2 = active ? historyFields(active.command) : [];
     const field = fields2[word];
     function reset() {
@@ -11965,7 +12087,7 @@
     R.useLayoutEffect(() => {
       const row = selected.current;
       if (row) (row.querySelector("mark") || row).scrollIntoView({ block: "nearest", inline: "nearest" });
-    }, [matches, index, word]);
+    }, [matches2, index, word]);
     function pick(row) {
       if (!row || busy || confirm) return;
       const next = insertHistory(initialText, caret, row.command, row === active ? word : -1);
@@ -11987,7 +12109,7 @@
       if (event.key === "Enter") {
         if (!event.repeat) pick(active);
       } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-        setCursor(stepHistory(index, matches.length, event.key === "ArrowUp" ? -1 : 1));
+        setCursor(stepHistory(index, matches2.length, event.key === "ArrowUp" ? -1 : 1));
         setWord(-1);
       } else {
         setWord(stepHistory(word + 1, fields2.length + 1, event.key === "ArrowLeft" ? -1 : 1) - 1);
@@ -12005,7 +12127,7 @@
       }),
       text
     );
-    const entries = R.useMemo(() => matches.map((row, i) => {
+    const entries = R.useMemo(() => matches2.map((row, i) => {
       const { command, favorite, remote } = row;
       const part = i === index && field;
       return h(
@@ -12031,9 +12153,9 @@
           { tabIndex: i === index ? 0 : -1, "aria-pressed": favorite, disabled: busy || confirm }
         ))
       );
-    }), [matches, index, word, busy, confirm, language2, listId]);
+    }), [matches2, index, word, busy, confirm, language2, listId]);
     function activate(event) {
-      const row = matches[event.target.closest("[data-index]")?.dataset.index];
+      const row = matches2[event.target.closest("[data-index]")?.dataset.index];
       if (!row || busy || confirm) return;
       if (!row.remote && event.target.closest("button")) {
         request("favorite", { command: row.command, favorite: !row.favorite });
@@ -14816,16 +14938,16 @@
     const [rejectedCredentials, setRejectedCredentials] = React.useState(false);
     const quick = onQuickConnect ? parseQuickTarget(query) : null;
     const invalidTarget = Boolean(onQuickConnect && !quick && (query.includes("@") || query.includes("://")));
-    const matches = rejectedCredentials || invalidTarget ? [] : results(items, query);
-    if (quick) matches.push({
+    const matches2 = rejectedCredentials || invalidTarget ? [] : results(items, query);
+    if (quick) matches2.push({
       id: "quick-connect:" + quick.target,
       group: t("\u4E34\u65F6\u8FDE\u63A5"),
       label: t("\u4E34\u65F6\u76F4\u8FDE {0}", quick.target),
       detail: t("\u4EC5\u672C\u6B21\u4F7F\u7528\u5BC6\u7801\uFF0C\u4E0D\u4FDD\u5B58\u670D\u52A1\u5668\u6216\u51ED\u636E"),
       run: () => onQuickConnect(quick)
     });
-    const index = Math.max(0, matches.findIndex((item) => item.id === activeId));
-    const active = matches[index];
+    const index = Math.max(0, matches2.findIndex((item) => item.id === activeId));
+    const active = matches2[index];
     React.useLayoutEffect(() => {
       const node = dialog.current;
       node.showModal();
@@ -14850,7 +14972,7 @@
       } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
         event.preventDefault();
         const delta = event.key === "ArrowUp" ? -1 : 1;
-        setActiveId(matches[(index + delta + matches.length) % matches.length].id);
+        setActiveId(matches2[(index + delta + matches2.length) % matches2.length].id);
       }
     };
     const prompt = t("\u641C\u7D22\u670D\u52A1\u5668\u3001\u4F1A\u8BDD\u6216\u64CD\u4F5C");
@@ -14930,10 +15052,10 @@
       h(
         "div",
         { id: listId, className: "sd-palette-results", role: "listbox", "aria-label": t("\u641C\u7D22\u7ED3\u679C") },
-        matches.map((item, i) => h(
+        matches2.map((item, i) => h(
           React.Fragment,
           { key: item.id },
-          item.group && item.group !== matches[i - 1]?.group && h("div", { className: "sd-palette-group", "aria-hidden": true }, item.group),
+          item.group && item.group !== matches2[i - 1]?.group && h("div", { className: "sd-palette-group", "aria-hidden": true }, item.group),
           h(
             "div",
             {
@@ -14959,7 +15081,7 @@
         t("\u9009\u62E9"),
         h("kbd", null, "Enter"),
         t("\u786E\u8BA4"),
-        h("span", { role: "status" }, t("{0} \u4E2A\u7ED3\u679C", matches.length))
+        h("span", { role: "status" }, t("{0} \u4E2A\u7ED3\u679C", matches2.length))
       )
     );
   }
@@ -16012,7 +16134,7 @@
       setProbe(null);
       return () => pending.current?.abort();
     }, [address]);
-    async function detect() {
+    async function detect2() {
       const controller = new AbortController();
       pending.current?.abort();
       pending.current = controller;
@@ -16036,7 +16158,7 @@
       h(
         "div",
         { className: "sd-field wide" },
-        h("button", { type: "button", className: "sd-btn ghost", disabled: busy || probe?.loading, onClick: detect }, probe?.loading ? t("\u6B63\u5728\u68C0\u6D4B\u2026") : t("\u68C0\u6D4B\u5E76\u5217\u51FA\u516C\u94A5")),
+        h("button", { type: "button", className: "sd-btn ghost", disabled: busy || probe?.loading, onClick: detect2 }, probe?.loading ? t("\u6B63\u5728\u68C0\u6D4B\u2026") : t("\u68C0\u6D4B\u5E76\u5217\u51FA\u516C\u94A5")),
         h("small", null, t("\u6309 Agent \u987A\u5E8F\u5C1D\u8BD5\u5BC6\u94A5\uFF0C\u4E0D\u8BFB\u53D6\u79C1\u94A5\u6587\u4EF6\uFF0C\u4E0D\u8F6C\u53D1 Agent\u3002\u68C0\u6D4B\u7ED3\u679C\u4E0D\u4FDD\u5B58\u3002")),
         configured && h("small", { className: "sd-error-text" }, t("\u4FDD\u5B58\u4E3A Agent \u8BA4\u8BC1\u5C06\u6E05\u9664\u539F\u5148\u4FDD\u5B58\u7684\u5BC6\u7801\u6216\u79C1\u94A5\u53E3\u4EE4\u3002")),
         probe?.error && h("span", { role: "alert", className: "sd-error-text" }, errorText5(probe.error)),
@@ -16078,6 +16200,341 @@
         h("p", null, t("\u547D\u4EE4\u7531\u8FDC\u7AEF Shell \u6267\u884C\uFF0C\u4E0D\u9700\u8981\u989D\u5916\u7684 exec \u901A\u9053\u3002\u5FEB\u6377\u547D\u4EE4\u4EE5\u660E\u6587\u4FDD\u5B58\uFF0C\u8BF7\u52FF\u5199\u5165\u5BC6\u7801\u6216\u4EE4\u724C\u3002"))
       )
     );
+  }
+
+  // src/client/import-dialog.js
+  var lastSource = "auto";
+  var types = { auto: "\u81EA\u52A8\u8BC6\u522B", xshell: "Xshell", finalshell: "FinalShell", openssh: "OpenSSH", table: "CSV / TSV / TXT", json: "JSON" };
+  var matches = { xshell: /\.(?:xsh|xts)$/i, finalshell: /(?:_connect_config|^folder)\.json$/i, openssh: /^(?:config|.+\.conf)$/i, table: /\.(?:tsv|csv|txt)$/i, json: /\.json$/i };
+  var PAGE = 100;
+  function templateText(language2) {
+    const header = language2 === "en" ? "Name,Host,Port,Username,Folder,Notes" : "\u540D\u79F0,\u4E3B\u673A,\u7AEF\u53E3,\u7528\u6237\u540D,\u6587\u4EF6\u5939,\u5907\u6CE8";
+    return "\uFEFF" + header + "\r\nDemo,example.org,22,ops,Lab/SSH,Example\r\n";
+  }
+  function downloadTemplate() {
+    const url = URL.createObjectURL(new Blob([templateText(getLanguage())], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.download = "servers.csv";
+    anchor.href = url;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 3e4);
+  }
+  function encode(bytes) {
+    let text = "";
+    for (let i = 0; i < bytes.length; i += 16384) text += String.fromCharCode(...bytes.subarray(i, i + 16384));
+    return btoa(text);
+  }
+  function detect(name) {
+    return Object.keys(matches).find((id) => matches[id].test(name));
+  }
+  function ImportDialog({ R, api, actionIcon, errorText: errorText5, onClose, onImported }) {
+    const { createElement: h, useState, useEffect, useRef } = R;
+    const [source, setSource] = useState(lastSource);
+    const [fallback, setFallback] = useState("");
+    const [savePasswords, setSave] = useState(false);
+    const [page, setPage] = useState(0);
+    const [phase, setPhase] = useState("pick");
+    const [request, setRequest] = useState(null);
+    const [preview, setPreview] = useState(null);
+    const [selected, setSelected] = useState(() => /* @__PURE__ */ new Set());
+    const [fileName, setFileName] = useState("");
+    const [fileSize, setFileSize] = useState(0);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const [errorCode, setErrorCode] = useState("");
+    const [result, setResult] = useState(null);
+    const ref3 = useRef(null);
+    const alive = useRef(true);
+    const labels2 = { skipped: t("\u5DF2\u8DF3\u8FC7"), ready: t("\u53EF\u5BFC\u5165"), existing: t("\u5DF2\u5B58\u5728"), duplicate: t("\u6587\u4EF6\u5185\u91CD\u590D"), invalid: t("\u4E0D\u53EF\u5BFC\u5165") };
+    useEffect(() => {
+      alive.current = true;
+      const prior = document.activeElement;
+      return () => {
+        alive.current = false;
+        try {
+          prior?.focus?.();
+        } catch {
+        }
+      };
+    }, []);
+    useEffect(() => {
+      const timer = setTimeout(() => {
+        const target = ref3.current?.querySelector("[data-autofocus]") || ref3.current?.querySelector("input:not(:disabled), button.primary");
+        target?.focus?.();
+      }, 0);
+      return () => clearTimeout(timer);
+    }, [phase]);
+    async function showPreview(nextRequest) {
+      setBusy(true);
+      setError("");
+      setErrorCode("");
+      try {
+        const data = await api("/imports/preview", { method: "POST", body: nextRequest });
+        if (!alive.current) return;
+        setPage(0);
+        setSave(false);
+        setRequest(nextRequest);
+        setPreview(data);
+        setSelected(new Set(data.rows.filter((row) => row.status === "ready").map((row) => row.index)));
+        setPhase("preview");
+      } catch (failure) {
+        if (alive.current) {
+          setError(failure.message ? failure : "\u65E0\u6CD5\u8BFB\u53D6\u8BE5\u6587\u4EF6");
+          setErrorCode(failure.code || "");
+        }
+      } finally {
+        if (alive.current) setBusy(false);
+      }
+    }
+    async function chooseFile(event) {
+      const input = event.target, directory = input.hasAttribute("webkitdirectory");
+      const items = Array.from(input.files || []);
+      input.value = "";
+      if (!items.length || busy) return;
+      setError("");
+      setErrorCode("");
+      const kind = source === "auto" ? detect(items[0].name) : source;
+      if (!kind || !directory && items.some((file) => kind === "openssh" ? /\.(?:pem|key|ppk|pub)$/i.test(file.name) : !matches[kind].test(file.name))) {
+        setError("\u8BF7\u9009\u62E9\u540C\u4E00\u6765\u6E90\u7684\u8FDE\u63A5\u914D\u7F6E\u6587\u4EF6\uFF1BExcel \u548C ODS \u8BF7\u53E6\u5B58\u4E3A CSV\u3002");
+        return;
+      }
+      const list = directory ? items.filter((file) => matches[kind].test(file.name)) : items;
+      if (!list.length) {
+        setError("\u6CA1\u6709\u627E\u5230\u5BF9\u5E94\u7684\u8FDE\u63A5\u914D\u7F6E\uFF0C\u8BF7\u6838\u5BF9\u6765\u6E90\u548C\u6240\u9009\u6587\u4EF6");
+        return;
+      }
+      const size = list.reduce((n, file) => n + file.size, 0);
+      if (size > 10 * 1024 * 1024 || list.length > 1e4) {
+        setError("\u6700\u591A 10000 \u4E2A\u6587\u4EF6\uFF0C\u5408\u8BA1\u4E0D\u80FD\u8D85\u8FC7 10 MiB\u3002");
+        return;
+      }
+      setBusy(true);
+      try {
+        const files = [];
+        for (const file of list) {
+          if (!alive.current) return;
+          const path = directory ? file.webkitRelativePath.split("/").slice(1).join("/") : file.name;
+          files.push({ path, base64: encode(new Uint8Array(await file.arrayBuffer())) });
+        }
+        const entry = kind === "openssh" ? files.find((file) => file.path === "config")?.path || files[0].path : void 0;
+        setFileSize(size);
+        setFileName(list.length === 1 ? list[0].name : t("{0} \u4E2A\u6587\u4EF6", list.length));
+        await showPreview({ source: kind, files, entry, defaultUsername: fallback.trim() });
+      } catch {
+        setError("\u6D4F\u89C8\u5668\u65E0\u6CD5\u8BFB\u53D6\u6B64\u6587\u4EF6\uFF1B\u672A\u5BFC\u5165\u3002");
+        setBusy(false);
+      }
+    }
+    function toggle(index) {
+      if (busy) return;
+      setSelected((current) => {
+        const next = new Set(current);
+        if (next.has(index)) next.delete(index);
+        else next.add(index);
+        return next;
+      });
+    }
+    const readyRows = preview ? preview.rows.filter((row) => row.status === "ready") : [];
+    const allSelected = readyRows.length > 0 && readyRows.every((row) => selected.has(row.index));
+    async function commit() {
+      if (!request || !preview || !selected.size || busy) return;
+      setBusy(true);
+      setError("");
+      setErrorCode("");
+      try {
+        const data = await api("/imports/commit", { method: "POST", body: { ...request, token: preview.token, savePasswords, selected: [...selected].sort((a, b) => a - b) } });
+        if (!alive.current) return;
+        setRequest(null);
+        setPage(0);
+        setResult(data.result);
+        setPhase("done");
+        onImported?.(data.result);
+      } catch (failure) {
+        if (alive.current) {
+          setError(failure.message ? failure : "\u5BFC\u5165\u5931\u8D25\uFF0C\u672A\u5199\u5165\u4EFB\u4F55\u65B0\u8FDE\u63A5");
+          setErrorCode(failure.code || "");
+        }
+      } finally {
+        if (alive.current) setBusy(false);
+      }
+    }
+    function keyDown(event) {
+      if (event.key === "Escape" && !busy) {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      } else if (event.key === "Tab") {
+        const nodes = [...ref3.current?.querySelectorAll("button:not(:disabled), select:not(:disabled), input:not(:disabled)") || []];
+        if (!nodes.length) return;
+        const first = nodes[0], last = nodes[nodes.length - 1];
+        if (event.shiftKey && (document.activeElement === first || !ref3.current?.contains(document.activeElement))) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    }
+    const rowReason = (row) => {
+      if (row.error) return hostMessage(row.error);
+      const notes = [row.needsKey ? t("\u5F85\u9009\u79C1\u94A5") : t("\u5BC6\u7801\u8BA4\u8BC1") + (row.hasPassword ? " \u2022\u2022\u2022\u2022\u2022\u2022" : "")];
+      if (row.privateKeyPath) notes.push(t("\u79C1\u94A5\u6587\u4EF6\uFF1A") + row.privateKeyPath);
+      if (row.execEnabled === false) notes.push(t("\u76D1\u63A7\u53CA\u6267\u884C\u901A\u9053\u5DF2\u5173\u95ED"));
+      if (row.jumpAlias) notes.push((row.jumpId || selected.has(row.jumpIndex) ? t("\u8DF3\u677F\uFF1A") : t("\u8DF3\u677F\u672A\u9009\u4E2D\u3001\u65E0\u6CD5\u552F\u4E00\u5339\u914D\u6216\u6210\u73AF\uFF0C\u6539\u4E3A\u76F4\u8FDE\uFF1A")) + row.jumpAlias);
+      if (row.newFolderNames?.length) notes.push(t("\u5C06\u65B0\u5EFA\u6587\u4EF6\u5939\uFF1A") + row.newFolderNames.join(" / "));
+      if (row.warnings) notes.push(...row.warnings.map(hostMessage));
+      if (row.note) notes.push(row.note);
+      return notes.join(" \xB7 ");
+    };
+    const done = phase === "done";
+    const report = done ? preview.rows.filter((row) => !selected.has(row.index)) : preview?.rows || [];
+    const pages = Math.ceil(report.length / PAGE);
+    const paged = report.slice(page * PAGE, (page + 1) * PAGE);
+    const passwordCount = readyRows.filter((row) => row.hasPassword && selected.has(row.index)).length;
+    const pager = pages > 1 && h(
+      "div",
+      { className: "sd-import-summary" },
+      h("button", { className: "sd-btn ghost", disabled: !page, onClick: () => setPage(page - 1) }, t("\u4E0A\u4E00\u9875")),
+      page + 1 + " / " + pages,
+      h("button", { className: "sd-btn ghost", disabled: page + 1 >= pages, onClick: () => setPage(page + 1) }, t("\u4E0B\u4E00\u9875"))
+    );
+    const previewTable = report.length ? h(
+      "div",
+      { key: page, className: "sd-import-tablewrap" },
+      h(
+        "table",
+        { className: "sd-import-table", "aria-label": t("\u5BFC\u5165\u9884\u89C8\u5217\u8868") },
+        h("thead", null, h(
+          "tr",
+          { key: "head" },
+          !done && h("th", { key: "all", scope: "col" }, h("input", { type: "checkbox", "aria-label": t("\u9009\u62E9\u5168\u90E8\u53EF\u5BFC\u5165\u8FDE\u63A5"), checked: allSelected, disabled: !readyRows.length || busy, onChange: () => setSelected(allSelected ? /* @__PURE__ */ new Set() : new Set(readyRows.map((row) => row.index))) })),
+          h("th", { key: "line", scope: "col" }, t("\u6765\u6E90 / \u884C")),
+          h("th", { key: "status", scope: "col" }, t("\u72B6\u6001")),
+          h("th", { key: "name", scope: "col" }, t("\u540D\u79F0")),
+          h("th", { key: "address", scope: "col" }, t("\u5730\u5740:\u7AEF\u53E3")),
+          h("th", { key: "username", scope: "col" }, t("\u7528\u6237\u540D")),
+          h("th", { key: "folder", scope: "col" }, t("\u6587\u4EF6\u5939 / \u8BF4\u660E"))
+        )),
+        h("tbody", null, paged.map((row) => h(
+          "tr",
+          {
+            key: row.index,
+            "data-status": row.status,
+            onDoubleClick: (event) => {
+              if (!done && row.status === "ready" && event.target.tagName !== "INPUT") toggle(row.index);
+            }
+          },
+          !done && h("td", { key: "choose" }, row.status === "ready" ? h("input", { type: "checkbox", "aria-label": t("\u9009\u62E9\u7B2C ") + row.line + t(" \u884C ") + (row.name || ""), checked: selected.has(row.index), disabled: busy, onKeyDown: (event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              toggle(row.index);
+            }
+          }, onChange: () => toggle(row.index) }) : h("span", { "aria-hidden": true, style: { opacity: 0.4 } }, "\u2014")),
+          h("td", { key: "line" }, row.source + ":" + row.line),
+          h("td", { key: "status" }, h("span", { className: "sd-import-status " + row.status }, done && row.status === "ready" ? t("\u672A\u52FE\u9009") : labels2[row.status] || row.status)),
+          h("td", { key: "name" }, row.name || "\u2014"),
+          h("td", { key: "address", style: { fontFamily: "ui-monospace,Consolas,monospace", overflowWrap: "anywhere" } }, row.address ? (row.address.includes(":") ? "[" + row.address + "]" : row.address) + ":" + row.port : "\u2014"),
+          h("td", { key: "username" }, row.username || "\u2014"),
+          h("td", { key: "folder" }, row.folderPath ? h("div", { key: "path" }, row.folderPath) : null, h("div", { key: "why", className: row.error ? "sd-import-reason invalid" : "sd-import-reason" }, row.status === "ready" ? rowReason(row) : hostMessage(row.error) || rowReason(row)))
+        )))
+      )
+    ) : null;
+    return h("div", { className: "sd-overlay2", onMouseDown: (event) => {
+      if (event.target === event.currentTarget && !busy) onClose();
+    } }, h(
+      "div",
+      { className: "sd-dialog sd-import-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "sd-import-title", "aria-describedby": "sd-import-desc", tabIndex: -1, ref: ref3, onKeyDown: keyDown },
+      h("header", { className: "sd-dialog-head" }, h("div", null, h("span", { id: "sd-import-title" }, t("\u5BFC\u5165\u8FDE\u63A5")), h("div", { id: "sd-import-desc", style: { fontSize: "11px", fontWeight: 400, color: "var(--sd-muted)", marginTop: "2px" } }, t("\u5148\u9884\u89C8\u3001\u518D\u9009\u62E9\uFF1B\u53EA\u6DFB\u52A0\u65B0\u6761\u76EE\uFF0C\u4E0D\u8986\u76D6\u5DF2\u6709\u8FDE\u63A5"))), h("button", { type: "button", className: "sd-iconbtn", onClick: () => {
+        if (!busy) onClose();
+      }, disabled: busy, "aria-label": t("\u5173\u95ED\u5BFC\u5165\u8FDE\u63A5") }, actionIcon("close"))),
+      h(
+        "div",
+        { className: "sd-dialog-body" },
+        phase === "pick" ? h(
+          "div",
+          { className: "sd-import-pick" },
+          h(
+            "div",
+            { className: "sd-import-inputs" },
+            h("label", { className: "sd-field" }, t("\u5BFC\u5165\u6765\u6E90"), h(
+              "select",
+              { className: "sd-select", value: source, disabled: busy, onChange: (e) => {
+                lastSource = e.target.value;
+                setSource(lastSource);
+                setError("");
+              } },
+              Object.entries(types).map(([id, label4]) => h("option", { key: id, value: id }, t(label4)))
+            )),
+            h("label", { className: "sd-field" }, t("\u9ED8\u8BA4\u7528\u6237\u540D\uFF08\u4EC5\u8865\u7A7A\u7F3A\uFF09"), h("input", { className: "sd-input", maxLength: 128, autoComplete: "off", disabled: busy, value: fallback, onChange: (e) => setFallback(e.target.value) }))
+          ),
+          h(
+            "div",
+            { className: "sd-import-inputs" },
+            h("label", { className: "sd-import-file" }, t("\u8FDE\u63A5\u6570\u636E\u6587\u4EF6"), h("input", { type: "file", multiple: true, onChange: chooseFile, disabled: busy, "data-autofocus": true })),
+            ["finalshell", "xshell", "openssh"].includes(source) && h("label", { className: "sd-import-file" }, t("\u9009\u62E9\u6587\u4EF6\u5939\uFF08\u4FDD\u7559\u5C42\u7EA7\uFF09"), h("input", { type: "file", webkitdirectory: "", multiple: true, onChange: chooseFile, disabled: busy }))
+          ),
+          h(
+            "div",
+            { className: "sd-import-notes" },
+            h("p", null, t("\u53EF\u591A\u9009\u540C\u4E00\u6765\u6E90\u7684\u6587\u4EF6\uFF0C\u5408\u8BA1 10 MiB\uFF0C\u6700\u591A 10000 \u6761\u3002\u53D6\u6D88\u4E0D\u5199\u5165\u3002\u9009\u4E2D\u7684\u914D\u7F6E\u5C06\u53D1\u7ED9 ShellDock \u5BBF\u4E3B\u89E3\u6790\uFF0C\u8BF7\u52FF\u9009\u62E9\u5BC6\u94A5\u6587\u4EF6\u3002")),
+            (source === "xshell" || source === "auto") && h("p", null, t("Xshell\uFF1A\u9009\u62E9 .xsh\u3001\u672A\u52A0\u5BC6\u7684 .xts \u6216\u5207\u6362\u5230 Xshell \u9009\u62E9 Sessions \u6587\u4EF6\u5939\u3002")),
+            (source === "finalshell" || source === "auto") && h("p", null, t("FinalShell\uFF1A\u9009\u62E9 *_connect_config.json \u6216\u5207\u6362\u5230 FinalShell \u9009\u62E9 conn \u6587\u4EF6\u5939\u3002")),
+            (source === "openssh" || source === "auto") && h("p", null, t("OpenSSH\uFF1A\u9009\u62E9 config\uFF0C\u6216\u6307\u5B9A OpenSSH \u540E\u9009\u62E9\u5176\u4ED6\u6587\u4EF6\u6216\u6587\u4EF6\u5939\u3002\u6587\u4EF6\u5939\u53EA\u8BFB config \u548C .conf\uFF0CInclude \u4EC5\u5339\u914D\u6240\u9009\u6587\u4EF6\uFF0C\u4E0D\u6267\u884C\u547D\u4EE4\u3002")),
+            (source === "table" || source === "auto") && h("p", null, t("CSV / TSV / TXT \u9700\u542B\u4E3B\u673A\u5217\uFF0C\u652F\u6301 UTF-8\u3001UTF-16 \u548C GBK\uFF1B\u4EC5\u5728\u9884\u89C8\u4E2D\u4E3B\u52A8\u52FE\u9009\u624D\u4FDD\u5B58\u8868\u683C\u5BC6\u7801\u3002")),
+            h("p", null, t("\u7B2C\u4E09\u65B9\u5BA2\u6237\u7AEF\u5BC6\u7801\u3001\u79C1\u94A5\u3001\u4EE3\u7406\u4E0E\u8F6C\u53D1\u4E0D\u4F1A\u8FC1\u79FB\u3002\u79C1\u94A5\u8DEF\u5F84\u4EC5\u4F9B\u6838\u5BF9\uFF0C\u5BFC\u5165\u540E\u8BF7\u91CD\u65B0\u9009\u62E9\u3002\u5730\u5740\u3001\u7AEF\u53E3\u3001\u7528\u6237\u540D\u76F8\u540C\u6216\u540C\u7EA7\u540C\u540D\u7684\u8FDE\u63A5\u4E0D\u4F1A\u8986\u76D6\u3002"))
+          ),
+          h(
+            "div",
+            { className: "sd-modal-actions" },
+            source === "openssh" && h("button", { className: "sd-btn ghost", disabled: busy, onClick: () => {
+              setFileName("~/.ssh/config");
+              setFileSize(0);
+              void showPreview({ source, defaultConfig: true, defaultUsername: fallback.trim() });
+            } }, t("\u8BFB\u53D6\u5BBF\u4E3B\u9ED8\u8BA4 SSH \u914D\u7F6E")),
+            h("button", { className: "sd-btn ghost", disabled: busy, onClick: downloadTemplate }, t("\u4FDD\u5B58 CSV \u6A21\u677F"))
+          ),
+          error ? h("div", { className: "sd-banner error", role: "alert" }, errorText5(error)) : null
+        ) : phase === "preview" && preview ? h(
+          "div",
+          null,
+          h("div", { className: "sd-import-summary", role: "status" }, h("strong", null, fileName), h("span", null, (fileSize ? (fileSize / 1024).toFixed(1) + " KiB \xB7 " : "") + String(preview.format || "").toUpperCase()), h("span", null, t("\u5171 ") + preview.counts.total + t(" \u6761 \xB7 \u53EF\u5BFC\u5165 ") + preview.counts.ready + t(" \xB7 \u5DF2\u5B58\u5728 ") + preview.counts.existing + t(" \xB7 \u6587\u4EF6\u5185\u91CD\u590D ") + preview.counts.duplicate + t(" \xB7 \u4E0D\u53EF\u5BFC\u5165 ") + preview.counts.invalid + t(" \xB7 \u8DF3\u8FC7 {0}", preview.counts.skipped || 0)), h("span", null, t("\u5C06\u65B0\u5EFA\u6587\u4EF6\u5939 ") + preview.counts.newFolders + t(" \u4E2A\uFF08\u4EC5\u786E\u8BA4\u540E\uFF09"))),
+          preview.warnings?.length ? h("ul", { className: "sd-import-warnings" }, preview.warnings.map((text, i) => h("li", { key: i }, hostMessage(text)))) : null,
+          error ? h("div", { className: "sd-banner error", role: "alert", style: { marginBottom: "8px" } }, errorText5(error), errorCode === "IMPORT_SELECTION_STALE" ? h("div", { style: { marginTop: "8px" } }, h("button", { type: "button", className: "sd-btn ghost", disabled: busy, onClick: () => showPreview(request) }, t("\u91CD\u65B0\u9884\u89C8\u6B64\u6587\u4EF6"))) : null) : null,
+          passwordCount > 0 && h("label", { className: "sd-import-summary" }, h("input", { type: "checkbox", checked: savePasswords, disabled: busy, onChange: (e) => setSave(e.target.checked) }), t("\u5C06\u52FE\u9009\u884C\u4E2D\u7684 {0} \u4E2A\u8868\u683C\u5BC6\u7801\u4FDD\u5B58\u5230 DSH \u5B89\u5168\u51ED\u636E\u670D\u52A1\uFF08\u9ED8\u8BA4\u4E22\u5F03\uFF09", passwordCount)),
+          previewTable,
+          pager
+        ) : done && result ? h(
+          "div",
+          { className: "sd-import-done", role: "status" },
+          h("h3", { style: { marginTop: 0 } }, t("\u5DF2\u5BFC\u5165 ") + result.importedCount + t(" \u6761\u8FDE\u63A5")),
+          h("p", null, t("\u65B0\u5EFA\u6587\u4EF6\u5939 {0} \u4E2A \xB7 \u8DF3\u8FC7 {1} \u6761 \xB7 \u5931\u8D25 {2} \u6761 \xB7 \u5F85\u9009\u79C1\u94A5 {3} \u6761", result.createdFolders.length, result.counts.skipped - result.counts.failed, result.counts.failed, result.counts.needsKey)),
+          h("p", null, result.credentialsImported ? t("\u5DF2\u4FDD\u5B58 {0} \u4E2A\u8868\u683C\u5BC6\u7801\u3002", result.counts.credentials) : t("\u5BC6\u7801\u4E0E\u79C1\u94A5\u672A\u5BFC\u5165\u3002")),
+          result.createdFolders.length > 0 && h("p", null, t("\u65B0\u5EFA\uFF1A") + result.createdFolders.slice(0, 20).map((f) => f.name).join(t("\u3001")) + (result.createdFolders.length > 20 ? "\u2026" : "")),
+          report.length > 0 && h("h4", null, t("\u672A\u5BFC\u5165 ") + report.length + t(" \u6761")),
+          previewTable,
+          pager
+        ) : null
+      ),
+      h(
+        "footer",
+        { className: "sd-dialog-foot" },
+        h("span", { style: { marginRight: "auto", fontSize: "11px", color: "var(--sd-muted)" } }, phase === "preview" ? t("\u5DF2\u9009\u62E9 {0} \u6761\uFF1B\u4E0D\u5BFC\u5165\u672A\u52FE\u9009\u884C", selected.size) : phase === "done" ? t("\u5BFC\u5165\u5B8C\u6210 \xB7 \u6CA1\u6709\u8986\u76D6\u73B0\u6709\u8BB0\u5F55") : "SSH \xB7 CSV \xB7 JSON"),
+        phase === "pick" ? h("button", { type: "button", className: "sd-btn ghost", onClick: onClose, disabled: busy }, busy ? t("\u8BFB\u53D6\u5E76\u5206\u6790\u4E2D\u2026") : t("\u53D6\u6D88")) : null,
+        phase === "preview" ? h("button", { type: "button", className: "sd-btn ghost", disabled: busy, onClick: () => {
+          setPhase("pick");
+          setRequest(null);
+          setSave(false);
+          setPreview(null);
+          setError("");
+          setErrorCode("");
+          setSelected(/* @__PURE__ */ new Set());
+        } }, t("\u6362\u4E00\u4E2A\u6587\u4EF6")) : null,
+        phase === "preview" ? h("button", { type: "button", className: "sd-btn ghost", onClick: onClose, disabled: busy }, t("\u53D6\u6D88")) : null,
+        phase === "preview" ? h("button", { type: "button", className: "sd-btn primary", disabled: busy || !selected.size, onClick: commit }, busy ? t("\u6B63\u5728\u5199\u5165\u2026") : t("\u5BFC\u5165 ") + selected.size + t(" \u6761\u8FDE\u63A5")) : null,
+        phase === "done" ? h("button", { type: "button", className: "sd-btn primary", onClick: onClose, "data-autofocus": true }, t("\u5B8C\u6210")) : null
+      )
+    ));
   }
 
   // src/client/connection-batch.css
@@ -16593,6 +17050,7 @@
     HostActionDialog,
     AgentOptions,
     LoginOptions,
+    ImportDialog,
     MonitorPanel,
     TerminalPanel,
     ToolsPane: ToolsPane2,
@@ -16984,76 +17442,6 @@
           h("footer", { className: "sd-modal-foot" }, h("span", { style: { fontSize: "11px", color: "var(--sd-muted)" } }, t("能力说明 · 未读取、导入或保存数据")), h("div", { className: "sd-modal-actions" }, h("button", { className: "sd-btn primary", onClick: onClose }, t("知道了"))))));
       }
 
-      function ImportDialog({ onClose, onImported }) {
-        const [phase, setPhase] = useState('pick'); const [request, setRequest] = useState(null); const [preview, setPreview] = useState(null); const [selected, setSelected] = useState(() => new Set());
-        const [fileName, setFileName] = useState(''); const [fileSize, setFileSize] = useState(0); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [errorCode, setErrorCode] = useState(''); const [result, setResult] = useState(null);
-        const ref = useRef(null); const alive = useRef(true); const MAX = 2 * 1024 * 1024; const labels = { ready:t('可导入'), existing:t('已存在'), duplicate:t('文件内重复'), invalid:t('不可导入') };
-        useEffect(() => { alive.current = true; const prior = document.activeElement; return () => { alive.current = false; try { prior?.focus?.(); } catch {} }; }, []);
-        useEffect(() => { const timer = setTimeout(() => { const target = ref.current?.querySelector('[data-autofocus]') || ref.current?.querySelector('input:not(:disabled), button.primary'); target?.focus?.(); }, 0); return () => clearTimeout(timer); }, [phase]);
-        async function showPreview(nextRequest) {
-          setBusy(true); setError(''); setErrorCode('');
-          try { const data = await api('/imports/preview', { method:'POST', body:nextRequest }); if (!alive.current) return; setRequest(nextRequest); setPreview(data); setSelected(new Set(data.rows.filter(row => row.status === 'ready').map(row => row.index))); setPhase('preview'); }
-          catch (failure) { if (alive.current) { setError(failure.message ? failure : '无法读取该文件'); setErrorCode(failure.code || '') } }
-          finally { if (alive.current) setBusy(false) }
-        }
-        async function chooseFile(event) {
-          const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
-          if (!/\.(csv|tsv|txt|json)$/i.test(file.name || '')) { setError('仅支持 CSV、TSV、TXT 或 JSON 文件；其他格式未读取。'); setErrorCode(''); return }
-          if (file.size > MAX) { setError('文件超过 2 MiB 上限；未读取，也未导入。'); setErrorCode(''); return }
-          let text; try { text = await file.text() } catch { setError('浏览器无法读取此文件；未导入。'); return }
-          setFileName(file.name); setFileSize(file.size); await showPreview({ filename:file.name, text });
-        }
-        function toggle(index) { if (busy) return; setSelected(current => { const next = new Set(current); if (next.has(index)) next.delete(index); else next.add(index); return next }) }
-        const readyRows = preview ? preview.rows.filter(row => row.status === 'ready') : []; const allSelected = readyRows.length > 0 && readyRows.every(row => selected.has(row.index));
-        async function commit() {
-          if (!request || !preview || !selected.size || busy) return; setBusy(true); setError(''); setErrorCode('');
-          try { const data = await api('/imports/commit', { method:'POST', body:{ ...request, selected:[...selected].sort((a, b) => a - b) } }); if (!alive.current) return; setResult(data.result); setPhase('done'); onImported?.(data.result); }
-          catch (failure) { if (alive.current) { setError(failure.message ? failure : '导入失败，未写入任何新连接'); setErrorCode(failure.code || '') } }
-          finally { if (alive.current) setBusy(false) }
-        }
-        function keyDown(event) { if (event.key === 'Escape' && !busy) { event.preventDefault(); event.stopPropagation(); onClose() } else if (event.key === 'Tab') { const nodes = [...(ref.current?.querySelectorAll('button:not(:disabled), input:not(:disabled)') || [])]; if (!nodes.length) return; const first = nodes[0], last = nodes[nodes.length - 1]; if (event.shiftKey && (document.activeElement === first || !ref.current?.contains(document.activeElement))) { event.preventDefault(); last.focus() } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() } } }
-        const rowReason = row => hostMessage(row.error) || (row.authType === 'privateKey' ? t('私钥文件：') + (row.privateKeyPath || t('未指定')) : t('密码认证')) + (row.newFolderNames?.length ? t(' · 将新建文件夹：') + row.newFolderNames.join(' / ') : '');
-        const previewTable = preview ? h('div', { className:'sd-import-tablewrap' },
-          h('table', { className:'sd-import-table', 'aria-label':t('导入预览列表') },
-            h('thead', null, h('tr', { key:'head' },
-              h('th', { key:'all', scope:'col' }, h('input', { type:'checkbox', 'aria-label':t('选择全部可导入连接'), checked:allSelected, disabled:!readyRows.length || busy, onChange:() => setSelected(allSelected ? new Set() : new Set(readyRows.map(row => row.index))) })),
-              h('th', { key:'line', scope:'col' }, t('行')), h('th', { key:'status', scope:'col' }, t('状态')), h('th', { key:'name', scope:'col' }, t('名称')), h('th', { key:'address', scope:'col' }, t('地址:端口')), h('th', { key:'username', scope:'col' }, t('用户名')), h('th', { key:'folder', scope:'col' }, t('文件夹 / 说明'))
-            )),
-            h('tbody', null, preview.rows.map(row => h('tr', { key:row.index, 'data-status':row.status },
-              h('td', { key:'choose' }, row.status === 'ready' ? h('input', { type:'checkbox', 'aria-label':t('选择第 ') + row.line + t(' 行 ') + (row.name || ''), checked:selected.has(row.index), disabled:busy, onChange:() => toggle(row.index) }) : h('span', { 'aria-hidden':true, style:{opacity:.4} }, '—')),
-              h('td', { key:'line' }, row.line ?? row.index + 1),
-              h('td', { key:'status' }, h('span', { className:'sd-import-status ' + row.status }, labels[row.status] || row.status)),
-              h('td', { key:'name' }, row.name || '—'),
-              h('td', { key:'address', style:{fontFamily:'ui-monospace,Consolas,monospace',overflowWrap:'anywhere'} }, row.address ? row.address + ':' + row.port : '—'),
-              h('td', { key:'username' }, row.username || '—'),
-              h('td', { key:'folder' }, row.folderPath ? h('div', { key:'path' }, row.folderPath) : null, h('div', { key:'why', className:row.error ? 'sd-import-reason invalid' : 'sd-import-reason' }, row.status === 'ready' ? rowReason(row) : hostMessage(row.error) || rowReason(row)))
-            )))
-          )
-        ) : null;
-        return h('div', { className:'sd-overlay2', onMouseDown:event => { if (event.target === event.currentTarget && !busy) onClose() } }, h('div', { className:'sd-dialog sd-import-dialog', role:'dialog', 'aria-modal':'true', 'aria-labelledby':'sd-import-title', 'aria-describedby':'sd-import-desc', tabIndex:-1, ref, onKeyDown:keyDown },
-          h('header', { className:'sd-dialog-head' }, h('div', null, h('span', { id:'sd-import-title' }, t('导入连接')), h('div', { id:'sd-import-desc', style:{fontSize:'11px',fontWeight:400,color:'var(--sd-muted)',marginTop:'2px'} }, t('先预览、再选择；只添加新条目，不覆盖已有连接'))), h('button', { type:'button', className:'sd-iconbtn', onClick:() => { if (!busy) onClose() }, disabled:busy, 'aria-label':t('关闭导入连接') }, actionIcon('close'))),
-          h('div', { className:'sd-dialog-body' },
-            phase === 'pick' ? h('div', { className:'sd-import-pick' },
-              h('p', { style:{margin:'0 0 12px'} }, t('选择从旧客户端或其他工具导出的连接清单。文件只在本机浏览器读取，并发送到本机 ShellDock 接口解析；不会访问文件中的地址。')),
-              h('label', { className:'sd-import-file' }, h('span', { style:{fontWeight:600} }, t('连接数据文件')), h('input', { type:'file', accept:'.csv,.tsv,.txt,.json,text/csv,text/plain,application/json', onChange:chooseFile, disabled:busy, 'data-autofocus':true })),
-              h('div', { className:'sd-import-notes' }, h('p', null, t('支持带表头的 UTF-8 CSV / TSV / TXT，或连接对象数组 / { hosts: [...] } JSON；单个文件最多 2 MiB、2000 条。')), h('p', null, t('必需列：名称、地址、用户名；可选：端口（默认 22）、备注、文件夹、认证方式、私钥文件路径。认识的列名含中英文别名，例如 name/host/port。')), h('p', { style:{fontWeight:600} }, t('安全边界：密码、口令、私钥内容及私钥口令列全部丢弃，不预览、不发送到凭据服务、不写入 SQLite；未知列也忽略。导入不是加密备份，不包含密码、跳板、代理或隧道策略。')), h('p', null, t('现有文件夹按路径、不区分大小写复用；缺失文件夹自动创建。同级同名已有连接保留原样。确认导入时重新检查冲突，变化则拒绝而不部分写入。'))),
-              error ? h('div', { className:'sd-banner error', role:'alert' }, errorText(error)) : null
-            ) : phase === 'preview' && preview ? h('div', null,
-              h('div', { className:'sd-import-summary', role:'status' }, h('strong', null, fileName), h('span', null, (fileSize / 1024).toFixed(1) + ' KiB · ' + String(preview.format || '').toUpperCase()), h('span', null, t('共 ') + preview.counts.total + t(' 条 · 可导入 ') + preview.counts.ready + t(' · 已存在 ') + preview.counts.existing + t(' · 文件内重复 ') + preview.counts.duplicate + t(' · 不可导入 ') + preview.counts.invalid), h('span', null, t('将新建文件夹 ') + preview.counts.newFolders + t(' 个（仅确认后）'))),
-              preview.warnings?.length ? h('ul', { className:'sd-import-warnings' }, preview.warnings.map((text, i) => h('li', { key:i }, hostMessage(text)))) : null,
-              error ? h('div', { className:'sd-banner error', role:'alert', style:{marginBottom:'8px'} }, errorText(error), errorCode === 'IMPORT_SELECTION_STALE' ? h('div', { style:{marginTop:'8px'} }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, onClick:() => showPreview(request) }, t('重新预览此文件'))) : null) : null,
-              previewTable
-            ) : phase === 'done' && result ? h('div', { className:'sd-import-done', role:'status' }, h('h3', { style:{marginTop:0} }, t('已导入 ') + result.importedCount + t(' 条连接')), h('p', null, t('新建文件夹 ') + result.createdFolders.length + t(' 个。密码与私钥未导入；仍需在“编辑连接 → 认证”单独配置凭据。')), h('p', null, t('未导入 ') + result.counts.skipped + t(' 条（已有、文件内重复或无效）。连接与文件夹已写入本地 SQLite，其他窗口会自动刷新。')), h('p', { style:{color:'var(--sd-muted)',fontSize:'11px'} }, result.createdFolders.length ? t('新建：') + result.createdFolders.map(folder => folder.name).join(t('、')) : t('未新建文件夹。'))) : null
-          ),
-          h('footer', { className:'sd-dialog-foot' }, h('span', { style:{marginRight:'auto',fontSize:'11px',color:'var(--sd-muted)'} }, phase === 'preview' ? t('已选择 {0} 条；不导入未勾选行', selected.size) : phase === 'done' ? t('导入完成 · 没有覆盖现有记录') : t('支持 CSV / TSV / TXT / JSON')),
-            phase === 'pick' ? h('button', { type:'button', className:'sd-btn ghost', onClick:onClose, disabled:busy }, busy ? t('读取并分析中…') : t('取消')) : null,
-            phase === 'preview' ? h('button', { type:'button', className:'sd-btn ghost', disabled:busy, onClick:() => { setPhase('pick'); setPreview(null); setError(''); setErrorCode(''); setSelected(new Set()) } }, t('换一个文件')) : null,
-            phase === 'preview' ? h('button', { type:'button', className:'sd-btn ghost', onClick:onClose, disabled:busy }, t('取消')) : null,
-            phase === 'preview' ? h('button', { type:'button', className:'sd-btn primary', disabled:busy || !selected.size, onClick:commit }, busy ? t('正在写入…') : t('导入 ') + selected.size + t(' 条连接')) : null,
-            phase === 'done' ? h('button', { type:'button', className:'sd-btn primary', onClick:onClose, 'data-autofocus':true }, t('完成')) : null
-          )
-        ))
-      }
       const STAGE2_STYLE = `
         .sd-quick { display:flex; flex-direction:column; gap:8px; width:100%; height:100%; min-height:0; color:var(--sd-text,#dbe7ef); }
         .sd-quick-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .sd-quick-head input { flex:1; min-width:160px; }
@@ -17075,6 +17463,7 @@
         .sd-import-summary { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:9px 10px; margin-bottom:8px; border-radius:7px; background:rgba(108,199,255,.08); font-size:12px; }
         .sd-import-warnings { margin:6px 0 10px; padding:8px 8px 8px 26px; font-size:11px; line-height:1.5; color:#e7c783; border:1px solid #625234; border-radius:7px; background:#f0b96512; }
         .sd-import-tablewrap { overflow:auto; max-height:330px; border:1px solid var(--sd-border,#2a4051); border-radius:7px; } .sd-import-table { width:100%; border-collapse:collapse; font-size:12px; } .sd-import-table th { text-align:left; position:sticky; top:0; background:var(--sd-panel,#12212d); z-index:1; white-space:nowrap; } .sd-import-table th,.sd-import-table td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.07); vertical-align:top; } .sd-import-table tr:last-child td { border-bottom:0; } .sd-import-table td:nth-child(6) { overflow-wrap:anywhere; } .sd-import-status { white-space:nowrap; } .sd-import-status.ready { color:#85ddb0; } .sd-import-status.existing,.sd-import-status.duplicate { color:#e7c783; } .sd-import-status.invalid { color:#ef9999; } .sd-import-reason { color:var(--sd-muted,#8fa6b6); font-size:11px; } .sd-import-reason.invalid { color:#ef9999; }
+        .sd-import-inputs { display:flex; flex-wrap:wrap; gap:12px; margin:0 0 12px; } .sd-import-inputs>* { flex:1 1 240px; min-width:0; } .sd-import-table td { overflow-wrap:anywhere; } .sd-import-table tr:is([data-status="skipped"],[data-status="existing"],[data-status="duplicate"]) { color:var(--sd-muted); }
         .sd-import-done { padding:6px 0; line-height:1.65; } .sd-import-done p { margin:8px 0; }
         /* Stage 01 accessibility: token-driven focus rings, light/dark surfaces and clear selected-vs-focused states. */
         .sd-root .sd-tabs { padding:6px 8px 6px; }
@@ -17300,7 +17689,7 @@
             recent.length && !query ? h('button', { type:'button', className:'sd-btn ghost', onClick:onClearRecent, title:t('只清除 lastConnectAt，不删除主机和凭据') }, t('清空最近')) : null));
       }
       const MANAGER_COLUMNS = [['name','名称'],['address','地址'],['port','端口'],['username','用户名'],['note','备注']];
-      function ConnectionManager({ catalog, marks, markHost, onMarkMany, onConnectMany, onMoveMany, busy, includeDeleted, onToggleDeleted, onRefresh, onConnect, onEdit, updateLifecycleMarks, onNewHost, onNewFolder, onRenameFolder, onDeleteFolder, onMove, onImport, onOpenVault, closeAfterConnect, onToggleCloseAfter, onClose }) {
+      function ConnectionManager({ imported, clearImported, catalog, marks, markHost, onMarkMany, onConnectMany, onMoveMany, busy, includeDeleted, onToggleDeleted, onRefresh, onConnect, onEdit, updateLifecycleMarks, onNewHost, onNewFolder, onRenameFolder, onDeleteFolder, onMove, onImport, onOpenVault, closeAfterConnect, onToggleCloseAfter, onClose }) {
         const [query, setQuery] = useState(''); const [expanded, setExpanded] = useState({}); const [scope, setScope] = useState(''); const [sort, setSort] = useState(null); const [selected, setSelected] = useState(null); const [menu, setMenu] = useState(null); const [widths, setWidths] = useState(null); const rowRefs = useRef({}); const menuRef = useRef(null); const dialogRef = useRef(null); const openerRef = useRef(null);
         const activeFolders = catalog.folders.filter(f => !f.deletedAt); const activeHosts = catalog.hosts.filter(x => !x.deletedAt); const byParent = new Map(); for (const f of activeFolders) { const p = f.parentId || ''; if (!byParent.has(p)) byParent.set(p, []); byParent.get(p).push(f); } for (const list of byParent.values()) list.sort((a,b) => a.sortOrder - b.sortOrder || String(a.createdAt).localeCompare(String(b.createdAt)));
         const [filter, setFilter] = useState(Directory.emptyFilter);
@@ -17350,6 +17739,10 @@
         useEffect(() => { if (selected && !selectedRow) setSelected(null); }, [rows.length, query, scope, filter, marks, catalog]); useEffect(() => { if (!menu) return; const focusTimer = setTimeout(() => menuRef.current?.querySelector('button:not(:disabled)')?.focus?.({ preventScroll:true }), 0); const away = event => { if (!menuRef.current?.contains(event.target)) setMenu(null); }; const closeOnScroll = event => { if (event.target !== menuRef.current) setMenu(null); }; document.addEventListener('pointerdown', away, true); window.addEventListener('resize', closeOnScroll); /* A row focused just before Shift+F10 can finish scrolling a frame later; that stale scroll must not dismiss its new menu. Start honoring user scrolls after the opening frame settles. */ const scrollGuard = setTimeout(() => window.addEventListener('scroll', closeOnScroll, true), 60); return () => { clearTimeout(focusTimer); clearTimeout(scrollGuard); document.removeEventListener('pointerdown', away, true); window.removeEventListener('scroll', closeOnScroll, true); window.removeEventListener('resize', closeOnScroll); }; }, [menu]);
         useEffect(() => { const origin = document.activeElement; if (origin && origin !== document.body && !origin.closest?.('[role="dialog"]')) openerRef.current = origin; const first = dialogRef.current?.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]:not(:disabled)'); (first || dialogRef.current)?.focus?.({ preventScroll:true }); return () => { const target = openerRef.current; if (!target || !target.isConnected) return; setTimeout(() => { if (target.isConnected && !document.querySelector('[role="dialog"]')) target.focus?.({ preventScroll:true }); }, 0); }; }, []);
         const focusRow = row => { if (!row) return; setSelected({ kind:row.kind, id:row.node.id }); setTimeout(() => rowRefs.current[row.kind + ':' + row.node.id]?.focus?.(), 0); };
+        useEffect(() => {
+          if (!imported || !activeHosts.some(host => host.id === imported.id)) return;
+          batch.clear(); reveal(imported.folderId); focusRow({ kind:'host', node:imported }); clearImported(null);
+        }, [imported, catalog]);
         const finishAction = async result => {
           const { action, host } = request;
           if (action === 'clone' || action === 'purge') updateLifecycleMarks(action, result);
@@ -17905,6 +18298,7 @@
         const [renameRequest, setRenameRequest] = useState(null);
         const [blankMenu, setBlankMenu] = useState(null);
         const [managerOpen, setManagerOpen] = useState(false); const managerClose = useRef(false);
+        const [imported, setImported] = useState(null); const pendingImport = useRef(null);
         const [nameDialog, setNameDialog] = useState(null); const [moveDialog, setMoveDialog] = useState(null); const [includeDeleted, setIncludeDeleted] = useState(false); const [capabilityNotice, setCapabilityNotice] = useState(null); const [importOpen, setImportOpen] = useState(false); const openImportNotice = () => setImportOpen(true); const openVaultNotice = () => setCapabilityNotice({ get title() { return t('托管密钥库尚未接入'); }, get message() { return t('当前可在连接编辑器的“认证”分区直接指定本机私钥文件。当前版本不包含独立的托管密钥库，不会复制私钥或创建密钥条目。'); } });
         const [closeAfter, setCloseAfter] = useState(() => { try { return window.localStorage.getItem(MANAGER_CLOSE_KEY) === '1'; } catch { return false; } });
         const [confirmRequest, setConfirmRequest] = useState(null);
@@ -18498,10 +18892,12 @@
           login ? h(LoginPrompt, { marks, request: login, credentialsAvailable: Boolean(catalog.credentials?.available), onCancel: cancelLogin, onSubmit: submitLogin }) : null,
           hostKey ? h(HostKeyDialog, { marks, request: hostKey, onCancel: cancelHostKey, onTrust: trustPending }) : null,
           connectionsBatch.overlay,
-          managerOpen ? h("div", { key:"manager-host", style:{ display:(connectionsBatch.busy || editor || login || hostKey || nameDialog || moveDialog || confirmRequest || capabilityNotice || importOpen) ? "none" : "contents" } }, h(ConnectionManager, { catalog, marks, markHost, onMoveMany, onMarkMany, onConnectMany:connectionsBatch.start, busy:connectionsBatch.busy, includeDeleted, onToggleDeleted: setIncludeDeleted, onRefresh: reloadCatalog, onConnect: connectFromManager, onEdit: host => openEditor(host), updateLifecycleMarks, onNewHost: folderId => openEditor(null, { folderId }), onNewFolder: parentId => openNameDialog("create", parentId), onRenameFolder: folder => openNameDialog("rename", folder.parentId, folder), onDeleteFolder: requestDeleteFolder, onMove: (kind, node) => setMoveDialog({ kind, node }), onImport:openImportNotice, onOpenVault:openVaultNotice, closeAfterConnect: closeAfter, onToggleCloseAfter: toggleCloseAfter, onClose: () => setManagerOpen(false) })) : null,
+          managerOpen ? h("div", { key:"manager-host", style:{ display:(connectionsBatch.busy || editor || login || hostKey || nameDialog || moveDialog || confirmRequest || capabilityNotice || importOpen) ? "none" : "contents" } }, h(ConnectionManager, { imported, clearImported:setImported, catalog, marks, markHost, onMoveMany, onMarkMany, onConnectMany:connectionsBatch.start, busy:connectionsBatch.busy, includeDeleted, onToggleDeleted: setIncludeDeleted, onRefresh: reloadCatalog, onConnect: connectFromManager, onEdit: host => openEditor(host), updateLifecycleMarks, onNewHost: folderId => openEditor(null, { folderId }), onNewFolder: parentId => openNameDialog("create", parentId), onRenameFolder: folder => openNameDialog("rename", folder.parentId, folder), onDeleteFolder: requestDeleteFolder, onMove: (kind, node) => setMoveDialog({ kind, node }), onImport:openImportNotice, onOpenVault:openVaultNotice, closeAfterConnect: closeAfter, onToggleCloseAfter: toggleCloseAfter, onClose: () => setManagerOpen(false) })) : null,
           nameDialog ? h(NameDialog, { request:nameDialog, onCancel:() => setNameDialog(null), onConfirm:saveFolderName }) : null,
           moveDialog ? h(MoveDialog, { request:moveDialog, folders:catalog.folders, onCancel:() => setMoveDialog(null), onConfirm:onMoveConfirm }) : null,
-          importOpen ? h(ImportDialog, { onClose:() => setImportOpen(false), onImported: () => { void reloadCatalog(); } }) : null,
+          importOpen ? h(window.__ShellDockExt.ImportDialog, { R:React, api, actionIcon, errorText,
+            onClose:() => { setImportOpen(false); if (managerOpen) setImported(pendingImport.current); pendingImport.current = null; },
+            onImported:result => { pendingImport.current = result.imported[0]; void reloadCatalog(); } }) : null,
           capabilityNotice ? h(CapabilityNotice, { notice:capabilityNotice, onClose:() => setCapabilityNotice(null) }) : null);
       }
 

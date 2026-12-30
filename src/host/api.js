@@ -4,7 +4,6 @@ import { createConnectionService } from './connections.js'
 import { listTerminalThemes } from './terminal-themes.js'
 import { createHistoryService } from './history.js'
 import { listLocalFiles, listLocalPrograms, programLocations } from './local-files.js'
-import { MAX_IMPORT_BYTES } from './connection-import.js'
 import { createCompletionService } from './completion.js'
 import { execRemote, handleRemoteApi } from './api-remote.js'
 import { handleStorageApi } from './api-storage.js'
@@ -13,8 +12,8 @@ import { createManagedWorkspace } from './managed-workspace.js'
 const PREFIX = '/shelldock/api'
 const MAX_JSON = 256 * 1024
 const MAX_ARCHIVE = 16 * 1024 * 1024
-// A JSON envelope may expand control characters and quotes beyond the file's UTF-8 byte limit.
-const MAX_IMPORT_BODY = 16 * 1024 * 1024
+// Base64 expands the 10 MiB source budget. Allow bounded room for relative paths and selection.
+const MAX_IMPORT_BODY = 24 * 1024 * 1024
 const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
 function send(res, status, payload) { if (res.destroyed || res.writableEnded) return; const body = JSON.stringify(payload); res.writeHead(status, { ...headers, 'Content-Length': Buffer.byteLength(body) }); res.end(body) }
 function readJson(req, maxBytes) {

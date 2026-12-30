@@ -369,76 +369,6 @@
           h("footer", { className: "sd-modal-foot" }, h("span", { style: { fontSize: "11px", color: "var(--sd-muted)" } }, t("能力说明 · 未读取、导入或保存数据")), h("div", { className: "sd-modal-actions" }, h("button", { className: "sd-btn primary", onClick: onClose }, t("知道了"))))));
       }
 
-      function ImportDialog({ onClose, onImported }) {
-        const [phase, setPhase] = useState('pick'); const [request, setRequest] = useState(null); const [preview, setPreview] = useState(null); const [selected, setSelected] = useState(() => new Set());
-        const [fileName, setFileName] = useState(''); const [fileSize, setFileSize] = useState(0); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [errorCode, setErrorCode] = useState(''); const [result, setResult] = useState(null);
-        const ref = useRef(null); const alive = useRef(true); const MAX = 2 * 1024 * 1024; const labels = { ready:t('可导入'), existing:t('已存在'), duplicate:t('文件内重复'), invalid:t('不可导入') };
-        useEffect(() => { alive.current = true; const prior = document.activeElement; return () => { alive.current = false; try { prior?.focus?.(); } catch {} }; }, []);
-        useEffect(() => { const timer = setTimeout(() => { const target = ref.current?.querySelector('[data-autofocus]') || ref.current?.querySelector('input:not(:disabled), button.primary'); target?.focus?.(); }, 0); return () => clearTimeout(timer); }, [phase]);
-        async function showPreview(nextRequest) {
-          setBusy(true); setError(''); setErrorCode('');
-          try { const data = await api('/imports/preview', { method:'POST', body:nextRequest }); if (!alive.current) return; setRequest(nextRequest); setPreview(data); setSelected(new Set(data.rows.filter(row => row.status === 'ready').map(row => row.index))); setPhase('preview'); }
-          catch (failure) { if (alive.current) { setError(failure.message ? failure : '无法读取该文件'); setErrorCode(failure.code || '') } }
-          finally { if (alive.current) setBusy(false) }
-        }
-        async function chooseFile(event) {
-          const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
-          if (!/\.(csv|tsv|txt|json)$/i.test(file.name || '')) { setError('仅支持 CSV、TSV、TXT 或 JSON 文件；其他格式未读取。'); setErrorCode(''); return }
-          if (file.size > MAX) { setError('文件超过 2 MiB 上限；未读取，也未导入。'); setErrorCode(''); return }
-          let text; try { text = await file.text() } catch { setError('浏览器无法读取此文件；未导入。'); return }
-          setFileName(file.name); setFileSize(file.size); await showPreview({ filename:file.name, text });
-        }
-        function toggle(index) { if (busy) return; setSelected(current => { const next = new Set(current); if (next.has(index)) next.delete(index); else next.add(index); return next }) }
-        const readyRows = preview ? preview.rows.filter(row => row.status === 'ready') : []; const allSelected = readyRows.length > 0 && readyRows.every(row => selected.has(row.index));
-        async function commit() {
-          if (!request || !preview || !selected.size || busy) return; setBusy(true); setError(''); setErrorCode('');
-          try { const data = await api('/imports/commit', { method:'POST', body:{ ...request, selected:[...selected].sort((a, b) => a - b) } }); if (!alive.current) return; setResult(data.result); setPhase('done'); onImported?.(data.result); }
-          catch (failure) { if (alive.current) { setError(failure.message ? failure : '导入失败，未写入任何新连接'); setErrorCode(failure.code || '') } }
-          finally { if (alive.current) setBusy(false) }
-        }
-        function keyDown(event) { if (event.key === 'Escape' && !busy) { event.preventDefault(); event.stopPropagation(); onClose() } else if (event.key === 'Tab') { const nodes = [...(ref.current?.querySelectorAll('button:not(:disabled), input:not(:disabled)') || [])]; if (!nodes.length) return; const first = nodes[0], last = nodes[nodes.length - 1]; if (event.shiftKey && (document.activeElement === first || !ref.current?.contains(document.activeElement))) { event.preventDefault(); last.focus() } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() } } }
-        const rowReason = row => hostMessage(row.error) || (row.authType === 'privateKey' ? t('私钥文件：') + (row.privateKeyPath || t('未指定')) : t('密码认证')) + (row.newFolderNames?.length ? t(' · 将新建文件夹：') + row.newFolderNames.join(' / ') : '');
-        const previewTable = preview ? h('div', { className:'sd-import-tablewrap' },
-          h('table', { className:'sd-import-table', 'aria-label':t('导入预览列表') },
-            h('thead', null, h('tr', { key:'head' },
-              h('th', { key:'all', scope:'col' }, h('input', { type:'checkbox', 'aria-label':t('选择全部可导入连接'), checked:allSelected, disabled:!readyRows.length || busy, onChange:() => setSelected(allSelected ? new Set() : new Set(readyRows.map(row => row.index))) })),
-              h('th', { key:'line', scope:'col' }, t('行')), h('th', { key:'status', scope:'col' }, t('状态')), h('th', { key:'name', scope:'col' }, t('名称')), h('th', { key:'address', scope:'col' }, t('地址:端口')), h('th', { key:'username', scope:'col' }, t('用户名')), h('th', { key:'folder', scope:'col' }, t('文件夹 / 说明'))
-            )),
-            h('tbody', null, preview.rows.map(row => h('tr', { key:row.index, 'data-status':row.status },
-              h('td', { key:'choose' }, row.status === 'ready' ? h('input', { type:'checkbox', 'aria-label':t('选择第 ') + row.line + t(' 行 ') + (row.name || ''), checked:selected.has(row.index), disabled:busy, onChange:() => toggle(row.index) }) : h('span', { 'aria-hidden':true, style:{opacity:.4} }, '—')),
-              h('td', { key:'line' }, row.line ?? row.index + 1),
-              h('td', { key:'status' }, h('span', { className:'sd-import-status ' + row.status }, labels[row.status] || row.status)),
-              h('td', { key:'name' }, row.name || '—'),
-              h('td', { key:'address', style:{fontFamily:'ui-monospace,Consolas,monospace',overflowWrap:'anywhere'} }, row.address ? row.address + ':' + row.port : '—'),
-              h('td', { key:'username' }, row.username || '—'),
-              h('td', { key:'folder' }, row.folderPath ? h('div', { key:'path' }, row.folderPath) : null, h('div', { key:'why', className:row.error ? 'sd-import-reason invalid' : 'sd-import-reason' }, row.status === 'ready' ? rowReason(row) : hostMessage(row.error) || rowReason(row)))
-            )))
-          )
-        ) : null;
-        return h('div', { className:'sd-overlay2', onMouseDown:event => { if (event.target === event.currentTarget && !busy) onClose() } }, h('div', { className:'sd-dialog sd-import-dialog', role:'dialog', 'aria-modal':'true', 'aria-labelledby':'sd-import-title', 'aria-describedby':'sd-import-desc', tabIndex:-1, ref, onKeyDown:keyDown },
-          h('header', { className:'sd-dialog-head' }, h('div', null, h('span', { id:'sd-import-title' }, t('导入连接')), h('div', { id:'sd-import-desc', style:{fontSize:'11px',fontWeight:400,color:'var(--sd-muted)',marginTop:'2px'} }, t('先预览、再选择；只添加新条目，不覆盖已有连接'))), h('button', { type:'button', className:'sd-iconbtn', onClick:() => { if (!busy) onClose() }, disabled:busy, 'aria-label':t('关闭导入连接') }, actionIcon('close'))),
-          h('div', { className:'sd-dialog-body' },
-            phase === 'pick' ? h('div', { className:'sd-import-pick' },
-              h('p', { style:{margin:'0 0 12px'} }, t('选择从旧客户端或其他工具导出的连接清单。文件只在本机浏览器读取，并发送到本机 ShellDock 接口解析；不会访问文件中的地址。')),
-              h('label', { className:'sd-import-file' }, h('span', { style:{fontWeight:600} }, t('连接数据文件')), h('input', { type:'file', accept:'.csv,.tsv,.txt,.json,text/csv,text/plain,application/json', onChange:chooseFile, disabled:busy, 'data-autofocus':true })),
-              h('div', { className:'sd-import-notes' }, h('p', null, t('支持带表头的 UTF-8 CSV / TSV / TXT，或连接对象数组 / { hosts: [...] } JSON；单个文件最多 2 MiB、2000 条。')), h('p', null, t('必需列：名称、地址、用户名；可选：端口（默认 22）、备注、文件夹、认证方式、私钥文件路径。认识的列名含中英文别名，例如 name/host/port。')), h('p', { style:{fontWeight:600} }, t('安全边界：密码、口令、私钥内容及私钥口令列全部丢弃，不预览、不发送到凭据服务、不写入 SQLite；未知列也忽略。导入不是加密备份，不包含密码、跳板、代理或隧道策略。')), h('p', null, t('现有文件夹按路径、不区分大小写复用；缺失文件夹自动创建。同级同名已有连接保留原样。确认导入时重新检查冲突，变化则拒绝而不部分写入。'))),
-              error ? h('div', { className:'sd-banner error', role:'alert' }, errorText(error)) : null
-            ) : phase === 'preview' && preview ? h('div', null,
-              h('div', { className:'sd-import-summary', role:'status' }, h('strong', null, fileName), h('span', null, (fileSize / 1024).toFixed(1) + ' KiB · ' + String(preview.format || '').toUpperCase()), h('span', null, t('共 ') + preview.counts.total + t(' 条 · 可导入 ') + preview.counts.ready + t(' · 已存在 ') + preview.counts.existing + t(' · 文件内重复 ') + preview.counts.duplicate + t(' · 不可导入 ') + preview.counts.invalid), h('span', null, t('将新建文件夹 ') + preview.counts.newFolders + t(' 个（仅确认后）'))),
-              preview.warnings?.length ? h('ul', { className:'sd-import-warnings' }, preview.warnings.map((text, i) => h('li', { key:i }, hostMessage(text)))) : null,
-              error ? h('div', { className:'sd-banner error', role:'alert', style:{marginBottom:'8px'} }, errorText(error), errorCode === 'IMPORT_SELECTION_STALE' ? h('div', { style:{marginTop:'8px'} }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, onClick:() => showPreview(request) }, t('重新预览此文件'))) : null) : null,
-              previewTable
-            ) : phase === 'done' && result ? h('div', { className:'sd-import-done', role:'status' }, h('h3', { style:{marginTop:0} }, t('已导入 ') + result.importedCount + t(' 条连接')), h('p', null, t('新建文件夹 ') + result.createdFolders.length + t(' 个。密码与私钥未导入；仍需在“编辑连接 → 认证”单独配置凭据。')), h('p', null, t('未导入 ') + result.counts.skipped + t(' 条（已有、文件内重复或无效）。连接与文件夹已写入本地 SQLite，其他窗口会自动刷新。')), h('p', { style:{color:'var(--sd-muted)',fontSize:'11px'} }, result.createdFolders.length ? t('新建：') + result.createdFolders.map(folder => folder.name).join(t('、')) : t('未新建文件夹。'))) : null
-          ),
-          h('footer', { className:'sd-dialog-foot' }, h('span', { style:{marginRight:'auto',fontSize:'11px',color:'var(--sd-muted)'} }, phase === 'preview' ? t('已选择 {0} 条；不导入未勾选行', selected.size) : phase === 'done' ? t('导入完成 · 没有覆盖现有记录') : t('支持 CSV / TSV / TXT / JSON')),
-            phase === 'pick' ? h('button', { type:'button', className:'sd-btn ghost', onClick:onClose, disabled:busy }, busy ? t('读取并分析中…') : t('取消')) : null,
-            phase === 'preview' ? h('button', { type:'button', className:'sd-btn ghost', disabled:busy, onClick:() => { setPhase('pick'); setPreview(null); setError(''); setErrorCode(''); setSelected(new Set()) } }, t('换一个文件')) : null,
-            phase === 'preview' ? h('button', { type:'button', className:'sd-btn ghost', onClick:onClose, disabled:busy }, t('取消')) : null,
-            phase === 'preview' ? h('button', { type:'button', className:'sd-btn primary', disabled:busy || !selected.size, onClick:commit }, busy ? t('正在写入…') : t('导入 ') + selected.size + t(' 条连接')) : null,
-            phase === 'done' ? h('button', { type:'button', className:'sd-btn primary', onClick:onClose, 'data-autofocus':true }, t('完成')) : null
-          )
-        ))
-      }
       const STAGE2_STYLE = `
         .sd-quick { display:flex; flex-direction:column; gap:8px; width:100%; height:100%; min-height:0; color:var(--sd-text,#dbe7ef); }
         .sd-quick-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; } .sd-quick-head input { flex:1; min-width:160px; }
@@ -460,6 +390,7 @@
         .sd-import-summary { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:9px 10px; margin-bottom:8px; border-radius:7px; background:rgba(108,199,255,.08); font-size:12px; }
         .sd-import-warnings { margin:6px 0 10px; padding:8px 8px 8px 26px; font-size:11px; line-height:1.5; color:#e7c783; border:1px solid #625234; border-radius:7px; background:#f0b96512; }
         .sd-import-tablewrap { overflow:auto; max-height:330px; border:1px solid var(--sd-border,#2a4051); border-radius:7px; } .sd-import-table { width:100%; border-collapse:collapse; font-size:12px; } .sd-import-table th { text-align:left; position:sticky; top:0; background:var(--sd-panel,#12212d); z-index:1; white-space:nowrap; } .sd-import-table th,.sd-import-table td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.07); vertical-align:top; } .sd-import-table tr:last-child td { border-bottom:0; } .sd-import-table td:nth-child(6) { overflow-wrap:anywhere; } .sd-import-status { white-space:nowrap; } .sd-import-status.ready { color:#85ddb0; } .sd-import-status.existing,.sd-import-status.duplicate { color:#e7c783; } .sd-import-status.invalid { color:#ef9999; } .sd-import-reason { color:var(--sd-muted,#8fa6b6); font-size:11px; } .sd-import-reason.invalid { color:#ef9999; }
+        .sd-import-inputs { display:flex; flex-wrap:wrap; gap:12px; margin:0 0 12px; } .sd-import-inputs>* { flex:1 1 240px; min-width:0; } .sd-import-table td { overflow-wrap:anywhere; } .sd-import-table tr:is([data-status="skipped"],[data-status="existing"],[data-status="duplicate"]) { color:var(--sd-muted); }
         .sd-import-done { padding:6px 0; line-height:1.65; } .sd-import-done p { margin:8px 0; }
         /* Stage 01 accessibility: token-driven focus rings, light/dark surfaces and clear selected-vs-focused states. */
         .sd-root .sd-tabs { padding:6px 8px 6px; }
@@ -685,7 +616,7 @@
             recent.length && !query ? h('button', { type:'button', className:'sd-btn ghost', onClick:onClearRecent, title:t('只清除 lastConnectAt，不删除主机和凭据') }, t('清空最近')) : null));
       }
       const MANAGER_COLUMNS = [['name','名称'],['address','地址'],['port','端口'],['username','用户名'],['note','备注']];
-      function ConnectionManager({ catalog, marks, markHost, onMarkMany, onConnectMany, onMoveMany, busy, includeDeleted, onToggleDeleted, onRefresh, onConnect, onEdit, updateLifecycleMarks, onNewHost, onNewFolder, onRenameFolder, onDeleteFolder, onMove, onImport, onOpenVault, closeAfterConnect, onToggleCloseAfter, onClose }) {
+      function ConnectionManager({ imported, clearImported, catalog, marks, markHost, onMarkMany, onConnectMany, onMoveMany, busy, includeDeleted, onToggleDeleted, onRefresh, onConnect, onEdit, updateLifecycleMarks, onNewHost, onNewFolder, onRenameFolder, onDeleteFolder, onMove, onImport, onOpenVault, closeAfterConnect, onToggleCloseAfter, onClose }) {
         const [query, setQuery] = useState(''); const [expanded, setExpanded] = useState({}); const [scope, setScope] = useState(''); const [sort, setSort] = useState(null); const [selected, setSelected] = useState(null); const [menu, setMenu] = useState(null); const [widths, setWidths] = useState(null); const rowRefs = useRef({}); const menuRef = useRef(null); const dialogRef = useRef(null); const openerRef = useRef(null);
         const activeFolders = catalog.folders.filter(f => !f.deletedAt); const activeHosts = catalog.hosts.filter(x => !x.deletedAt); const byParent = new Map(); for (const f of activeFolders) { const p = f.parentId || ''; if (!byParent.has(p)) byParent.set(p, []); byParent.get(p).push(f); } for (const list of byParent.values()) list.sort((a,b) => a.sortOrder - b.sortOrder || String(a.createdAt).localeCompare(String(b.createdAt)));
         const [filter, setFilter] = useState(Directory.emptyFilter);
@@ -735,6 +666,10 @@
         useEffect(() => { if (selected && !selectedRow) setSelected(null); }, [rows.length, query, scope, filter, marks, catalog]); useEffect(() => { if (!menu) return; const focusTimer = setTimeout(() => menuRef.current?.querySelector('button:not(:disabled)')?.focus?.({ preventScroll:true }), 0); const away = event => { if (!menuRef.current?.contains(event.target)) setMenu(null); }; const closeOnScroll = event => { if (event.target !== menuRef.current) setMenu(null); }; document.addEventListener('pointerdown', away, true); window.addEventListener('resize', closeOnScroll); /* A row focused just before Shift+F10 can finish scrolling a frame later; that stale scroll must not dismiss its new menu. Start honoring user scrolls after the opening frame settles. */ const scrollGuard = setTimeout(() => window.addEventListener('scroll', closeOnScroll, true), 60); return () => { clearTimeout(focusTimer); clearTimeout(scrollGuard); document.removeEventListener('pointerdown', away, true); window.removeEventListener('scroll', closeOnScroll, true); window.removeEventListener('resize', closeOnScroll); }; }, [menu]);
         useEffect(() => { const origin = document.activeElement; if (origin && origin !== document.body && !origin.closest?.('[role="dialog"]')) openerRef.current = origin; const first = dialogRef.current?.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]:not(:disabled)'); (first || dialogRef.current)?.focus?.({ preventScroll:true }); return () => { const target = openerRef.current; if (!target || !target.isConnected) return; setTimeout(() => { if (target.isConnected && !document.querySelector('[role="dialog"]')) target.focus?.({ preventScroll:true }); }, 0); }; }, []);
         const focusRow = row => { if (!row) return; setSelected({ kind:row.kind, id:row.node.id }); setTimeout(() => rowRefs.current[row.kind + ':' + row.node.id]?.focus?.(), 0); };
+        useEffect(() => {
+          if (!imported || !activeHosts.some(host => host.id === imported.id)) return;
+          batch.clear(); reveal(imported.folderId); focusRow({ kind:'host', node:imported }); clearImported(null);
+        }, [imported, catalog]);
         const finishAction = async result => {
           const { action, host } = request;
           if (action === 'clone' || action === 'purge') updateLifecycleMarks(action, result);
@@ -1290,6 +1225,7 @@
         const [renameRequest, setRenameRequest] = useState(null);
         const [blankMenu, setBlankMenu] = useState(null);
         const [managerOpen, setManagerOpen] = useState(false); const managerClose = useRef(false);
+        const [imported, setImported] = useState(null); const pendingImport = useRef(null);
         const [nameDialog, setNameDialog] = useState(null); const [moveDialog, setMoveDialog] = useState(null); const [includeDeleted, setIncludeDeleted] = useState(false); const [capabilityNotice, setCapabilityNotice] = useState(null); const [importOpen, setImportOpen] = useState(false); const openImportNotice = () => setImportOpen(true); const openVaultNotice = () => setCapabilityNotice({ get title() { return t('托管密钥库尚未接入'); }, get message() { return t('当前可在连接编辑器的“认证”分区直接指定本机私钥文件。当前版本不包含独立的托管密钥库，不会复制私钥或创建密钥条目。'); } });
         const [closeAfter, setCloseAfter] = useState(() => { try { return window.localStorage.getItem(MANAGER_CLOSE_KEY) === '1'; } catch { return false; } });
         const [confirmRequest, setConfirmRequest] = useState(null);
@@ -1883,10 +1819,12 @@
           login ? h(LoginPrompt, { marks, request: login, credentialsAvailable: Boolean(catalog.credentials?.available), onCancel: cancelLogin, onSubmit: submitLogin }) : null,
           hostKey ? h(HostKeyDialog, { marks, request: hostKey, onCancel: cancelHostKey, onTrust: trustPending }) : null,
           connectionsBatch.overlay,
-          managerOpen ? h("div", { key:"manager-host", style:{ display:(connectionsBatch.busy || editor || login || hostKey || nameDialog || moveDialog || confirmRequest || capabilityNotice || importOpen) ? "none" : "contents" } }, h(ConnectionManager, { catalog, marks, markHost, onMoveMany, onMarkMany, onConnectMany:connectionsBatch.start, busy:connectionsBatch.busy, includeDeleted, onToggleDeleted: setIncludeDeleted, onRefresh: reloadCatalog, onConnect: connectFromManager, onEdit: host => openEditor(host), updateLifecycleMarks, onNewHost: folderId => openEditor(null, { folderId }), onNewFolder: parentId => openNameDialog("create", parentId), onRenameFolder: folder => openNameDialog("rename", folder.parentId, folder), onDeleteFolder: requestDeleteFolder, onMove: (kind, node) => setMoveDialog({ kind, node }), onImport:openImportNotice, onOpenVault:openVaultNotice, closeAfterConnect: closeAfter, onToggleCloseAfter: toggleCloseAfter, onClose: () => setManagerOpen(false) })) : null,
+          managerOpen ? h("div", { key:"manager-host", style:{ display:(connectionsBatch.busy || editor || login || hostKey || nameDialog || moveDialog || confirmRequest || capabilityNotice || importOpen) ? "none" : "contents" } }, h(ConnectionManager, { imported, clearImported:setImported, catalog, marks, markHost, onMoveMany, onMarkMany, onConnectMany:connectionsBatch.start, busy:connectionsBatch.busy, includeDeleted, onToggleDeleted: setIncludeDeleted, onRefresh: reloadCatalog, onConnect: connectFromManager, onEdit: host => openEditor(host), updateLifecycleMarks, onNewHost: folderId => openEditor(null, { folderId }), onNewFolder: parentId => openNameDialog("create", parentId), onRenameFolder: folder => openNameDialog("rename", folder.parentId, folder), onDeleteFolder: requestDeleteFolder, onMove: (kind, node) => setMoveDialog({ kind, node }), onImport:openImportNotice, onOpenVault:openVaultNotice, closeAfterConnect: closeAfter, onToggleCloseAfter: toggleCloseAfter, onClose: () => setManagerOpen(false) })) : null,
           nameDialog ? h(NameDialog, { request:nameDialog, onCancel:() => setNameDialog(null), onConfirm:saveFolderName }) : null,
           moveDialog ? h(MoveDialog, { request:moveDialog, folders:catalog.folders, onCancel:() => setMoveDialog(null), onConfirm:onMoveConfirm }) : null,
-          importOpen ? h(ImportDialog, { onClose:() => setImportOpen(false), onImported: () => { void reloadCatalog(); } }) : null,
+          importOpen ? h(window.__ShellDockExt.ImportDialog, { R:React, api, actionIcon, errorText,
+            onClose:() => { setImportOpen(false); if (managerOpen) setImported(pendingImport.current); pendingImport.current = null; },
+            onImported:result => { pendingImport.current = result.imported[0]; void reloadCatalog(); } }) : null,
           capabilityNotice ? h(CapabilityNotice, { notice:capabilityNotice, onClose:() => setCapabilityNotice(null) }) : null);
       }
 

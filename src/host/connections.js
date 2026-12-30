@@ -9,7 +9,7 @@ import { createAgentService, validateAgentAddress } from './ssh-agent.js'
 import { createRecycleService } from './recycle.js'
 import { createCloneService } from './clone-host.js'
 import { readHostOptions, validateHostOptions, serializeHostOptions, resolveTerminalOptions, HostOptionsError } from './host-options.js'
-import { parseImportText, parseFolderPath, readAuthType, ImportError, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS } from './connection-import.js'
+import { createImportService } from './import-plan.js'
 import { openProxyTunnel, ProxyTunnelError } from './proxy.js'
 import { createKeepalive } from './keepalive.js'
 import { parseQuickTarget } from '../shared/quick-connect.js'
@@ -64,7 +64,7 @@ function parseKeyBlob(raw) {
 }
 const hostSelect = `SELECT rowid AS sequence,id,name,name_key AS nameKey,address,port,username,note,folder_id AS folderId,sort_order AS sortOrder,auth_type AS authType,private_key_path AS privateKeyPath,options_json AS optionsJson,last_connect_at AS lastConnectAt,revision,created_at AS createdAt,updated_at AS updatedAt,deleted_at AS deletedAt FROM hosts`
 const folderSelect = `SELECT rowid AS sequence,id,name,name_key AS nameKey,parent_id AS parentId,sort_order AS sortOrder,revision,created_at AS createdAt,updated_at AS updatedAt,deleted_at AS deletedAt FROM folders`
-const hostPublic = row => ({ id: row.id, name: row.name, address: row.address, port: row.port, username: row.username, note: row.note, folderId: row.folderId, sortOrder: row.sortOrder, authType: authKind({ auth_type:row.authType, private_key_path:row.privateKeyPath }), privateKeyPath: row.privateKeyPath, options: readHostOptions(row.optionsJson), lastConnectAt: row.lastConnectAt, revision: row.revision, createdAt: row.createdAt, updatedAt: row.updatedAt, deletedAt: row.deletedAt, sequence: row.sequence })
+const hostPublic = row => ({ id: row.id, name: row.name, address: row.address, port: row.port, username: row.username, note: row.note, folderId: row.folderId, sortOrder: row.sortOrder, authType: authKind({ auth_type:row.authType, private_key_path:row.privateKeyPath }), privateKeyPath: row.privateKeyPath, ...(row.authType === 'privateKey' && row.privateKeyPath === '' ? {needsKey:true} : {}), options: readHostOptions(row.optionsJson), lastConnectAt: row.lastConnectAt, revision: row.revision, createdAt: row.createdAt, updatedAt: row.updatedAt, deletedAt: row.deletedAt, sequence: row.sequence })
 const folderPublic = row => ({ id: row.id, name: row.name, parentId: row.parentId, sortOrder: row.sortOrder, revision: row.revision, createdAt: row.createdAt, updatedAt: row.updatedAt, deletedAt: row.deletedAt, sequence: row.sequence })
 
 export function createConnectionService({ store, getCredentials = null, vault = null, clock = () => new Date(), random = () => crypto.randomUUID(), platform = process.platform, agentService = createAgentService({ platform }), readFile = fs.readFileSync, sshClientFactory = config => new Client(), readyTimeout = 15000, proxyTunnel = openProxyTunnel, keepaliveFactory = createKeepalive } = {}) {
@@ -118,7 +118,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       try { store._tx(() => db.prepare('DELETE FROM meta WHERE key=? AND value=?').run(key, leaseValue), 'credential-lease-release') } catch {}
     }
   }
-  function validateHost(raw) {
+  function validateHost(raw, { pendingKey = false } = {}) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('INVALID_HOST', '主机资料必须是对象')
     const name = text(raw.name, '名称', { required: true, max: 120 })
     const address = text(raw.address, '地址', { required: true, max: 255 })
@@ -128,7 +128,8 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     const note = text(raw.note ?? '', '备注', { max: 4000, multiline: true })
     const port = portValue(raw.port)
     const authType = authValue(raw.authType)
-    const privateKeyPath = authType === 'privateKey' ? text(raw.privateKeyPath ?? '', '私钥文件路径', { required: true, max: 2048 }) : null
+    // A pending imported file uses an empty string. NULL is reserved for the Agent provider.
+    const privateKeyPath = authType === 'privateKey' ? text(raw.privateKeyPath ?? '', '私钥文件路径', { required: !pendingKey, max: 2048 }) : null
     const credential = credentialValue(raw.credential)
     let options
     try { options = validateHostOptions(raw.options) }
@@ -411,6 +412,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       const host = activeHost(id); if (!host) fail('HOST_NOT_FOUND', '主机不存在或已删除', 404);
       assertRevision(host, raw.baseRevision, '主机');
       if (authKind(host) !== 'privateKey') fail('INVALID_AUTH_TYPE', '只有私钥认证的连接可以保存私钥口令');
+      if (!host.private_key_path) fail('PRIVATE_KEY_REQUIRED', '导入的连接尚未指定私钥，请在 SSH 认证中选择本机私钥文件', 422)
       if (typeof raw.passphrase !== 'string' || !raw.passphrase.length || raw.passphrase.length > 8192) fail('INVALID_CREDENTIAL', '私钥口令不能为空', 422);
       return await withCredentialLease(id, async () => {
       const previous = await creds.read(id);
@@ -454,6 +456,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       return agentService.auth(validateAgentAddress(provider.address))
     }
     if (host.auth_type === 'password') { let password = raw.password; if (typeof password !== 'string' || !password.length) { const saved = await creds.read(host.id); if (!saved || saved.payload.authType !== 'password') fail('PASSWORD_REQUIRED', '此连接未保存密码，请输入本次登录密码', 422); password = saved.payload.secret } if (!password.length) fail('PASSWORD_REQUIRED', '请输入本次登录密码', 422); return { password } }
+    if (!host.private_key_path) fail('PRIVATE_KEY_REQUIRED', '导入的连接尚未指定私钥，请在 SSH 认证中选择本机私钥文件', 422)
     let passphrase = raw.passphrase; if (typeof passphrase !== 'string' || !passphrase.length) { passphrase = undefined; if (creds.available()) { const saved = await creds.read(host.id); if (saved?.payload.authType === 'privateKeyPassphrase') passphrase = saved.payload.secret } }
     const key = loadPrivateKey(host.private_key_path, passphrase); return { privateKey: key.bytes, ...(passphrase ? { passphrase } : {}) }
   }
@@ -682,84 +685,9 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       activeAttempts.delete(attempt)
     }
   }
-  function requiredImportFolders(result, rows) {
-    const refs = new Set()
-    for (const row of rows) if (row.status === 'ready') for (const ref of row.folderRefs || []) refs.add(ref)
-    return result.newFolders.filter(folder => refs.has(folder.ref))
-  }
-  /** Analyze a file against the live catalogue. No rows or vault entries are created by preview. */
-  function analyzeImport(raw, previewOnly = true) {
-    const parsed = parseImportText(raw)
-    const folders = db.prepare('SELECT id,name,name_key AS nameKey,parent_id AS parentId FROM folders WHERE deleted_at IS NULL').all()
-    const children = new Map(); const addChild = (parent, child) => { if (!children.has(parent)) children.set(parent, new Map()); children.get(parent).set(child.nameKey, child) }
-    for (const folder of folders) addChild(folder.parentId || '', folder)
-    const newFolders = []; const newCountByRef = new Map()
-    const existingHosts = new Set(db.prepare('SELECT folder_id AS folderId,name_key AS nameKey FROM hosts WHERE deleted_at IS NULL').all().map(row => `${row.folderId || ''}\u0000${row.nameKey}`))
-    const seenInFile = new Set(); const rows = []
-    for (let index = 0; index < parsed.rows.length; index++) {
-      const record = parsed.rows[index]; let input; let ref = null; let refs = []; let missing = []; let pathNames = []
-      try {
-        if (record.invalid) fail('INVALID_IMPORT_ROW', record.invalid)
-        const f = record.fields || {}
-        // Metadata only: credentials are deliberately not accepted by this importer, even when a file carries a password column.
-        input = validateHost({ name:f.name ?? '', address:f.address ?? '', port:f.port ?? '', username:f.username ?? '', note:f.note ?? '', authType:readAuthType(f.authType), privateKeyPath:f.authType ? f.privateKeyPath : '', credential:{ mode:'none' }, folderId:null })
-        const parts = parseFolderPath(f.folder)
-        if (parts.length) {
-          pathNames = parts.slice(); let parent = ''; let parentRef = null; refs = []
-          for (const part of parts) {
-            const key = normKey(part); let parentChildren = children.get(parent); if (!parentChildren) { parentChildren = new Map(); children.set(parent, parentChildren) }
-            let node = parentChildren.get(key)
-            if (!node) { const freshRef = `@new:${newFolders.length}`; node = { id:null, ref:freshRef, name:part, nameKey:key }; parentChildren.set(key, node); newFolders.push({ ref:freshRef, parentRef, name:part, nameKey:key }) }
-            if (node.ref) { refs.push(node.ref); missing.push(part) }
-            parent = node.id || node.ref; parentRef = parent
-          }
-          ref = parentRef
-        }
-      } catch (error) { if (!(error instanceof ConnectionError) && !(error instanceof ImportError) && !(error instanceof HostOptionsError)) throw error; rows.push({ index, line:record.line, status:'invalid', error:error.message }); continue }
-      const identity = `${ref || ''}\u0000${input.nameKey}`; const existing = !ref || !ref.startsWith('@new:') ? existingHosts.has(`${ref || ''}\u0000${input.nameKey}`) : false
-      if (existing) { rows.push({ index, line:record.line, status:'existing', name:input.name, folderPath:pathNames.join(' / '), error:'同级已存在同名连接；不会覆盖或重复导入' }); seenInFile.add(identity); continue }
-      if (seenInFile.has(identity)) { rows.push({ index, line:record.line, status:'duplicate', name:input.name, folderPath:pathNames.join(' / '), error:'文件内前面的行已使用同一文件夹中的同名连接' }); continue }
-      seenInFile.add(identity)
-      rows.push({ index, line:record.line, status:'ready', name:input.name, address:input.address, port:input.port, username:input.username, note:input.note, authType:input.authType, privateKeyPath:input.privateKeyPath, folderPath:pathNames.join(' / '), newFolderNames:missing, input, folderRef:ref || null, folderRefs:refs })
-    }
-    const needed = requiredImportFolders({ newFolders }, rows)
-    const counts = { total:rows.length, ready:0, existing:0, duplicate:0, invalid:0, newFolders:needed.length }
-    for (const row of rows) counts[row.status]++
-    const warnings = []
-    if (parsed.secretColumnCount) warnings.push('检测到密码、口令或私钥内容列：已全部丢弃，不预览、不写凭据服务、不落入 SQLite。导入后请在认证分区单独配置凭据。')
-    if (parsed.ignoredColumnCount) warnings.push('文件含未识别的列或字段：已忽略，不写入存档。')
-    warnings.push('导入只创建新连接和缺失的文件夹；已有同名连接保留原样。私有跳板、代理、隧道与执行偏好不会随文件导入。')
-    return { parsed, rows, counts, warnings, newFolders }
-  }
-  async function previewImport(raw) {
-    return serial(async () => {
-      const result = store._tx(() => analyzeImport(raw, true), 'import-preview')
-      return { format:result.parsed.format, rows:result.rows.map(({ index, line, status, name, address, port, username, note, authType, privateKeyPath, folderPath, newFolderNames, error }) => ({ index, line, status, ...(name !== undefined ? { name } : {}), ...(address !== undefined ? { address, port, username, note, authType, privateKeyPath:privateKeyPath || null, folderPath, newFolderNames } : {}), ...(error ? { error } : {}) })), counts:result.counts, warnings:result.warnings }
-    })
-  }
-  async function commitImport(raw) {
-    if (!Array.isArray(raw?.selected) || !raw.selected.length) fail('IMPORT_EMPTY_SELECTION', '请至少选择一条可导入的连接', 400)
-    if (raw.selected.length > MAX_IMPORT_ROWS || raw.selected.some(index => !Number.isSafeInteger(index) || index < 0)) fail('INVALID_IMPORT_SELECTION', 'selected 必须是文件内的行序号', 400)
-    if (new Set(raw.selected).size !== raw.selected.length) fail('INVALID_IMPORT_SELECTION', 'selected 不能包含重复行序号', 400)
-    return serial(async () => store._tx(() => {
-      const result = analyzeImport(raw, false); const byIndex = new Map(result.rows.map(row => [row.index, row])); const selected = raw.selected
-      const unavailable = selected.filter(index => byIndex.get(index)?.status !== 'ready')
-      if (unavailable.length) fail('IMPORT_SELECTION_STALE', '所选行已变化或不可导入；请重新预览后再确认', 409, { indexes:unavailable, counts:result.counts })
-      const selectedRows = selected.map(index => byIndex.get(index))
-      const stamp = now(); const ids = new Map(); const createdFolders = []; const imported = []
-      // Only ancestors of selected ready rows are created; previews and unselected rows never leave folders behind.
-      for (const folder of requiredImportFolders(result, selectedRows)) { const id = random(); if (typeof id !== 'string' || !UUID.test(id)) throw new Error('invalid id generator'); const parentId = folder.parentRef ? (folder.parentRef.startsWith('@new:') ? ids.get(folder.parentRef) : folder.parentRef) : null; if (parentId === undefined || (parentId !== null && !activeFolder(parentId))) fail('IMPORT_FOLDER_CONFLICT', '导入所需文件夹已变化；请重新预览', 409)
-        db.prepare('INSERT INTO folders(id,name,name_key,parent_id,sort_order,revision,created_at,updated_at) VALUES(?,?,?,?,?,1,?,?)').run(id, folder.name, folder.nameKey, parentId, nextOrder('folder', parentId), stamp, stamp); ids.set(folder.ref, id); createdFolders.push({ id, name:folder.name, parentId })
-      }
-      for (const index of selected) { const row = result.rows.find(candidate => candidate.index === index); const input = row.input; const targetId = random(); if (typeof targetId !== 'string' || !UUID.test(targetId)) throw new Error('invalid id generator'); const folderId = row.folderRef ? (row.folderRef.startsWith('@new:') ? ids.get(row.folderRef) : row.folderRef) : null; if (folderId === undefined || (folderId !== null && !activeFolder(folderId))) fail('IMPORT_FOLDER_CONFLICT', '导入所需文件夹已变化；请重新预览', 409)
-        if (nameTaken('host', input.nameKey, folderId)) fail('IMPORT_SELECTION_STALE', '所选连接的同级名称已存在；请重新预览后再确认', 409, { indexes:[index] })
-        db.prepare('INSERT INTO hosts(id,name,name_key,address,port,username,note,folder_id,sort_order,auth_type,private_key_path,options_json,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)').run(targetId, input.name, input.nameKey, input.address, input.port, input.username, input.note, folderId, nextOrder('host', folderId), input.authType, input.privateKeyPath, JSON.stringify(input.options), stamp, stamp)
-        imported.push({ index, id:targetId, name:input.name, folderId })
-      }
-      const counts = { ...result.counts, imported:imported.length, skipped:result.rows.length - imported.length }
-      return { importedCount:imported.length, createdFolders, imported, counts, credentialsImported:false }
-    }, 'import-commit'))
-  }
+  const importer = createImportService({ db, store, creds, validateHost, random, now, UUID, normKey, fail, nextOrder, knownAddress })
+  const previewImport = serialized(importer.previewImport)
+  const commitImport = serialized(importer.commitImport)
   async function disconnect(raw) { return { disconnected:closeSession(sessions.get(raw?.sessionId)) } }
   async function dispose() {
     disposed = true

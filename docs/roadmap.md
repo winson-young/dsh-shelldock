@@ -54,7 +54,7 @@
 | [CON-02](requirements/acceptance.md#con-02)、[CON-08](requirements/acceptance.md#con-08)、[CON-10](requirements/acceptance.md#con-10)、[CON-12](requirements/acceptance.md#con-12) | 完善目录 | 复用命令面板搜索；增强收藏、标签、批量连接与移动、回收站和恢复。 |
 | [CON-13](requirements/acceptance.md#con-13)、[CON-14](requirements/acceptance.md#con-14) | 调整复制策略 | 检查跳板依赖；默认只复制配置，不自动复制密码及其他敏感凭据。 |
 | [AUTH-06](requirements/acceptance.md#auth-06)、[AUTH-07](requirements/acceptance.md#auth-07)、[AUTH-08](requirements/acceptance.md#auth-08) | Agent 认证提前 | 优先复用本机 SSH Agent；主机登录命令默认关闭，明确主机终端设置覆盖范围。 |
-| [IMP-01](requirements/acceptance.md#imp-01)、[IMP-06](requirements/acceptance.md#imp-06)、[IMP-07](requirements/acceptance.md#imp-07) | 完善导入 | 先 OpenSSH 配置、CSV / TSV / TXT 和去重报告，XLSX 暂缓。 |
+| [IMP-01](requirements/acceptance.md#imp-01)、[IMP-06](requirements/acceptance.md#imp-06)、[IMP-07](requirements/acceptance.md#imp-07) | 完善导入 | OpenSSH、文本表格、JSON 与去重报告，另提前提供 Xshell 和 FinalShell 手动导入。XLSX 暂缓。 |
 
 **[08.1 · 快速连接](implementation.md#quick-connect)** 已实现并通过隔离回环验证：命令面板输入 `user@host[:port]` 或 `user@[IPv6][:port]`，选择临时密码直连，无需保存主机。已有会话和已存主机仍优先显示。
 
@@ -66,7 +66,7 @@
 
 **[08.5 · 认证与主机级设置](implementation.md#host-access)** 已实现本机 SSH Agent、可选的单次登录命令、终端有效值与一键恢复全局。已连接会话保持参数，重连后应用新值。
 
-**后续范围**：08.6 完善 OpenSSH 配置与 CSV / TSV / TXT 导入和去重报告，XLSX 暂缓。
+**[08.6 · 连接配置导入](implementation.md#connection-import)** 已实现 Xshell、FinalShell、OpenSSH 和 CSV / TSV / TXT 多文件预览、身份去重、选择性导入与来源报告。保留连接清单 JSON；第三方密码与私钥不迁移，表格密码默认丢弃。
 
 **验收场景**：临时连接不强迫保存。生产目标在标签、标题和批量预览里均有文字标识，不能只靠颜色；高风险文件操作额外确认。
 
@@ -143,7 +143,7 @@
 
 | 原始编号 | 决策 | 当前范围 |
 | --- | --- | --- |
-| [IMP-02](requirements/acceptance.md#imp-02)、[IMP-03](requirements/acceptance.md#imp-03)、[IMP-04](requirements/acceptance.md#imp-04)、[IMP-05](requirements/acceptance.md#imp-05) | 按迁移需求安排 | 先开放格式，再据需求安排参考客户端、Xshell、SecureCRT、MobaXterm；不默认导入敏感凭据。 |
+| [IMP-02](requirements/acceptance.md#imp-02)、[IMP-03](requirements/acceptance.md#imp-03)、[IMP-04](requirements/acceptance.md#imp-04)、[IMP-05](requirements/acceptance.md#imp-05) | 按迁移需求安排 | Xshell、FinalShell 手动导入已提前至 08.6；第三方目录自动发现、更多版本兼容性、SecureCRT 与 MobaXterm 按需求后置。 |
 | [SET-06](requirements/acceptance.md#set-06)、[SET-07](requirements/acceptance.md#set-07)、[SET-08](requirements/acceptance.md#set-08) | 自动同步后置 | 服务接入、合并、冲突和删除传播单独验证；默认不带密码，不同步私钥或设备专属路径。 |
 
 **实施顺序**：本机恢复演练 → 连接与设置导入导出（CSV、JSON）→ 跨设备迁移包 → 按需接入第三方客户端 → 评估自动同步。
