@@ -1,4 +1,4 @@
-/** Stage 04.0 external-editor spike primitives. Host-only, not wired into HTTP or the product UI. */
+/** Host-side external editor primitives shared by the probe and the managed editor. */
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
@@ -14,12 +14,27 @@ const delay = ms => new Promise(resolve => setTimeout(resolve, Math.max(1, ms)))
 const coded = (code, message, cause) => Object.assign(new Error(message), { code, ...(cause !== undefined ? { cause } : {}) })
 export const FINGERPRINT_MAX_BYTES = 16 * 1024 * 1024
 
-/** Describe bounded bytes through one opened handle, not just mtime. Oversized files return sha256:null without being hashed in full. */
-export async function fileFingerprint(filePath, { maxBytes = FINGERPRINT_MAX_BYTES } = {}) {
-  const handle = await fsp.open(filePath, 'r')
+/** Do not follow an editor replacement into a link, device or pipe, even for polling. */
+export async function openEditorCopy(filePath) {
+  const invalid = () => coded('EDITOR_LOCAL_COPY_INVALID', '本地副本已不是独立普通文件，已停止操作。')
+  const leaf = await fsp.lstat(filePath)
+  if (!leaf.isFile() || leaf.nlink !== 1) throw invalid()
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fsp.constants
+  const handle = await fsp.open(filePath, O_RDONLY | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0))
   try {
     const stat = await handle.stat()
-    if (!stat.isFile()) throw coded('EDITOR_TARGET_NOT_FILE', '待回传的临时副本不是普通文件')
+    if (!stat.isFile() || stat.nlink !== 1 || stat.dev !== leaf.dev || stat.ino !== leaf.ino) throw invalid()
+    return { handle, stat }
+  } catch (error) {
+    await handle.close()
+    throw error
+  }
+}
+
+/** Describe bounded bytes through one opened handle, not just mtime. */
+export async function fileFingerprint(filePath, { maxBytes = FINGERPRINT_MAX_BYTES } = {}) {
+  const { handle, stat } = await openEditorCopy(filePath)
+  try {
     if (stat.size > maxBytes) return { size: stat.size, mtimeMs: stat.mtimeMs, sha256: 'oversized:' + stat.size + ':' + stat.mtimeMs, bytesRead: 0, tooLarge: true }
     const hash = crypto.createHash('sha256')
     const buffer = Buffer.allocUnsafe(Math.min(64 * 1024, Math.max(1, maxBytes + 1)))

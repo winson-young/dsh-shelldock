@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#061118">
-<meta name="description" content="ShellDock 远港 · 2026-12-30。09.3 支持递归搜索、权限调整、批量改名和移动合并预览。09.2 支持终端目录跟随、选区反查与路径草稿。09.1 已实现文件只读查看、日志查找、JSON 与图片预览。07.5 终端质量回放 19/19。08.1–08.6 已实现临时直连、目录与生产提醒、批量管理、复制与回收站、SSH Agent 和配置导入，支持 Xshell、FinalShell、OpenSSH 与文本表格。15 站共 139 项原始需求、421 条验收标准；隔离验证不等于桌面签收。">
+<meta name="description" content="ShellDock 远港 · 2026-12-30。09.4 外部编辑遇到 BOM、换行格式或尾换行变化先暂停回传。09.3 支持递归搜索、权限调整、批量改名和移动合并预览。09.2 支持终端目录跟随、选区反查与路径草稿。09.1 已实现文件只读查看、日志查找、JSON 与图片预览。07.5 终端质量回放 19/19。08.1–08.6 已实现临时直连、目录与生产提醒、批量管理、复制与回收站、SSH Agent 和配置导入，支持 Xshell、FinalShell、OpenSSH 与文本表格。15 站共 139 项原始需求、421 条验收标准；隔离验证不等于桌面签收。">
 <title>ShellDock 开发旅程 · 15 站航线与交付状态（2026-12-30）</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%2363ead0%22%2F%3E%3Cpath%20d%3D%22M20%207.5v6%22%20stroke%3D%22%2305262d%22%20stroke-width%3D%222.1%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M22%2011.2L30.2%2024.5H22V11.2ZM18%2014.8V24.5H11.4L18%2014.8Z%22%20fill%3D%22%2305262d%22%2F%3E%3Cpath%20d%3D%22M9.4%2027.2h21.2l-2.8%204.6H13.1l-3.7-4.6Z%22%20fill%3D%22%2305262d%22%2F%3E%3C%2Fsvg%3E">
 <style>
@@ -1093,12 +1093,12 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
   <section class="hero" aria-labelledby="heroTitle">
     <div class="hero-copy">
       <p class="hero-kicker"><span>QUIET HARBOR 2.0</span><span class="sep"></span><span class="cn">远港 · 产品路线</span></p>
-      <h1 id="heroTitle">整理远端文件，<br>先看<span class="hl">哪些会改变。</span></h1>
-      <p class="hero-lead"><strong>09.3 · 文件管理增强。</strong>按名称或路径找到文件。批量改名、拖到其他目录时，先核对目标和同名冲突，再决定是否执行。</p>
-      <div class="journey-links"><a href="#stage-09">演示目录合并 ↓</a><a href="#stage-08">导入与连接 ↓</a><a href="#delivery">交付明细 ↓</a></div>
+      <h1 id="heroTitle">编辑器改了换行，<br>回传前<span class="hl">先确认。</span></h1>
+      <p class="hero-lead"><strong>09.4 · 外部编辑安全增强。</strong>哪怕只改了一行，编辑器也可能重写整个文件的换行符。先看格式和内容差异，再决定是否覆盖远端。</p>
+      <div class="journey-links"><a href="#stage-09">演示格式确认 ↓</a><a href="#stage-08">导入与连接 ↓</a><a href="#delivery">交付明细 ↓</a></div>
     </div>
     <aside class="baseline-card" aria-label="当前交付与验收基线">
-      <div class="baseline-head"><span class="eyebrow">DELIVERY / 交付与验收</span><span class="live-chip">已更新至 09.3</span></div>
+      <div class="baseline-head"><span class="eyebrow">DELIVERY / 交付与验收</span><span class="live-chip">已更新至 09.4</span></div>
       <div class="baseline-main">
         <div class="ring-wrap">
           <div class="ring" aria-hidden="true"><div class="ring-inner"><b>81</b><small>/ 81 AC</small></div></div>
@@ -1111,7 +1111,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
       </div>
       <div class="baseline-stats">
         <div><strong>139</strong><span>项功能需求 · 421 条 AC</span></div>
-        <div><strong>833</strong><span>项 Node 测试通过 · 共 835 项，0 失败，2 项跳过</span></div>
+        <div><strong>871</strong><span>项 Node 测试通过 · 共 873 项，0 失败，2 项跳过</span></div>
         <div><strong>0 / 421</strong><span>真实 desktop 全量成品签收</span></div>
       </div>
     </aside>
@@ -1181,7 +1181,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     </div>
   </section>
 
-  <!-- STATUS-DATA — 2026-12-30 · 07.5 回放、08.1–08.6 与 09.1–09.3 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
+  <!-- STATUS-DATA — 2026-12-30 · 07.5 回放、08.1–08.6 与 09.1–09.4 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
   <section class="snapshot" id="delivery" aria-labelledby="snapshotTitle">
     <div class="snapshot-head">
       <h2 id="snapshotTitle">交付状态一览<small>DELIVERY SNAPSHOT · 源码侧与验收侧分开看</small></h2>
@@ -1189,10 +1189,11 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     </div>
     <div class="snap-grid">
       <article class="snap-card progress" aria-labelledby="snapView">
-        <div class="snap-top"><span class="snap-stage">STAGE 09 · 文件与命令生产力</span><span class="snap-badge">09.3 · 文件管理增强</span></div>
-        <h3 id="snapView">查找、预览，再整理远端文件</h3>
+        <div class="snap-top"><span class="snap-stage">STAGE 09 · 文件与命令生产力</span><span class="snap-badge">09.4 · 外部编辑安全增强</span></div>
+        <h3 id="snapView">查看不回传，编辑先核对</h3>
         <div class="snap-num"><b>22</b><span>项原始需求 · 67 条 AC，查看是新增体验</span></div>
         <ul>
+          <li><strong>编辑：</strong>仅支持不超过 2 MiB、全文无 NUL 的有效 UTF-8 普通文件。BOM、换行格式或尾换行改变先暂停；确认后按原始字节回传。<a href="implementation.md#editor-safety">专项 38/38</a>。</li>
           <li><strong>查找：</strong>按名称或路径递归搜索，点结果定位。可隐藏点文件；统计包含隐藏项，不跟随链接。</li>
           <li><strong>整理：</strong>权限修改保留特殊位。批量改名与移动先预览，目录合并保留目标独有项。<a href="implementation.md#file-operations">专项 53/53</a>，生产标记回环验证。</li>
           <li><strong>跟随：</strong>文件面板随焦点分屏切换。手动浏览后执行 ls 不拉回；可全局关闭。最近目录分屏独立，收藏按主机保存。</li>
@@ -1201,7 +1202,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
           <li><strong>文本：</strong>UTF-8 日志按 64 KiB 分段，支持直达末段和段内搜索。单段 JSON 可格式化并切回原文。Markdown 只显示文本。</li>
           <li><strong>图片：</strong>PNG、JPEG、WebP 可切换适应窗口和原始尺寸，上限 4 MiB、1600 万像素。</li>
           <li><strong>09.1 验证：</strong><a href="implementation.md#file-view">专项 23/23</a>。浏览器回环 8 次只读打开，8 次关闭，无远端写入或编辑请求。桌面待验。</li>
-          <li><strong>后续：</strong><a href="roadmap.md#stage09-plan">09.4–09.6 分批计划</a>覆盖外部编辑安全、命令和传输验收。</li>
+          <li><strong>后续：</strong><a href="roadmap.md#stage09-plan">09.5–09.6 分批计划</a>覆盖快捷命令与草稿、多目标发送和传输性能验收。</li>
         </ul>
       </article>
       <article class="snap-card progress" aria-labelledby="snapHosts">
@@ -1323,11 +1324,11 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
         <ul>
           <li><strong>隔离实测：</strong>真实安装 DSH 0.3.0-rc.5 二进制+独立 DSH_HOME/profile，真实 Chrome 点开侧栏、密码连接回环 ssh2、TOFU、whoami→tester、pwd→/home/tester、监控37.5%内存、文件上传下载字节一致、进程/网络/命令退出码0。</li>
           <li><strong>桌面实测：</strong>第四轮核心构建在用户重启后的真实窗口通过验证。第五至九轮使用 Chrome 和回环 ssh2 回归，已核对最终安装链接与构建 SHA。后续用户补验覆盖退出断连与托盘保活，不等于最终构建的完整桌面复验。</li>
-          <li><strong>后续范围：</strong>Stage 04 的外置编辑器已交付，Stage 05 已交付至 LINK-07，Stage 06 已有分屏与显示偏好。07.5、08.1–08.6 与 09.1–09.3 的隔离结果不计入桌面签收。用户补验了完全退出时断连、最小化到托盘时保持连接，但不等于 421 条 AC 全部验收。真实证据见 <a href="evidence/real-dsh-connected.png">连接后工作台</a>、<a href="evidence/real-dsh-terminal-input.png">终端输入</a>、<a href="evidence/real-dsh-processes.png">进程页</a> 、<a href="product-acceptance-2026-12-24.md">验收记录</a>；第九轮<a href="evidence/tideglass/after-02-workbench.png">Tideglass 工作台（隔离真实 Chrome）</a>与<a href="evidence/restore-drill/report.md">恢复演练报告（68/68 断言及风险）</a>为独立新证据。</li>
+          <li><strong>后续范围：</strong>Stage 04 的外置编辑器已交付，Stage 05 已交付至 LINK-07，Stage 06 已有分屏与显示偏好。07.5、08.1–08.6 与 09.1–09.4 的隔离结果不计入桌面签收。用户补验了完全退出时断连、最小化到托盘时保持连接，但不等于 421 条 AC 全部验收。真实证据见 <a href="evidence/real-dsh-connected.png">连接后工作台</a>、<a href="evidence/real-dsh-terminal-input.png">终端输入</a>、<a href="evidence/real-dsh-processes.png">进程页</a> 、<a href="product-acceptance-2026-12-24.md">验收记录</a>；第九轮<a href="evidence/tideglass/after-02-workbench.png">Tideglass 工作台（隔离真实 Chrome）</a>与<a href="evidence/restore-drill/report.md">恢复演练报告（68/68 断言及风险）</a>为独立新证据。</li>
         </ul>
       </article>
     </div>
-    <p class="snap-source">状态来源：<a href="implementation.md#file-operations">09.3 文件管理增强</a> · <a href="implementation.md#file-link">09.2 终端与文件联动</a> · <a href="implementation.md#file-view">09.1 只读查看</a> · <a href="stage08-status.md">Stage 08 交付对照</a> · <a href="stage06-status.md">Stage 06 当前状态</a> · <a href="stage07-plan.md">Stage 07 分批计划</a> · <a href="stage01-status.md">Stage 01</a> · <a href="stage02-status.md">Stage 02</a> · <a href="stage03-status.md">Stage 03</a> · <a href="stage04-status.md">Stage 04</a> · <a href="stage04-plan.md">第四站范围修订</a> · <a href="stage04.7-acceptance.md">EXT-01 验收</a> · <a href="stage05-status.md">Stage 05 / LINK-01R</a> · <a href="stage05-link02-acceptance.md">LINK-02</a> · <a href="stage05-link03-acceptance.md">LINK-03</a> · <a href="stage05-link04-acceptance.md">LINK-04</a> · <a href="stage05-link05-acceptance.md">LINK-05</a> · <a href="stage05-link06-acceptance.md">LINK-06</a> · <a href="stage05-link07-acceptance.md">LINK-07</a>。
+    <p class="snap-source">状态来源：<a href="implementation.md#editor-safety">09.4 外部编辑安全增强</a> · <a href="implementation.md#file-operations">09.3 文件管理增强</a> · <a href="implementation.md#file-link">09.2 终端与文件联动</a> · <a href="implementation.md#file-view">09.1 只读查看</a> · <a href="stage08-status.md">Stage 08 交付对照</a> · <a href="stage06-status.md">Stage 06 当前状态</a> · <a href="stage07-plan.md">Stage 07 分批计划</a> · <a href="stage01-status.md">Stage 01</a> · <a href="stage02-status.md">Stage 02</a> · <a href="stage03-status.md">Stage 03</a> · <a href="stage04-status.md">Stage 04</a> · <a href="stage04-plan.md">第四站范围修订</a> · <a href="stage04.7-acceptance.md">EXT-01 验收</a> · <a href="stage05-status.md">Stage 05 / LINK-01R</a> · <a href="stage05-link02-acceptance.md">LINK-02</a> · <a href="stage05-link03-acceptance.md">LINK-03</a> · <a href="stage05-link04-acceptance.md">LINK-04</a> · <a href="stage05-link05-acceptance.md">LINK-05</a> · <a href="stage05-link06-acceptance.md">LINK-06</a> · <a href="stage05-link07-acceptance.md">LINK-07</a>。
       <br>2026-12-30 静态快照。<a href="requirements/catalog.json">原始需求目录</a>仍为 139 项 / 421 条 AC。前三站原始 82 条，按约定排除 SET-05/3 后完成 81/81。EXT-01 与 LINK-01R 各自单列，均不回填原始验收。
       <br>证据：<a href="product-acceptance-2026-12-24.md#desktop-check">用户补验与历轮记录</a> · <a href="evidence/restore-drill/report.md">历史恢复演练与风险</a>。</p>
   </section>
@@ -1809,19 +1810,19 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
 <template id="tpl-09">
   <div class="demo" data-step="0">
     <div class="mock-app">
-      <header><span class="app-icon">&gt;_</span><b>文件 · /srv/api</b><small>api-01 / 测试</small></header>
+      <header><span class="app-icon">&gt;_</span><b>外部编辑 · /srv/api</b><small>api-01 / 测试</small></header>
       <div class="mock-main">
-        <div class="mock-row" data-focus="0"><b class="code">/srv/api/logs</b><small>拖到 /archive</small><strong>将合并</strong></div>
+        <div class="mock-row" data-focus="0"><b class="code">/srv/api/app.conf</b><small>外部编辑器已保存</small><strong>格式变化待确认</strong></div>
         <div class="duo">
-          <div class="pane" data-focus="1"><h4>预览 <small>同名目录</small></h4><pre>app.log　两侧同名<br>api.log　仅源有<br>old.log　仅目标有</pre><span class="chip">确认前不移动</span></div>
-          <div class="pane" data-focus="2"><h4>跳过同名 <small>执行结果</small></h4><pre>app.log　双方保留<br>api.log　已移动<br>old.log　原处保留</pre><span class="chip">源目录未空，保留</span></div>
+          <div class="pane" data-focus="1"><h4>上次同步 <small>远端未变</small></h4><pre>UTF-8 BOM　无<br>换行符　LF<br>尾换行　无</pre><span class="chip">尚未写入远端</span></div>
+          <div class="pane" data-focus="2"><h4>本地已保存 <small>格式变化</small></h4><pre>UTF-8 BOM　有<br>换行符　CRLF<br>尾换行　有</pre><span class="chip">仅确认这次保存</span></div>
         </div>
-        <p class="hint">只合并真实目录。覆盖仅替换同名普通文件，服务器不支持安全替换时保留双方。</p>
+        <p class="hint">取消不改任一端。确认覆盖前会核对双方版本并备份远端原件，不会自动转换编码。</p>
       </div>
       <div class="app-status">
-        <b class="tone" data-show="0">识别目标 · /archive/logs</b>
-        <b class="tone" data-show="1">核对冲突 · Esc 取消</b>
-        <b class="tone" data-show="2">已移动 1 · 跳过 1</b>
+        <b class="tone" data-show="0">已暂停自动回传</b>
+        <b class="tone" data-show="1">比较内容与格式 · Esc 取消</b>
+        <b class="tone" data-show="2">另行确认后才回传</b>
         <span>静态示例</span>
       </div>
     </div>
@@ -2961,19 +2962,19 @@ window.STAGES = [
   },
   {
     "short": "文件与命令生产力",
-    "headline": "两个同名目录，哪些文件会被改动？",
-    "problem": "归档日志时目标已有同名文件，整目录替换会误删原来的归档。",
-    "after": "搜索定位后拖到目标目录。先看同名和类型冲突，确认后合并；目标独有文件不动。",
+    "headline": "只改了一行，为什么整个文件都变了？",
+    "problem": "编辑器保存时可能添加 UTF-8 BOM、把 LF 统一改成 CRLF，或补上文件末尾的换行。",
+    "after": "先暂停自动回传，显示格式与内容差异。确认保留本地格式后，按原始字节写入。",
     "gains": [
-      "名称或路径递归搜索、目录大小统计与终端选区反查。",
-      "多选按 F2 预览改名，单项修改权限保留特殊位。",
-      "只删除已搬空的源目录，逐项查看跳过和失败原因。"
+      "只读查看不监听保存；编辑另行核验类型、大小及全文编码。",
+      "远端同时被修改时，格式提示不取代冲突警告。",
+      "确认仅针对核对过的两个版本；任一端变化都需重新比较。"
     ],
-    "caption": "示例：合并 logs 并跳过同名文件，保留两边的 app.log。",
+    "caption": "示例：本地保存同时改变 BOM、换行符和尾换行；远端原件尚未替换。",
     "steps": [
-      "拖入目录",
-      "核对冲突",
-      "跳过同名"
+      "本地保存",
+      "比较格式",
+      "核对本次"
     ],
     "ids": [
       "FILE-03",
@@ -3113,7 +3114,7 @@ window.STAGES = [
         "title": "二进制、大文件与编码换行边界",
         "pri": "M2",
         "ac": 3,
-        "state": "调整 · 回传保护"
+        "state": "调整已实现 / 桌面待验"
       },
       {
         "id": "EDIT-02",
@@ -3161,9 +3162,9 @@ window.STAGES = [
     "itemCount": 22,
     "acCount": 67,
     "status": "progress",
-    "statusLabel": "09.3 · 文件管理增强",
+    "statusLabel": "09.4 · 外部编辑安全增强",
     "statusShort": "分批交付",
-    "statusText": "09.1 只读查看、09.2 双向联动和 09.3 文件管理已通过隔离验证。后续三批和真实桌面验收待完成。",
+    "statusText": "09.1–09.4 已通过隔离验证。命令草稿、多目标发送与传输性能验收，以及真实桌面验收待完成。",
     "afterLabel": "当前体验",
     "reqNote": "内置编辑与快速删除取消。只读查看为新增体验，不抵扣原始验收。下列为重新归组的原始编号、优先级与条数，含调整或暂缓项，不代表本阶段承诺或签收。",
     "nav": "文件命令"

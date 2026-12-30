@@ -1859,7 +1859,7 @@ try {
   check(await extMenuItem047.isDisabled() && ((await extMenuItem047.getAttribute('aria-label')) || '').includes('一次只能用外部编辑器打开一个文件'), 'multi-select refuses the entry with its reason')
   await closeExtMenu047()
 
-  // AC1: server-side gates refuse binary and oversized files with named reasons and create no copy/session.
+  // AC1: reject binary content on the server and known oversized entries before launching.
   await row('二进制.dat').click()
   const binaryEntry047 = await openExtMenu047('二进制.dat')
   check(await binaryEntry047.isEnabled(), 'a single remote regular file enables the external editor entry')
@@ -1868,9 +1868,9 @@ try {
   check(binaryToast047.includes('打开失败') && binaryToast047.includes('NUL') && !binaryToast047.includes('未创建临时副本'), 'a binary open failure reports the server reason without claiming no copy was created: ' + binaryToast047.slice(0, 160))
   await row('超大文本.txt').click()
   const bigEntry047 = await openExtMenu047('超大文本.txt')
-  await bigEntry047.click()
-  const bigToast047 = await extToast047('超过外部编辑上限')
-  check(bigToast047.includes('打开失败') && bigToast047.includes('2097152') && !bigToast047.includes('未创建临时副本') && (await extList047()).length === 0, 'an oversized open failure names the 2 MiB cap, leaves no session and never promises no copy exists')
+  const bigReason047 = await bigEntry047.getAttribute('aria-label')
+  check(await bigEntry047.isDisabled() && bigReason047.includes('2 MiB') && bigReason047.includes('只读查看') && (await extList047()).length === 0, 'an oversized listing disables editing and offers a safe alternative without opening a session')
+  await closeExtMenu047()
   check(fixture.files.get(EXT_NOTE).equals(EXT_ORIGINAL), 'refused targets never touched any remote file')
 
   // AC1/AC2/AC6: open the one real file; the configured argv program writes the copy; the save is written back.

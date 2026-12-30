@@ -45,6 +45,15 @@ export function kindFromAttrs(attrs) {
   return 'other'
 }
 
+// General transfers tolerate missing type bits. Editing needs affirmative evidence.
+export function strictKindFromAttrs(attrs) {
+  const kind = kindFromAttrs(attrs)
+  if (kind !== 'file') return kind
+  const type = attrs.mode & 0o170000
+  if (type) return type === 0o100000 ? 'file' : 'other'
+  try { return attrs.isFile?.() === true ? 'file' : 'other' } catch { return 'other' }
+}
+
 export function kindLabel(kind) {
   return kind === 'directory' ? '文件夹' : kind === 'file' ? '文件' : kind === 'symlink' ? '符号链接' : '特殊项'
 }
@@ -383,8 +392,7 @@ function requiredFileMetadata(attrs, expected = null) {
     || !Number.isInteger(attrs.mode) || attrs.mode < 0 || attrs.mode > 0o177777) {
     throw kernelError('TRANSFER_METADATA_UNAVAILABLE', '远端未提供完整的权限、属主和属组，取消发布')
   }
-  const type = attrs.mode & 0o170000
-  if (kindFromAttrs(attrs) !== 'file' || (type && type !== 0o100000)) {
+  if (strictKindFromAttrs(attrs) !== 'file') {
     throw kernelError('TRANSFER_TYPE_MISMATCH', '远端目标或临时文件已不是普通文件')
   }
   const actual = { uid: attrs.uid, gid: attrs.gid, mode: attrs.mode & 0o7777 }

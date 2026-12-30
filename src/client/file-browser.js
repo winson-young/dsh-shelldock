@@ -356,6 +356,26 @@ function EditorHashes({ h, versions }) {
     known.map(([label, hash]) => h('div', { key: label, className: 'xd-editor-version' }, label, h('code', null, hash))));
 }
 
+function EditorFormatChange({ h, conflict }) {
+  const { before, after, changes } = conflict.formatChange;
+  const presence = value => value ? t("有") : t("无");
+  const endings = format => {
+    if (format.eol === 'none') return t("无换行");
+    if (format.eol === 'mixed') return t("混合（LF {0}、CRLF {1}、CR {2}）", format.lf, format.crlf, format.cr);
+    return format.eol;
+  };
+  const row = (key, label, from, to) => h('div', { 'data-format-change': changes.includes(key) ? key : undefined },
+    label, t("：{0} → {1}", from, to));
+  const reordered = changes.includes('eol') && before.eol === 'mixed' && after.eol === 'mixed' &&
+    before.lf === after.lf && before.crlf === after.crlf && before.cr === after.cr;
+  return h('div', { id: 'xd-editor-format', className: 'xd-editor-format' },
+    h('strong', null, conflict.formatReference === 'remote' ? t("文本格式：远端当前 → 本地已保存") : t("文本格式：上次同步基线 → 本地已保存")),
+    row('bom', 'UTF-8 BOM', presence(before.bom), presence(after.bom)),
+    row('eol', reordered ? t("换行顺序已变化") : t("换行符"), endings(before), endings(after)),
+    row('trailing', t("文件末尾换行"), presence(before.trailing), presence(after.trailing)),
+    conflict.canOverwrite === true ? t("仅确认本次保存。回传将按本地原始字节写入，不转换格式。") : t("当前版本不允许覆盖远端。"));
+}
+
 /** Compare only the reviewed versions; list polling carries no text or decision token. */
 function EditorComparison({ h, session }) {
   const { conflict, baseline } = session;
@@ -373,6 +393,7 @@ function EditorComparison({ h, session }) {
       Number.isFinite(baseline.mtime) ? ' · ' + new Date(baseline.mtime * 1000).toLocaleString(getLanguage()) : null) : null,
     version(t("本地已保存"), localSha, localSize, session.localMissing),
     version(t("远端当前"), remoteSha256, remoteSize, remoteMissing),
+    conflict.formatChange ? h(EditorFormatChange, { h, conflict }) : null,
     h(EditorHashes, { h, versions: [
       [t("上次同步基线"), baseline?.sha256],
       [t("本地已保存"), !session.localMissing && localSha],
@@ -411,28 +432,35 @@ export function EditorConfirmDialog({ h, R, sessionName, environmentKey, environ
   const review = action === 'review', overwrite = action === 'overwrite';
   const check = useProductionCheck(R, h, environmentKey === 'prod' && (overwrite || action === 'fallback') ? request : null);
   const recreate = session.conflict?.remoteMissing;
+  const format = (review || overwrite) && session.conflict?.formatChange;
+  const formatOnly = session.conflict?.code === 'EDITOR_FORMAT_CHANGED';
+  const blocked = check.blocked || (overwrite && !externalEditorConflictActions(session).some(item => item.action === 'overwrite' && !item.disabled));
   const choice = request.action && externalEditorConfirmation(session, request.action, action === 'discard');
   const danger = overwrite || choice?.danger;
-  const title = choice?.title || (review ? t("查看差异 / 处理冲突") : overwrite ? (recreate ? t("确认重新创建远端文件？") : t("确认覆盖远端文件？")) : t("确认重新载入远端内容？"));
+  const remoteWarning = overwrite && format && !formatOnly && !recreate ? t("远端也已变化。覆盖会替换远端修改，不会自动合并。") : '';
+  const title = choice?.title || (review ? (format ? externalEditorStateLabel(session) : t("查看差异 / 处理冲突"))
+    : !overwrite ? t("确认重新载入远端内容？") : recreate ? t("确认重新创建远端文件？")
+      : format ? t("确认按本地格式覆盖远端文件？") : t("确认覆盖远端文件？"));
   const label = choice?.label || (overwrite ? (recreate ? t("确认重新创建") : t("确认覆盖远端")) : t("确认重新载入"));
   const description = choice?.description || (overwrite
     ? (recreate ? t("远端文件已删除。将用已核对的本地副本在原路径重新创建远端文件。") : t("将先备份当前远端文件，再用已核对的本地副本覆盖远端。")) + t("写入前会再次检查；受服务器能力限制，改名时仍可能短暂中断访问或与其他写入冲突。")
     : t("将先备份本地已保存的修改，再用远端内容重写受管副本并更新基线。无法读取编辑器中尚未保存的修改，请先自行保留；完成后请在外部编辑器中重新加载文件。"));
   function accept(event) {
-    if (check.blocked) return;
-    if (action === 'discard' && event.detail > 1) return; // A double-click on Continue is not consent to discard.
+    if (blocked) return;
+    if ((action === 'discard' || overwrite) && event.detail > 1) return; // A double-click is not a second confirmation.
     if (choice && !choice.body) setAction('discard');
     else onConfirm(request.action || action, action === 'discard');
   }
   return h('div', { className: 'sd-overlay2 xd-dialog-overlay xd-editor-confirm-overlay', 'data-editor-confirm': action, onMouseDown: event => { if (event.target === event.currentTarget) onCancel(); } },
-    h('div', { ref, className: 'sd-dialog xd-file-dialog ' + (review ? 'xd-editor-review-dialog' : 'small xd-editor-confirm-dialog'), role: review ? 'dialog' : 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'xd-editor-confirm-title', 'aria-describedby': 'xd-editor-confirm-path xd-editor-confirm-desc' + (environmentKey === 'prod' && (overwrite || action === 'fallback') ? ' xd-editor-production' : ''), onKeyDown: event => event.stopPropagation() },
+    h('div', { ref, className: 'sd-dialog xd-file-dialog ' + (review ? 'xd-editor-review-dialog' : 'small xd-editor-confirm-dialog'), role: review ? 'dialog' : 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'xd-editor-confirm-title', 'aria-describedby': 'xd-editor-confirm-path xd-editor-confirm-desc' + (format ? ' xd-editor-format' : '') + (environmentKey === 'prod' && (overwrite || action === 'fallback') ? ' xd-editor-production' : ''), onKeyDown: event => event.stopPropagation() },
       h('header', { className: 'sd-dialog-head' }, h('span', { id: 'xd-editor-confirm-title' }, title), h('button', { type: 'button', className: 'sd-iconbtn', 'aria-label': t("取消并关闭对话框"), onClick: onCancel }, '✕')),
       h('div', { key: action, className: 'sd-dialog-body xd-file-dialog-body' },
         overwrite || action === 'fallback' ? productionFileNotice({ h, environmentKey, environment, sessionName, target: session.resolvedLinkTarget || session.remotePath, id: 'xd-editor-production' }) : null,
         h('div', { id: 'xd-editor-confirm-path', className: 'xd-editor-location' },
           sessionName || session.hostId ? h('strong', null, t("连接：{0}", sessionName || session.hostId)) : null,
           h('code', { className: 'xd-editor-path' }, session.remotePath, session.resolvedLinkTarget ? ' → ' + session.resolvedLinkTarget : '')),
-        review ? h(EditorComparison, { h, session }) : h('p', { id: 'xd-editor-confirm-desc', className: danger ? 'xd-dialog-danger' : 'xd-dialog-desc' }, description),
+        review ? h(EditorComparison, { h, session }) : h('p', { id: 'xd-editor-confirm-desc', className: danger ? 'xd-dialog-danger' : 'xd-dialog-desc' }, remoteWarning, description),
+        overwrite && format ? h(EditorFormatChange, { h, conflict: session.conflict }) : null,
         choice ? h(EditorHashes, { h, versions: [[action === 'restoreBackup' ? t("远端前版备份 · 第 {0} 代", choice.version.generation) : t("本地落盘副本"), choice.version.sha256]] }) : null,
         check.control,
         h('p', { className: 'xd-dialog-hint' }, choice ? t("取消或按 Esc 不执行此操作。") : t("取消或按 Esc 不会写入任何文件，会话保持冲突状态。"))),
@@ -441,7 +469,7 @@ export function EditorConfirmDialog({ h, R, sessionName, environmentKey, environ
         review ? externalEditorConflictActions(session).map(item => h('button', {
           key: item.action, type: 'button', className: 'sd-btn ' + (item.className || 'ghost'), 'data-editor-action': item.action, disabled: item.disabled,
           onClick: () => item.action === 'saveAs' ? onConfirm(item.action) : setAction(item.action),
-        }, item.label)) : h('button', { type: 'button', className: 'sd-btn ' + (danger ? 'danger' : 'primary') + ' xd-editor-confirm-ok', disabled: check.blocked, onClick: accept }, label))));
+        }, item.label)) : h('button', { type: 'button', className: 'sd-btn ' + (danger ? 'danger' : 'primary') + ' xd-editor-confirm-ok', disabled: blocked, onClick: accept }, label))));
 }
 
 /**
@@ -500,7 +528,7 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, fallba
       if (res && res.session) merge(res.session);
       const opened = res && res.reused ? t("已复用现有外部编辑会话") : t("已用外部编辑器打开本地副本");
       say(t("{0}：{1}。编辑器在宿主电脑上运行。启动成功只表示已交付副本并开始监看，不保证保存一定回传成功。记录和结束编辑请到「传输」。", opened, remotePath), '');
-    } catch (error) { say(externalEditorOpenFailure(errorText(error)), 'error'); }
+    } catch (error) { say(externalEditorOpenFailure(errorText(error), error?.code), 'error'); }
     finally { if (mounted.current) { setBusy(''); setTick(value => value + 1); } }
   }
   async function run(session, action, trigger, discard = false) {
@@ -569,11 +597,13 @@ export function useExternalEditorSessions({ R, h, api, sessionId, notify, fallba
   const panelView = (history = false, sessionName = '') => {
     const cards = history ? sessions : sessions.filter(showEditorInFiles);
     if (!cards.length) return null;
-    const conflicts = cards.filter(session => editorSyncState(session) === 'conflict').length;
+    const conflicts = cards.filter(session => editorSyncState(session) === 'conflict');
+    const formats = conflicts.filter(session => session.conflict?.code === 'EDITOR_FORMAT_CHANGED').length;
     return h('div', { className: 'xd-editor-panel', role: 'region', 'aria-label': sessionName ? t("外部编辑器会话：{0}", sessionName) : t("外部编辑器会话"), 'data-editor-count': cards.length },
       h('div', { className: 'xd-editor-overview' },
         h('strong', null, t("外部编辑"), ' · ', cards.length),
-        conflicts ? h('span', { className: 'xd-editor-conflicts' }, t("冲突 {0}", conflicts)) : null,
+        conflicts.length > formats ? h('span', { className: 'xd-editor-conflicts' }, t("冲突 {0}", conflicts.length - formats)) : null,
+        formats ? h('span', { className: 'xd-editor-conflicts' }, t("格式变化待确认 {0}", formats)) : null,
         h('details', { className: 'xd-editor-scope-note', 'data-editor-scope-note': '' },
           h('summary', null, t("宿主机副本")),
           t("宿主机（不是浏览器所在设备）· 离线、冲突或失败时保留本地副本。"), ' ',
@@ -1070,7 +1100,9 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
     if (reason) { notify(t("无法用外部编辑器打开：{0}。未创建临时副本。", reason), 'error'); return; }
     void editor.open({ remotePath: externalEditorPath(entry) });
   };
-  const editorHint = t("把该远端文件读入运行 ShellDock 的宿主电脑私有本地副本（不是浏览器设备），用外部编辑器打开并开始监看；启动成功不表示已回传，保存后会尝试自动回传原路径，冲突或失败时本地副本保留");
+  const editorLimit = t("仅支持不超过 2 MiB、全文无 NUL 的有效 UTF-8 普通文件。宿主会重新核验。");
+  const editorHint = editorLimit + t("把该远端文件读入运行 ShellDock 的宿主电脑私有本地副本（不是浏览器设备），用外部编辑器打开并开始监看；启动成功不表示已回传，保存后会尝试自动回传原路径，冲突或失败时本地副本保留");
+  const editBlocked = editRestriction || externalEditorOpenBlockReason(selectedEntries);
   const createActions = () => [{ id: 'create-directory', label: t("新建文件夹") }, { id: 'create-file', label: t("新建文件") }];
   const openCreateMenu = event => {
     if (!actionable()) return;
@@ -1132,7 +1164,7 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
       const editorReason = editRestriction || reason || (editor.busy ? t("另有外部编辑操作正在进行，请稍后再试") : '');
       items.push({ id: 'external-edit', label: t("用外部编辑器打开"), disabled: Boolean(editorReason), title: editorReason || editorHint, ...(editorReason ? { reason: editorReason } : {}) });
     }
-    if (link && !editRestriction) items.push({ id: 'external-edit-target', label: t("编辑链接目标：{0}", link.linkTarget), disabled: Boolean(editor.busy), title: t("用外部编辑器打开并回传到链接目标「{0}」，不替换链接本身", link.linkTarget) });
+    if (link && !editRestriction) items.push({ id: 'external-edit-target', label: t("编辑链接目标：{0}", link.linkTarget), disabled: Boolean(editor.busy), title: editorLimit + t("用外部编辑器打开并回传到链接目标「{0}」，不替换链接本身", link.linkTarget) });
     if (selected.length === 1) items.push({ id: 'rename', label: t("重命名") });
     if (selected.length > 0) { const valid = canDownloadSelection(selected); const invalidReason = valid ? '' : t("仅可下载未失效的普通文件或文件夹，所选项目包含失效链接或其他类型"); const downloadBlocked = valid ? {} : { disabled: true, reason: invalidReason, title: t("下载（不可用：{0}）", invalidReason) }; items.push({ id: 'download', label: t("下载"), ...downloadBlocked }, { id: 'download-to', label: t("下载到…"), ...downloadBlocked }, { id: 'delete', label: t("删除"), danger: true }); }
     const rect = !entry && event.currentTarget.getBoundingClientRect();
@@ -1292,8 +1324,8 @@ export function FilesTool({ h, R, api, sessionId, activeSession, settings, notif
           viewable(selectedEntry) ? h('button', { type: 'button', className: 'sd-btn ghost xd-files-view',
             title: t('只读查看'), 'aria-label': t('只读查看'), disabled: !ready, onClick: () => openView(selectedEntry) },
             fileGlyph(h, 'view'), h('span', null, t('只读查看'))) : null,
-          selectedEntry && !externalEditorOpenBlockReason(selectedEntries) ? h('button', { type: 'button', className: 'sd-btn ghost xd-files-edit',
-            title: editRestriction || editorHint, 'aria-label': t("外部编辑"), disabled: !!editRestriction || !ready || Boolean(editor.busy), onClick: () => openExternalEditor(selectedEntry) },
+          viewable(selectedEntry) ? h('button', { type: 'button', className: 'sd-btn ghost xd-files-edit',
+            title: editBlocked || editorHint, 'aria-label': editBlocked ? t("{0}（不可用：{1}）", t("外部编辑"), editBlocked) : t("外部编辑"), disabled: !!editBlocked || !ready || Boolean(editor.busy), onClick: () => openExternalEditor(selectedEntry) },
             fileGlyph(h, 'edit'), h('span', null, t("外部编辑"))) : null,
           canDownload ? h('div', { className: 'xd-files-transfers', role: 'group', 'aria-label': t("下载") },
             h('button', { type: 'button', ref: downloadButtonRef, className: 'sd-btn ghost xd-files-download',

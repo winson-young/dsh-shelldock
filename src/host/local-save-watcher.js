@@ -91,7 +91,7 @@ export function createLocalSaveMonitor({
       if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return absent()
       invalidate()
       missingAt = null
-      if (!warned) onError()
+      if (!warned) onError(error)
       warned = true
     } finally {
       scanning = false

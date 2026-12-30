@@ -129,6 +129,20 @@ test('LINK-06 a denied or silently ignored change, stripped mode or swapped stag
   }
 })
 
+test('09.4: missing type bits just before publish block both atomic and fallback replacement', async () => {
+  for (const part of [true, false]) {
+    const { files, moves, save } = fixture()
+    const hooks = { beforePublish() {
+      const path = part ? [...files.keys()].find(p => p.endsWith('.part')) : target
+      files.get(path).mode &= 0o7777
+    } }
+    await assert.rejects(save({ hooks, allowNonAtomic: true }), receipt('TRANSFER_TYPE_MISMATCH', { committed: false }))
+    assert.deepEqual(moves, [])
+    assert.deepEqual([...files.keys()], [target])
+    assert.deepEqual(files.get(target).bytes, original.bytes)
+  }
+})
+
 test('LINK-06 missing or explicitly unsupported extension needs affirmative opt-in and labels backup rename', async () => {
   for (const extension of [
     undefined, () => { throw new Error('Server does not support this extended request') }, (from, to, cb) => cb(failure(8)),

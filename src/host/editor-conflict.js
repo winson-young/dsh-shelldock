@@ -4,9 +4,17 @@ const MAX_WIDTH = 240
 const MAX_PREVIEW_LINES = 10000
 
 function previewLines(bytes) {
-  const rows = bytes.toString('utf8').split('\n', MAX_PREVIEW_LINES + 1)
-  if (rows.length > MAX_PREVIEW_LINES) return null
-  return rows.map((line, i) => i === rows.length - 1 ? line : line + '\n')
+  const text = bytes.toString('utf8')
+  const rows = []
+  let start = 0
+  for (const match of text.matchAll(/\r\n?|\n/g)) {
+    if (rows.length >= MAX_PREVIEW_LINES - 1) return null
+    const end = match.index + match[0].length
+    rows.push(text.slice(start, end))
+    start = end
+  }
+  rows.push(text.slice(start))
+  return rows
 }
 
 export function conflictDiff(local, remote) {
@@ -40,8 +48,9 @@ export function conflictDiff(local, remote) {
     if (limit < end) result.truncated = true
     for (let i = start; i < limit; i++) {
       const raw = rows[i]
-      const ending = raw.endsWith('\r\n') ? ' ␍␊' : raw.endsWith('\n') ? ' ␊' : ''
-      let text = raw.replace(/\r?\n$/, '')
+      const ending = raw.endsWith('\r\n') ? ' ␍␊' : raw.endsWith('\n') ? ' ␊' : raw.endsWith('\r') ? ' ␍' : ''
+      let text = raw.replace(/(?:\r\n?|\n)$/, '')
+      if (i === 0) text = text.replace(/^\uFEFF/, '⟨BOM⟩ ')
       if (text.length > MAX_WIDTH) { text = text.slice(0, MAX_WIDTH) + '…'; result.truncated = true }
       result.lines.push({ side, number: i + 1, text: text + ending })
     }

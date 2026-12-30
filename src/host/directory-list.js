@@ -4,7 +4,7 @@ function entryType(mode) {
   const kind = (typeof mode === 'number' ? mode : 0) & 0o170000
   if (kind === 0o040000) return 'directory'
   if (kind === 0o120000) return 'symlink'
-  return 'file'
+  return kind === 0o100000 || kind === 0 ? 'file' : 'other'
 }
 
 // FILE-02 uses this hint only for display/sorting. A target that exists but is

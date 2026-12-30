@@ -31,7 +31,7 @@ class RouteSftp {
         if (method === 'readFile') { if (!node || node.kind !== 'file') return cb(missing()); return cb(null, Buffer.from(node.bytes)) }
         if (method === 'open') {
           if (!String(args[1]).includes('w') && !String(args[1]).includes('x')) { if (!node) return cb(missing()); if (node.kind !== 'file') return cb(Object.assign(new Error('Not a regular file: ' + target), { code: 4 })); const handle = 'r' + self.next++; self.handles.set(handle, { path: target, mode: 'r' }); return cb(null, handle) }
-          self.ensureParents(target); self.nodes.set(target, { kind: 'file', bytes: Buffer.alloc(0), mode: args[2]?.mode ?? 0o600, uid: self.user.uid, gid: self.user.gid }); const handle = 'w' + self.next++; self.handles.set(handle, { path: target, mode: 'w' }); return cb(null, handle)
+          self.ensureParents(target); self.nodes.set(target, { kind: 'file', bytes: Buffer.alloc(0), mode: 0o100000 | (args[2]?.mode ?? 0o600), uid: self.user.uid, gid: self.user.gid }); const handle = 'w' + self.next++; self.handles.set(handle, { path: target, mode: 'w' }); return cb(null, handle)
         }
         if (method === 'write') {
           const [handle, buffer, offset, length, position] = args; const entry = self.handles.get(handle); if (!entry) return cb(Object.assign(new Error('Bad handle'), { code: 4 }))

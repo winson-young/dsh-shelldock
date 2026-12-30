@@ -1405,7 +1405,29 @@
     "\u4E00\u6B21\u53EA\u80FD\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u4E00\u4E2A\u6587\u4EF6\uFF08\u5F53\u524D\u9009\u4E2D {0} \u9879\uFF09": "Open one file at a time in the external editor ({0} selected)",
     "\u6587\u4EF6\u5939\u4E0D\u80FD\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00": "Folders cannot be opened in the external editor",
     "\u7B26\u53F7\u94FE\u63A5\u4E0D\u80FD\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\uFF08\u4E0D\u8DDF\u968F\u94FE\u63A5\u76EE\u6807\uFF09": "Symbolic links cannot be opened in the external editor. Link targets are not followed.",
-    "\u53EA\u6709\u8FDC\u7AEF\u666E\u901A\u6587\u4EF6\u53EF\u4EE5\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00": "Only regular remote files can be opened in the external editor",
+    "\u5F53\u524D\u7248\u672C\u4E0D\u5141\u8BB8\u8986\u76D6\u8FDC\u7AEF\u3002": "This version cannot overwrite the remote file.",
+    "\u683C\u5F0F\u53D8\u5316\u5F85\u786E\u8BA4": "Format change pending approval",
+    "\u8FDC\u7AEF\u51B2\u7A81 \xB7 \u683C\u5F0F\u53D8\u5316\u5F85\u786E\u8BA4": "Remote conflict \xB7 Format change pending approval",
+    "\u683C\u5F0F\u53D8\u5316\u5F85\u786E\u8BA4 {0}": "Format changes pending approval: {0}",
+    "\u672C\u5730\u6587\u672C\u683C\u5F0F\u5DF2\u53D8\u5316\uFF0C\u81EA\u52A8\u56DE\u4F20\u5DF2\u6682\u505C\u3002\u8BF7\u67E5\u770B\u5DEE\u5F02\u540E\u518D\u51B3\u5B9A\u662F\u5426\u56DE\u4F20\u3002": "The text format changed locally. Automatic upload is paused. Compare the files before deciding whether to upload.",
+    " \u8FDC\u7AEF\u5B58\u5728\u51B2\u7A81\uFF0C\u672C\u5730\u6587\u672C\u683C\u5F0F\u4E5F\u5DF2\u53D8\u5316\u3002\u8BF7\u540C\u65F6\u6838\u5BF9\u4E24\u9879\u98CE\u9669\u3002": " There is a remote conflict and the local text format changed. Review both before proceeding.",
+    "\u53EA\u6709\u8FDC\u7AEF\u666E\u901A\u6587\u4EF6\u53EF\u4EE5\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u3002\u8BF7\u67E5\u770B\u6587\u4EF6\u4FE1\u606F\uFF0C\u6216\u4E0B\u8F7D\u53EF\u7528\u7684\u666E\u901A\u6587\u4EF6": "Only regular remote files can be edited. Check the file details or download a supported regular file",
+    "\u5217\u8868\u5927\u5C0F\u8D85\u8FC7\u5916\u90E8\u7F16\u8F91\u4E0A\u9650 2 MiB\uFF0C\u8BF7\u6539\u7528\u53EA\u8BFB\u67E5\u770B\u6216\u4E0B\u8F7D": "The listed size exceeds the 2 MiB editing limit. Open read-only or download instead",
+    "\u4EC5\u652F\u6301\u4E0D\u8D85\u8FC7 2 MiB\u3001\u5168\u6587\u65E0 NUL \u7684\u6709\u6548 UTF-8 \u666E\u901A\u6587\u4EF6\u3002\u5BBF\u4E3B\u4F1A\u91CD\u65B0\u6838\u9A8C\u3002": "Only regular files up to 2 MiB with valid UTF-8 and no NUL bytes qualify. The host checks again. ",
+    " \u53EF\u6539\u7528\u53EA\u8BFB\u67E5\u770B\u6216\u4E0B\u8F7D\u652F\u6301\u7684\u666E\u901A\u6587\u4EF6\u3002": " You can open supported regular files read-only or download them instead.",
+    "\u6709": "Present",
+    "\u65E0": "Absent",
+    "\u65E0\u6362\u884C": "None",
+    "\u6DF7\u5408\uFF08LF {0}\u3001CRLF {1}\u3001CR {2}\uFF09": "Mixed (LF {0}, CRLF {1}, CR {2})",
+    "\uFF1A{0} \u2192 {1}": ": {0} \u2192 {1}",
+    "\u6587\u672C\u683C\u5F0F\uFF1A\u8FDC\u7AEF\u5F53\u524D \u2192 \u672C\u5730\u5DF2\u4FDD\u5B58": "Text format: current remote \u2192 local save",
+    "\u6587\u672C\u683C\u5F0F\uFF1A\u4E0A\u6B21\u540C\u6B65\u57FA\u7EBF \u2192 \u672C\u5730\u5DF2\u4FDD\u5B58": "Text format: last synced baseline \u2192 local save",
+    "\u6362\u884C\u987A\u5E8F\u5DF2\u53D8\u5316": "Line ending order changed",
+    "\u6362\u884C\u7B26": "Line endings",
+    "\u6587\u4EF6\u672B\u5C3E\u6362\u884C": "Final newline",
+    "\u4EC5\u786E\u8BA4\u672C\u6B21\u4FDD\u5B58\u3002\u56DE\u4F20\u5C06\u6309\u672C\u5730\u539F\u59CB\u5B57\u8282\u5199\u5165\uFF0C\u4E0D\u8F6C\u6362\u683C\u5F0F\u3002": "Approval applies to this save only. The upload writes the exact local bytes without converting the format.",
+    "\u786E\u8BA4\u6309\u672C\u5730\u683C\u5F0F\u8986\u76D6\u8FDC\u7AEF\u6587\u4EF6\uFF1F": "Overwrite the remote file with the local format?",
+    "\u8FDC\u7AEF\u4E5F\u5DF2\u53D8\u5316\u3002\u8986\u76D6\u4F1A\u66FF\u6362\u8FDC\u7AEF\u4FEE\u6539\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u5408\u5E76\u3002": "The remote file also changed. Overwriting replaces those edits without merging them. ",
     "\u53E6\u5B58\u526F\u672C": "Save a copy",
     "\u4FDD\u7559\u8FDC\u7AEF\u5E76\u91CD\u8F7D\u672C\u5730\u2026": "Keep remote and reload local\u2026",
     "\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\u2026": "Recreate remote file\u2026",
@@ -3039,6 +3061,7 @@
     "\u672C\u5730\u4E34\u65F6\u526F\u672C\u4E0D\u662F\u53EF\u8BFB\u53D6\u7684\u666E\u901A\u6587\u672C\u6587\u4EF6": "Local temporary copy is not a readable regular text file",
     "\u672C\u5730\u4E34\u65F6\u526F\u672C\u8D85\u8FC7\u5927\u5C0F\u4E0A\u9650": "Local temporary copy exceeds the size limit",
     "\u672C\u5730\u4E34\u65F6\u526F\u672C\u4E0D\u662F\u6709\u6548\u7684 UTF-8 \u6587\u672C": "Local temporary copy is not valid UTF-8",
+    "\u672C\u5730\u526F\u672C\u542B NUL\uFF0C\u7591\u4F3C\u4E8C\u8FDB\u5236\u6587\u4EF6": "The local copy contains NUL and may be binary",
     "\u672C\u5730\u4E34\u65F6\u526F\u672C\u6821\u9A8C\u5931\u8D25": "Local temporary copy verification failed",
     "\u4F20\u8F93\u5931\u8D25": "Transfer failed",
     "\u8EAB\u4EFD\u9A8C\u8BC1\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u51ED\u636E\u540E\u624B\u52A8\u91CD\u8BD5": "Authentication failed. Check credentials and retry manually",
@@ -3129,6 +3152,9 @@
     "\u8FDC\u7AEF\u4E0D\u53EF\u8BFB\u53D6\u3001\u4E0D\u662F\u666E\u901A\u6587\u4EF6\u6216\u8D85\u8FC7\u5927\u5C0F\u4E0A\u9650\uFF0C\u4ECD\u53EF\u53E6\u5B58\u672C\u5730\u526F\u672C\u3002": "The remote file is unreadable, not a regular file or too large. You can still save a separate local copy.",
     "\u672C\u5730\u526F\u672C\u6216\u8FDC\u7AEF\u7248\u672C\u5DF2\u53D8\u5316\uFF0C\u64CD\u4F5C\u5DF2\u505C\u6B62\u3002\u8BF7\u91CD\u65B0\u67E5\u770B\u5DEE\u5F02\u5E76\u786E\u8BA4\u3002": "The local or remote version changed. Operation stopped. Review the differences and confirm again.",
     "\u672C\u5730\u548C\u8FDC\u7AEF\u7248\u672C\u9700\u8981\u6838\u5BF9\uFF0C\u81EA\u52A8\u56DE\u4F20\u5DF2\u6682\u505C\u3002": "Local and remote versions need review. Automatic upload paused.",
+    "\u672C\u5730\u6587\u672C\u683C\u5F0F\u5DF2\u53D8\u5316\uFF0C\u81EA\u52A8\u56DE\u4F20\u5DF2\u6682\u505C\u3002\u8BF7\u67E5\u770B\u5DEE\u5F02\u5E76\u786E\u8BA4\u662F\u5426\u6309\u672C\u5730\u539F\u59CB\u5B57\u8282\u56DE\u4F20\u3002": "The local text format changed. Automatic upload is paused. Review the differences and confirm before uploading the exact local bytes.",
+    "\u8FDC\u7AEF\u6587\u4EF6\u542B NUL \u6216\u4E0D\u662F\u6709\u6548\u7684 UTF-8 \u6587\u672C\uFF0C\u4E0D\u80FD\u8986\u76D6\u6216\u91CD\u8F7D\u3002\u8BF7\u53E6\u5B58\u672C\u5730\u4FEE\u6539\u3002": "The remote file contains NUL or invalid UTF-8. Overwrite and reload are unavailable. Save your local changes separately.",
+    "\u8FDC\u7AEF\u6587\u4EF6\u5927\u5C0F\u4E0E\u5B9E\u9645\u8BFB\u53D6\u4E0D\u7B26\uFF0C\u672A\u91C7\u7528\u4E0D\u5B8C\u6574\u5185\u5BB9\u3002\u8BF7\u5237\u65B0\u540E\u91CD\u8BD5\u3002": "The remote size did not match the bytes read. Incomplete content was discarded. Refresh and try again.",
     "\u65E0\u6CD5\u4FDD\u5B58\u5E76\u9A8C\u8BC1\u5BBF\u4E3B\u7535\u8111\u4E0A\u7684\u72EC\u7ACB\u526F\u672C\uFF0C\u672A\u8986\u76D6\u672C\u5730\u6216\u8FDC\u7AEF\u6587\u4EF6\u3002\u8BF7\u68C0\u67E5\u7A7A\u95F4\u4E0E\u6743\u9650\u3002": "Cannot save and verify a separate copy on the host computer. Neither file was overwritten. Check disk space and permissions.",
     "\u672A\u627E\u5230\u6307\u5B9A\u5907\u4EFD\uFF0C\u8BF7\u5237\u65B0\u4F1A\u8BDD\u3002": "Backup not found. Refresh the session.",
     "\u65E0\u6CD5\u5728\u5BBF\u4E3B\u7535\u8111\u4E0A\u5B9A\u4F4D\u8BE5\u526F\u672C\u3002": "Cannot locate this copy on the host computer.",
@@ -6813,6 +6839,8 @@
       return localFailed ? t("\u5DF2\u7ED3\u675F\uFF08\u6E05\u7406\u5931\u8D25\uFF09") : t("\u5DF2\u7ED3\u675F");
     }
     if (session.localMissing) return state === "conflict" ? t("\u51B2\u7A81 \xB7 \u672C\u5730\u7F3A\u5931") : state === "error" ? t("\u5931\u8D25 \xB7 \u672C\u5730\u7F3A\u5931") : t("\u672C\u5730\u7F3A\u5931");
+    if (state === "conflict" && session.conflict?.code === "EDITOR_FORMAT_CHANGED") return t("\u683C\u5F0F\u53D8\u5316\u5F85\u786E\u8BA4");
+    if (state === "conflict" && session.conflict?.formatChange) return t("\u8FDC\u7AEF\u51B2\u7A81 \xB7 \u683C\u5F0F\u53D8\u5316\u5F85\u786E\u8BA4");
     if (state === "offline") return session.autoRetry ? t("\u79BB\u7EBF \xB7 \u7B49\u5F85\u91CD\u8BD5") : t("\u79BB\u7EBF \xB7 \u9700\u624B\u52A8\u91CD\u8BD5");
     const label4 = session.syncState && EDITOR_SYNC_LABELS[state] || EDITOR_STATE_LABELS[state] || String(state || t("\u672A\u77E5\u72B6\u6001"));
     if (session.pendingSave && state === "uploading") return label4 + t(" \xB7 \u65B0\u7248\u5F85\u56DE\u4F20");
@@ -6841,7 +6869,13 @@
       const detail = hostMessage(session.conflict?.message || session.error?.message || "") || (session.recoveryPending ? t("\u8FDC\u7AEF\u4E34\u65F6\u5907\u4EFD\u4ECD\u5F85\u6E05\u7406\u3002") : "");
       return t("\u672C\u5730\u526F\u672C\u7F3A\u5931\uFF0C\u4E0D\u4F1A\u5220\u9664\u8FDC\u7AEF\u6587\u4EF6\u3002\u8BF7\u628A\u6587\u4EF6\u4FDD\u5B58\u56DE\u539F\u4F4D\u7F6E\uFF0C\u6216\u7ED3\u675F\u7F16\u8F91\u3002") + detail;
     }
-    if (state === "conflict") return hostMessage(session.conflict?.message || "") || t("\u8FDC\u7AEF\u5185\u5BB9\u5728\u6253\u5F00\u540E\u5DF2\u53D8\u5316\uFF0C\u672A\u56DE\u4F20\uFF1B\u672C\u5730\u526F\u672C\u4FDD\u7559\u3002");
+    if (state === "conflict") {
+      const conflict = session.conflict;
+      const detail = hostMessage(conflict?.message || "");
+      if (conflict?.code === "EDITOR_FORMAT_CHANGED") return detail || t("\u672C\u5730\u6587\u672C\u683C\u5F0F\u5DF2\u53D8\u5316\uFF0C\u81EA\u52A8\u56DE\u4F20\u5DF2\u6682\u505C\u3002\u8BF7\u67E5\u770B\u5DEE\u5F02\u540E\u518D\u51B3\u5B9A\u662F\u5426\u56DE\u4F20\u3002");
+      if (conflict?.formatChange) return detail + t(" \u8FDC\u7AEF\u5B58\u5728\u51B2\u7A81\uFF0C\u672C\u5730\u6587\u672C\u683C\u5F0F\u4E5F\u5DF2\u53D8\u5316\u3002\u8BF7\u540C\u65F6\u6838\u5BF9\u4E24\u9879\u98CE\u9669\u3002");
+      return detail || t("\u8FDC\u7AEF\u5185\u5BB9\u5728\u6253\u5F00\u540E\u5DF2\u53D8\u5316\uFF0C\u672A\u56DE\u4F20\uFF1B\u672C\u5730\u526F\u672C\u4FDD\u7559\u3002");
+    }
     if (state === "offline") {
       const detail = hostMessage(session.error?.message || "") || (session.dirty ? t("\u672C\u5730\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u5C1A\u672A\u786E\u8BA4\u540C\u6B65\u3002") : t("\u540C\u6B65\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\u3002"));
       return detail + (session.autoRetry ? t("\u4EC5\u5728\u91CD\u8FDE\u540C\u4E00\u5DF2\u4FDD\u5B58\u8FDE\u63A5\u540E\u81EA\u52A8\u91CD\u8BD5\u3002\u5C06\u5148\u6838\u5BF9\u8FDC\u7AEF\uFF0C\u53EA\u540C\u6B65\u672C\u5730\u6700\u65B0\u4FDD\u5B58\u7684\u7248\u672C\u3002") : t("\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\uFF0C\u8BF7\u6062\u590D\u8FDE\u63A5\u540E\u624B\u52A8\u91CD\u8BD5\u3002"));
@@ -6862,22 +6896,31 @@
     if (state === "uploaded") return t("\u5DF2\u56DE\u4F20\u8FDC\u7AEF\u5E76\u66F4\u65B0\u57FA\u7EBF\uFF0C\u7EE7\u7EED\u89C2\u5BDF\u540E\u7EED\u4FDD\u5B58\u3002") + (session.uploadedAt ? t("\u6700\u8FD1\u56DE\u4F20\uFF1A{0}", session.uploadedAt) : "");
     return t("\u7B49\u5F85\u5916\u90E8\u7F16\u8F91\u5668\u4FDD\u5B58\u5230\u78C1\u76D8\u3002\u5185\u5BB9\u53D8\u5316\u540E\u7EA6 {0} \u6BEB\u79D2\u5185\u6CA1\u6709\u65B0\u4FEE\u6539\uFF0C\u5C31\u4F1A\u5C1D\u8BD5\u81EA\u52A8\u56DE\u4F20\u3002", session.debounceMs || 500);
   }
+  function editorFileBlockReason(type, entry) {
+    if (type !== "file") return t("\u53EA\u6709\u8FDC\u7AEF\u666E\u901A\u6587\u4EF6\u53EF\u4EE5\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u3002\u8BF7\u67E5\u770B\u6587\u4EF6\u4FE1\u606F\uFF0C\u6216\u4E0B\u8F7D\u53EF\u7528\u7684\u666E\u901A\u6587\u4EF6");
+    if (remoteSize(entry) > 2 * 1024 * 1024) return t("\u5217\u8868\u5927\u5C0F\u8D85\u8FC7\u5916\u90E8\u7F16\u8F91\u4E0A\u9650 2 MiB\uFF0C\u8BF7\u6539\u7528\u53EA\u8BFB\u67E5\u770B\u6216\u4E0B\u8F7D");
+    return "";
+  }
   function externalEditorOpenBlockReason(selectedEntries) {
     const entries = Array.isArray(selectedEntries) ? selectedEntries.filter(Boolean) : [];
     if (entries.length === 0) return t("\u8BF7\u5148\u9009\u4E2D\u4E00\u4E2A\u8FDC\u7AEF\u666E\u901A\u6587\u4EF6");
     if (entries.length > 1) return t("\u4E00\u6B21\u53EA\u80FD\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u4E00\u4E2A\u6587\u4EF6\uFF08\u5F53\u524D\u9009\u4E2D {0} \u9879\uFF09", entries.length);
     const entry = entries[0];
     if (entry.type === "directory") return t("\u6587\u4EF6\u5939\u4E0D\u80FD\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00");
-    if (entry.type === "symlink" || entry.broken === true) return t("\u7B26\u53F7\u94FE\u63A5\u4E0D\u80FD\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\uFF08\u4E0D\u8DDF\u968F\u94FE\u63A5\u76EE\u6807\uFF09");
-    if (entry.type && entry.type !== "file") return t("\u53EA\u6709\u8FDC\u7AEF\u666E\u901A\u6587\u4EF6\u53EF\u4EE5\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00");
-    return "";
+    if (entry.type === "symlink" || entry.broken === true) {
+      const reason = t("\u7B26\u53F7\u94FE\u63A5\u4E0D\u80FD\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\uFF08\u4E0D\u8DDF\u968F\u94FE\u63A5\u76EE\u6807\uFF09");
+      const targetReason = !entry.broken && entry.targetType && editorFileBlockReason(entry.targetType, entry);
+      return targetReason ? reason + " \xB7 " + targetReason : reason;
+    }
+    return editorFileBlockReason(entry.type, entry);
   }
   function canDownloadSelection(entries) {
     return entries.length > 0 && entries.every((entry) => entry && !entry.broken && (!entry.type || entry.type === "file" || entry.type === "directory"));
   }
   function externalEditorLinkSelection(selected, dir) {
     const entry = selected.length === 1 ? selected[0] : null;
-    if (entry?.type !== "symlink" || entry.broken || entry.targetType === "directory" || typeof entry.linkTarget !== "string" || !entry.linkTarget) return null;
+    if (entry?.type !== "symlink" || entry.broken || typeof entry.linkTarget !== "string" || !entry.linkTarget) return null;
+    if (entry.targetType && editorFileBlockReason(entry.targetType, entry)) return null;
     return { remotePath: joinRemotePath(dir, entry.name), linkTarget: entry.linkTarget };
   }
   function externalEditorConflictActions(session) {
@@ -6943,6 +6986,7 @@
         if (outcome === "pending-cleanup") return state === "ended" ? t("\u8FDC\u7AEF\u4E34\u65F6\u5907\u4EFD\u6E05\u7406\u4ECD\u5F85\u91CD\u8BD5\uFF0C\u7F16\u8F91\u4FDD\u6301\u5DF2\u7ED3\u675F\uFF1B\u4E0D\u4F1A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u6216\u91CD\u542F\u76D1\u89C6\u3002") : t("\u672C\u5730\u5185\u5BB9\u5DF2\u56DE\u4F20\u5E76\u53D1\u5E03\uFF0C\u4F46\u4E34\u65F6\u5907\u4EFD\u6E05\u7406\u4ECD\u5F85\u91CD\u8BD5\uFF1B\u4E0D\u4F1A\u518D\u6B21\u56DE\u4F20\u672C\u5730\u5185\u5BB9\u3002");
         if (state === "uploaded") return t("\u5DF2\u91CD\u65B0\u56DE\u4F20\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002");
       }
+      if (state === "conflict" && session.conflict?.formatChange) return externalEditorMessage(session);
       if (state === "conflict") return t("\u91CD\u8BD5\u524D\u91CD\u65B0\u68C0\u67E5\u53D1\u73B0\u8FDC\u7AEF\u6216\u672C\u5730\u57FA\u7EBF\u5DF2\u53D8\u5316\uFF1A\u5DF2\u8F6C\u4E3A\u51B2\u7A81\u72B6\u6001\uFF0C\u672A\u8986\u76D6\u8FDC\u7AEF\u3002");
       if (state === "error") return t("\u91CD\u8BD5\u4ECD\u672A\u6210\u529F\uFF1A{0}", externalEditorMessage(session));
       if (state === "offline") return t("\u91CD\u8BD5\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\u3002") + externalEditorMessage(session);
@@ -6991,7 +7035,7 @@
     }
     if (session.backup?.id) list.push({ action: "revealBackup", label: t("\u5B9A\u4F4D\u5907\u4EFD"), title: t("\u5728\u5BBF\u4E3B\u7535\u8111\u4E0A\u5B9A\u4F4D\u300C{0}\u300D", session.backup.name) });
     if (session.previousVersion?.id) list.push({ action: "restoreBackup", label: t("\u53E6\u5B58\u8FDC\u7AEF\u524D\u7248\u2026"), title: t("\u4ECE\u79C1\u6709\u5907\u4EFD\u4E2D\u6062\u590D\u524D\u7248\u5230\u72EC\u7ACB\u672C\u5730\u6587\u4EF6\uFF0C\u4E0D\u6539\u52A8\u8FDC\u7AEF\u6216\u53D7\u7BA1\u526F\u672C") });
-    if (session.canFallback === true && session.local?.sha256) list.push({ action: "fallback", label: t("\u975E\u539F\u5B50\u56DE\u4F20\u2026"), className: "danger", title: t("\u5148\u5907\u4EFD\u8FDC\u7AEF\uFF0C\u518D\u5BF9\u672C\u6B21\u4FDD\u5B58\u964D\u7EA7\u56DE\u4F20\uFF0C\u53EF\u80FD\u77ED\u6682\u4E2D\u65AD\u8BBF\u95EE") });
+    if (state !== "conflict" && session.canFallback === true && session.local?.sha256) list.push({ action: "fallback", label: t("\u975E\u539F\u5B50\u56DE\u4F20\u2026"), className: "danger", title: t("\u5148\u5907\u4EFD\u8FDC\u7AEF\uFF0C\u518D\u5BF9\u672C\u6B21\u4FDD\u5B58\u964D\u7EA7\u56DE\u4F20\uFF0C\u53EF\u80FD\u77ED\u6682\u4E2D\u65AD\u8BBF\u95EE") });
     const cleanupOnly = session.recoveryPending === true && (state === "uploaded" || state === "ended");
     if (state === "error" || state === "offline" || cleanupOnly) {
       const blockedReason = editorRetryBlockedReason(session, state, cleanupOnly);
@@ -7012,8 +7056,9 @@
     if (session.managed && session.canClear === true && session.local?.sha256) list.push({ action: "clear", label: t("\u6E05\u9664\u672C\u5730\u526F\u672C\u2026"), className: "danger", title: t("\u4EC5\u5220\u9664\u5BBF\u4E3B\u4E0A\u7684\u53D7\u7BA1\u526F\u672C\u53CA\u53EF\u6E05\u7406\u5907\u4EFD\uFF0C\u4E0D\u5220\u9664\u8FDC\u7AEF\u6587\u4EF6") });
     return list;
   }
-  function externalEditorOpenFailure(errorText5) {
-    return t("\u6253\u5F00\u5931\u8D25\uFF1A{0}", errorText5 ? String(errorText5) : t("\u672A\u77E5\u9519\u8BEF"));
+  function externalEditorOpenFailure(errorText5, code) {
+    const detail = t("\u6253\u5F00\u5931\u8D25\uFF1A{0}", errorText5 ? String(errorText5) : t("\u672A\u77E5\u9519\u8BEF"));
+    return typeof code === "string" && code.startsWith("EDITOR_") ? detail + t(" \u53EF\u6539\u7528\u53EA\u8BFB\u67E5\u770B\u6216\u4E0B\u8F7D\u652F\u6301\u7684\u666E\u901A\u6587\u4EF6\u3002") : detail;
   }
   var FILE_SORT_COLUMNS = Object.freeze(["name", "size", "type", "mtime", "permissions"]);
   var FILE_SORT_KEYS = new Set(FILE_SORT_COLUMNS);
@@ -7033,6 +7078,7 @@
     return entry?.type === "directory" || entry?.type === "symlink" && !entry.broken && entry.targetType === "directory";
   }
   function fileTypeLabel(entry, locale = getLanguage()) {
+    if (entry?.type === "other") return normalizeFileLocale(locale) === "en" ? "Special file" : "\u7279\u6B8A\u6587\u4EF6";
     const kind = isDirectoryLike(entry) ? "directory" : entry && entry.broken === true ? "broken" : entry && entry.type === "symlink" ? "symlink" : "file";
     return FILE_TYPE_LABELS[normalizeFileLocale(locale)][kind];
   }
@@ -9897,6 +9943,31 @@
       known.map(([label4, hash]) => h("div", { key: label4, className: "xd-editor-version" }, label4, h("code", null, hash)))
     );
   }
+  function EditorFormatChange({ h, conflict }) {
+    const { before, after, changes } = conflict.formatChange;
+    const presence = (value) => value ? t("\u6709") : t("\u65E0");
+    const endings = (format) => {
+      if (format.eol === "none") return t("\u65E0\u6362\u884C");
+      if (format.eol === "mixed") return t("\u6DF7\u5408\uFF08LF {0}\u3001CRLF {1}\u3001CR {2}\uFF09", format.lf, format.crlf, format.cr);
+      return format.eol;
+    };
+    const row = (key2, label4, from, to) => h(
+      "div",
+      { "data-format-change": changes.includes(key2) ? key2 : void 0 },
+      label4,
+      t("\uFF1A{0} \u2192 {1}", from, to)
+    );
+    const reordered = changes.includes("eol") && before.eol === "mixed" && after.eol === "mixed" && before.lf === after.lf && before.crlf === after.crlf && before.cr === after.cr;
+    return h(
+      "div",
+      { id: "xd-editor-format", className: "xd-editor-format" },
+      h("strong", null, conflict.formatReference === "remote" ? t("\u6587\u672C\u683C\u5F0F\uFF1A\u8FDC\u7AEF\u5F53\u524D \u2192 \u672C\u5730\u5DF2\u4FDD\u5B58") : t("\u6587\u672C\u683C\u5F0F\uFF1A\u4E0A\u6B21\u540C\u6B65\u57FA\u7EBF \u2192 \u672C\u5730\u5DF2\u4FDD\u5B58")),
+      row("bom", "UTF-8 BOM", presence(before.bom), presence(after.bom)),
+      row("eol", reordered ? t("\u6362\u884C\u987A\u5E8F\u5DF2\u53D8\u5316") : t("\u6362\u884C\u7B26"), endings(before), endings(after)),
+      row("trailing", t("\u6587\u4EF6\u672B\u5C3E\u6362\u884C"), presence(before.trailing), presence(after.trailing)),
+      conflict.canOverwrite === true ? t("\u4EC5\u786E\u8BA4\u672C\u6B21\u4FDD\u5B58\u3002\u56DE\u4F20\u5C06\u6309\u672C\u5730\u539F\u59CB\u5B57\u8282\u5199\u5165\uFF0C\u4E0D\u8F6C\u6362\u683C\u5F0F\u3002") : t("\u5F53\u524D\u7248\u672C\u4E0D\u5141\u8BB8\u8986\u76D6\u8FDC\u7AEF\u3002")
+    );
+  }
   function EditorComparison({ h, session }) {
     const { conflict, baseline } = session;
     const { diff, localSha, localSize, remoteSha256, remoteSize: remoteSize2, remoteMissing } = conflict;
@@ -9922,6 +9993,7 @@
       ) : null,
       version(t("\u672C\u5730\u5DF2\u4FDD\u5B58"), localSha, localSize, session.localMissing),
       version(t("\u8FDC\u7AEF\u5F53\u524D"), remoteSha256, remoteSize2, remoteMissing),
+      conflict.formatChange ? h(EditorFormatChange, { h, conflict }) : null,
       h(EditorHashes, { h, versions: [
         [t("\u4E0A\u6B21\u540C\u6B65\u57FA\u7EBF"), baseline?.sha256],
         [t("\u672C\u5730\u5DF2\u4FDD\u5B58"), !session.localMissing && localSha],
@@ -9981,14 +10053,18 @@
     const review = action === "review", overwrite = action === "overwrite";
     const check = useProductionCheck(R, h, environmentKey === "prod" && (overwrite || action === "fallback") ? request : null);
     const recreate = session.conflict?.remoteMissing;
+    const format = (review || overwrite) && session.conflict?.formatChange;
+    const formatOnly = session.conflict?.code === "EDITOR_FORMAT_CHANGED";
+    const blocked = check.blocked || overwrite && !externalEditorConflictActions(session).some((item) => item.action === "overwrite" && !item.disabled);
     const choice = request.action && externalEditorConfirmation(session, request.action, action === "discard");
     const danger = overwrite || choice?.danger;
-    const title = choice?.title || (review ? t("\u67E5\u770B\u5DEE\u5F02 / \u5904\u7406\u51B2\u7A81") : overwrite ? recreate ? t("\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\uFF1F") : t("\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF\u6587\u4EF6\uFF1F") : t("\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165\u8FDC\u7AEF\u5185\u5BB9\uFF1F"));
+    const remoteWarning = overwrite && format && !formatOnly && !recreate ? t("\u8FDC\u7AEF\u4E5F\u5DF2\u53D8\u5316\u3002\u8986\u76D6\u4F1A\u66FF\u6362\u8FDC\u7AEF\u4FEE\u6539\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u5408\u5E76\u3002") : "";
+    const title = choice?.title || (review ? format ? externalEditorStateLabel(session) : t("\u67E5\u770B\u5DEE\u5F02 / \u5904\u7406\u51B2\u7A81") : !overwrite ? t("\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165\u8FDC\u7AEF\u5185\u5BB9\uFF1F") : recreate ? t("\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\uFF1F") : format ? t("\u786E\u8BA4\u6309\u672C\u5730\u683C\u5F0F\u8986\u76D6\u8FDC\u7AEF\u6587\u4EF6\uFF1F") : t("\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF\u6587\u4EF6\uFF1F"));
     const label4 = choice?.label || (overwrite ? recreate ? t("\u786E\u8BA4\u91CD\u65B0\u521B\u5EFA") : t("\u786E\u8BA4\u8986\u76D6\u8FDC\u7AEF") : t("\u786E\u8BA4\u91CD\u65B0\u8F7D\u5165"));
     const description = choice?.description || (overwrite ? (recreate ? t("\u8FDC\u7AEF\u6587\u4EF6\u5DF2\u5220\u9664\u3002\u5C06\u7528\u5DF2\u6838\u5BF9\u7684\u672C\u5730\u526F\u672C\u5728\u539F\u8DEF\u5F84\u91CD\u65B0\u521B\u5EFA\u8FDC\u7AEF\u6587\u4EF6\u3002") : t("\u5C06\u5148\u5907\u4EFD\u5F53\u524D\u8FDC\u7AEF\u6587\u4EF6\uFF0C\u518D\u7528\u5DF2\u6838\u5BF9\u7684\u672C\u5730\u526F\u672C\u8986\u76D6\u8FDC\u7AEF\u3002")) + t("\u5199\u5165\u524D\u4F1A\u518D\u6B21\u68C0\u67E5\uFF1B\u53D7\u670D\u52A1\u5668\u80FD\u529B\u9650\u5236\uFF0C\u6539\u540D\u65F6\u4ECD\u53EF\u80FD\u77ED\u6682\u4E2D\u65AD\u8BBF\u95EE\u6216\u4E0E\u5176\u4ED6\u5199\u5165\u51B2\u7A81\u3002") : t("\u5C06\u5148\u5907\u4EFD\u672C\u5730\u5DF2\u4FDD\u5B58\u7684\u4FEE\u6539\uFF0C\u518D\u7528\u8FDC\u7AEF\u5185\u5BB9\u91CD\u5199\u53D7\u7BA1\u526F\u672C\u5E76\u66F4\u65B0\u57FA\u7EBF\u3002\u65E0\u6CD5\u8BFB\u53D6\u7F16\u8F91\u5668\u4E2D\u5C1A\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\uFF0C\u8BF7\u5148\u81EA\u884C\u4FDD\u7559\uFF1B\u5B8C\u6210\u540E\u8BF7\u5728\u5916\u90E8\u7F16\u8F91\u5668\u4E2D\u91CD\u65B0\u52A0\u8F7D\u6587\u4EF6\u3002"));
     function accept(event) {
-      if (check.blocked) return;
-      if (action === "discard" && event.detail > 1) return;
+      if (blocked) return;
+      if ((action === "discard" || overwrite) && event.detail > 1) return;
       if (choice && !choice.body) setAction("discard");
       else onConfirm(request.action || action, action === "discard");
     }
@@ -9999,7 +10075,7 @@
       } },
       h(
         "div",
-        { ref: ref3, className: "sd-dialog xd-file-dialog " + (review ? "xd-editor-review-dialog" : "small xd-editor-confirm-dialog"), role: review ? "dialog" : "alertdialog", "aria-modal": "true", "aria-labelledby": "xd-editor-confirm-title", "aria-describedby": "xd-editor-confirm-path xd-editor-confirm-desc" + (environmentKey === "prod" && (overwrite || action === "fallback") ? " xd-editor-production" : ""), onKeyDown: (event) => event.stopPropagation() },
+        { ref: ref3, className: "sd-dialog xd-file-dialog " + (review ? "xd-editor-review-dialog" : "small xd-editor-confirm-dialog"), role: review ? "dialog" : "alertdialog", "aria-modal": "true", "aria-labelledby": "xd-editor-confirm-title", "aria-describedby": "xd-editor-confirm-path xd-editor-confirm-desc" + (format ? " xd-editor-format" : "") + (environmentKey === "prod" && (overwrite || action === "fallback") ? " xd-editor-production" : ""), onKeyDown: (event) => event.stopPropagation() },
         h("header", { className: "sd-dialog-head" }, h("span", { id: "xd-editor-confirm-title" }, title), h("button", { type: "button", className: "sd-iconbtn", "aria-label": t("\u53D6\u6D88\u5E76\u5173\u95ED\u5BF9\u8BDD\u6846"), onClick: onCancel }, "\u2715")),
         h(
           "div",
@@ -10011,7 +10087,8 @@
             sessionName || session.hostId ? h("strong", null, t("\u8FDE\u63A5\uFF1A{0}", sessionName || session.hostId)) : null,
             h("code", { className: "xd-editor-path" }, session.remotePath, session.resolvedLinkTarget ? " \u2192 " + session.resolvedLinkTarget : "")
           ),
-          review ? h(EditorComparison, { h, session }) : h("p", { id: "xd-editor-confirm-desc", className: danger ? "xd-dialog-danger" : "xd-dialog-desc" }, description),
+          review ? h(EditorComparison, { h, session }) : h("p", { id: "xd-editor-confirm-desc", className: danger ? "xd-dialog-danger" : "xd-dialog-desc" }, remoteWarning, description),
+          overwrite && format ? h(EditorFormatChange, { h, conflict: session.conflict }) : null,
           choice ? h(EditorHashes, { h, versions: [[action === "restoreBackup" ? t("\u8FDC\u7AEF\u524D\u7248\u5907\u4EFD \xB7 \u7B2C {0} \u4EE3", choice.version.generation) : t("\u672C\u5730\u843D\u76D8\u526F\u672C"), choice.version.sha256]] }) : null,
           check.control,
           h("p", { className: "xd-dialog-hint" }, choice ? t("\u53D6\u6D88\u6216\u6309 Esc \u4E0D\u6267\u884C\u6B64\u64CD\u4F5C\u3002") : t("\u53D6\u6D88\u6216\u6309 Esc \u4E0D\u4F1A\u5199\u5165\u4EFB\u4F55\u6587\u4EF6\uFF0C\u4F1A\u8BDD\u4FDD\u6301\u51B2\u7A81\u72B6\u6001\u3002"))
@@ -10027,7 +10104,7 @@
             "data-editor-action": item.action,
             disabled: item.disabled,
             onClick: () => item.action === "saveAs" ? onConfirm(item.action) : setAction(item.action)
-          }, item.label)) : h("button", { type: "button", className: "sd-btn " + (danger ? "danger" : "primary") + " xd-editor-confirm-ok", disabled: check.blocked, onClick: accept }, label4)
+          }, item.label)) : h("button", { type: "button", className: "sd-btn " + (danger ? "danger" : "primary") + " xd-editor-confirm-ok", disabled: blocked, onClick: accept }, label4)
         )
       )
     );
@@ -10102,7 +10179,7 @@
         const opened = res && res.reused ? t("\u5DF2\u590D\u7528\u73B0\u6709\u5916\u90E8\u7F16\u8F91\u4F1A\u8BDD") : t("\u5DF2\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u672C\u5730\u526F\u672C");
         say(t("{0}\uFF1A{1}\u3002\u7F16\u8F91\u5668\u5728\u5BBF\u4E3B\u7535\u8111\u4E0A\u8FD0\u884C\u3002\u542F\u52A8\u6210\u529F\u53EA\u8868\u793A\u5DF2\u4EA4\u4ED8\u526F\u672C\u5E76\u5F00\u59CB\u76D1\u770B\uFF0C\u4E0D\u4FDD\u8BC1\u4FDD\u5B58\u4E00\u5B9A\u56DE\u4F20\u6210\u529F\u3002\u8BB0\u5F55\u548C\u7ED3\u675F\u7F16\u8F91\u8BF7\u5230\u300C\u4F20\u8F93\u300D\u3002", opened, remotePath), "");
       } catch (error) {
-        say(externalEditorOpenFailure(errorText2(error)), "error");
+        say(externalEditorOpenFailure(errorText2(error), error?.code), "error");
       } finally {
         if (mounted.current) {
           setBusy("");
@@ -10192,7 +10269,8 @@
     const panelView = (history = false, sessionName = "") => {
       const cards = history ? sessions : sessions.filter(showEditorInFiles);
       if (!cards.length) return null;
-      const conflicts = cards.filter((session) => editorSyncState(session) === "conflict").length;
+      const conflicts = cards.filter((session) => editorSyncState(session) === "conflict");
+      const formats = conflicts.filter((session) => session.conflict?.code === "EDITOR_FORMAT_CHANGED").length;
       return h(
         "div",
         { className: "xd-editor-panel", role: "region", "aria-label": sessionName ? t("\u5916\u90E8\u7F16\u8F91\u5668\u4F1A\u8BDD\uFF1A{0}", sessionName) : t("\u5916\u90E8\u7F16\u8F91\u5668\u4F1A\u8BDD"), "data-editor-count": cards.length },
@@ -10200,7 +10278,8 @@
           "div",
           { className: "xd-editor-overview" },
           h("strong", null, t("\u5916\u90E8\u7F16\u8F91"), " \xB7 ", cards.length),
-          conflicts ? h("span", { className: "xd-editor-conflicts" }, t("\u51B2\u7A81 {0}", conflicts)) : null,
+          conflicts.length > formats ? h("span", { className: "xd-editor-conflicts" }, t("\u51B2\u7A81 {0}", conflicts.length - formats)) : null,
+          formats ? h("span", { className: "xd-editor-conflicts" }, t("\u683C\u5F0F\u53D8\u5316\u5F85\u786E\u8BA4 {0}", formats)) : null,
           h(
             "details",
             { className: "xd-editor-scope-note", "data-editor-scope-note": "" },
@@ -11217,7 +11296,9 @@
       }
       void editor.open({ remotePath: externalEditorPath(entry) });
     };
-    const editorHint = t("\u628A\u8BE5\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u5165\u8FD0\u884C ShellDock \u7684\u5BBF\u4E3B\u7535\u8111\u79C1\u6709\u672C\u5730\u526F\u672C\uFF08\u4E0D\u662F\u6D4F\u89C8\u5668\u8BBE\u5907\uFF09\uFF0C\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u5E76\u5F00\u59CB\u76D1\u770B\uFF1B\u542F\u52A8\u6210\u529F\u4E0D\u8868\u793A\u5DF2\u56DE\u4F20\uFF0C\u4FDD\u5B58\u540E\u4F1A\u5C1D\u8BD5\u81EA\u52A8\u56DE\u4F20\u539F\u8DEF\u5F84\uFF0C\u51B2\u7A81\u6216\u5931\u8D25\u65F6\u672C\u5730\u526F\u672C\u4FDD\u7559");
+    const editorLimit = t("\u4EC5\u652F\u6301\u4E0D\u8D85\u8FC7 2 MiB\u3001\u5168\u6587\u65E0 NUL \u7684\u6709\u6548 UTF-8 \u666E\u901A\u6587\u4EF6\u3002\u5BBF\u4E3B\u4F1A\u91CD\u65B0\u6838\u9A8C\u3002");
+    const editorHint = editorLimit + t("\u628A\u8BE5\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u5165\u8FD0\u884C ShellDock \u7684\u5BBF\u4E3B\u7535\u8111\u79C1\u6709\u672C\u5730\u526F\u672C\uFF08\u4E0D\u662F\u6D4F\u89C8\u5668\u8BBE\u5907\uFF09\uFF0C\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u5E76\u5F00\u59CB\u76D1\u770B\uFF1B\u542F\u52A8\u6210\u529F\u4E0D\u8868\u793A\u5DF2\u56DE\u4F20\uFF0C\u4FDD\u5B58\u540E\u4F1A\u5C1D\u8BD5\u81EA\u52A8\u56DE\u4F20\u539F\u8DEF\u5F84\uFF0C\u51B2\u7A81\u6216\u5931\u8D25\u65F6\u672C\u5730\u526F\u672C\u4FDD\u7559");
+    const editBlocked = editRestriction || externalEditorOpenBlockReason(selectedEntries);
     const createActions = () => [{ id: "create-directory", label: t("\u65B0\u5EFA\u6587\u4EF6\u5939") }, { id: "create-file", label: t("\u65B0\u5EFA\u6587\u4EF6") }];
     const openCreateMenu = (event) => {
       if (!actionable()) return;
@@ -11295,7 +11376,7 @@
         const editorReason = editRestriction || reason || (editor.busy ? t("\u53E6\u6709\u5916\u90E8\u7F16\u8F91\u64CD\u4F5C\u6B63\u5728\u8FDB\u884C\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5") : "");
         items.push({ id: "external-edit", label: t("\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00"), disabled: Boolean(editorReason), title: editorReason || editorHint, ...editorReason ? { reason: editorReason } : {} });
       }
-      if (link && !editRestriction) items.push({ id: "external-edit-target", label: t("\u7F16\u8F91\u94FE\u63A5\u76EE\u6807\uFF1A{0}", link.linkTarget), disabled: Boolean(editor.busy), title: t("\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u5E76\u56DE\u4F20\u5230\u94FE\u63A5\u76EE\u6807\u300C{0}\u300D\uFF0C\u4E0D\u66FF\u6362\u94FE\u63A5\u672C\u8EAB", link.linkTarget) });
+      if (link && !editRestriction) items.push({ id: "external-edit-target", label: t("\u7F16\u8F91\u94FE\u63A5\u76EE\u6807\uFF1A{0}", link.linkTarget), disabled: Boolean(editor.busy), title: editorLimit + t("\u7528\u5916\u90E8\u7F16\u8F91\u5668\u6253\u5F00\u5E76\u56DE\u4F20\u5230\u94FE\u63A5\u76EE\u6807\u300C{0}\u300D\uFF0C\u4E0D\u66FF\u6362\u94FE\u63A5\u672C\u8EAB", link.linkTarget) });
       if (selected.length === 1) items.push({ id: "rename", label: t("\u91CD\u547D\u540D") });
       if (selected.length > 0) {
         const valid = canDownloadSelection(selected);
@@ -11605,14 +11686,14 @@
               fileGlyph(h, "view"),
               h("span", null, t("\u53EA\u8BFB\u67E5\u770B"))
             ) : null,
-            selectedEntry && !externalEditorOpenBlockReason(selectedEntries) ? h(
+            viewable(selectedEntry) ? h(
               "button",
               {
                 type: "button",
                 className: "sd-btn ghost xd-files-edit",
-                title: editRestriction || editorHint,
-                "aria-label": t("\u5916\u90E8\u7F16\u8F91"),
-                disabled: !!editRestriction || !ready || Boolean(editor.busy),
+                title: editBlocked || editorHint,
+                "aria-label": editBlocked ? t("{0}\uFF08\u4E0D\u53EF\u7528\uFF1A{1}\uFF09", t("\u5916\u90E8\u7F16\u8F91"), editBlocked) : t("\u5916\u90E8\u7F16\u8F91"),
+                disabled: !!editBlocked || !ready || Boolean(editor.busy),
                 onClick: () => openExternalEditor(selectedEntry)
               },
               fileGlyph(h, "edit"),
@@ -18830,6 +18911,8 @@
 .xd-files .xd-editor-hashes { margin-bottom:10px; }
 .xd-files .xd-editor-version { margin-bottom:8px; color:var(--sd-text); font-size:12px; line-height:1.6; }
 .xd-files .xd-editor-version code { display:block; font-size:11px; color:var(--sd-muted); overflow-wrap:anywhere; }
+.xd-files .xd-editor-format { margin:10px 0; padding:8px 10px; border:1px solid var(--sd-border); border-radius:6px; font-size:12px; line-height:1.65; overflow-wrap:anywhere; color:var(--sd-text); }
+.xd-files .xd-editor-format [data-format-change] { color:var(--sd-danger); font-weight:600; }
 .xd-files .xd-editor-diff { max-height:28vh; overflow:auto; overscroll-behavior:contain; border:1px solid var(--sd-border); border-radius:6px; font:12px/1.65 Consolas,monospace; }
 .xd-files .xd-editor-diff > div { display:grid; grid-template-columns:7em minmax(0,1fr); padding:2px 8px; }
 .xd-files .xd-editor-diff code { white-space:pre-wrap; overflow-wrap:anywhere; unicode-bidi:plaintext; }

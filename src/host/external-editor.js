@@ -22,16 +22,16 @@ import { createHash, randomUUID } from 'node:crypto'
 import { conflictDiff } from './editor-conflict.js'
 import { openLocalTarget } from './local-open.js'
 import { execFile } from 'node:child_process'
-import { TextDecoder } from 'node:util'
+import { textIssue, textFormat, formatChange } from './editor-format.js'
 import {
-  createEditableCopy, buildEditorInvocation, launchExternalEditor, fileFingerprint,
+  createEditableCopy, buildEditorInvocation, launchExternalEditor, fileFingerprint, openEditorCopy,
   removeEditableDirectory, probeInternals,
 } from './external-editor-probe.js'
 import {
   createLocalSaveMonitor, EDITOR_DEBOUNCE_MS, EDITOR_FALLBACK_POLL_MS, EDITOR_MAX_WAIT_MS,
   EDITOR_MISSING_GRACE_MS,
 } from './local-save-watcher.js'
-import { replaceRemoteFile, hashRemoteFile, kindFromAttrs, isMissingSftpError, sftpCall, TRANSFER_CHUNK_BYTES } from './transfer-kernel.js'
+import { replaceRemoteFile, hashRemoteFile, strictKindFromAttrs, isMissingSftpError, sftpCall, TRANSFER_CHUNK_BYTES } from './transfer-kernel.js'
 
 export const EDITOR_MAX_BYTES = 2 * 1024 * 1024
 export const EDITOR_POLL_MS = 120
@@ -40,9 +40,8 @@ export const EDITOR_TEMP_PREFIX = 'shelldock-editor-'
 export const EDITOR_STATES = Object.freeze(['editing', 'uploading', 'uploaded', 'conflict', 'error', 'ended'])
 export const EDITOR_ACTIONS = Object.freeze(['overwrite', 'reload', 'retry', 'end', 'cleanup', 'review', 'saveAs', 'revealBackup', 'clear', 'restoreBackup', 'fallback'])
 const MAX_REMOTE_PATH = 4096
-const decodeUtf8 = new TextDecoder('utf-8', { fatal: true })
 const sha256 = probeInternals.sha256
-const REMOTE_CONTENT_GATES = new Set(['EDITOR_LINK_CHANGED', 'EDITOR_TARGET_DIRECTORY', 'EDITOR_TARGET_SYMLINK', 'EDITOR_TARGET_NOT_FILE', 'EDITOR_TOO_LARGE', 'EDITOR_NOT_TEXT', 'EDITOR_NOT_UTF8'])
+const REMOTE_CONTENT_GATES = new Set(['EDITOR_LINK_CHANGED', 'EDITOR_TARGET_DIRECTORY', 'EDITOR_TARGET_SYMLINK', 'EDITOR_TARGET_NOT_FILE', 'EDITOR_TOO_LARGE', 'EDITOR_NOT_TEXT', 'EDITOR_NOT_UTF8', 'EDITOR_INCOMPLETE_READ'])
 
 function editorError(status, code, message, details) {
   const error = new Error(message)
@@ -93,10 +92,22 @@ function withSftp(client, fn) {
   })
 }
 
-function textIssue(bytes) {
-  if (bytes.includes(0)) return 'NOT_TEXT'
-  try { decodeUtf8.decode(bytes); return null } catch { return 'NOT_UTF8' }
+function adoptBaseline(record, remote) {
+  record.baseline = baselineOf(remote)
+  record.baselineFormat = textFormat(remote.bytes)
 }
+
+// A durable baseline is a digest, not a stored document. After a restart, if
+// both sides changed, compare against the actual bytes about to be replaced.
+function formatReview(record, local, remote) {
+  const baseline = record.baselineFormat
+  const formatReference = baseline ? 'baseline' : 'remote'
+  const before = baseline ?? (remote?.bytes && !remote.binary ? textFormat(remote.bytes) : null)
+  const change = before && !local.binary ? formatChange(before, textFormat(local.bytes)) : null
+  return { formatChange: change, formatReference }
+}
+
+const FORMAT_MESSAGE = '本地文本格式已变化，自动回传已暂停。请查看差异并确认是否按本地原始字节回传。'
 
 function baselineOf(remote) {
   return { sha256: remote.sha256, size: remote.size, mtime: remote.mtime ?? null }
@@ -108,7 +119,7 @@ async function checkLink(sftp, mapping) {
   const changed = () => editorError(409, 'EDITOR_LINK_CHANGED', '链接或解析目标已变化，未跟随新目标。请另存本地修改并重新核对链接。')
   try {
     const attrs = await sftpCall(sftp, 'lstat', mapping.remotePath)
-    if (kindFromAttrs(attrs) !== 'symlink' || await sftpCall(sftp, 'readlink', mapping.remotePath) !== mapping.linkTarget) throw changed()
+    if (strictKindFromAttrs(attrs) !== 'symlink' || await sftpCall(sftp, 'readlink', mapping.remotePath) !== mapping.linkTarget) throw changed()
     // Reject chained links and aliases resolving elsewhere, even when the bytes match.
     if (await sftpCall(sftp, 'realpath', mapping.remotePath) !== mapping.resolvedLinkTarget) throw changed()
   } catch (error) {
@@ -132,7 +143,7 @@ async function readRemoteText(client, remotePath, maxBytes, mapping = null, revi
       }
       throw error
     }
-    const kind = kindFromAttrs(attrs)
+    const kind = strictKindFromAttrs(attrs)
     if (kind === 'directory') throw editorError(400, 'EDITOR_TARGET_DIRECTORY', '文件夹不能用外部编辑器打开：' + remotePath)
     if (kind === 'symlink') throw editorError(400, 'EDITOR_TARGET_SYMLINK', '符号链接不能用外部编辑器打开（不跟随链接）：' + remotePath)
     if (kind !== 'file') throw editorError(400, 'EDITOR_TARGET_NOT_FILE', '只有远端普通文件可以用外部编辑器打开：' + remotePath)
@@ -161,14 +172,14 @@ async function readRemoteText(client, remotePath, maxBytes, mapping = null, revi
         let current
         try { current = await sftpCall(sftp, 'lstat', remotePath) }
         catch (error) { if (isMissingSftpError(error)) return; throw error }
-        const currentKind = kindFromAttrs(current)
+        const currentKind = strictKindFromAttrs(current)
         if (currentKind === 'symlink') throw editorError(400, 'EDITOR_TARGET_SYMLINK', '符号链接不能用外部编辑器打开（不跟随链接）：' + remotePath)
         if (currentKind === 'directory') throw editorError(400, 'EDITOR_TARGET_DIRECTORY', '文件夹不能用外部编辑器打开：' + remotePath)
         if (currentKind !== 'file') throw editorError(400, 'EDITOR_TARGET_NOT_FILE', '只有远端普通文件可以用外部编辑器打开：' + remotePath)
       }
       await rejectLinkAtPath()
       const opened = await sftpCall(sftp, 'fstat', handle)
-      const openedKind = kindFromAttrs(opened)
+      const openedKind = strictKindFromAttrs(opened)
       if (openedKind === 'directory') throw editorError(400, 'EDITOR_TARGET_DIRECTORY', '文件夹不能用外部编辑器打开：' + remotePath)
       if (openedKind !== 'file') throw editorError(400, 'EDITOR_TARGET_NOT_FILE', '只有远端普通文件可以用外部编辑器打开：' + remotePath)
       const openedSize = Number(opened?.size)
@@ -188,6 +199,9 @@ async function readRemoteText(client, remotePath, maxBytes, mapping = null, revi
         const chunk = buffer.subarray(0, count)
         hash.update(chunk)
         chunks.push(chunk)
+      }
+      if (Number.isSafeInteger(opened.size) && total !== openedSize) {
+        throw editorError(409, 'EDITOR_INCOMPLETE_READ', '远端文件大小与实际读取不符，未采用不完整内容。请刷新后重试。')
       }
       await rejectLinkAtPath()
       await checkLink(sftp, mapping)
@@ -213,18 +227,15 @@ function remoteNameOf(remotePath) {
 
 /** Read and validate the exact bytes that will be uploaded. The returned bytes are frozen; no path is reread during publishing. */
 async function readLocalTextCopy(localPath, maxBytes, review = false) {
-  let handle
+  let copy
   try {
-    const leaf = await fsp.lstat(localPath)
-    if (!leaf.isFile() || leaf.isSymbolicLink() || leaf.nlink !== 1) throw editorError(409, 'EDITOR_LOCAL_COPY_INVALID', '本地副本已不是独立普通文件，已停止操作。')
-    handle = await fsp.open(localPath, 'r')
+    copy = await openEditorCopy(localPath)
   } catch (error) {
-    if (error?.status) throw error
+    if (error?.code === 'EDITOR_LOCAL_COPY_INVALID') throw editorError(409, error.code, error.message)
     throw editorError(409, 'EDITOR_LOCAL_COPY_MISSING', '本地临时副本不可读或已被删除，未回传任何远端内容。')
   }
+  const { handle, stat } = copy
   try {
-    const stat = await handle.stat()
-    if (!stat.isFile()) throw editorError(422, 'EDITOR_LOCAL_COPY_INVALID', '本地临时副本已不再是普通文件，未回传任何远端内容。')
     if (stat.size > maxBytes) throw editorError(413, 'EDITOR_LOCAL_TOO_LARGE', '本地临时副本为 ' + stat.size + ' 字节，超过外部编辑上限 ' + maxBytes + ' 字节，未回传任何远端内容。')
     const buffer = Buffer.allocUnsafe(maxBytes + 1)
     let total = 0
@@ -234,6 +245,10 @@ async function readLocalTextCopy(localPath, maxBytes, review = false) {
       total += bytesRead
     }
     if (total > maxBytes) throw editorError(413, 'EDITOR_LOCAL_TOO_LARGE', '本地临时副本超过外部编辑上限 ' + maxBytes + ' 字节，未回传任何远端内容。')
+    const after = await handle.stat()
+    if (after.nlink !== 1 || stat.size !== total || after.size !== total || after.mtimeMs !== stat.mtimeMs || after.ctimeMs !== stat.ctimeMs) {
+      throw editorError(409, 'EDITOR_LOCAL_COPY_CHANGED', '本地版本已变化，请重新核对后再确认。')
+    }
     const bytes = Buffer.from(buffer.subarray(0, total))
     const issue = textIssue(bytes)
     if (issue && !review) throw editorError(415, 'EDITOR_LOCAL_' + issue, '本地副本不是有效的 UTF-8 文本，未回传任何远端内容。')
@@ -284,7 +299,8 @@ function localFailureReason(code) {
   if (code === 'EDITOR_LOCAL_COPY_MISSING') return '本地临时副本不可读或已被删除'
   if (code === 'EDITOR_LOCAL_COPY_CHANGED' || code === 'EDITOR_LOCAL_COPY_INVALID') return '本地临时副本不是可读取的普通文本文件'
   if (code === 'EDITOR_LOCAL_TOO_LARGE') return '本地临时副本超过大小上限'
-  if (code === 'EDITOR_LOCAL_NOT_TEXT' || code === 'EDITOR_LOCAL_NOT_UTF8') return '本地临时副本不是有效的 UTF-8 文本'
+  if (code === 'EDITOR_LOCAL_NOT_TEXT') return '本地副本含 NUL，疑似二进制文件'
+  if (code === 'EDITOR_LOCAL_NOT_UTF8') return '本地临时副本不是有效的 UTF-8 文本'
   return '本地临时副本校验失败'
 }
 
@@ -354,6 +370,7 @@ export function createExternalEditorService({
   exposeLocalPaths = false,
 } = {}) {
   if (!connections || typeof connections.getSessionClient !== 'function') throw new TypeError('connections is required')
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > EDITOR_MAX_BYTES) throw new RangeError('Invalid external editor byte limit')
   const records = new Map() // editor session id -> shared mapping
   const opening = new Map()
   let disposed = false
@@ -621,7 +638,7 @@ export function createExternalEditorService({
           if (!next[key]) return true
           const attrs = await statOrNull(where)
           if (!attrs) { next[key] = false; return true }
-          if (kindFromAttrs(attrs) !== 'file') return false
+          if (strictKindFromAttrs(attrs) !== 'file') return false
           try { await sftpCall(sftp, 'unlink', where); next[key] = false; return true }
           catch { return false }
         }
@@ -643,7 +660,7 @@ export function createExternalEditorService({
 
         if (!record.unverifiedSha && (next.committed || next.originalState === 'replaced')) {
           const targetAttrs = await statOrNull(next.target)
-          if (!targetAttrs || kindFromAttrs(targetAttrs) !== 'file') { next.resolved = false; next.needsRecovery = true; return next }
+          if (!targetAttrs || strictKindFromAttrs(targetAttrs) !== 'file') { next.resolved = false; next.needsRecovery = true; return next }
           return finish()
         }
         if (next.originalState === 'untouched' || next.originalState === 'restored') return finish()
@@ -653,7 +670,7 @@ export function createExternalEditorService({
         if (Number.isSafeInteger(targetAttrs?.mtime)) next.mtime = targetAttrs.mtime
         // With an ambiguous publish, compare against the frozen attempt *and* the
         // latest save. A later offline edit may have superseded the lost receipt.
-        if (record.mappingId && targetAttrs && kindFromAttrs(targetAttrs) === 'file') {
+        if (record.mappingId && targetAttrs && strictKindFromAttrs(targetAttrs) === 'file') {
           const hash = await hashRemoteFile(sftp, next.target, maxBytes)
           if (hash && (hash === next.writtenSha256 || hash === record.candidate?.sha256)) {
             if (hash !== next.writtenSha256) next.writtenSize = record.candidate.size
@@ -666,10 +683,10 @@ export function createExternalEditorService({
             return { ...next, diverged: true, remoteSha256: hash }
           }
           next.residualBackup = Boolean(backupAttrs)
-          if (backupAttrs && (kindFromAttrs(backupAttrs) !== 'file' || !await matches(next.backup, next.expectedOriginalSha256, next.expectedOriginalSize))) return next
+          if (backupAttrs && (strictKindFromAttrs(backupAttrs) !== 'file' || !await matches(next.backup, next.expectedOriginalSha256, next.expectedOriginalSize))) return next
           return finish()
         }
-        if (backupAttrs && kindFromAttrs(backupAttrs) === 'file') {
+        if (backupAttrs && strictKindFromAttrs(backupAttrs) === 'file') {
           if (!targetAttrs) {
             try {
               await sftpCall(sftp, 'rename', next.backup, next.target)
@@ -677,7 +694,7 @@ export function createExternalEditorService({
               return finish()
             } catch { next.resolved = false; next.needsRecovery = true; return next }
           }
-          if (kindFromAttrs(targetAttrs) !== 'file') { next.resolved = false; next.needsRecovery = true; return next }
+          if (strictKindFromAttrs(targetAttrs) !== 'file') { next.resolved = false; next.needsRecovery = true; return next }
           if (await matches(next.target, next.writtenSha256, next.writtenSize)) {
             next.committed = true; next.published = true; next.originalState = 'replaced'; next.backupMoved = false
             // The original is still on disk under the backup name: it must be removed.
@@ -690,7 +707,7 @@ export function createExternalEditorService({
         }
         // No backup is visible. A transport error may have hidden a completed
         // rollback/publish from us, so recognise only exact byte matches.
-        if (targetAttrs && kindFromAttrs(targetAttrs) === 'file') {
+        if (targetAttrs && strictKindFromAttrs(targetAttrs) === 'file') {
           if (!backupAttrs && await matches(next.target, next.writtenSha256, next.writtenSize)) {
             next.committed = true; next.published = true; next.originalState = 'replaced'; next.backupMoved = false; next.residualBackup = false
             return finish()
@@ -732,6 +749,7 @@ export function createExternalEditorService({
     if (view.committed) {
       const wasEnded = record.state === 'ended'
       const sha = view.writtenSha256
+      if (record.baseline.sha256 !== sha) record.baselineFormat = null
       record.baseline = { sha256: sha, size: view.writtenSize, mtime: view.mtime ?? (record.baseline.sha256 === sha ? record.baseline.mtime : null) }
       record.uploadedSha = sha
       record.uploadedAt = stamp()
@@ -771,10 +789,10 @@ export function createExternalEditorService({
 
     // Validate and freeze the exact local bytes. Nothing below rereads this path.
     let local
-    try { local = await readLocalTextCopy(record.localPath, maxBytes, mode === 'overwrite') }
+    try { local = await readLocalTextCopy(record.localPath, maxBytes) }
     catch (error) {
       const code = mapFailureCode(error?.code, 'EDITOR_LOCAL_COPY_MISSING')
-      if (localHint?.epoch !== undefined && code === 'EDITOR_LOCAL_COPY_MISSING') {
+      if (localHint?.epoch !== undefined && ['EDITOR_LOCAL_COPY_MISSING', 'EDITOR_LOCAL_COPY_CHANGED'].includes(code)) {
         record.monitor.recheck() // possible delete/recreate during an atomic save
         return
       }
@@ -808,10 +826,10 @@ export function createExternalEditorService({
       let remote
       try { remote = await readRemoteText(connection.client, record.remotePath, maxBytes, record) }
       catch (error) {
-        if (error?.remoteMissing) { noteConflict(record, 'EDITOR_REMOTE_MISSING', '远端文件已不存在，未回传；本地副本保留在临时目录。', { remoteMissing: true, localSha: local.sha256, localSize: local.size }); return }
+        if (error?.remoteMissing) { noteConflict(record, 'EDITOR_REMOTE_MISSING', '远端文件已不存在，未回传；本地副本保留在临时目录。', { ...formatReview(record, local), remoteMissing: true, localSha: local.sha256, localSize: local.size }); return }
         if (REMOTE_CONTENT_GATES.has(error?.code)) {
           const message = error.code === 'EDITOR_LINK_CHANGED' ? error.message : '远端已不再是可编辑文本，自动回传已暂停。请查看差异或另存本地副本。'
-          noteConflict(record, 'EDITOR_REMOTE_CHANGED', message, { reasonCode: error.code, localSha: local.sha256, localSize: local.size }); return
+          noteConflict(record, 'EDITOR_REMOTE_CHANGED', message, { ...formatReview(record, local), reasonCode: error.code, localSha: local.sha256, localSize: local.size }); return
         }
         const code = classifyFailure(error, 'EDITOR_BASELINE_CHECK_FAILED')
         record.watchedSha = local.sha256
@@ -823,7 +841,7 @@ export function createExternalEditorService({
       // reason to replace identical bytes. Adopt a verified previous attempt before
       // checking a newer offline save against that newly established baseline.
       if (remote.sha256 === local.sha256 || remote.sha256 === record.unverifiedSha) {
-        record.baseline = baselineOf(remote)
+        adoptBaseline(record, remote)
         record.uploadedSha = remote.sha256; record.uploadedAt = stamp()
         record.lastUpload = { ...record.baseline, at: record.uploadedAt, mode: 'recovery', verified: true, chunks: 0, cleanupPending: false }
         record.state = 'uploaded'; record.error = record.conflict = null
@@ -831,7 +849,17 @@ export function createExternalEditorService({
         if (remote.sha256 === local.sha256) { record.watchedSha = local.sha256; return }
       }
       if (remote.sha256 !== record.baseline.sha256) {
-        noteConflict(record, 'EDITOR_REMOTE_CHANGED', '远端内容在打开或上次回传后已被修改，未回传；本地副本保留在临时目录。', { remoteSha256: remote.sha256, remoteSize: remote.size, remoteMtime: remote.mtime, localSha: local.sha256, localSize: local.size })
+        noteConflict(record, 'EDITOR_REMOTE_CHANGED', '远端内容在打开或上次回传后已被修改，未回传；本地副本保留在临时目录。', { ...formatReview(record, local, remote), remoteSha256: remote.sha256, remoteSize: remote.size, remoteMtime: remote.mtime, localSha: local.sha256, localSize: local.size })
+        return
+      }
+      // Only compare formats after validating the remote version. A format
+      // confirmation uses the same single-use decision, backup and readback as
+      // any overwrite. Retries and offline resumes must pass this gate too.
+      record.baselineFormat ??= textFormat(remote.bytes)
+      const format = formatReview(record, local, remote)
+      if (format.formatChange) {
+        noteConflict(record, 'EDITOR_FORMAT_CHANGED', FORMAT_MESSAGE, { ...format,
+          remoteSha256: remote.sha256, remoteSize: remote.size, remoteMtime: remote.mtime, localSha: local.sha256, localSize: local.size })
         return
       }
       if (remote.mtime !== record.baseline.mtime) {
@@ -937,7 +965,7 @@ export function createExternalEditorService({
     try { remoteAfter = await readRemoteText(connection.client, record.remotePath, maxBytes, record) }
     catch (error) { verifyError = error }
     if (remoteAfter && remoteAfter.sha256 === writtenSha) {
-      record.baseline = baselineOf(remoteAfter)
+      adoptBaseline(record, remoteAfter)
       record.lastUpload.verified = true
       record.state = 'uploaded'; record.conflict = null; record.error = null
       await persistManagedBaseline(record, true)
@@ -1017,7 +1045,18 @@ export function createExternalEditorService({
         if (missing) { record.localSha = null; record.localSize = null }
         record.updatedAt = stamp()
       },
-      onError: () => logger?.warn?.('external editor: monitor unavailable or copy unreadable; polling will retry'),
+      onError: error => {
+        if (error?.code !== 'EDITOR_LOCAL_COPY_INVALID') {
+          logger?.warn?.('external editor: monitor unavailable or copy unreadable; polling will retry')
+          return
+        }
+        const epoch = record.localEpoch
+        void serialize(record, () => {
+          if (disposed || record.state === 'ended' || record.localEpoch !== epoch) return
+          record.localSha = record.localSize = null
+          noteError(record, error.code, error.message)
+        }).catch(() => logger?.warn?.('external editor: unsafe copy handling failed'))
+      },
       ...(watchFactory ? { watchFactory } : {}),
     })
   }
@@ -1041,7 +1080,7 @@ export function createExternalEditorService({
   // Reconcile only on a user handoff to the same saved host/path. The disk may
   // be newer than the journal (crash before debounce), or the remote may already
   // contain the preceding in-flight generation (lost acknowledgement).
-  async function recoverHandoff(record, copy, remote) {
+  async function recoverHandoff(record, copy, remote, local) {
     const pending = copy.pending
     const attempt = copy.sync ? copy.sync.attemptSha : (pending?.state === 'uploading' ? pending.sha256 : null)
     record.unverifiedSha = attempt
@@ -1050,7 +1089,7 @@ export function createExternalEditorService({
     if (pending) record.candidate = { sha256: pending.sha256, size: pending.size, generation: pending.generation }
     if (dirty) track(record, copy)
     if (remote.sha256 === copy.sha256) {
-      record.baseline = baselineOf(remote)
+      adoptBaseline(record, remote)
       if (dirty) {
         record.state = 'uploaded'
         record.uploadedSha = copy.sha256; record.uploadedAt = stamp()
@@ -1063,16 +1102,21 @@ export function createExternalEditorService({
       if (attempt && remote.sha256 === attempt && localChanged) {
         // A newer disk save superseded a successful but unacknowledged write.
         if (!journal(record)) return
-        record.baseline = baselineOf(remote)
+        adoptBaseline(record, remote)
         if (!await persistManagedBaseline(record, true)) return
       } else {
         noteConflict(record, remote.missing ? 'EDITOR_REMOTE_MISSING' : 'EDITOR_REMOTE_CHANGED',
           localChanged ? '上次编辑后远端也已变化，请查看差异，未覆盖任一侧。' : '本地未改动，但远端已变化。请查看差异后选择重新加载，未自动覆盖。',
-          { remoteSha256: remote.sha256, remoteMissing: !!remote.missing, localSha: copy.sha256, localSize: copy.size })
+          { ...formatReview(record, local, remote), remoteSha256: remote.sha256, remoteMissing: !!remote.missing, localSha: copy.sha256, localSize: copy.size })
         return
       }
     }
     if (pending?.state === 'conflict') {
+      const format = formatReview(record, local, remote)
+      if (format.formatChange) {
+        noteConflict(record, 'EDITOR_FORMAT_CHANGED', FORMAT_MESSAGE, { ...format, remoteSha256: remote.sha256, localSha: local.sha256, localSize: local.size })
+        return
+      }
       noteConflict(record, 'EDITOR_REMOTE_CHANGED', '上次冲突尚未解决，请重新查看差异。', { remoteSha256: remote.sha256, localSha: copy.sha256, localSize: copy.size })
       return
     }
@@ -1151,6 +1195,11 @@ export function createExternalEditorService({
         throw editorError(503, 'EDITOR_UNAVAILABLE', '外部编辑器服务已释放；' + managedCleanupNote(cleanup), { cleanup })
       }
 
+      // Existing managed copies may have been changed while the app was closed.
+      // Never launch a text editor on unvalidated bytes or discard the user’s copy.
+      const local = copy.reusedExisting ? await readLocalTextCopy(copy.path, maxBytes) : null
+      if (local && local.sha256 !== copy.sha256) throw editorError(409, 'EDITOR_LOCAL_COPY_CHANGED', '本地版本已变化，请重新核对后再确认。')
+
       const settings = getSettings() || {}
       const program = typeof settings['editor.program'] === 'string' ? settings['editor.program'].trim() : ''
       const template = typeof settings['editor.arguments'] === 'string' ? settings['editor.arguments'] : '{file}'
@@ -1214,6 +1263,7 @@ export function createExternalEditorService({
         localPath: copy.path,
         mappingId: copy.mappingId || null,
         hostId: managedConnectionId, baseline: baselineOf(copy.baseline ?? remote),
+        baselineFormat: remote.bytes && (!copy.baseline || remote.sha256 === copy.baseline.sha256) ? textFormat(remote.bytes) : null,
         previousVersion: copy.mappingId ? workspace.latestBackup(copy.mappingId) : null,
         autoRetry: false, resume: false, candidate: null, settling: false,
         // Recovery compares disk, verified baseline and last in-flight generation below.
@@ -1239,7 +1289,7 @@ export function createExternalEditorService({
         localMissing: false, monitor: null,
       }
       startWatcher(record)
-      if (copy.mappingId && copy.reusedExisting) await recoverHandoff(record, copy, remote)
+      if (copy.mappingId && copy.reusedExisting) await recoverHandoff(record, copy, remote, local)
       records.set(view.id, record)
       return { session: snapshot(record, view), reused: false }
     }
@@ -1305,15 +1355,19 @@ export function createExternalEditorService({
     const local = await readLocalTextCopy(record.localPath, maxBytes, true)
     const remote = await inspectRemote(record)
     const token = randomUUID()
-    const canOverwrite = !local.binary && !remote.blocked && !record.pendingRecovery
+    const canOverwrite = !local.binary && !remote.binary && !remote.blocked && !record.pendingRecovery
     const canReload = Boolean(remote.bytes && !remote.binary && !record.pendingRecovery)
     const remoteMissing = remote.missing === true
+    const format = formatReview(record, local, remote)
+    const formatOnly = format.formatChange && remote.sha256 === record.baseline.sha256
     const report = {
-      code: remoteMissing ? 'EDITOR_REMOTE_MISSING' : 'EDITOR_REMOTE_CHANGED',
+      code: remoteMissing ? 'EDITOR_REMOTE_MISSING' : formatOnly ? 'EDITOR_FORMAT_CHANGED' : 'EDITOR_REMOTE_CHANGED',
+      ...format,
       reasonCode: remote.blocked, remoteMissing, remoteSha256: remote.sha256 ?? null,
       remoteSize: remote.size ?? null, remoteMtime: remote.mtime ?? null,
       localSha: local.sha256, localSize: local.size, canOverwrite, canReload,
-      message: remote.message || '本地和远端版本需要核对，自动回传已暂停。',
+      message: remote.message || (remote.binary ? '远端文件含 NUL 或不是有效的 UTF-8 文本，不能覆盖或重载。请另存本地修改。'
+        : formatOnly ? FORMAT_MESSAGE : '本地和远端版本需要核对，自动回传已暂停。'),
     }
     Object.assign(record.conflict, report)
     record.localSha = local.sha256; record.localSize = local.size
@@ -1399,7 +1453,7 @@ export function createExternalEditorService({
       record.pending = null
       await fsp.rename(staged, record.localPath)
       owned = false
-      record.baseline = baselineOf(checked)
+      adoptBaseline(record, checked)
     } catch (error) {
       if (error.status) throw error
       throw editorError(409, 'EDITOR_RELOAD_FAILED', '无法替换本地副本，原本地版本已备份。请检查文件占用后重试。', { session: snapshot(record, view) })

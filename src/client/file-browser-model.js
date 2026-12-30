@@ -148,6 +148,8 @@ export function externalEditorStateLabel(session) {
     return localFailed ? t("已结束（清理失败）") : t("已结束");
   }
   if (session.localMissing) return state === 'conflict' ? t("冲突 · 本地缺失") : state === 'error' ? t("失败 · 本地缺失") : t("本地缺失");
+  if (state === 'conflict' && session.conflict?.code === 'EDITOR_FORMAT_CHANGED') return t("格式变化待确认");
+  if (state === 'conflict' && session.conflict?.formatChange) return t("远端冲突 · 格式变化待确认");
   if (state === 'offline') return session.autoRetry ? t("离线 · 等待重试") : t("离线 · 需手动重试");
   const label = (session.syncState && EDITOR_SYNC_LABELS[state]) || EDITOR_STATE_LABELS[state] || String(state || t("未知状态"));
   if (session.pendingSave && state === 'uploading') return label + t(" · 新版待回传");
@@ -178,7 +180,13 @@ export function externalEditorMessage(session) {
     const detail = hostMessage(session.conflict?.message || session.error?.message || '') || (session.recoveryPending ? t("远端临时备份仍待清理。") : '');
     return t("本地副本缺失，不会删除远端文件。请把文件保存回原位置，或结束编辑。") + detail;
   }
-  if (state === 'conflict') return hostMessage(session.conflict?.message || '') || t("远端内容在打开后已变化，未回传；本地副本保留。");
+  if (state === 'conflict') {
+    const conflict = session.conflict;
+    const detail = hostMessage(conflict?.message || '');
+    if (conflict?.code === 'EDITOR_FORMAT_CHANGED') return detail || t("本地文本格式已变化，自动回传已暂停。请查看差异后再决定是否回传。");
+    if (conflict?.formatChange) return detail + t(" 远端存在冲突，本地文本格式也已变化。请同时核对两项风险。");
+    return detail || t("远端内容在打开后已变化，未回传；本地副本保留。");
+  }
   if (state === 'offline') {
     const detail = hostMessage(session.error?.message || '') || (session.dirty ? t("本地修改已保存，尚未确认同步。") : t("同步结果尚未确认。"));
     return detail + (session.autoRetry
@@ -201,16 +209,25 @@ export function externalEditorMessage(session) {
   if (state === 'uploaded') return t("已回传远端并更新基线，继续观察后续保存。") + (session.uploadedAt ? t("最近回传：{0}", session.uploadedAt) : '');
   return t("等待外部编辑器保存到磁盘。内容变化后约 {0} 毫秒内没有新修改，就会尝试自动回传。", session.debounceMs || 500);
 }
-/** The menu entry refuses folder / multi-select / symlink / non-regular targets and explains why. */
+// Listing metadata can rule out editing, never authorize it. The host rechecks the actual bytes.
+function editorFileBlockReason(type, entry) {
+  if (type !== 'file') return t("只有远端普通文件可以用外部编辑器打开。请查看文件信息，或下载可用的普通文件");
+  if (remoteSize(entry) > 2 * 1024 * 1024) return t("列表大小超过外部编辑上限 2 MiB，请改用只读查看或下载");
+  return '';
+}
+
 export function externalEditorOpenBlockReason(selectedEntries) {
   const entries = Array.isArray(selectedEntries) ? selectedEntries.filter(Boolean) : [];
   if (entries.length === 0) return t("请先选中一个远端普通文件");
   if (entries.length > 1) return t("一次只能用外部编辑器打开一个文件（当前选中 {0} 项）", entries.length);
   const entry = entries[0];
   if (entry.type === 'directory') return t("文件夹不能用外部编辑器打开");
-  if (entry.type === 'symlink' || entry.broken === true) return t("符号链接不能用外部编辑器打开（不跟随链接目标）");
-  if (entry.type && entry.type !== 'file') return t("只有远端普通文件可以用外部编辑器打开");
-  return '';
+  if (entry.type === 'symlink' || entry.broken === true) {
+    const reason = t("符号链接不能用外部编辑器打开（不跟随链接目标）");
+    const targetReason = !entry.broken && entry.targetType && editorFileBlockReason(entry.targetType, entry);
+    return targetReason ? reason + ' · ' + targetReason : reason;
+  }
+  return editorFileBlockReason(entry.type, entry);
 }
 
 /** Use the same eligibility check for the toolbar, its menu and the action itself. */
@@ -222,7 +239,8 @@ export function canDownloadSelection(entries) {
 /** Keep the opt-in target bound to the exact link and target shown in the menu. */
 export function externalEditorLinkSelection(selected, dir) {
   const entry = selected.length === 1 ? selected[0] : null;
-  if (entry?.type !== 'symlink' || entry.broken || entry.targetType === 'directory' || typeof entry.linkTarget !== 'string' || !entry.linkTarget) return null;
+  if (entry?.type !== 'symlink' || entry.broken || typeof entry.linkTarget !== 'string' || !entry.linkTarget) return null;
+  if (entry.targetType && editorFileBlockReason(entry.targetType, entry)) return null;
   return { remotePath: joinRemotePath(dir, entry.name), linkTarget: entry.linkTarget };
 }
 export function externalEditorConflictActions(session) {
@@ -297,6 +315,7 @@ export function externalEditorActionNotice(action, session, previousSession = nu
       if (outcome === 'pending-cleanup') return (state === 'ended' ? t("远端临时备份清理仍待重试，编辑保持已结束；不会再次回传本地内容或重启监视。") : t("本地内容已回传并发布，但临时备份清理仍待重试；不会再次回传本地内容。"));
       if (state === 'uploaded') return t("已重新回传并更新基线。");
     }
+    if (state === 'conflict' && session.conflict?.formatChange) return externalEditorMessage(session);
     if (state === 'conflict') return t("重试前重新检查发现远端或本地基线已变化：已转为冲突状态，未覆盖远端。");
     if (state === 'error') return t("重试仍未成功：{0}", externalEditorMessage(session));
     if (state === 'offline') return t("重试结果尚未确认。") + externalEditorMessage(session);
@@ -346,7 +365,7 @@ export function externalEditorSessionActions(session) {
   }
   if (session.backup?.id) list.push({ action: 'revealBackup', label: t("定位备份"), title: t("在宿主电脑上定位「{0}」", session.backup.name) });
   if (session.previousVersion?.id) list.push({ action: 'restoreBackup', label: t("另存远端前版…"), title: t("从私有备份中恢复前版到独立本地文件，不改动远端或受管副本") });
-  if (session.canFallback === true && session.local?.sha256) list.push({ action: 'fallback', label: t("非原子回传…"), className: 'danger', title: t("先备份远端，再对本次保存降级回传，可能短暂中断访问") });
+  if (state !== 'conflict' && session.canFallback === true && session.local?.sha256) list.push({ action: 'fallback', label: t("非原子回传…"), className: 'danger', title: t("先备份远端，再对本次保存降级回传，可能短暂中断访问") });
   const cleanupOnly = session.recoveryPending === true && (state === 'uploaded' || state === 'ended');
   if (state === 'error' || state === 'offline' || cleanupOnly) {
     const blockedReason = editorRetryBlockedReason(session, state, cleanupOnly);
@@ -368,8 +387,9 @@ export function externalEditorSessionActions(session) {
 }
 
 /** An open failure may happen after the server already created a temporary copy; never promise it did not. */
-export function externalEditorOpenFailure(errorText) {
-  return t("打开失败：{0}", errorText ? String(errorText) : t("未知错误"));
+export function externalEditorOpenFailure(errorText, code) {
+  const detail = t("打开失败：{0}", errorText ? String(errorText) : t("未知错误"));
+  return typeof code === 'string' && code.startsWith('EDITOR_') ? detail + t(" 可改用只读查看或下载支持的普通文件。") : detail;
 }
 
 /** Stage 04.2 (FILE-02): one pure ordering/filtering model shared by the controller, UI and tests. */
@@ -392,6 +412,7 @@ export function isDirectoryLike(entry) {
   return entry?.type === 'directory' || (entry?.type === 'symlink' && !entry.broken && entry.targetType === 'directory');
 }
 export function fileTypeLabel(entry, locale = getLanguage()) {
+  if (entry?.type === 'other') return normalizeFileLocale(locale) === 'en' ? 'Special file' : '特殊文件';
   const kind = isDirectoryLike(entry) ? 'directory' : entry && entry.broken === true ? 'broken' : entry && entry.type === 'symlink' ? 'symlink' : 'file';
   return FILE_TYPE_LABELS[normalizeFileLocale(locale)][kind];
 }

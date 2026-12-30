@@ -9,6 +9,7 @@ import { EventEmitter } from 'node:events'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { FakeSftp } from './fixtures/editor-sftp.js'
+import { readDirectory } from '../src/host/directory-list.js'
 import {
   createExternalEditorService, parseEditorArguments, EDITOR_MAX_BYTES, EDITOR_POLL_MS, EDITOR_SETTLE_MS,
   EDITOR_ACTIONS, EDITOR_STATES, EDITOR_TEMP_PREFIX, securePrivateDirectory,
@@ -941,8 +942,8 @@ test('LINK-04 AC2/3: bounded read-only review, cancel, private save-as and confi
   assert.equal(saved.backup.kind, 'remote')
   assert.equal(saved.previousVersion.sha256, sha256('one\nthem\nthree\n'))
   assert.equal(sftp.value(note).toString(), 'one\nmine\nthree\n')
-  await fsp.writeFile(session.localPath, 'edited after resolution')
-  await until(() => sftp.value(note)?.toString() === 'edited after resolution', 'new edits upload normally')
+  await fsp.writeFile(session.localPath, 'edited after resolution\n')
+  await until(() => sftp.value(note)?.toString() === 'edited after resolution\n', 'new edits upload normally')
   await act('end')
   assert.equal(await fsp.readFile(saved.backup.path, 'utf8'), 'one\nthem\nthree\n')
   assert.equal(await fsp.readFile(copy.backup.path, 'utf8'), 'one\nmine\nthree\n')
@@ -1990,3 +1991,237 @@ for (const phase of ['queued', 'uploading', 'offline', 'conflict', 'published', 
     await service.dispose()
   })
 }
+
+test('09.4: exactly 2 MiB of valid UTF-8 opens and syncs byte-for-byte', async t => {
+  const limit = 2 * 1024 * 1024
+  assert.equal(EDITOR_MAX_BYTES, limit)
+  const original = Buffer.alloc(limit, 0x61)
+  const saved = Buffer.from('x'.repeat(limit - 3) + '文')
+  const { service, sftp } = await setup(t, { sftp: new FakeSftp().put(note, original) })
+  const { session } = await service.open({ sessionId: 'S1', path: note })
+  assert.ok((await fsp.readFile(session.localPath)).equals(original))
+  await fsp.writeFile(session.localPath, saved)
+  await until(() => sessionOf(service).state === 'uploaded', '2 MiB save')
+  assert.ok(sftp.value(note).equals(saved))
+  assert.equal(sessionOf(service).baseline.sha256, sha256(saved))
+})
+
+for (const [label, bytes, reason] of [
+  ['2 MiB + 1 byte', Buffer.alloc(2 * 1024 * 1024 + 1, 0x61), 'TOO_LARGE'],
+  ['NUL past byte 8000', Buffer.from('a'.repeat(8192) + '\0tail'), 'NOT_TEXT'],
+  ['truncated UTF-8', Buffer.from([0x61, 0xe4, 0xb8]), 'NOT_UTF8'],
+]) {
+  test('09.4: reject ' + label + ' on open, save and retry', async t => {
+    const { service, sftp, launches } = await setup(t, { sftp: new FakeSftp().put(note, bytes) })
+    const open = () => service.open({ sessionId: 'S1', path: note })
+    await assert.rejects(open(), { code: 'EDITOR_' + reason })
+    assert.equal(launches.length, 0)
+    sftp.put(note, 'base')
+    const { session } = await open()
+    await fsp.writeFile(session.localPath, bytes)
+    await until(() => sessionOf(service).state === 'error', 'unsafe local save')
+    assert.equal(sessionOf(service).error.code, 'EDITOR_LOCAL_' + reason)
+    const retry = await service.act({ id: session.id, action: 'retry' })
+    assert.equal(retry.error.code, 'EDITOR_LOCAL_' + reason)
+    assert.deepEqual(publishedWrites(sftp), [])
+    assert.equal(sftp.value(note).toString(), 'base')
+    assert.ok((await fsp.readFile(session.localPath)).equals(bytes))
+  })
+}
+
+const noEol = { bom: false, eol: 'none', lf: 0, crlf: 0, cr: 0, trailing: false }
+const oneLf = { ...noEol, eol: 'LF', lf: 1 }
+const oneCrlf = { ...noEol, eol: 'CRLF', crlf: 1 }
+const oneCr = { ...noEol, eol: 'CR', cr: 1 }
+const mixedEol = { ...noEol, eol: 'mixed', lf: 1, crlf: 1, cr: 1 }
+
+for (const [label, original, saved, before, after, changes] of [
+  ['add BOM', '文', '\uFEFF文', noEol, { ...noEol, bom: true }, ['bom']],
+  ['remove BOM', '\uFEFF文', '文', { ...noEol, bom: true }, noEol, ['bom']],
+  ['LF to CRLF', 'a\nb', 'a\r\nb', oneLf, oneCrlf, ['eol']],
+  ['CRLF to LF', 'a\r\nb', 'a\nb', oneCrlf, oneLf, ['eol']],
+  ['CR to LF', 'a\rb', 'a\nb', oneCr, oneLf, ['eol']],
+  ['add trailing LF', 'a\nb', 'a\nb\n', oneLf, { ...oneLf, lf: 2, trailing: true }, ['trailing']],
+  ['remove trailing CR', 'a\rb\r', 'a\rb', { ...oneCr, cr: 2, trailing: true }, oneCr, ['trailing']],
+  ['normalize mixed', 'a\r\nb\nc\rd', 'a\nb\nc\nd', mixedEol, { ...oneLf, lf: 3 }, ['eol']],
+  ['introduce mixed', 'a\nb\nc\nd', 'a\r\nb\nc\rd', { ...oneLf, lf: 3 }, mixedEol, ['eol']],
+  ['reorder mixed', 'a\r\nb\nc\rd', 'a\nb\r\nc\rd', mixedEol, mixedEol, ['eol']],
+  ['first trailing LF', 'a', 'a\n', noEol, { ...oneLf, trailing: true }, ['trailing']],
+]) {
+  test('09.4: ' + label + ' pauses before staging and reports exact format counts', async t => {
+    const { service, sftp } = await setup(t, { sftp: new FakeSftp().put(note, original) })
+    const { session } = await service.open({ sessionId: 'S1', path: note })
+    await fsp.writeFile(session.localPath, saved)
+    const paused = await waitForConflict(service)
+    assert.equal(paused.conflict.code, 'EDITOR_FORMAT_CHANGED')
+    assert.deepEqual(paused.conflict.formatChange, { before, after, changes })
+    assert.equal(paused.baseline.sha256, sha256(original))
+    assert.equal(sftp.calls.some(([op, , flags]) => op === 'open' && flags === 'wx'), false)
+    assert.deepEqual(publishedWrites(sftp), [])
+    assert.deepEqual(sftp.value(note), Buffer.from(original))
+    assert.deepEqual(await fsp.readFile(session.localPath), Buffer.from(saved))
+  })
+}
+
+test('09.4: format approval backs up the remote, publishes exact bytes and advances the format baseline', async t => {
+  const original = Buffer.from('甲\n乙')
+  const saved = Buffer.from('\uFEFF甲\r\n乙\r\n')
+  const { service, sftp, workspace } = await managedSetup(t, { sftp: new FakeSftp().put(note, original) })
+  const { session } = await service.open({ sessionId: 'S1', path: note })
+  const act = (action, extra = {}) => service.act({ id: session.id, action, ...extra })
+  await fsp.writeFile(session.localPath, saved)
+  await waitForConflict(service)
+  const { conflict } = await act('review')
+  assert.equal(conflict.code, 'EDITOR_FORMAT_CHANGED')
+  assert.deepEqual(conflict.formatChange, {
+    before: oneLf, after: { ...oneCrlf, bom: true, crlf: 2, trailing: true }, changes: ['bom', 'eol', 'trailing'],
+  })
+  assert.equal(conflict.canOverwrite, true)
+  assert.ok(conflict.token)
+  await assert.rejects(act('overwrite', { conflictToken: conflict.token }), { code: 'EDITOR_CONFIRMATION_REQUIRED' })
+  assert.deepEqual(publishedWrites(sftp), [])
+  assert.equal((await workspace.inspect(WS_HOST_A, note)).baseline.sha256, sha256(original))
+  const result = await act('overwrite', { confirm: true, conflictToken: conflict.token })
+  assert.equal(result.state, 'uploaded')
+  assert.equal(result.backup.kind, 'remote')
+  assert.deepEqual(await fsp.readFile(result.backup.path), original)
+  assert.deepEqual(sftp.value(note), saved)
+  assert.equal((await workspace.inspect(WS_HOST_A, note)).baseline.sha256, sha256(saved))
+
+  const next = Buffer.from('\uFEFF新的一行\r\n')
+  await fsp.writeFile(session.localPath, next)
+  await until(() => sessionOf(service).baseline.sha256 === sha256(next), 'same format, fewer lines sync automatically')
+  assert.deepEqual(sftp.value(note), next)
+})
+
+test('09.4: local and remote edits invalidate format approval; remote conflict retains the format warning', async t => {
+  const { service, sftp } = await managedSetup(t, { sftp: new FakeSftp().put(note, 'a\nb') })
+  const { session } = await service.open({ sessionId: 'S1', path: note })
+  const review = () => service.act({ id: session.id, action: 'review' })
+  const approve = conflictToken => service.act({ id: session.id, action: 'overwrite', confirm: true, conflictToken })
+  await fsp.writeFile(session.localPath, 'a\r\nb')
+  await waitForConflict(service)
+  const first = await review()
+  await fsp.writeFile(session.localPath, 'a\rb')
+  await assert.rejects(approve(first.conflict.token), { code: 'EDITOR_CONFLICT_STALE' })
+  const second = await review()
+  assert.deepEqual(second.conflict.formatChange, { before: oneLf, after: oneCr, changes: ['eol'] })
+  sftp.put(note, 'new\nb')
+  await assert.rejects(approve(second.conflict.token), { code: 'EDITOR_CONFLICT_STALE' })
+  const latest = await review()
+  assert.equal(latest.conflict.code, 'EDITOR_REMOTE_CHANGED')
+  assert.deepEqual(latest.conflict.formatChange, second.conflict.formatChange)
+  assert.deepEqual(publishedWrites(sftp), [])
+  assert.equal(sftp.value(note).toString(), 'new\nb')
+})
+
+test('09.4: manual retry and reopening a managed conflict cannot bypass format approval', async t => {
+  const { service, sftp } = await managedSetup(t, { sftp: new FakeSftp().put(note, 'a\nb') })
+  const open = () => service.open({ sessionId: 'S1', path: note })
+  const { session } = await open()
+  await fsp.writeFile(session.localPath, 'a\0b')
+  await until(() => sessionOf(service).error?.code === 'EDITOR_LOCAL_NOT_TEXT', 'retryable save failure')
+  await fsp.writeFile(session.localPath, 'a\r\nb')
+  const retry = await service.act({ id: session.id, action: 'retry' })
+  assert.equal(retry.state, 'conflict')
+  assert.equal(retry.conflict.code, 'EDITOR_FORMAT_CHANGED')
+  await service.act({ id: session.id, action: 'end' })
+  const { session: reopened } = await open()
+  assert.equal(reopened.localPath, session.localPath)
+  assert.equal(reopened.state, 'conflict')
+  assert.equal(reopened.conflict.code, 'EDITOR_FORMAT_CHANGED')
+  const { conflict } = await service.act({ id: reopened.id, action: 'review' })
+  assert.deepEqual(conflict.formatChange, { before: oneLf, after: oneCrlf, changes: ['eol'] })
+  await assert.rejects(service.act({ id: reopened.id, action: 'retry' }), { code: 'EDITOR_NOT_FAILED' })
+  assert.deepEqual(publishedWrites(sftp), [])
+  assert.equal(sftp.value(note).toString(), 'a\nb')
+  assert.equal(await fsp.readFile(session.localPath, 'utf8'), 'a\r\nb')
+})
+
+test('09.4: a concurrent remote save takes priority over the local format change', async t => {
+  const { service, sftp } = await setup(t, { sftp: new FakeSftp().put(note, 'a\nb') })
+  const { session } = await service.open({ sessionId: 'S1', path: note })
+  sftp.put(note, 'remote\nb')
+  await fsp.writeFile(session.localPath, 'a\r\nb')
+  const paused = await waitForConflict(service)
+  assert.equal(paused.conflict.code, 'EDITOR_REMOTE_CHANGED')
+  const { conflict } = await service.act({ id: session.id, action: 'review' })
+  assert.equal(conflict.code, 'EDITOR_REMOTE_CHANGED')
+  assert.deepEqual(conflict.formatChange, { before: oneLf, after: oneCrlf, changes: ['eol'] })
+  assert.deepEqual(publishedWrites(sftp), [])
+  assert.equal(sftp.value(note).toString(), 'remote\nb')
+})
+
+test('09.4: a binary remote blocks even a confirmed overwrite after review', async t => {
+  const { service, sftp } = await managedSetup(t, { sftp: new FakeSftp().put(note, 'base') })
+  const { session } = await service.open({ sessionId: 'S1', path: note })
+  const binary = Buffer.from('a'.repeat(8192) + '\0')
+  sftp.put(note, binary)
+  await fsp.writeFile(session.localPath, 'edited')
+  assert.equal((await waitForConflict(service)).conflict.code, 'EDITOR_REMOTE_CHANGED')
+  const { conflict } = await service.act({ id: session.id, action: 'review' })
+  assert.equal(conflict.canOverwrite, false)
+  await assert.rejects(service.act({ id: session.id, action: 'overwrite', confirm: true, conflictToken: conflict.token }), { code: 'EDITOR_CONFLICT_BLOCKED' })
+  assert.deepEqual(publishedWrites(sftp), [])
+  assert.deepEqual(sftp.value(note), binary)
+  assert.equal(await fsp.readFile(session.localPath, 'utf8'), 'edited')
+})
+
+test('09.4: startup rejects an invalid UTF-8 managed copy before launch and preserves both files', async t => {
+  const bytes = Buffer.from('base')
+  const invalid = Buffer.from([0xff, 0xfe, 0x61])
+  let localPath
+  const { service, sftp, launches, workspace } = await managedSetup(t, {
+    sftp: new FakeSftp().put(note, bytes),
+    beforeService: async ({ workspace: seed }) => {
+      const copy = await seed.prepareCopy({ connectionId: WS_HOST_A, remotePath: note, bytes, sha256: sha256(bytes), size: bytes.length })
+      localPath = copy.path
+      await fsp.writeFile(localPath, invalid)
+    },
+  })
+  await assert.rejects(service.open({ sessionId: 'S1', path: note }), { code: 'EDITOR_LOCAL_NOT_UTF8' })
+  assert.equal(launches.length, 0)
+  assert.deepEqual(service.list({ sessionId: 'S1' }), [])
+  assert.equal((await workspace.inspect(WS_HOST_A, note)).baseline.sha256, sha256(bytes))
+  assert.deepEqual(await fsp.readFile(localPath), invalid)
+  assert.deepEqual(publishedWrites(sftp), [])
+  assert.deepEqual(sftp.value(note), bytes)
+})
+
+test('09.4: directory packets and resolved links distinguish special files from regular files', async () => {
+  const fifo = { mode: 0o010600, size: 4 }
+  const sftp = {
+    realpath: (p, cb) => cb(null, p),
+    readdir: (p, cb) => cb(null, [{ filename: 'pipe', attrs: fifo }, { filename: 'link', attrs: { mode: 0o120777 } }]),
+    readlink: (p, cb) => cb(null, 'pipe'), stat: (p, cb) => cb(null, fifo),
+  }
+  const { entries } = await readDirectory(sftp, '/srv', null, new AbortController().signal)
+  assert.equal(entries.find(e => e.name === 'pipe').type, 'other')
+  assert.equal(entries.find(e => e.name === 'link').targetType, 'other')
+})
+
+test('09.4: unknown handle type or a short read cannot establish a remote baseline', async t => {
+  const { sftp, service, launches } = await setup(t, { sftp: new FakeSftp().put(note, 'hello') })
+  const channel = sftp.channel.bind(sftp)
+  for (const [attrs, code] of [[{ size: 5 }, 'EDITOR_TARGET_NOT_FILE'], [{ mode: 0o100644, size: 6 }, 'EDITOR_INCOMPLETE_READ']]) {
+    sftp.channel = () => Object.assign(channel(), { fstat: (_, cb) => cb(null, attrs) })
+    await assert.rejects(service.open({ sessionId: 'S1', path: note }), { code })
+    assert.equal(sftp.handles.size, 0)
+  }
+  assert.equal(launches.length, 0)
+  assert.deepEqual(publishedWrites(sftp), [])
+})
+
+test('09.4: a hard-linked replacement is rejected before monitoring or uploading its bytes', async t => {
+  const { sftp, service, tempDir } = await setup(t, { sftp: new FakeSftp().put(note, 'original') })
+  const { session } = await service.open({ sessionId: 'S1', path: note })
+  const other = path.join(tempDir, 'other')
+  await fsp.writeFile(other, 'not the managed copy')
+  await fsp.unlink(session.localPath)
+  await fsp.link(other, session.localPath)
+  await until(() => sessionOf(service).error?.code === 'EDITOR_LOCAL_COPY_INVALID', 'unsafe local copy')
+  const retry = await service.act({ id: session.id, action: 'retry' })
+  assert.equal(retry.error.code, 'EDITOR_LOCAL_COPY_INVALID')
+  assert.equal(sftp.value(note).toString(), 'original')
+  assert.deepEqual(publishedWrites(sftp), [])
+})
