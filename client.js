@@ -793,6 +793,31 @@
 
   // src/client/en-connections.js
   var en_connections_default = {
+    "\u6062\u590D\u8FDE\u63A5": "Restore connection",
+    "\u5F7B\u5E95\u5220\u9664\u8FDE\u63A5\uFF1F": "Permanently delete this connection?",
+    "\u521B\u5EFA\u526F\u672C": "Create copy",
+    "\u5F7B\u5E95\u5220\u9664": "Delete permanently",
+    "\u8FDE\u63A5\u548C\u6BCF\u7EA7\u8DF3\u677F\u5404\u81EA\u5728\u539F\u6587\u4EF6\u5939\u521B\u5EFA\u72EC\u7ACB\u526F\u672C\u3002\u79C1\u94A5\u6587\u4EF6\u4ECD\u5F15\u7528\u539F\u8DEF\u5F84\u3002": "The connection and each jump host get independent copies in their original folders. Private keys still use the same file paths.",
+    "\u8DF3\u677F\u7F3A\u5931\u3001\u5DF2\u5220\u9664\u6216\u5B58\u5728\u5FAA\u73AF\uFF0C\u8BF7\u5148\u4FEE\u590D\u8FDE\u63A5\u3002": "A jump host is missing, deleted or part of a loop. Repair this connection first.",
+    "\u539F\u6587\u4EF6\u5939\u5DF2\u5220\u9664\uFF0C\u5C06\u6062\u590D\u5230\u6839\u76EE\u5F55\u3002": "The original folder was deleted. The connection will be restored at the root.",
+    "\u6062\u590D\u5230\uFF1A{0}": "Restore to: {0}",
+    "\u6062\u590D\u540D\u79F0": "Restore as",
+    "\u5C06\u6C38\u4E45\u79FB\u9664\u8FDE\u63A5\u53CA\u5176\u5DF2\u4FDD\u5B58\u7684\u5BC6\u7801\u6216\u53E3\u4EE4\uFF0C\u4E0D\u53EF\u6062\u590D\u3002\u4E0D\u4F1A\u5220\u9664\u79C1\u94A5\u6587\u4EF6\u3002": "The connection and its saved password or passphrase will be permanently removed. Private key files will not be deleted.",
+    "\u79FB\u5165\u56DE\u6536\u7AD9\uFF0C\u4FDD\u7559\u5DF2\u4FDD\u5B58\u7684\u51ED\u636E\u3002\u547D\u4EE4\u5386\u53F2\u4F1A\u6E05\u9664\uFF0C\u6062\u590D\u65F6\u4E0D\u4F1A\u627E\u56DE\u3002": "Move to trash and keep saved credentials. Command history will be erased and cannot be restored.",
+    "\u6B63\u5728\u68C0\u67E5\u8DF3\u677F\u4F9D\u8D56\u2026": "Checking jump host dependencies\u2026",
+    "\u4EE5\u4E0B\u8FDE\u63A5\u76F4\u63A5\u6216\u95F4\u63A5\u4F9D\u8D56\u6B64\u8DF3\u677F\uFF0C\u5220\u9664\u540E\u5C06\u65E0\u6CD5\u8FDE\u63A5\u3002\u5176\u914D\u7F6E\u4E0D\u4F1A\u81EA\u52A8\u66F4\u6539\u3002": "These connections depend on this jump host directly or indirectly and will fail to connect. Their settings will not be changed.",
+    "\u51ED\u636E\u72B6\u6001\u672A\u77E5": "Credential status unknown",
+    "\u5DF2\u6709\u51ED\u636E": "Credential saved",
+    "\u65E0\u5DF2\u4FDD\u5B58\u51ED\u636E": "No saved credentials",
+    "\u4E00\u5E76\u590D\u5236\u4E0A\u8FF0\u8FDE\u63A5\u5DF2\u4FDD\u5B58\u7684\u5BC6\u7801\u6216\u79C1\u94A5\u53E3\u4EE4": "Also copy saved passwords or private key passphrases for the connections above",
+    "\u672A\u4FDD\u5B58\u51ED\u636E\u7684\u9879\u53EA\u590D\u5236\u914D\u7F6E\u3002\u8BFB\u53D6\u6216\u5199\u5165\u5931\u8D25\u65F6\u53D6\u6D88\u6574\u6B21\u590D\u5236\u3002": "Only settings are copied for entries without saved credentials. A read or write failure cancels the entire copy.",
+    "\u4EC5\u590D\u5236\u914D\u7F6E\uFF0C\u4E0D\u590D\u5236\u5BC6\u7801\u6216\u53E3\u4EE4\u3002": "Copy settings only, without passwords or passphrases.",
+    "\u6211\u5DF2\u6838\u5BF9\u672C\u6B21\u64CD\u4F5C\u6D89\u53CA\u7684\u751F\u4EA7\u73AF\u5883\u8FDE\u63A5": "I have reviewed the production connections affected by this operation",
+    "\u5DF2\u6062\u590D\u300C{0}\u300D\u3002": "Restored \u201C{0}\u201D.",
+    "\u5DF2\u521B\u5EFA\u300C{0}\u300D\u7B49 {1} \u4E2A\u526F\u672C\uFF0C\u5DF2\u590D\u5236\u51ED\u636E {2} \u9879\u3002": "Created \u201C{0}\u201D. Copies: {1}. Credentials copied: {2}.",
+    "\u5DF2\u5F7B\u5E95\u5220\u9664\u300C{0}\u300D\u3002": "Permanently deleted \u201C{0}\u201D.",
+    "\u5DF2\u5C06\u300C{0}\u300D\u79FB\u5165\u56DE\u6536\u7AD9\u3002": "Moved \u201C{0}\u201D to trash.",
+    "\u8BE5\u4E3B\u673A\u5DF2\u5728\u53E6\u4E00\u5165\u53E3\u88AB\u5220\u9664\uFF0C\u65E7 ID \u4E0D\u4F1A\u5199\u56DE\u3002\u53E6\u5B58\u4E3A\u65B0\u8FDE\u63A5\u4E0D\u4F1A\u590D\u5236\u539F\u51ED\u636E\uFF0C\u4E5F\u53EF\u653E\u5F03\u8349\u7A3F\u3002": "This host was deleted elsewhere. Its old ID will not be written back. Save as a new connection without the original credentials or discard the draft.",
     "\u7B49\u5F85\u8FDE\u63A5": "Queued",
     "\u7B49\u5F85\u6838\u5BF9": "Waiting for review",
     "\u6279\u91CF\u8FDE\u63A5": "Batch connections",
@@ -934,7 +959,6 @@
     "\u8BF7\u4FEE\u6B63\u6807\u51FA\u7684\u5B57\u6BB5\uFF1A": "Correct the highlighted fields: ",
     "\u3002\u5DF2\u8F93\u5165\u5185\u5BB9\u4ECD\u7136\u4FDD\u7559\u3002": ". Your entries have been kept.",
     "\u6B63\u5728\u4FDD\u5B58\u2026": "Saving\u2026",
-    "\u8BE5\u4E3B\u673A\u5DF2\u5728\u53E6\u4E00\u5165\u53E3\u88AB\u5220\u9664\uFF0C\u65E7 ID \u4E0D\u4F1A\u5199\u56DE\u3002\u53EF\u53E6\u5B58\u4E3A\u65B0\u8FDE\u63A5\uFF0C\u6216\u653E\u5F03\u8349\u7A3F\u3002": "This host was deleted elsewhere. Its old ID will not be written back. Save the draft as a new connection or discard it.",
     "\u4E3B\u673A\u5DF2\u88AB\u53E6\u4E00\u5165\u53E3\u66F4\u65B0\uFF1B\u672C\u6B21\u672A\u8986\u76D6\u65B0\u503C\u3002\u8BF7\u653E\u5F03\u8349\u7A3F\u5E76\u91CD\u65B0\u8F7D\u5165\uFF0C\u6216\u4FDD\u7559\u8349\u7A3F\u6838\u5BF9\u540E\u91CD\u8BD5\u3002": "This host was updated elsewhere. The newer values were not overwritten. Discard your draft and reload the latest version, or keep the draft, review it and try again.",
     "\u3002\u8F93\u5165\u5185\u5BB9\u4FDD\u7559\u5728\u8349\u7A3F\u4E2D\u3002": ". Your entries are still in the draft.",
     "\u540D\u79F0 *": "Name *",
@@ -1023,7 +1047,6 @@
     "\u7F16\u8F91\u8FDE\u63A5\uFF1A": "Edit connection: ",
     "\u65B0\u5EFA\u8FDE\u63A5": "New connection",
     "\u7F16\u8F91\u8FDE\u63A5 \xB7 ": "Edit connection \xB7 ",
-    "\u590D\u5236\u8FDE\u63A5\uFF08\u65B0\u8349\u7A3F\uFF09": "Copy connection (new draft)",
     "\u4EC5\u4FDD\u5B58\u65F6\u9012\u589E\u7248\u672C\uFF1B\u73B0\u6709\u4F1A\u8BDD\u7EE7\u7EED\u4F7F\u7528\u65E7\u53C2\u6570": "The revision increases only when you save. Existing sessions keep their current settings.",
     "\u4FDD\u5B58\u540E\u7ACB\u5373\u51FA\u73B0\u5728\u8FDE\u63A5\u9875\u4E0E\u8FDE\u63A5\u7BA1\u7406\u5668": "Once saved, the connection appears immediately on the Connections page and in the connection manager.",
     "\u5173\u95ED\u8FDE\u63A5\u7F16\u8F91\u5668": "Close connection editor",
@@ -1033,10 +1056,8 @@
     "\u653E\u5F03\u8349\u7A3F\u5E76\u8F7D\u5165\u6700\u65B0\u5B58\u6863": "Discard draft and load latest version",
     "Enter \u4FDD\u5B58 \xB7 Esc \u53D6\u6D88 \xB7 \u5907\u6CE8\u4E2D Enter \u6362\u884C": "Enter to save \xB7 Esc to cancel \xB7 Enter in notes for a new line",
     "\u4FDD\u5B58\u5E76\u8FDE\u63A5": "Save and connect",
-    "\u4FDD\u5B58\u526F\u672C\u5E76\u8FDE\u63A5": "Save copy and connect",
     "\u521B\u5EFA\u5E76\u8FDE\u63A5": "Create and connect",
     "\u4FDD\u5B58\u8FDE\u63A5": "Save connection",
-    "\u4FDD\u5B58\u526F\u672C": "Save copy",
     "\u521B\u5EFA\u8FDE\u63A5": "Create connection",
     "\u8BF7\u8F93\u5165\u672C\u6B21\u767B\u5F55\u5BC6\u7801": "Enter your password for this login",
     "\u8BF7\u8F93\u5165\u79C1\u94A5\u53E3\u4EE4": "Enter your private key passphrase",
@@ -2289,6 +2310,18 @@
 
   // src/client/en-host.js
   var en_host_default = {
+    "\u8DF3\u677F\u5DF2\u66F4\u6539\u6216\u5220\u9664\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u65B0\u8FDE\u63A5": "A jump host changed or was deleted. Refresh and reconnect.",
+    "\u8BF7\u5148\u5C06\u8FDE\u63A5\u79FB\u5165\u56DE\u6536\u7AD9": "Move the connection to trash first.",
+    "\u8DF3\u677F\u4F9D\u8D56\u9700\u8981\u91CD\u65B0\u6838\u5BF9\uFF0C\u8BF7\u5237\u65B0\u540E\u518D\u6B21\u786E\u8BA4": "Jump host dependencies have changed. Refresh and review them again.",
+    "\u5F7B\u5E95\u5220\u9664\u9700\u8981\u660E\u786E\u786E\u8BA4\uFF0C\u672A\u5220\u9664\u8FDE\u63A5\u6216\u51ED\u636E": "Permanent deletion requires confirmation. No connection or credential was removed.",
+    "\u51ED\u636E\u672A\u6210\u529F\u6E05\u9664\uFF0C\u8FDE\u63A5\u4ECD\u5728\u56DE\u6536\u7AD9": "The credential could not be cleared. The connection is still in trash.",
+    "\u5F7B\u5E95\u5220\u9664\u672A\u5B8C\u6210\uFF0C\u65E0\u6CD5\u786E\u8BA4\u51ED\u636E\u662F\u5426\u5DF2\u6062\u590D\uFF0C\u8BF7\u68C0\u67E5\u51ED\u636E\u670D\u52A1": "Permanent deletion failed. Verify credential recovery in the credentials service.",
+    "\u590D\u5236\u8FDE\u63A5\u53C2\u6570\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u8FDE\u63A5": "Invalid copy request. Reselect the connection.",
+    "\u590D\u5236\u8303\u56F4\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u8FDE\u63A5\u548C\u8DF3\u677F": "The copy scope changed. Review the connection and jump hosts again.",
+    "\u526F\u672C\u51ED\u636E\u4F4D\u7F6E\u5DF2\u5360\u7528\uFF0C\u8BF7\u91CD\u65B0\u590D\u5236": "The credential slot for this copy is taken. Try again.",
+    "\u590D\u5236\u5931\u8D25\uFF0C\u90E8\u5206\u526F\u672C\u51ED\u636E\u53EF\u80FD\u672A\u6E05\u9664\uFF0C\u8BF7\u68C0\u67E5\u51ED\u636E\u670D\u52A1": "Copy failed. Check the credentials service for credentials that could not be removed.",
+    "\u5DF2\u5220\u9664\u8FDE\u63A5\u4E0D\u80FD\u590D\u5236\u5DF2\u4FDD\u5B58\u51ED\u636E\uFF0C\u8BF7\u6539\u4E3A\u4E0D\u5E26\u51ED\u636E\u53E6\u5B58": "Cannot copy credentials from a deleted connection. Save without credentials instead.",
+    "\u8DF3\u677F\u94FE\u4E2D\u7684\u4E3B\u673A\u4E0D\u5B58\u5728\u6216\u5DF2\u5220\u9664\uFF0C\u8BF7\u91CD\u65B0\u914D\u7F6E\u8DF3\u677F": "A jump host is missing or deleted. Reconfigure the jump chain.",
     "\u6279\u91CF\u79FB\u52A8\u53C2\u6570\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u9879\u76EE\u548C\u76EE\u6807\u4F4D\u7F6E": "Invalid move. Reselect the items and destination.",
     "\u53EA\u80FD\u5C06\u540C\u7C7B\u9879\u76EE\u79FB\u5230\u76EE\u6807\u4E4B\u524D\u6216\u4E4B\u540E": "Only items of the same type can move before or after this target.",
     "\u76EE\u6807\u4E0D\u80FD\u662F\u5DF2\u9009\u9879\u76EE": "The destination cannot be a selected item.",
@@ -6165,20 +6198,20 @@
     paths.set(path, top);
     if (paths.size > 32) paths.delete(paths.keys().next().value);
   }
-  function useRowWindow(R, ref2, count, stride, { owner, path, pinned, partial } = {}) {
+  function useRowWindow(R, ref3, count, stride, { owner, path, pinned, partial } = {}) {
     const saved = () => positions.get(owner)?.get(path) || 0;
     const [viewport, setViewport] = R.useState(() => ({ top: saved(), height: 570 }));
     const restored = R.useRef(null);
     const rows2 = rowWindow(count, viewport.top, viewport.height, stride, pinned);
     const measure = () => {
-      const el = ref2.current;
+      const el = ref3.current;
       if (!el || !el.clientHeight) return;
       const top = Math.floor(el.scrollTop / stride) * stride;
       const height = Math.max(stride, el.clientHeight - (el.querySelector("thead")?.offsetHeight || 0));
       setViewport((last) => last.top === top && last.height === height ? last : { top, height });
     };
     R.useLayoutEffect(() => {
-      const el = ref2.current;
+      const el = ref3.current;
       if (!el) return;
       measure();
       if (typeof ResizeObserver !== "function") return;
@@ -6187,9 +6220,9 @@
       return () => observer.disconnect();
     }, [stride]);
     R.useLayoutEffect(() => {
-      if (owner && ref2.current) {
-        ref2.current.scrollTop = saved();
-        restored.current = ref2.current.scrollTop;
+      if (owner && ref3.current) {
+        ref3.current.scrollTop = saved();
+        restored.current = ref3.current.scrollTop;
       }
       measure();
     }, [owner, path, partial]);
@@ -6200,7 +6233,7 @@
       if (rows2.virtual) measure();
     };
     const reveal = (index) => {
-      const el = ref2.current;
+      const el = ref3.current;
       if (!el || index < 0 || index >= count) return;
       if (!rows2.virtual) {
         el.querySelector('[data-file-index="' + index + '"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -7769,8 +7802,8 @@
     );
   }
   function DirectoryTree({ h, R, controller, snapshot, showProgress, intent, onTreeContextMenu, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop }) {
-    const ref2 = R.useRef(null);
-    const rows2 = useRowWindow(R, ref2, snapshot.treeItems.length, TREE_HEIGHT);
+    const ref3 = R.useRef(null);
+    const rows2 = useRowWindow(R, ref3, snapshot.treeItems.length, TREE_HEIGHT);
     const current = R.useMemo(() => snapshot.treeItems.findIndex((item) => item.current), [snapshot.treeItems]);
     R.useLayoutEffect(() => {
       if (rows2.virtual) rows2.reveal(current);
@@ -7779,7 +7812,7 @@
       "aside",
       { className: "xd-dir-pane", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u6811") },
       h("div", { className: "xd-dir-head" }, h("strong", null, t("\u76EE\u5F55")), h("span", { className: "xd-dim" }, " / ")),
-      h("ul", { ref: ref2, onScroll: rows2.onScroll, className: "xd-tree", role: "tree", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u6811") }, rows2.render((index) => {
+      h("ul", { ref: ref3, onScroll: rows2.onScroll, className: "xd-tree", role: "tree", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u6811") }, rows2.render((index) => {
         const item = snapshot.treeItems[index];
         return h(
           "li",
@@ -7821,11 +7854,11 @@
   var DELETE_TERMINAL = /* @__PURE__ */ new Set(["completed", "failed", "cancelled"]);
   var TRANSFER_TERMINAL = /* @__PURE__ */ new Set(["done", "failed", "cancelled"]);
   function FileContextMenu({ h, R, menu, onClose, onAction }) {
-    const ref2 = R.useRef(null);
+    const ref3 = R.useRef(null);
     const closeRef = R.useRef(onClose);
     closeRef.current = onClose;
     R.useEffect(() => {
-      const el = ref2.current;
+      const el = ref3.current;
       const box = el?.getBoundingClientRect();
       if (el && box) {
         const wantedLeft = Math.max(4, Math.min(menu.x, window.innerWidth - 212));
@@ -7833,14 +7866,14 @@
         el.style.left = parseFloat(el.style.left || "0") + wantedLeft - box.left + "px";
         el.style.top = parseFloat(el.style.top || "0") + wantedTop - box.top + "px";
       }
-      const first = ref2.current?.querySelector('[role="menuitem"]');
+      const first = ref3.current?.querySelector('[role="menuitem"]');
       try {
         first?.focus?.({ preventScroll: true });
       } catch {
         first?.focus?.();
       }
       const onPointer = (event) => {
-        if (ref2.current && !ref2.current.contains(event.target)) closeRef.current?.(false);
+        if (ref3.current && !ref3.current.contains(event.target)) closeRef.current?.(false);
       };
       const onKey = (event) => {
         if (event.key === "Escape") {
@@ -7865,7 +7898,7 @@
     const left = Math.max(4, Math.min(menu.x, viewportWidth - 212));
     const top = Math.max(4, Math.min(menu.y, viewportHeight - menu.items.length * 34 - 20));
     const move = (event) => {
-      if (!ref2.current) return;
+      if (!ref3.current) return;
       const keys = ["ArrowDown", "ArrowUp", "Home", "End"];
       if (event.key === "Enter" || event.key === " " || event.key === "Spacebar") {
         const active = document.activeElement;
@@ -7877,7 +7910,7 @@
         return;
       }
       if (!keys.includes(event.key)) return;
-      const items = Array.from(ref2.current.querySelectorAll('[role="menuitem"]'));
+      const items = Array.from(ref3.current.querySelectorAll('[role="menuitem"]'));
       if (!items.length) return;
       event.preventDefault();
       const index = items.indexOf(document.activeElement);
@@ -7890,7 +7923,7 @@
     };
     return h(
       "div",
-      { ref: ref2, className: "xd-context-menu", role: "menu", "aria-label": menu.kind === "tree" ? t("\u76EE\u5F55\u6811\u64CD\u4F5C") : menu.kind === "upload" ? t("\u4E0A\u4F20\u64CD\u4F5C") : t("\u5F53\u524D\u76EE\u5F55\u64CD\u4F5C"), "data-context-kind": menu.kind, style: { left: left + "px", top: top + "px" }, onContextMenu: (event) => event.preventDefault(), onKeyDown: move },
+      { ref: ref3, className: "xd-context-menu", role: "menu", "aria-label": menu.kind === "tree" ? t("\u76EE\u5F55\u6811\u64CD\u4F5C") : menu.kind === "upload" ? t("\u4E0A\u4F20\u64CD\u4F5C") : t("\u5F53\u524D\u76EE\u5F55\u64CD\u4F5C"), "data-context-kind": menu.kind, style: { left: left + "px", top: top + "px" }, onContextMenu: (event) => event.preventDefault(), onKeyDown: move },
       menu.items.map((item) => {
         const disabled = Boolean(item.disabled);
         const reason = item.reason || (disabled ? t("\u5F53\u524D\u6682\u4E0D\u53EF\u7528") : "");
@@ -8294,7 +8327,7 @@
   }
   function EditorConfirmDialog({ h, R, sessionName, environmentKey, environment, request, onCancel, onConfirm }) {
     const [action, setAction] = R.useState(request.action || "review");
-    const ref2 = R.useRef(null);
+    const ref3 = R.useRef(null);
     const cancelRef = R.useRef(null);
     const cancelFn = R.useRef(onCancel);
     cancelFn.current = onCancel;
@@ -8307,13 +8340,13 @@
           cancelFn.current();
           return;
         }
-        if (event.key !== "Tab" || !ref2.current) return;
-        const controls = ref2.current.querySelectorAll('button:not(:disabled),input:not(:disabled),summary,[tabindex="0"]');
+        if (event.key !== "Tab" || !ref3.current) return;
+        const controls = ref3.current.querySelectorAll('button:not(:disabled),input:not(:disabled),summary,[tabindex="0"]');
         const first = controls[0], last = controls[controls.length - 1], active = document.activeElement;
-        if (event.shiftKey && (active === first || !ref2.current.contains(active))) {
+        if (event.shiftKey && (active === first || !ref3.current.contains(active))) {
           event.preventDefault();
           last.focus();
-        } else if (!event.shiftKey && (active === last || !ref2.current.contains(active))) {
+        } else if (!event.shiftKey && (active === last || !ref3.current.contains(active))) {
           event.preventDefault();
           first.focus();
         }
@@ -8349,7 +8382,7 @@
       } },
       h(
         "div",
-        { ref: ref2, className: "sd-dialog xd-file-dialog " + (review ? "xd-editor-review-dialog" : "small xd-editor-confirm-dialog"), role: review ? "dialog" : "alertdialog", "aria-modal": "true", "aria-labelledby": "xd-editor-confirm-title", "aria-describedby": "xd-editor-confirm-path xd-editor-confirm-desc" + (environmentKey === "prod" && (overwrite || action === "fallback") ? " xd-editor-production" : ""), onKeyDown: (event) => event.stopPropagation() },
+        { ref: ref3, className: "sd-dialog xd-file-dialog " + (review ? "xd-editor-review-dialog" : "small xd-editor-confirm-dialog"), role: review ? "dialog" : "alertdialog", "aria-modal": "true", "aria-labelledby": "xd-editor-confirm-title", "aria-describedby": "xd-editor-confirm-path xd-editor-confirm-desc" + (environmentKey === "prod" && (overwrite || action === "fallback") ? " xd-editor-production" : ""), onKeyDown: (event) => event.stopPropagation() },
         h("header", { className: "sd-dialog-head" }, h("span", { id: "xd-editor-confirm-title" }, title), h("button", { type: "button", className: "sd-iconbtn", "aria-label": t("\u53D6\u6D88\u5E76\u5173\u95ED\u5BF9\u8BDD\u6846"), onClick: onCancel }, "\u2715")),
         h(
           "div",
@@ -9061,7 +9094,7 @@
       controller.selectNames([], snapshot.activeName);
       wrapRef.current?.querySelector('tr[data-file-index][tabindex="0"]')?.focus();
     };
-    const focusTransferAction = (ref2) => setTimeout(() => (ref2.current || moreButtonRef.current)?.focus(), 0);
+    const focusTransferAction = (ref3) => setTimeout(() => (ref3.current || moreButtonRef.current)?.focus(), 0);
     const closeSearchAndFocus = () => {
       controller.closeSearch();
       setTimeout(() => searchButtonRef.current?.focus(), 0);
@@ -10370,10 +10403,10 @@
     return { label: t("{0} \xB7 \u6240\u9009\u4F1A\u8BDD", label4), command: cmd.command, code: failed || sessions.some((item) => item.res?.routed === "pane" || item.res?.code !== 0) ? "\u2014" : 0, stdout: lines.join("\n"), stderr: errs.join("\n") };
   }
   function CommandPreview({ h, R, cmd, targets, commandTargets, onCancel, onConfirm }) {
-    const ref2 = R.useRef(null);
+    const ref3 = R.useRef(null);
     const [selected, setSelected] = R.useState(() => new Set(targets.filter((target) => !target.blocked).map((target) => target.sessionId)));
     R.useLayoutEffect(() => {
-      const dialog = ref2.current;
+      const dialog = ref3.current;
       dialog.showModal();
       dialog.querySelector(".xd-command-cancel").focus();
       return () => dialog.close();
@@ -10396,7 +10429,7 @@
       "dialog",
       {
         className: "xd-command-preview",
-        ref: ref2,
+        ref: ref3,
         "aria-labelledby": "xd-command-title",
         "aria-describedby": "xd-command-description",
         onCancel: (event) => {
@@ -10909,9 +10942,9 @@
     );
   }
   function MonitorDetails({ h, R, trigger, setTrigger, label: label4, children }) {
-    const ref2 = R.useRef(null);
+    const ref3 = R.useRef(null);
     R.useLayoutEffect(() => {
-      const popup = ref2.current;
+      const popup = ref3.current;
       const root = trigger.closest(".sd-root");
       const place = () => {
         const anchor = trigger.getBoundingClientRect();
@@ -10958,7 +10991,7 @@
     }, [trigger, setTrigger]);
     return h(
       "section",
-      { ref: ref2, className: "xd-monitor", popover: "manual", role: "dialog", tabIndex: -1, "aria-label": label4 },
+      { ref: ref3, className: "xd-monitor", popover: "manual", role: "dialog", tabIndex: -1, "aria-label": label4 },
       h(
         "div",
         { className: "xd-monitor-heading" },
@@ -11257,9 +11290,9 @@
     selection.addRange(range);
   }
   function MouseMenu({ h, R, state, close, items }) {
-    const ref2 = R.useRef(null);
+    const ref3 = R.useRef(null);
     R.useLayoutEffect(() => {
-      const el = ref2.current, pane = el.offsetParent;
+      const el = ref3.current, pane = el.offsetParent;
       const box = pane.getBoundingClientRect();
       const x = (state.x - box.left) * pane.offsetWidth / box.width;
       const y = (state.y - box.top) * pane.offsetHeight / box.height;
@@ -11285,7 +11318,7 @@
         close(true);
         return;
       }
-      const buttons = [...ref2.current.querySelectorAll("button:enabled")];
+      const buttons = [...ref3.current.querySelectorAll("button:enabled")];
       const index = buttons.indexOf(e.target), n = buttons.length;
       if (!n) return;
       const next = { ArrowUp: (index + n - 1) % n, ArrowDown: (index + 1) % n, Home: 0, End: n - 1 }[e.key];
@@ -11297,7 +11330,7 @@
     return h(
       "div",
       {
-        ref: ref2,
+        ref: ref3,
         tabIndex: -1,
         role: "menu",
         className: "xd-mouse-menu",
@@ -12266,9 +12299,9 @@
     return { text, multiline: text.includes("\n"), lines: text.split("\n").length };
   }
   function InputPreview({ h, R, request, close, stale }) {
-    const ref2 = R.useRef(null);
+    const ref3 = R.useRef(null);
     R.useLayoutEffect(() => {
-      const dialog = ref2.current;
+      const dialog = ref3.current;
       dialog.showModal();
       dialog.querySelector("button").focus();
       return () => dialog.close();
@@ -12278,7 +12311,7 @@
     return h(
       "dialog",
       {
-        ref: ref2,
+        ref: ref3,
         className: "xd-input-preview",
         "aria-label": title,
         onCancel: (e) => {
@@ -14729,6 +14762,7 @@
     emptyFilter: () => emptyFilter,
     envName: () => envName,
     filtering: () => filtering,
+    lifecycleMarks: () => lifecycleMarks,
     markText: () => markText,
     matchMark: () => matchMark,
     normalizeMarks: () => normalizeMarks
@@ -14791,6 +14825,16 @@
       if (mark.favorite || mark.env || mark.tags.length) entries.push([id, mark]);
     }
     return Object.fromEntries(entries);
+  }
+  function lifecycleMarks(marks, action, result) {
+    const next = { ...marks };
+    if (action === "purge") {
+      if (marks[result.id]?.env === "prod") next[result.id] = { env: "prod" };
+      else delete next[result.id];
+    } else if (action === "clone") {
+      for (const { sourceId, id } of result.copies) if (marks[sourceId]) next[id] = marks[sourceId];
+    }
+    return normalizeMarks(next);
   }
   function matchMark(mark, filter = {}) {
     const value = normalizedMark(mark);
@@ -15094,9 +15138,9 @@
   }
   function BatchStatus({ R, entries, done, stop, close, endpoint }) {
     const h = R.createElement;
-    const ref2 = R.useRef(null);
+    const ref3 = R.useRef(null);
     R.useLayoutEffect(() => {
-      const node = ref2.current;
+      const node = ref3.current;
       node.showModal();
       return () => node.close();
     }, []);
@@ -15104,7 +15148,7 @@
     return h(
       "dialog",
       {
-        ref: ref2,
+        ref: ref3,
         className: "sd-connect-progress",
         "aria-label": t("\u6279\u91CF\u8FDE\u63A5"),
         onCancel: (event) => {
@@ -15605,6 +15649,148 @@
     );
     const dialog = draft && previewDialog(h, dialogRef, draft, changed(draft.plan, index, visible), busy, setDraft, submit);
     return { toolbar, dialog, rowProps, checkbox, selected, onKey, clear, connectSelected, count, hostCount };
+  }
+
+  // src/client/host-actions.js
+  var ref2 = (host2) => ({ id: host2.id, baseRevision: host2.revision });
+  function copyChain(host2, hosts) {
+    const active = new Map(hosts.filter((row) => !row.deletedAt).map((row) => [row.id, row]));
+    const chain = [], seen = /* @__PURE__ */ new Set();
+    for (let row = host2; row; ) {
+      if (seen.has(row.id) || !active.has(row.id)) return null;
+      chain.push(row);
+      seen.add(row.id);
+      const jump = row.options?.jump?.hostId;
+      if (!jump) break;
+      row = active.get(jump);
+      if (!row) return null;
+    }
+    return chain;
+  }
+  function HostActionDialog({ R, request, catalog, marks, api, errorText: errorText5, close, done }) {
+    const h = R.createElement, dialog = R.useRef(null);
+    const { action, host: host2 } = request;
+    const clone = action === "clone", restore = action === "restore", purge = action === "purge";
+    const destructive = purge || action === "delete";
+    const title = clone ? t("\u590D\u5236\u8FDE\u63A5") : restore ? t("\u6062\u590D\u8FDE\u63A5") : purge ? t("\u5F7B\u5E95\u5220\u9664\u8FDE\u63A5\uFF1F") : t("\u5220\u9664\u8FDE\u63A5\uFF1F");
+    const label4 = clone ? t("\u521B\u5EFA\u526F\u672C") : restore ? t("\u6062\u590D\u8FDE\u63A5") : purge ? t("\u5F7B\u5E95\u5220\u9664") : t("\u5220\u9664\u8FDE\u63A5");
+    const [chain] = R.useState(() => clone ? copyChain(host2, catalog.hosts) : []);
+    const [dependents, setDependents] = R.useState(destructive ? null : []);
+    const [name, setName] = R.useState(host2.name);
+    const [secrets, setSecrets] = R.useState(false);
+    const [checked, setChecked] = R.useState("");
+    const [working, setWorking] = R.useState(false);
+    const [error, setError] = R.useState("");
+    const folder = catalog.folders.find((f) => f.id === host2.folderId && !f.deletedAt);
+    const affected = clone ? chain || [] : [host2, ...dependents || []];
+    const production2 = affected.filter((row) => marks[row.id]?.env === "prod").map((row) => row.id).join(",");
+    const post = (route, fields2) => api("/hosts/" + route, { method: "POST", body: { ...ref2(host2), ...fields2 } });
+    R.useLayoutEffect(() => {
+      const el = dialog.current;
+      el.showModal();
+      el.querySelector("button").focus();
+      return () => el.close();
+    }, []);
+    R.useEffect(() => {
+      if (!destructive) return;
+      let active = true;
+      post("preview-delete").then(
+        (data) => {
+          if (active) setDependents(data.dependents);
+        },
+        (err) => {
+          if (active) setError(errorText5(err));
+        }
+      );
+      return () => {
+        active = false;
+      };
+    }, []);
+    const blocked = working || !dependents || !chain || restore && !name.trim() || production2 && production2 !== checked;
+    async function submit() {
+      if (blocked) return;
+      setWorking(true);
+      setError("");
+      const fields2 = clone ? { copyCredentials: secrets, sources: chain.map(ref2) } : restore ? { name } : { dependents, confirmed: true };
+      let response;
+      try {
+        response = await post(action, fields2);
+      } catch (err) {
+        setWorking(false);
+        setError(errorText5(err));
+        setChecked("");
+        return;
+      }
+      await done(response.result);
+    }
+    const cancel = () => {
+      if (!working) close();
+    };
+    const list = clone ? chain : dependents;
+    return h(
+      "dialog",
+      {
+        ref: dialog,
+        className: "sd-batch-dialog",
+        role: destructive ? "alertdialog" : "dialog",
+        "aria-label": title,
+        onCancel: (e) => {
+          e.preventDefault();
+          cancel();
+        },
+        onKeyDown: (e) => e.stopPropagation()
+      },
+      h("header", null, h("strong", null, title)),
+      h("p", null, h("bdi", null, host2.name), " \xB7 ", h("bdi", null, host2.username + "@" + host2.address + ":" + host2.port)),
+      clone && h("p", null, t("\u8FDE\u63A5\u548C\u6BCF\u7EA7\u8DF3\u677F\u5404\u81EA\u5728\u539F\u6587\u4EF6\u5939\u521B\u5EFA\u72EC\u7ACB\u526F\u672C\u3002\u79C1\u94A5\u6587\u4EF6\u4ECD\u5F15\u7528\u539F\u8DEF\u5F84\u3002")),
+      !chain && h("p", { role: "alert" }, t("\u8DF3\u677F\u7F3A\u5931\u3001\u5DF2\u5220\u9664\u6216\u5B58\u5728\u5FAA\u73AF\uFF0C\u8BF7\u5148\u4FEE\u590D\u8FDE\u63A5\u3002")),
+      restore && h("p", null, host2.folderId && !folder ? t("\u539F\u6587\u4EF6\u5939\u5DF2\u5220\u9664\uFF0C\u5C06\u6062\u590D\u5230\u6839\u76EE\u5F55\u3002") : t("\u6062\u590D\u5230\uFF1A{0}", folder?.name || t("\u6839\u76EE\u5F55"))),
+      restore && h("label", { className: "sd-batch-fields" }, t("\u6062\u590D\u540D\u79F0"), h("input", {
+        className: "sd-input",
+        maxLength: 120,
+        value: name,
+        disabled: working,
+        onChange: (e) => {
+          setName(e.target.value);
+          setError("");
+          setChecked("");
+        }
+      })),
+      destructive && h("p", null, purge ? t("\u5C06\u6C38\u4E45\u79FB\u9664\u8FDE\u63A5\u53CA\u5176\u5DF2\u4FDD\u5B58\u7684\u5BC6\u7801\u6216\u53E3\u4EE4\uFF0C\u4E0D\u53EF\u6062\u590D\u3002\u4E0D\u4F1A\u5220\u9664\u79C1\u94A5\u6587\u4EF6\u3002") : t("\u79FB\u5165\u56DE\u6536\u7AD9\uFF0C\u4FDD\u7559\u5DF2\u4FDD\u5B58\u7684\u51ED\u636E\u3002\u547D\u4EE4\u5386\u53F2\u4F1A\u6E05\u9664\uFF0C\u6062\u590D\u65F6\u4E0D\u4F1A\u627E\u56DE\u3002")),
+      destructive && !dependents && !error && h("p", { role: "status" }, t("\u6B63\u5728\u68C0\u67E5\u8DF3\u677F\u4F9D\u8D56\u2026")),
+      dependents?.length > 0 && h("strong", { className: "sd-batch-warning" }, t("\u4EE5\u4E0B\u8FDE\u63A5\u76F4\u63A5\u6216\u95F4\u63A5\u4F9D\u8D56\u6B64\u8DF3\u677F\uFF0C\u5220\u9664\u540E\u5C06\u65E0\u6CD5\u8FDE\u63A5\u3002\u5176\u914D\u7F6E\u4E0D\u4F1A\u81EA\u52A8\u66F4\u6539\u3002")),
+      list?.length > 0 && h("ul", { tabIndex: 0 }, list.map((row) => h(
+        "li",
+        { key: row.id },
+        marks[row.id]?.env === "prod" && h("strong", { className: "sd-batch-warning" }, t("\u751F\u4EA7\u73AF\u5883")),
+        h("bdi", null, row.name),
+        clone && h("span", null, row.credential?.error ? t("\u51ED\u636E\u72B6\u6001\u672A\u77E5") : row.credential?.configured ? t("\u5DF2\u6709\u51ED\u636E") : t("\u65E0\u5DF2\u4FDD\u5B58\u51ED\u636E"))
+      ))),
+      clone && chain && h("label", { className: "sd-batch-fields" }, h("input", {
+        type: "checkbox",
+        checked: secrets,
+        disabled: working,
+        onChange: (e) => {
+          setSecrets(e.target.checked);
+          setChecked("");
+          setError("");
+        }
+      }), t("\u4E00\u5E76\u590D\u5236\u4E0A\u8FF0\u8FDE\u63A5\u5DF2\u4FDD\u5B58\u7684\u5BC6\u7801\u6216\u79C1\u94A5\u53E3\u4EE4")),
+      clone && h("p", null, secrets ? t("\u672A\u4FDD\u5B58\u51ED\u636E\u7684\u9879\u53EA\u590D\u5236\u914D\u7F6E\u3002\u8BFB\u53D6\u6216\u5199\u5165\u5931\u8D25\u65F6\u53D6\u6D88\u6574\u6B21\u590D\u5236\u3002") : t("\u4EC5\u590D\u5236\u914D\u7F6E\uFF0C\u4E0D\u590D\u5236\u5BC6\u7801\u6216\u53E3\u4EE4\u3002")),
+      !!production2 && h("label", { className: "sd-batch-warning" }, h("input", {
+        type: "checkbox",
+        disabled: working,
+        checked: checked === production2,
+        onChange: (e) => setChecked(e.target.checked ? production2 : "")
+      }), t("\u6211\u5DF2\u6838\u5BF9\u672C\u6B21\u64CD\u4F5C\u6D89\u53CA\u7684\u751F\u4EA7\u73AF\u5883\u8FDE\u63A5")),
+      error && h("p", { role: "alert", className: "sd-batch-warning" }, error),
+      h(
+        "footer",
+        null,
+        h("button", { className: "sd-btn ghost", disabled: working, onClick: cancel }, t("\u53D6\u6D88")),
+        h("button", { className: "sd-btn " + (destructive ? "danger" : "primary"), disabled: !!blocked, onClick: submit }, working ? t("\u5904\u7406\u4E2D\u2026") : label4)
+      )
+    );
   }
 
   // src/client/connection-batch.css
@@ -16117,6 +16303,7 @@
     Directory: host_directory_exports,
     useConnectionBatch,
     useCatalogBatch,
+    HostActionDialog,
     MonitorPanel,
     TerminalPanel,
     ToolsPane: ToolsPane2,
@@ -16662,21 +16849,21 @@
         const [tab, setTab] = useState('basic');
         const [draft, setDraft] = useState({ name: initial.name || '', address: initial.address || '', port: initial.port == null ? '22' : String(initial.port), username: initial.username || '', note: initial.note || '', folderId: initial.folderId || '', authType: initial.authType || 'password', privateKeyPath: initial.privateKeyPath || '', password: '', passphrase: '', remember: true, clearCredential: false, terminalEncoding: initial.options?.terminal?.encoding || 'inherit', terminalTerm: initial.options?.terminal?.term || 'inherit', terminalBackspace: initial.options?.terminal?.backspace || 'inherit', terminalDelete: initial.options?.terminal?.deleteSend || 'inherit', terminalKeepalive: String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit'), terminalKeepaliveCustom: !['inherit','0','30','60'].includes(String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit')), jumpHostId: initial.options?.jump?.hostId || '', proxyMode: initial.options?.proxy?.mode || 'direct', proxyHost: initial.options?.proxy?.host || '', proxyPort: initial.options?.proxy?.port == null ? '1080' : String(initial.options.proxy.port), execEnabled: initial.options?.exec?.enabled ?? true });
         const [errors, setErrors] = useState({}); const [message, setMessage] = useState({ kind:'', text:'' }); const [busy, setBusy] = useState(false); const [dirty, setDirty] = useState(false); const [deletedConflict, setDeletedConflict] = useState(false); const [revisionConflict, setRevisionConflict] = useState(false); const [pickerOpen, setPickerOpen] = useState(false);
-        const editing = Boolean(editor.host && !editor.copy); const original = editor.copy ? null : (editor.host || null); const source = editor.host || null; const configured = Boolean(original?.credential?.configured); const sameAuth = !source || source.authType === draft.authType;
+        const editing = Boolean(editor.host); const original = editor.host || null; const source = original; const configured = Boolean(original?.credential?.configured); const sameAuth = !source || source.authType === draft.authType;
         useEffect(() => { dialogRef.current?.focus?.(); }, []);
         const update = (key, value) => { setDraft(prev => ({ ...prev, [key]: value })); setErrors(prev => { if (!prev[key]) return prev; const next = { ...prev }; delete next[key]; return next; }); setDirty(true); setMessage(prev => (prev.kind === 'error' && (deletedConflict || revisionConflict)) ? prev : { kind:'', text:'' }); };
         const focusField = (key, fallbackTab) => { if (fallbackTab) setTab(fallbackTab); setTimeout(() => { try { dialogRef.current?.querySelector('#sd-host-' + key)?.focus?.(); } catch {} }, 0); };
         const requestClose = () => { if (busy) return; if (dirty && !window.confirm(t('放弃尚未保存的连接草稿？'))) return; onClose(); };
-        const save = async (saveAsNew = Boolean(editor.copy)) => { if (busy) return; const check = validateHostDraft(draft); if (Object.keys(check.errors).length) { setErrors(check.errors); const first = Object.keys(check.errors)[0]; const which = ['name','address','port','username'].includes(first) ? 'basic' : first === 'terminalKeepalive' ? 'terminal' : ['proxyMode','proxyHost','proxyPort'].includes(first) ? 'jump' : 'auth'; setTab(which); setMessage({ kind:'error', get text() { return t('请修正标出的字段：') + t(check.errors[first]) + t('。已输入内容仍然保留。'); } }); focusField(first, which); return; }
+        const save = async (saveAsNew = false) => { if (busy) return; const check = validateHostDraft(draft); if (Object.keys(check.errors).length) { setErrors(check.errors); const first = Object.keys(check.errors)[0]; const which = ['name','address','port','username'].includes(first) ? 'basic' : first === 'terminalKeepalive' ? 'terminal' : ['proxyMode','proxyHost','proxyPort'].includes(first) ? 'jump' : 'auth'; setTab(which); setMessage({ kind:'error', get text() { return t('请修正标出的字段：') + t(check.errors[first]) + t('。已输入内容仍然保留。'); } }); focusField(first, which); return; }
           const enteredSecret = draft.authType === 'password' ? draft.password : draft.passphrase;
-          let credential = { mode:'keep' };
+          let credential = { mode:saveAsNew ? 'none' : 'keep' };
           if (enteredSecret) credential = draft.remember && credentialsAvailable ? { mode:'set', value:enteredSecret } : { mode:'clear' };
-          else if (draft.clearCredential || (credentialsAvailable && configured && sameAuth && !draft.remember)) credential = { mode:'clear' };
+          else if (draft.clearCredential || (credentialsAvailable && configured && sameAuth && !draft.remember)) credential = { mode:saveAsNew ? 'none' : 'clear' };
           const payload = { id: source?.id || null, ...(saveAsNew ? { saveAsNew:true } : {}), ...(original && !saveAsNew ? { baseRevision: original.revision } : {}), name:draft.name, address:draft.address, port:check.port, username:draft.username, note:draft.note, folderId:draft.folderId || null, authType:draft.authType, privateKeyPath:draft.authType === 'privateKey' ? draft.privateKeyPath : null, credential, options:{ terminal:{ encoding:draft.terminalEncoding, term:draft.terminalTerm, backspace:draft.terminalBackspace, deleteSend:draft.terminalDelete, keepaliveSeconds:draft.terminalKeepalive === 'inherit' ? 'inherit' : Number(draft.terminalKeepalive) }, jump:{ hostId:draft.jumpHostId || null }, proxy:draft.proxyMode === 'direct' ? { mode:'direct' } : { mode:draft.proxyMode, host:String(draft.proxyHost || '').trim(), port:Number(draft.proxyPort) }, exec:{ enabled:Boolean(draft.execEnabled) } } };
           const oneTimeSecret = enteredSecret && !(draft.remember && credentialsAvailable) ? enteredSecret : null;
           setBusy(true); setMessage({ kind:'', get text() { return t('正在保存…'); } });
           try { const result = await api('/hosts/save', { method:'POST', body:payload }); setBusy(false); setDirty(false); onSaved(result.host, Boolean(saveAsNew), false, oneTimeSecret); }
-          catch (error) { setBusy(false); const code = error.code || ''; if (code === 'HOST_DELETED') { setDeletedConflict(true); setMessage({ kind:'error', get text() { return t('该主机已在另一入口被删除，旧 ID 不会写回。可另存为新连接，或放弃草稿。'); } }); return; } if (code === 'REVISION_CONFLICT') { setRevisionConflict(true); setMessage({ kind:'error', get text() { return t('主机已被另一入口更新；本次未覆盖新值。请放弃草稿并重新载入，或保留草稿核对后重试。'); } }); return; } const fieldMap = { INVALID_PORT:'port', INVALID_FOLDER:'folderId', NAME_CONFLICT:'name', FOLDER_NOT_FOUND:'folderId' }; let field = fieldMap[code]; if (code === 'INVALID_HOST') { if (/名称/.test(error.rawMessage || error.message)) field = 'name'; else if (/地址/.test(error.rawMessage || error.message)) field = 'address'; else if (/用户名/.test(error.rawMessage || error.message)) field = 'username'; else if (/备注/.test(error.rawMessage || error.message)) field = 'note'; } if (code === 'INVALID_AUTH_TYPE' || /私钥文件路径/.test(error.rawMessage || error.message)) field = code === 'INVALID_AUTH_TYPE' ? 'authType' : 'privateKeyPath'; if (code === 'INVALID_CREDENTIAL') field = 'password'; const optionField = error.details?.field === 'keepaliveSeconds' ? 'terminalKeepalive' : error.details?.field; if (code === 'JUMP_HOST_UNAVAILABLE' || code === 'JUMP_CYCLE' || optionField === 'jumpHostId') field = 'jumpHostId'; else if (code === 'INVALID_PROXY_CONFIG' || (typeof optionField === 'string' && optionField.startsWith('proxy'))) field = optionField || 'proxyMode'; else if (code === 'INVALID_EXEC_OPTIONS' || optionField === 'execEnabled') field = 'execEnabled'; else if (code === 'INVALID_TERMINAL_OVERRIDE' && typeof optionField === 'string') field = optionField; if (field) { setErrors({ [field]: error }); const fieldTab = ['privateKeyPath','authType','password'].includes(field) ? 'auth' : ['jumpHostId','proxyMode','proxyHost','proxyPort'].includes(field) ? 'jump' : field.startsWith('terminal') ? 'terminal' : field === 'execEnabled' ? 'exec' : field === 'port' ? 'basic' : field === 'folderId' || field === 'name' || field === 'address' || field === 'username' || field === 'note' ? 'basic' : tab; focusField(field, fieldTab); } setMessage({ kind:'error', get text() { return t('未保存：') + errorText(error) + t('。输入内容保留在草稿中。'); } }); }
+          catch (error) { setBusy(false); const code = error.code || ''; if (code === 'HOST_DELETED') { setDeletedConflict(true); setMessage({ kind:'error', get text() { return t('该主机已在另一入口被删除，旧 ID 不会写回。另存为新连接不会复制原凭据，也可放弃草稿。'); } }); return; } if (code === 'REVISION_CONFLICT') { setRevisionConflict(true); setMessage({ kind:'error', get text() { return t('主机已被另一入口更新；本次未覆盖新值。请放弃草稿并重新载入，或保留草稿核对后重试。'); } }); return; } const fieldMap = { INVALID_PORT:'port', INVALID_FOLDER:'folderId', NAME_CONFLICT:'name', FOLDER_NOT_FOUND:'folderId' }; let field = fieldMap[code]; if (code === 'INVALID_HOST') { if (/名称/.test(error.rawMessage || error.message)) field = 'name'; else if (/地址/.test(error.rawMessage || error.message)) field = 'address'; else if (/用户名/.test(error.rawMessage || error.message)) field = 'username'; else if (/备注/.test(error.rawMessage || error.message)) field = 'note'; } if (code === 'INVALID_AUTH_TYPE' || /私钥文件路径/.test(error.rawMessage || error.message)) field = code === 'INVALID_AUTH_TYPE' ? 'authType' : 'privateKeyPath'; if (code === 'INVALID_CREDENTIAL') field = 'password'; const optionField = error.details?.field === 'keepaliveSeconds' ? 'terminalKeepalive' : error.details?.field; if (code === 'JUMP_HOST_UNAVAILABLE' || code === 'JUMP_CYCLE' || optionField === 'jumpHostId') field = 'jumpHostId'; else if (code === 'INVALID_PROXY_CONFIG' || (typeof optionField === 'string' && optionField.startsWith('proxy'))) field = optionField || 'proxyMode'; else if (code === 'INVALID_EXEC_OPTIONS' || optionField === 'execEnabled') field = 'execEnabled'; else if (code === 'INVALID_TERMINAL_OVERRIDE' && typeof optionField === 'string') field = optionField; if (field) { setErrors({ [field]: error }); const fieldTab = ['privateKeyPath','authType','password'].includes(field) ? 'auth' : ['jumpHostId','proxyMode','proxyHost','proxyPort'].includes(field) ? 'jump' : field.startsWith('terminal') ? 'terminal' : field === 'execEnabled' ? 'exec' : field === 'port' ? 'basic' : field === 'folderId' || field === 'name' || field === 'address' || field === 'username' || field === 'note' ? 'basic' : tab; focusField(field, fieldTab); } setMessage({ kind:'error', get text() { return t('未保存：') + errorText(error) + t('。输入内容保留在草稿中。'); } }); }
         };
         const field = (key, label, extra = {}) => h('label', { className:'sd-field' + (extra.wide ? ' wide' : ''), key }, label, extra.multiline ? h('textarea', { id:'sd-host-' + key, className:'sd-textarea', value:draft[key], rows:4, maxLength:4000, 'aria-invalid':Boolean(errors[key]), onChange:e => update(key,e.target.value), placeholder:extra.placeholder || '' }) : extra.options ? h('select', { id:'sd-host-' + key, className:'sd-select', value:draft[key], 'aria-invalid':Boolean(errors[key]), onChange:e => update(key,e.target.value) }, extra.options) : h('input', { id:'sd-host-' + key, className:'sd-input', type:extra.type || 'text', value:draft[key], 'aria-invalid':Boolean(errors[key]), autoComplete:extra.autoComplete || 'off', spellCheck:false, placeholder:extra.placeholder || '', maxLength:extra.maxLength, onChange:e => update(key,e.target.value) }), errors[key] ? h('span', { className:'sd-error-text', id:'sd-err-' + key }, errorText(errors[key])) : extra.hint ? h('small', null, extra.hint) : null);
         let body;
@@ -16715,7 +16902,7 @@
               h('p', null, t('默认开启。服务器监控、进程、网络和快捷命令会使用额外的 exec 通道。')),
               h('p', null, t('关闭后停止监控和额外查询，不影响终端、SFTP 和跳板转发。修改在新建连接或重连后生效。'))));
         } else { body = h('div', { className:'sd-warn', role:'note' }, h('strong', null, t('隧道尚未接入本阶段')), h('p', null, t('本编辑器保留该分区入口，但没有可提交的字段，也不会假装已保存。当前版本不读取或应用隧道覆盖设置；基础连接与上方跳板转发不受此项影响。'))); }
-        return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget) requestClose(); } }, h('div', { className:'sd-dialog', role:'dialog', 'aria-modal':true, 'aria-label': editing ? t('编辑连接：') + (original?.name || '') : t('新建连接'), tabIndex:-1, ref:dialogRef, style:{width:'min(760px,96vw)'}, onKeyDown:e => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'Escape' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); e.stopPropagation(); requestClose(); } else if (e.key === 'Enter' && ((e.target.tagName === 'INPUT' && !['checkbox','radio','button'].includes(e.target.type)) || (e.target.tagName === 'SELECT' && !e.target.disabled))) { e.preventDefault(); if (!busy) save(); } } }, h('header', { className:'sd-dialog-head' }, h('div', null, editing ? t('编辑连接 · ') + (original?.name || '') : editor.copy ? t('复制连接（新草稿）') : t('新建连接'), h('div', { style:{fontSize:'10px',fontWeight:400,color:'var(--sd-muted)'} }, editing ? t('仅保存时递增版本；现有会话继续使用旧参数') : t('保存后立即出现在连接页与连接管理器'))), h('button', { className:'sd-iconbtn', onClick:requestClose, disabled:busy, 'aria-label':t('关闭连接编辑器') }, actionIcon('close'))), h('div', { className:'sd-dialog-body' }, h('div', { className:'sd-editor-tabs', role:'tablist', 'aria-label':t('连接编辑器分区') }, EDITOR_TABS.map(([id,source]) => h('button', { key:id, type:'button', role:'tab', 'aria-selected':tab === id, onClick:() => setTab(id) }, t(source)))), body, message.text ? h('div', { className:'sd-banner ' + (message.kind === 'error' ? 'error' : ''), role:message.kind === 'error' ? 'alert' : 'status', style:{marginTop:'12px'} }, message.text) : null, deletedConflict ? h('div', { style:{marginTop:'8px'} }, h('button', { type:'button', className:'sd-btn primary', disabled:busy, onClick:() => save(true) }, t('另存为新连接'))) : null, revisionConflict ? h('div', { style:{marginTop:'8px'} }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, onClick:async () => { try { const fresh = await api('/bootstrap'); const h2 = (fresh.hosts || []).find(x => x.id === original.id); if (!h2 || h2.deletedAt) { notify(() => t('该连接已不存在，可保留草稿另存为新连接。'),'error'); return; } onSaved(h2, false, true); } catch (e) { notify(() => errorText(e),'error'); } } }, t('放弃草稿并载入最新存档'))) : null), h('footer', { className:'sd-dialog-foot' }, h('span', { style:{marginRight:'auto',fontSize:'11px',color:'var(--sd-muted)'} }, t('Enter 保存 · Esc 取消 · 备注中 Enter 换行')), h('button', { type:'button', className:'sd-btn ghost', onClick:requestClose, disabled:busy }, t('取消')), h('button', { type:'button', className:'sd-btn primary', onClick:() => save(), disabled:busy }, busy ? t('保存中…') : (draft.authType === 'password' ? draft.password : draft.passphrase) && !(draft.remember && credentialsAvailable) ? (editing ? t('保存并连接') : editor.copy ? t('保存副本并连接') : t('创建并连接')) : editing ? t('保存连接') : editor.copy ? t('保存副本') : t('创建连接')))), h(LocalFilePicker, { open:pickerOpen, initialPath:draft.privateKeyPath, onCancel:() => { setPickerOpen(false); setTimeout(() => dialogRef.current?.querySelector('#sd-host-privateKeyPath')?.focus?.(), 0); }, onSelect:value => { update('privateKeyPath', value); setPickerOpen(false); } }));
+        return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget) requestClose(); } }, h('div', { className:'sd-dialog', role:'dialog', 'aria-modal':true, 'aria-label': editing ? t('编辑连接：') + (original?.name || '') : t('新建连接'), tabIndex:-1, ref:dialogRef, style:{width:'min(760px,96vw)'}, onKeyDown:e => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'Escape' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); e.stopPropagation(); requestClose(); } else if (e.key === 'Enter' && ((e.target.tagName === 'INPUT' && !['checkbox','radio','button'].includes(e.target.type)) || (e.target.tagName === 'SELECT' && !e.target.disabled))) { e.preventDefault(); if (!busy) save(); } } }, h('header', { className:'sd-dialog-head' }, h('div', null, editing ? t('编辑连接 · ') + (original?.name || '') : t('新建连接'), h('div', { style:{fontSize:'10px',fontWeight:400,color:'var(--sd-muted)'} }, editing ? t('仅保存时递增版本；现有会话继续使用旧参数') : t('保存后立即出现在连接页与连接管理器'))), h('button', { className:'sd-iconbtn', onClick:requestClose, disabled:busy, 'aria-label':t('关闭连接编辑器') }, actionIcon('close'))), h('div', { className:'sd-dialog-body' }, h('div', { className:'sd-editor-tabs', role:'tablist', 'aria-label':t('连接编辑器分区') }, EDITOR_TABS.map(([id,source]) => h('button', { key:id, type:'button', role:'tab', 'aria-selected':tab === id, onClick:() => setTab(id) }, t(source)))), body, message.text ? h('div', { className:'sd-banner ' + (message.kind === 'error' ? 'error' : ''), role:message.kind === 'error' ? 'alert' : 'status', style:{marginTop:'12px'} }, message.text) : null, deletedConflict ? h('div', { style:{marginTop:'8px'} }, h('button', { type:'button', className:'sd-btn primary', disabled:busy, onClick:() => save(true) }, t('另存为新连接'))) : null, revisionConflict ? h('div', { style:{marginTop:'8px'} }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, onClick:async () => { try { const fresh = await api('/bootstrap'); const h2 = (fresh.hosts || []).find(x => x.id === original.id); if (!h2 || h2.deletedAt) { notify(() => t('该连接已不存在，可保留草稿另存为新连接。'),'error'); return; } onSaved(h2, false, true); } catch (e) { notify(() => errorText(e),'error'); } } }, t('放弃草稿并载入最新存档'))) : null), h('footer', { className:'sd-dialog-foot' }, h('span', { style:{marginRight:'auto',fontSize:'11px',color:'var(--sd-muted)'} }, t('Enter 保存 · Esc 取消 · 备注中 Enter 换行')), h('button', { type:'button', className:'sd-btn ghost', onClick:requestClose, disabled:busy }, t('取消')), h('button', { type:'button', className:'sd-btn primary', onClick:() => save(), disabled:busy }, busy ? t('保存中…') : (draft.authType === 'password' ? draft.password : draft.passphrase) && !(draft.remember && credentialsAvailable) ? (editing ? t('保存并连接') : t('创建并连接')) : editing ? t('保存连接') : t('创建连接')))), h(LocalFilePicker, { open:pickerOpen, initialPath:draft.privateKeyPath, onCancel:() => { setPickerOpen(false); setTimeout(() => dialogRef.current?.querySelector('#sd-host-privateKeyPath')?.focus?.(), 0); }, onSelect:value => { update('privateKeyPath', value); setPickerOpen(false); } }));
       }
       function LoginPrompt({ request, marks, stopBatch, credentialsAvailable, onCancel, onSubmit }) { const [secret, setSecret] = useState(''); const [remember, setRemember] = useState(request?.remember !== false); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const ref = useRef(null); const password = request?.kind === 'password'; useEffect(() => { if (request) { setSecret(''); setRemember(request.remember !== false); setBusy(false); setError(''); setTimeout(() => ref.current?.querySelector('input[type=password]')?.focus?.(), 0); } }, [request]); if (!request) return null; const submit = async () => { if (busy) return; if (!secret.length) { setError(password ? '请输入本次登录密码' : '请输入私钥口令'); return; } setBusy(true); setError(''); try { const result = await onSubmit(secret, !request.host.quickTarget && remember && credentialsAvailable); if (result && result.keepOpen) { setError(result.message ? result : '认证未完成，请重试'); setSecret(''); setBusy(false); } } catch (err) { setError(err); setSecret(''); setBusy(false); } }; return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget && !busy) onCancel(); } }, h('div', { className:'sd-dialog small', role:'dialog', 'aria-modal':true, 'aria-label':password ? t('输入 SSH 密码') : t('输入私钥口令'), ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, request.host.quickTarget ? t('临时连接') : password ? t('密码登录 · ') + request.host.name : t('私钥口令 · ') + request.host.name, h('button', { className:'sd-iconbtn', onClick:onCancel, disabled:busy, 'aria-label':t('取消登录') }, actionIcon('close'))), h('form', { className:'sd-dialog-body', onSubmit:e => { e.preventDefault(); submit(); } }, envBadge(marks[request.host.id]), h('div', { style:{fontSize:'12px',marginBottom:'9px',overflowWrap:'anywhere'} }, request.host.quickTarget || (request.host.username + '@' + request.host.address + ':' + request.host.port)), request.message ? h('div', { className:'sd-warn', role:'status' }, request.message) : null, h('label', { className:'sd-field' }, request.host.quickTarget ? t('密码') : password ? t('密码（不回显已保存值）') : t('私钥口令'), h('input', { className:'sd-input', type:'password', value:secret, autoComplete:'off', 'aria-invalid':Boolean(error), onChange:e => { setSecret(e.target.value); setError(''); } })), !stopBatch && !request.host.quickTarget && h('label', { style:{display:'flex',gap:'6px',alignItems:'center',fontSize:'12px',marginTop:'10px'} }, h('input', { type:'checkbox', checked:remember && credentialsAvailable, disabled:!credentialsAvailable, onChange:e => setRemember(e.target.checked) }), t('连接成功后记住本次') + (password ? t('密码') : t('口令'))), h('small', { style:{display:'block',marginTop:'5px',color:'var(--sd-muted)'} }, stopBatch ? t('只用于本次连接，不保存本次输入。') : request.host.quickTarget ? t('不保存主机、密码或本机命令历史。重连时需再次输入密码。') : credentialsAvailable ? t('凭据仅存入 DSH 凭据服务；取消或失败不会保存本次输入。') : t('DSH 凭据服务不可用，本次只用于当前连接，不会保存到任何本地文件。')), error ? h('div', { className:'sd-error-text', role:'alert', style:{marginTop:'8px'} }, errorText(error)) : null, h('footer', { className:'sd-dialog-foot', style:{padding:'12px 0 0',marginTop:'12px'} }, h('button', { type:'button', className:'sd-btn ghost', onClick:onCancel, disabled:busy }, stopBatch ? t('跳过此服务器') : t('取消')), stopBatch && h('button', { type:'button', className:'sd-btn ghost', onClick:stopBatch, disabled:busy }, t('停止剩余连接')), h('button', { type:'submit', className:'sd-btn primary', disabled:busy }, busy ? t('正在连接…') : t('登录')))))); }
       function HostKeyDialog({ request, marks, stopBatch, onCancel, onTrust }) { const [busy, setBusy] = useState(false); const ref = useRef(null); useEffect(() => { if (request) { setBusy(false); setTimeout(() => ref.current?.querySelector('button:not(:disabled)')?.focus?.(), 0); } }, [request]); if (!request) return null; const d = request.details || {}; const unknown = request.code === 'HOST_KEY_UNKNOWN'; const key = d.newKey || {}; const old = d.oldKey || {}; return h('div', { className:'sd-overlay2' }, h('div', { className:'sd-dialog small', role:'alertdialog', 'aria-modal':true, 'aria-label':unknown ? t('首次连接：核对主机指纹') : t('主机密钥发生变化'), ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, unknown ? t('首次连接 · 请核对主机指纹') : t('已拒绝登录 · 主机密钥发生变化')), h('div', { className:'sd-dialog-body' }, envBadge(marks[request.host.id]), stopBatch && h('strong', null, request.host.name), d.hopName ? h('div', { className:'sd-warn', role:'status' }, h('strong', null, t('正在校验跳板“') + d.hopName + t('”的主机密钥')), h('div', null, request.targetHost ? t('最终目标：') + (marks[request.targetHost.id]?.env === 'prod' ? '[' + t('生产环境') + '] ' : '') + request.targetHost.name + t('（') + request.targetHost.username + '@' + request.targetHost.address + ':' + request.targetHost.port + t('）。当前核对的是这一台跳板自己的身份，不是目标主机的指纹。') : t('当前核对的是这一台跳板自己的身份。'))) : null, h('div', { style:{fontSize:'12px',overflowWrap:'anywhere'} }, request.host.quickTarget || (request.host.username + '@' + request.host.address + ':' + request.host.port)), unknown ? h('p', { style:{fontSize:'12px'} }, (d.hopName ? t('该跳板地址与端口首次用于此连接。') : t('这是首次连接该地址与端口。')) + t('确认信任前不会发送密码或私钥凭据。')) : h('div', { className:'sd-warn', role:'alert' }, h('strong', null, t('主机密钥与已信任记录不同。已停止连接，未发送用户凭据。')), h('div', null, t('旧指纹：')), h('div', { className:'sd-fp' }, (old.algorithm || t('未知算法')) + ' · ' + (old.fingerprint || t('无记录'))), h('div', null, t('新指纹：')), h('div', { className:'sd-fp' }, (key.algorithm || t('未知算法')) + ' · ' + (key.fingerprint || t('无记录')))), unknown ? h('div', null, h('div', { style:{fontSize:'12px',marginTop:'8px'} }, t('算法：') + (key.algorithm || t('未知'))), h('div', { className:'sd-fp', 'data-testid':'hostkey-fingerprint' }, key.fingerprint || t('未知指纹'))) : null, d.guidance && !unknown ? h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, hostMessage(d.guidance)) : null, unknown ? h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, request.host.quickTarget ? t('请通过可信渠道核对服务器指纹。本次信任不写入 known_hosts，重连时需重新核对。') : t('请通过可信渠道核对服务器指纹。信任后保存到 known_hosts，后续连接不再询问。取消不保存，也不会建立会话。')) : h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, t('此对话框不提供静默覆盖。请先核实服务器是否重装或密钥轮换；在可信处理前不要重试发送凭据。'))), h('footer', { className:'sd-dialog-foot' }, h('button', { className:'sd-btn ghost', onClick:onCancel, disabled:busy }, unknown ? stopBatch ? t('跳过此服务器') : t('取消，不连接') : t('关闭')), stopBatch && h('button', { type:'button', className:'sd-btn ghost', disabled:busy, onClick:stopBatch }, t('停止剩余连接')), unknown ? h('button', { className:'sd-btn primary', disabled:busy, onClick:async () => { setBusy(true); try { await onTrust(); } finally { setBusy(false); } } }, busy ? t('正在信任并连接…') : request.host.quickTarget ? t('核对无误，仅本次连接') : t('核对无误，信任并连接')) : null))); }
@@ -16817,7 +17004,7 @@
             recent.length && !query ? h('button', { type:'button', className:'sd-btn ghost', onClick:onClearRecent, title:t('只清除 lastConnectAt，不删除主机和凭据') }, t('清空最近')) : null));
       }
       const MANAGER_COLUMNS = [['name','名称'],['address','地址'],['port','端口'],['username','用户名'],['note','备注']];
-      function ConnectionManager({ catalog, marks, markHost, onMarkMany, onConnectMany, onMoveMany, busy, includeDeleted, onToggleDeleted, onRefresh, onConnect, onEdit, onCopy, onNewHost, onNewFolder, onRenameFolder, onDeleteHost, onDeleteFolder, onMove, onImport, onOpenVault, closeAfterConnect, onToggleCloseAfter, onClose }) {
+      function ConnectionManager({ catalog, marks, markHost, onMarkMany, onConnectMany, onMoveMany, busy, includeDeleted, onToggleDeleted, onRefresh, onConnect, onEdit, updateLifecycleMarks, onNewHost, onNewFolder, onRenameFolder, onDeleteFolder, onMove, onImport, onOpenVault, closeAfterConnect, onToggleCloseAfter, onClose }) {
         const [query, setQuery] = useState(''); const [expanded, setExpanded] = useState({}); const [scope, setScope] = useState(''); const [sort, setSort] = useState(null); const [selected, setSelected] = useState(null); const [menu, setMenu] = useState(null); const [widths, setWidths] = useState(null); const rowRefs = useRef({}); const menuRef = useRef(null); const dialogRef = useRef(null); const openerRef = useRef(null);
         const activeFolders = catalog.folders.filter(f => !f.deletedAt); const activeHosts = catalog.hosts.filter(x => !x.deletedAt); const byParent = new Map(); for (const f of activeFolders) { const p = f.parentId || ''; if (!byParent.has(p)) byParent.set(p, []); byParent.get(p).push(f); } for (const list of byParent.values()) list.sort((a,b) => a.sortOrder - b.sortOrder || String(a.createdAt).localeCompare(String(b.createdAt)));
         const [filter, setFilter] = useState(Directory.emptyFilter);
@@ -16847,24 +17034,43 @@
           }
         }
         const selectedRow = selected ? rows.find(r => r.kind === selected.kind && r.node.id === selected.id) : null; const menuRow = menu ? rows.find(r => r.kind === menu.kind && r.node.id === menu.id) : null; const selectedFolder = selectedRow && selectedRow.kind === 'folder' && !selectedRow.deleted ? selectedRow.node : null; const newParentId = selectedFolder ? selectedFolder.id : (scope || null);
-        const moveSelection = async payload => {
-          const result = await onMoveMany(payload);
-          const { target, position } = payload;
-          const anchor = target && (target.kind === 'folder' ? catalog.folders : catalog.hosts).find(node => node.id === target.id);
-          const destination = position === 'inside' ? target?.id : anchor?.parentId || anchor?.folderId;
+        const [request, setRequest] = useState(null);
+        const [resultMessage, setResultMessage] = useState('');
+        const hostAction = (action, host) => { setResultMessage(''); setRequest({ action, host }); };
+        const reveal = destination => {
           const expandedPath = {};
           for (let id = destination; id && !expandedPath[id]; id = activeFolders.find(folder => folder.id === id)?.parentId) expandedPath[id] = true;
           setExpanded(prev => ({ ...prev, ...expandedPath }));
           setQuery(''); setFilter(Directory.emptyFilter); setScope(''); setSort(null);
+        };
+        const moveSelection = async payload => {
+          const result = await onMoveMany(payload);
+          const { target, position } = payload;
+          const anchor = target && (target.kind === 'folder' ? catalog.folders : catalog.hosts).find(node => node.id === target.id);
+          reveal(position === 'inside' ? target?.id : anchor?.parentId || anchor?.folderId);
           return result;
         };
         const batch = window.__ShellDockExt.useCatalogBatch({ R:React, rows, catalog, marks, onMoveMany:moveSelection, onMarkMany, onConnectMany, busy });
         useEffect(() => { if (selected && !selectedRow) setSelected(null); }, [rows.length, query, scope, filter, marks, catalog]); useEffect(() => { if (!menu) return; const focusTimer = setTimeout(() => menuRef.current?.querySelector('button:not(:disabled)')?.focus?.({ preventScroll:true }), 0); const away = event => { if (!menuRef.current?.contains(event.target)) setMenu(null); }; const closeOnScroll = event => { if (event.target !== menuRef.current) setMenu(null); }; document.addEventListener('pointerdown', away, true); window.addEventListener('resize', closeOnScroll); /* A row focused just before Shift+F10 can finish scrolling a frame later; that stale scroll must not dismiss its new menu. Start honoring user scrolls after the opening frame settles. */ const scrollGuard = setTimeout(() => window.addEventListener('scroll', closeOnScroll, true), 60); return () => { clearTimeout(focusTimer); clearTimeout(scrollGuard); document.removeEventListener('pointerdown', away, true); window.removeEventListener('scroll', closeOnScroll, true); window.removeEventListener('resize', closeOnScroll); }; }, [menu]);
         useEffect(() => { const origin = document.activeElement; if (origin && origin !== document.body && !origin.closest?.('[role="dialog"]')) openerRef.current = origin; const first = dialogRef.current?.querySelector('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]:not(:disabled)'); (first || dialogRef.current)?.focus?.({ preventScroll:true }); return () => { const target = openerRef.current; if (!target || !target.isConnected) return; setTimeout(() => { if (target.isConnected && !document.querySelector('[role="dialog"]')) target.focus?.({ preventScroll:true }); }, 0); }; }, []);
         const focusRow = row => { if (!row) return; setSelected({ kind:row.kind, id:row.node.id }); setTimeout(() => rowRefs.current[row.kind + ':' + row.node.id]?.focus?.(), 0); };
+        const finishAction = async result => {
+          const { action, host } = request;
+          if (action === 'clone' || action === 'purge') updateLifecycleMarks(action, result);
+          await onRefresh();
+          setRequest(null);
+          if (action === 'clone' || action === 'restore') {
+            const node = result.host || result;
+            batch.clear(); reveal(node.folderId); focusRow({ kind:'host', node });
+            setResultMessage(action === 'restore' ? t('已恢复「{0}」。', node.name) : t('已创建「{0}」等 {1} 个副本，已复制凭据 {2} 项。', node.name, result.copies.length, result.copies.filter(c => c.configured).length));
+          } else {
+            setResultMessage(action === 'purge' ? t('已彻底删除「{0}」。', host.name) : t('已将「{0}」移入回收站。', host.name));
+            dialogRef.current?.focus();
+          }
+        };
         const moveRow = delta => { if (!rows.length) return; const i = rows.findIndex(r => selected && r.kind === selected.kind && r.node.id === selected.id); focusRow(rows[Math.max(0, Math.min(rows.length - 1, i < 0 ? (delta > 0 ? 0 : rows.length - 1) : i + delta))]); };
         const activate = row => { if (!row) return; if (row.deleted) return; if (row.kind === 'folder') setExpanded(prev => ({ ...prev, [row.node.id]: !prev[row.node.id] })); else onConnect(row.node); };
-        const requestDelete = row => { if (!row || row.deleted) return; setMenu(null); if (row.kind === 'host') onDeleteHost(row.node); else onDeleteFolder(row.node); };
+        const requestDelete = row => { if (!row || row.deleted) return; setMenu(null); if (row.kind === 'host') hostAction('delete', row.node); else onDeleteFolder(row.node); };
         // The dialog (not the viewport) is the menu's containing block, including during animation.
         const showMenuAt = (row, x, y) => {
           const dialog = dialogRef.current; const rect = dialog.getBoundingClientRect();
@@ -16880,7 +17086,7 @@
         const resize = (e, key) => { if (e.button !== undefined && e.button !== 0) return; e.preventDefault(); e.stopPropagation(); const heads = dialogRef.current.querySelectorAll('.sd-table th');
           const measured = Object.fromEntries(MANAGER_COLUMNS.map(([k], i) => [k, heads[i].offsetWidth]));
           const startX = e.clientX, startWidth = measured[key]; const move = ev => setWidths({ ...measured, [key]: Math.max(60, Math.min(520, startWidth + ev.clientX - startX)) }); const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); }; window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); };
-        const menuItems = row => { if (!row) return []; if (row.deleted) return [{ label:t('已删除项只读'), disabled:true }]; if (row.kind === 'folder') return [{ label:t('新建连接'), action:() => onNewHost(row.node.id) }, { label:t('新建子文件夹'), action:() => onNewFolder(row.node.id) }, { label:t('重命名'), action:() => onRenameFolder(row.node) }, { label:t('移动到…'), action:() => onMove('folder', row.node) }, { label:t('删除文件夹'), action:() => requestDelete(row) }]; return [{ label:t('连接'), action:() => onConnect(row.node) }, { label:t('编辑'), action:() => onEdit(row.node) }, { label:t('复制连接'), action:() => onCopy(row.node) }, { label:t('移动到…'), action:() => onMove('host', row.node) }, { label:t('删除连接'), action:() => requestDelete(row) }]; };
+        const menuItems = row => { if (!row) return []; if (row.deleted) return row.kind === 'host' ? [{ label:t('恢复连接'), action:() => hostAction('restore', row.node) }, { label:t('彻底删除'), action:() => hostAction('purge', row.node) }] : [{ label:t('已删除项只读'), disabled:true }]; if (row.kind === 'folder') return [{ label:t('新建连接'), action:() => onNewHost(row.node.id) }, { label:t('新建子文件夹'), action:() => onNewFolder(row.node.id) }, { label:t('重命名'), action:() => onRenameFolder(row.node) }, { label:t('移动到…'), action:() => onMove('folder', row.node) }, { label:t('删除文件夹'), action:() => requestDelete(row) }]; return [{ label:t('连接'), action:() => onConnect(row.node) }, { label:t('编辑'), action:() => onEdit(row.node) }, { label:t('复制连接'), action:() => hostAction('clone', row.node) }, { label:t('移动到…'), action:() => onMove('host', row.node) }, { label:t('删除连接'), action:() => requestDelete(row) }]; };
         const onKey = e => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; const row = selectedRow; const editable = e.target?.closest?.('input,textarea,select,[contenteditable]'); if (!menu && batch.onKey(e, row)) return; if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (menu) { const target = menuRow; setMenu(null); setTimeout(() => { const el = target && rowRefs.current[target.kind + ':' + target.node.id]; el?.focus?.(); }, 0); } else if (e.target.type === 'search' && query) setQuery(''); else onClose(); return; } if (editable || e.target.closest('.qh-mark,.sd-host-filters')) return; if (menu) { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const btns = Array.from(menuRef.current?.querySelectorAll('button:not(:disabled)') || []); const i = btns.indexOf(document.activeElement); btns[(i + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length]?.focus?.(); } return; } if (e.key === 'ArrowDown') { e.preventDefault(); moveRow(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); moveRow(-1); } else if (e.key === 'Home') { e.preventDefault(); focusRow(rows[0]); } else if (e.key === 'End') { e.preventDefault(); focusRow(rows[rows.length - 1]); } else if (e.key === 'Enter' && !e.target.closest('button,input,select')) { e.preventDefault(); activate(row); } else if (e.key === 'F2' && row) { e.preventDefault(); if (!row.deleted) row.kind === 'folder' ? onRenameFolder(row.node) : onEdit(row.node); } else if (e.key === 'Delete' && row) { e.preventDefault(); requestDelete(row); } else if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && row) { e.preventDefault(); const rect = rowRefs.current[row.kind + ':' + row.node.id]?.getBoundingClientRect?.(); showMenuAt(row, rect ? rect.left + 24 : 30, rect ? rect.top + 24 : 30); } };
         const chooseScope = id => { setScope(id); setQuery(''); setFilter(Directory.emptyFilter); };
         const markedHost = selectedRow?.kind === 'host' && !selectedRow.deleted ? selectedRow.node : null;
@@ -16891,6 +17097,7 @@
             h('div', { className:'sd-manager-search' }, h('input', { className:'sd-input', type:'search', value:query, placeholder:t('搜索全部连接…'), 'aria-label':t('搜索管理器连接'), onChange:e => setQuery(e.target.value) }), h('button', { className:'sd-btn ghost', onClick:onRefresh, title:t('重新读取本地 SQLite 中的主机、文件夹与凭据状态') }, t('刷新'))),
             h(Directory.Filters, { R:React, hosts:catalog.hosts, marks, filter, setFilter })),
           batch.toolbar, batch.dialog,
+          request && h(window.__ShellDockExt.HostActionDialog, { R:React, request, catalog, marks, api, errorText, done:finishAction, close:() => { setRequest(null); focusRow({ kind:'host', node:request.host }); } }),
           h('div', { className:'sd-manager-main' }, h('nav', { className:'sd-tree-pane', 'aria-label':t('按文件夹查看') }, h('button', { className:'sd-row', 'data-selected':String(!scope || !!query.trim() || filtered), onClick:() => chooseScope('') }, t('全部连接')), activeFolders.map(f => { const depth = Math.max(0, folderPathNames(activeFolders, f.id).length - 1); return h('button', { key:f.id, className:'sd-row', 'data-selected':String(!filtered && !query.trim() && scope === f.id), style:{paddingLeft:(8 + depth * 13) + 'px'}, onClick:() => chooseScope(f.id) }, h('span', { className:'sd-row-main' }, '▸ ' + f.name)); })),
           h('div', { className:'sd-table-wrap', role:'grid', 'aria-multiselectable':true, 'aria-label':t('主机与文件夹表格'), 'aria-rowcount':rows.length + 1, 'aria-colcount':5 }, h('table', { className:'sd-table', style:{width:widths && MANAGER_COLUMNS.reduce((n,[k]) => n + widths[k], 0) + 'px'} }, h('colgroup', null, MANAGER_COLUMNS.map(([k]) => h('col', { key:k, style:widths ? {width:widths[k] + 'px'} : undefined }))), h('thead', null, h('tr', null, MANAGER_COLUMNS.map(([k,label]) => h('th', { key:k, scope:'col', 'aria-sort':sort?.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none' }, h('div', { className:'sd-th-wrap' }, h('button', { type:'button', className:'sd-th-btn', title:t('点击按{0}排序', t(label)), onClick:() => setSort(prev => !prev || prev.key !== k ? { key:k, dir:'asc' } : prev.dir === 'asc' ? { key:k, dir:'desc' } : null) }, t(label) + (sort?.key === k ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : '')), h('span', { className:'sd-col-resizer', role:'separator', tabIndex:-1, 'aria-label':t('调整{0}列宽', t(label)), onPointerDown:e => resize(e,k) })))))), h('tbody', null, rows.length === 0 ? h('tr', null, h('td', { colSpan:5, style:{padding:'28px',textAlign:'center',color:'var(--sd-muted)',whiteSpace:'normal'} }, filtered ? t('没有符合筛选条件的服务器。') : query ? t('没有匹配「') + query + t('」的连接。筛选只影响当前视图。') : t('这个位置还没有连接或文件夹。使用上方工具栏新建，或切回“全部连接”。'))) : rows.map(row => {
             const n = row.node; const sel = selected?.kind === row.kind && selected?.id === n.id;
@@ -16922,6 +17129,8 @@
               cell(folder ? '—' : n.username, n.username), cell(folder ? '—' : n.note || '—', n.note || ''));
           }))))),
           markedHost && h(Directory.MarkControls, { key:markedHost.id, R:React, host:markedHost, hosts:catalog.hosts, marks, endpoint:endpoint(markedHost), starIcon:actionIcon('star'), update:patch => markHost(markedHost.id, patch) }),
+          selectedRow?.deleted && selectedRow.kind === 'host' && h('div', { className:'sd-batch-bar' }, h('bdi', null, selectedRow.node.name), h('button', { className:'sd-btn ghost', onClick:() => hostAction('restore', selectedRow.node) }, t('恢复连接')), h('button', { className:'sd-btn danger', onClick:() => hostAction('purge', selectedRow.node) }, t('彻底删除'))),
+          resultMessage && h('div', { className:'sd-batch-bar' }, h('span', { role:'status' }, resultMessage), h('button', { className:'sd-btn ghost', onClick:() => setResultMessage('') }, t('关闭'))),
           h('div', { style:{padding:'6px 12px',fontSize:'10px',color:'var(--sd-muted)',borderTop:'1px solid var(--sd-border,#2a4051)'} }, t('Ctrl/⌘ 切选 · Shift 连选 · Enter 连接所选 · F2 编辑 · Delete 删除当前行 · Shift+F10 打开菜单 · Esc 清空选择或关闭')),
           menu && menuRow ? h('div', { className:'sd-menu', role:'menu', ref:menuRef, onKeyDown:e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMenu(null); setTimeout(() => rowRefs.current[menuRow.kind + ':' + menuRow.node.id]?.focus?.(), 0); } } }, [...(batch.count && batch.selected(menuRow) ? [{ label:t('连接所选'), disabled:!batch.hostCount, action:batch.connectSelected }] : []), ...menuItems(menuRow)].map((item,i) => h('button', { key:i, type:'button', role:'menuitem', disabled:item.disabled, onClick:() => { setMenu(null); item.action?.(); } }, item.label))) : null));
       }
@@ -17793,17 +18002,21 @@
           const paneCount = live?.status === 'connected' ? countPaneLeaves(normalizePaneLayout(live.paneLayout, 'primary')) : 1;
           if ((!settingsRef.current.values['layout.confirmCloseSession'] && paneCount === 1) || !isActiveSession(live)) { void finishClose(live); return; }
           void (async () => { let pendingTransfers = 0; if (tab.sessionId) { try { const listing = await api('/transfers/list'); pendingTransfers = (listing.transfers || []).filter(item => item.sessionId === tab.sessionId && (item.state === 'queued' || item.state === 'running')).length; } catch { /* The disconnect still cancels transfers on the host; this is a best-effort count for the dialog. */ } } const connected = tab.status === 'connected'; setConfirmRequest({ kind:'close-session', tab, get title() { return connected ? t('关闭活动会话？') : t('取消正在进行的连接？'); }, get message() { return (paneCount > 1 ? t('这将关闭此会话的全部 {0} 个分屏。', paneCount) : '') + (connected ? t('确认后断开「') + tabLabel(tab) + t('」并关闭此标签；') : t('确认后停止连接「') + tabLabel(tab) + t('」并关闭此标签；')) + (pendingTransfers > 0 ? t('将停止该会话的 ') + pendingTransfers + t(' 个排队或进行中的传输并清理句柄；') : t('该会话的传输与句柄会被停止并清理；')) + t('其它会话、标签和已保存连接不受影响。取消不会改动该会话。'); }, get confirmLabel() { return connected ? t('断开并关闭') : t('取消连接'); }, danger:true }); })(); };
-        const openEditor = (host = null, options = {}) => { if (editorRef.current) { try { editorDialogRef.current?.focus?.(); } catch {} notify(() => t('已有连接编辑器打开；请先完成或取消当前草稿。'), ''); return; } const next = host ? { host, initial: options.copy ? { ...host, name:host.name + t(' 副本'), credential:undefined } : host, copy:Boolean(options.copy) } : { host:null, initial:{ folderId:options.folderId || null, authType:'password' }, copy:false }; editorRef.current = next; setEditor(next); };
+        const openEditor = (host = null, options = {}) => { if (editorRef.current) { try { editorDialogRef.current?.focus?.(); } catch {} notify(() => t('已有连接编辑器打开；请先完成或取消当前草稿。'), ''); return; } const next = host ? { host, initial:host } : { host:null, initial:{ folderId:options.folderId || null, authType:'password' } }; editorRef.current = next; setEditor(next); };
         const closeEditor = () => { editorRef.current = null; setEditor(null); };
         const onHostSaved = async (host, savedAsNew, justReload = false, oneTimeSecret = null) => { await reloadCatalog(); closeEditor(); if (welcome && !justReload) showLanding(false); if (justReload) return; if (oneTimeSecret) { notify(() => (savedAsNew ? t('已另存为新连接「') : t('已保存连接「')) + host.name + t('」。本次凭据未写入凭据服务，正在用于建立当前会话。'), ''); await runConnect(host, oneTimeSecret, false); } else notify(() => (savedAsNew ? t('已另存为新连接「') : t('已保存连接「')) + host.name + t('」。连接页与管理器已同步更新。'), ''); };
         const openNameDialog = (mode, parentId, node = null) => { setNameDialog({ mode, parentId:parentId || null, node, parentName: parentId ? folderPathNames(catalogRef.current.folders, parentId).join(' / ') : '' }); };
         const saveFolderName = async name => { const req = nameDialog; if (!req) return; if (req.mode === 'session') { const tab = tabsRef.current.find(item => item.key === req.node.key); if (tab) renameTab(tab, name); setNameDialog(null); return; } try { if (req.mode === 'rename') await api('/folders/save', { method:'POST', body:{ id:req.node.id, baseRevision:req.node.revision, name, parentId:req.node.parentId || null } }); else await api('/folders/save', { method:'POST', body:{ name, parentId:req.parentId || null } }); setNameDialog(null); await reloadCatalog(); notify(() => req.mode === 'rename' ? t('文件夹已重命名。') : t('文件夹已创建。'), ''); } catch (error) { await reloadCatalog(); throw error; } };
-        const requestDeleteHost = host => setConfirmRequest({ kind:'delete-host', host, get title() { return t('删除连接？'); }, get message() { return t('将「') + host.name + t('」标记为已删除，不会删除其它主机或文件夹。已保存凭据不显示，物理清理遵循后续保留策略。'); }, get confirmLabel() { return t('删除连接'); }, danger:true });
+        const updateLifecycleMarks = (action, result) => {
+          const normalized = Directory.lifecycleMarks(marks, action, result);
+          setMarks(normalized);
+          try { window.localStorage.setItem(markKey, JSON.stringify(normalized)); } catch { notify(() => t('标记仅在当前窗口生效。')); }
+        };
         const requestDeleteFolder = folder => { const hs = catalogRef.current.hosts.filter(h => !h.deletedAt && h.folderId === folder.id).length; const fs = catalogRef.current.folders.filter(f => !f.deletedAt && f.parentId === folder.id).length; const parentName = folder.parentId ? folderPathNames(catalogRef.current.folders, folder.parentId).join(' / ') : ''; setConfirmRequest({ kind:'delete-folder', folder, get title() { return t('删除文件夹？'); }, get message() { return t('只删除文件夹「') + folder.name + t('」，不删除主机或子文件夹。它的 ') + hs + t(' 台主机和 ') + fs + t(' 个子文件夹将保留并提升到上一级（') + (parentName || t('根目录')) + t('），直接子项保持原有相对顺序。已删除主机不会被彻底清除。取消不改动数据。'); }, get confirmLabel() { return t('删除文件夹'); }, danger:true }); };
         const onMoveConfirm = async folderId => { const req = moveDialog; if (!req) return; try { await api('/catalog/move', { method:'POST', body:{ kind:req.kind, id:req.node.id, folderId:folderId || null, baseRevision:req.node.revision } }); setMoveDialog(null); await reloadCatalog(); notify(() => t('已移动「') + req.node.name + t('」。'), ''); } catch (error) { await reloadCatalog(); notify(() => t('未移动：') + errorText(error), 'error'); } };
         const clearRecent = async () => { try { const result = await api('/hosts/clear-recent', { method:'POST', body:{} }); await reloadCatalog(); notify(() => t('已清空最近记录（') + result.cleared + t(' 项）；主机、文件夹和凭据均保留。'), ''); } catch (error) { notify(() => t('清空最近失败：') + errorText(error), 'error'); } };
         const toggleCloseAfter = value => { setCloseAfter(value); try { window.localStorage.setItem(MANAGER_CLOSE_KEY, value ? '1' : '0'); } catch {} };
-        const confirmAction = async () => { const req = confirmRequest; setConfirmRequest(null); if (!req) return; if (req.kind === 'close-session') return finishClose(req.tab, true); if (req.kind === 'close-all') return finishCloseAll(req.tabs); try { if (req.kind === 'delete-host') { await api('/hosts/delete', { method:'POST', body:{ id:req.host.id, baseRevision:req.host.revision } }); notify(() => t('已删除连接「') + req.host.name + t('」。'), ''); } else if (req.kind === 'delete-folder') { const result = await api('/folders/delete', { method:'POST', body:{ id:req.folder.id, baseRevision:req.folder.revision } }); notify(() => t('已删除文件夹「') + req.folder.name + t('」；保留并提升了 ') + result.result.promotedHosts + t(' 台主机和 ') + result.result.promotedFolders + t(' 个子文件夹。'), ''); } await reloadCatalog(); } catch (error) { notify(() => t('未删除：') + errorText(error), 'error'); await reloadCatalog(); } };
+        const confirmAction = async () => { const req = confirmRequest; setConfirmRequest(null); if (!req) return; if (req.kind === 'close-session') return finishClose(req.tab, true); if (req.kind === 'close-all') return finishCloseAll(req.tabs); try { if (req.kind === 'delete-folder') { const result = await api('/folders/delete', { method:'POST', body:{ id:req.folder.id, baseRevision:req.folder.revision } }); notify(() => t('已删除文件夹「') + req.folder.name + t('」；保留并提升了 ') + result.result.promotedHosts + t(' 台主机和 ') + result.result.promotedFolders + t(' 个子文件夹。'), ''); } await reloadCatalog(); } catch (error) { notify(() => t('未删除：') + errorText(error), 'error'); await reloadCatalog(); } };
         const activeSession = tabs.find(tab => tab.key === activeTab) || null; const splitSession = activeSession?.status === 'connected' && splitTab && splitTab !== activeTab ? tabs.find(tab => tab.key === splitTab && tab.status === "connected") || null : null; const liveTabs = tabs.filter(tab => tab.status !== "empty");
         const menuTab = tabMenu && tabs.find(tab => tab.key === tabMenu.tabKey);
         const sessionNames = Object.fromEntries(tabs.filter(tab => tab.sessionId).map(tab => [tab.sessionId, tabLabel(tab)]));
@@ -17986,7 +18199,7 @@
           login ? h(LoginPrompt, { marks, request: login, credentialsAvailable: Boolean(catalog.credentials?.available), onCancel: cancelLogin, onSubmit: submitLogin }) : null,
           hostKey ? h(HostKeyDialog, { marks, request: hostKey, onCancel: cancelHostKey, onTrust: trustPending }) : null,
           connectionsBatch.overlay,
-          managerOpen ? h("div", { key:"manager-host", style:{ display:(connectionsBatch.busy || editor || login || hostKey || nameDialog || moveDialog || confirmRequest || capabilityNotice || importOpen) ? "none" : "contents" } }, h(ConnectionManager, { catalog, marks, markHost, onMoveMany, onMarkMany, onConnectMany:connectionsBatch.start, busy:connectionsBatch.busy, includeDeleted, onToggleDeleted: setIncludeDeleted, onRefresh: reloadCatalog, onConnect: connectFromManager, onEdit: host => openEditor(host), onCopy: host => openEditor(host, { copy:true }), onNewHost: folderId => openEditor(null, { folderId }), onNewFolder: parentId => openNameDialog("create", parentId), onRenameFolder: folder => openNameDialog("rename", folder.parentId, folder), onDeleteHost: requestDeleteHost, onDeleteFolder: requestDeleteFolder, onMove: (kind, node) => setMoveDialog({ kind, node }), onImport:openImportNotice, onOpenVault:openVaultNotice, closeAfterConnect: closeAfter, onToggleCloseAfter: toggleCloseAfter, onClose: () => setManagerOpen(false) })) : null,
+          managerOpen ? h("div", { key:"manager-host", style:{ display:(connectionsBatch.busy || editor || login || hostKey || nameDialog || moveDialog || confirmRequest || capabilityNotice || importOpen) ? "none" : "contents" } }, h(ConnectionManager, { catalog, marks, markHost, onMoveMany, onMarkMany, onConnectMany:connectionsBatch.start, busy:connectionsBatch.busy, includeDeleted, onToggleDeleted: setIncludeDeleted, onRefresh: reloadCatalog, onConnect: connectFromManager, onEdit: host => openEditor(host), updateLifecycleMarks, onNewHost: folderId => openEditor(null, { folderId }), onNewFolder: parentId => openNameDialog("create", parentId), onRenameFolder: folder => openNameDialog("rename", folder.parentId, folder), onDeleteFolder: requestDeleteFolder, onMove: (kind, node) => setMoveDialog({ kind, node }), onImport:openImportNotice, onOpenVault:openVaultNotice, closeAfterConnect: closeAfter, onToggleCloseAfter: toggleCloseAfter, onClose: () => setManagerOpen(false) })) : null,
           nameDialog ? h(NameDialog, { request:nameDialog, onCancel:() => setNameDialog(null), onConfirm:saveFolderName }) : null,
           moveDialog ? h(MoveDialog, { request:moveDialog, folders:catalog.folders, onCancel:() => setMoveDialog(null), onConfirm:onMoveConfirm }) : null,
           importOpen ? h(ImportDialog, { onClose:() => setImportOpen(false), onImported: () => { void reloadCatalog(); } }) : null,

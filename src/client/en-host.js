@@ -1,6 +1,18 @@
 // ShellDock host messages only. Named fields in the source determine how to match
 // each argument; the translation refers to the captures by their zero-based index.
 export default {
+  "跳板已更改或删除，请刷新后重新连接": "A jump host changed or was deleted. Refresh and reconnect.",
+  "请先将连接移入回收站": "Move the connection to trash first.",
+  "跳板依赖需要重新核对，请刷新后再次确认": "Jump host dependencies have changed. Refresh and review them again.",
+  "彻底删除需要明确确认，未删除连接或凭据": "Permanent deletion requires confirmation. No connection or credential was removed.",
+  "凭据未成功清除，连接仍在回收站": "The credential could not be cleared. The connection is still in trash.",
+  "彻底删除未完成，无法确认凭据是否已恢复，请检查凭据服务": "Permanent deletion failed. Verify credential recovery in the credentials service.",
+  "复制连接参数无效，请重新选择连接": "Invalid copy request. Reselect the connection.",
+  "复制范围已变化，请重新核对连接和跳板": "The copy scope changed. Review the connection and jump hosts again.",
+  "副本凭据位置已占用，请重新复制": "The credential slot for this copy is taken. Try again.",
+  "复制失败，部分副本凭据可能未清除，请检查凭据服务": "Copy failed. Check the credentials service for credentials that could not be removed.",
+  "已删除连接不能复制已保存凭据，请改为不带凭据另存": "Cannot copy credentials from a deleted connection. Save without credentials instead.",
+  "跳板链中的主机不存在或已删除，请重新配置跳板": "A jump host is missing or deleted. Reconfigure the jump chain.",
   "批量移动参数无效，请重新选择项目和目标位置": "Invalid move. Reselect the items and destination.",
   "只能将同类项目移到目标之前或之后": "Only items of the same type can move before or after this target.",
   "目标不能是已选项目": "The destination cannot be a selected item.",

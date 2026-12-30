@@ -151,7 +151,11 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
       if (route === '/folders/save') { const folder = await catalog.saveFolder(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, folder }); publishCatalog(); return }
       if (route === '/folders/delete') { const result = await catalog.deleteFolder(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, result }); publishCatalog(); return }
       if (route === '/hosts/save') { const host = await catalog.saveHost(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, host }); publishCatalog(); return }
+      if (route === '/hosts/preview-delete') return send(res, 200, { ok:true, ...(await catalog.previewDelete(await readJson(req, MAX_JSON))) })
       if (route === '/hosts/delete') { const result = await catalog.deleteHost(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, result }); publishCatalog(); return }
+      if (route === '/hosts/clone') { const result = await catalog.cloneHost(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, result }); publishCatalog(); return }
+      if (route === '/hosts/restore') { const result = await catalog.restoreHost(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, result }); publishCatalog(); return }
+      if (route === '/hosts/purge') { const result = await catalog.purgeHost(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, result }); publishCatalog(); return }
       if (route === '/hosts/passphrase') { const credential = await catalog.storePassphrase(await readJson(req, MAX_JSON)); send(res, 200, { ok: true, credential }); publishCatalog(); return }
       if (route === '/hosts/clear-recent') { await readJson(req, MAX_JSON); const result = await catalog.clearRecent(); send(res, 200, { ok: true, ...result }); publishCatalog(); return }
       if (route === '/imports/preview') { const result = await catalog.previewImport(await readJson(req, MAX_IMPORT_BODY)); send(res, 200, { ok: true, ...result }); return }

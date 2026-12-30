@@ -47,7 +47,9 @@ test('jump references reject missing targets, self-reference and indirect cycles
   await assert.rejects(service.saveHost(draft('Leaf', 'target.internal.test', { id:leaf.id, baseRevision:leaf.revision, options:{ jump:{ hostId:'00000000-0000-4000-8000-000000000000' } } })), { code:'JUMP_HOST_UNAVAILABLE', status:422 })
   await assert.rejects(service.saveHost(draft('Leaf', 'target.internal.test', { id:leaf.id, baseRevision:leaf.revision, options:{ jump:{ hostId:leaf.id } } })), { code:'JUMP_CYCLE' })
   const copy = await service.saveHost(draft('Leaf copy', 'target.internal.test', { id:leaf.id, saveAsNew:true, options:{ jump:{ hostId:inner.id } } })); assert.equal(copy.options.jump.hostId, inner.id)
-  const removed = await service.deleteHost({ id:inner.id, baseRevision:inner.revision }); assert.equal(removed.id, inner.id)
+  const ref = { id:inner.id, baseRevision:inner.revision }
+  const { dependents } = await service.previewDelete(ref)
+  const removed = await service.deleteHost({ ...ref, dependents }); assert.equal(removed.id, inner.id)
   await assert.rejects(service.saveHost(draft('Leaf', 'target.internal.test', { id:leaf.id, baseRevision:leaf.revision, options:{ jump:{ hostId:inner.id } } })), { code:'JUMP_HOST_UNAVAILABLE', status:422 })
   await assert.rejects(service.saveHost(draft('Leaf', 'target.internal.test', { id:leaf.id, baseRevision:leaf.revision, options:{ jump:{ hostId:'not-a-host-id' } } })), { code:'INVALID_TERMINAL_OVERRIDE', details:{ field:'jumpHostId' } })
   assert.equal(credentials.records.size, 0); assert.equal((await service.bootstrap()).hosts.find(host => host.id === leaf.id).revision, leaf.revision)

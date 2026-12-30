@@ -5,6 +5,8 @@ import os from 'node:os'
 import crypto from 'node:crypto'
 import ssh2 from 'ssh2'
 import { createCredentialVault, credentialKey } from './credentials.js'
+import { createRecycleService } from './recycle.js'
+import { createCloneService } from './clone-host.js'
 import { readHostOptions, validateHostOptions, resolveTerminalOptions, HostOptionsError } from './host-options.js'
 import { parseImportText, parseFolderPath, readAuthType, ImportError, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS } from './connection-import.js'
 import { openProxyTunnel, ProxyTunnelError } from './proxy.js'
@@ -199,12 +201,17 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('INVALID_HOST', '主机资料必须是对象'); const input = validateHost(raw); const id = raw.id ?? null; const saveAsNew = raw.saveAsNew === true; if (raw.saveAsNew !== undefined && typeof raw.saveAsNew !== 'boolean') fail('INVALID_HOST', 'saveAsNew 必须是布尔值')
       if (saveAsNew && id === null) fail('INVALID_HOST', '另存为新连接需要提供原主机 id')
       let old = null; if (id !== null) { if (typeof id !== 'string' || !UUID.test(id)) fail('INVALID_HOST', '主机 id 无效'); old = db.prepare('SELECT * FROM hosts WHERE id=?').get(id); if (!old) fail('HOST_NOT_FOUND', '主机不存在', 404); if (old.deleted_at && !saveAsNew) fail('HOST_DELETED', '该主机已被删除，不能以旧 ID 复活；可另存为新连接或放弃草稿', 409, { canSaveAsNew: true }) }
+      // An omitted credential on an old save-as-new request must not opt into copying.
+      if (saveAsNew && raw.credential === undefined) input.credential = { mode: 'none' }
+      const inheritSecret = saveAsNew && input.credential.mode === 'keep'
+      if (inheritSecret && old.deleted_at) fail('HOST_DELETED', '已删除连接不能复制已保存凭据，请改为不带凭据另存', 409)
       // A partial edit or copy must not undo a saved opt-out.
       if (old && raw.options?.exec === undefined) input.options.exec = readHostOptions(old.options_json).exec
       const targetId = old && !saveAsNew ? id : random(); if (typeof targetId !== 'string' || !UUID.test(targetId)) throw new Error('invalid id generator')
       return await withCredentialLease(targetId, async () => {
       const jumpId = input.options.jump.hostId
-      if (jumpId) {
+      function checkJump() {
+        if (!jumpId) return
         if (old && !saveAsNew && jumpId === id) fail('JUMP_CYCLE', '不能选择本主机作为自己的跳板', 409, { field:'jumpHostId', hostId:jumpId })
         const jumpTarget = activeHost(jumpId); if (!jumpTarget) fail('JUMP_HOST_UNAVAILABLE', '所选跳板主机不存在或已删除，请重新选择', 422, { field:'jumpHostId', hostId:jumpId })
         const visited = new Set(); let cursor = jumpTarget
@@ -212,8 +219,10 @@ export function createConnectionService({ store, getCredentials = null, vault = 
           if (old && !saveAsNew && cursor.id === id) fail('JUMP_CYCLE', '跳板链不能指回当前主机，请选择链外的已保存主机', 409, { field:'jumpHostId', hostId:jumpId })
           if (visited.has(cursor.id)) fail('JUMP_CYCLE', '已有跳板配置出现循环，请先修复链上的主机', 409, { field:'jumpHostId' })
           visited.add(cursor.id); const next = readHostOptions(cursor.options_json).jump.hostId; cursor = next ? activeHost(next) : null
+          if (next && !cursor) fail('JUMP_HOST_UNAVAILABLE', '跳板链中的主机不存在或已删除，请重新配置跳板', 422, { field:'jumpHostId', hostId:next })
         }
       }
+      checkJump()
       const stamp = now(); const folderId = input.folderId
       // Only credential mutations need the external vault. Metadata-only edits keep working when it is temporarily offline.
       let previous = null; let desired = null; let touchCredential = false
@@ -222,13 +231,19 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       else if (input.credential.mode === 'keep') { if (!sameAuth) { touchCredential = !!oldAuth; desired = null } }
       else if (input.credential.mode === 'clear') { touchCredential = !!old; desired = null }
       // Copying a connection never mutates the source credential. Copy it only when its stored auth kind still matches the new draft and the user kept credentials.
-      if (saveAsNew && input.credential.mode === 'keep' && creds.available()) { const wanted = input.authType === 'password' ? 'password' : 'privateKeyPassphrase'; const copied = await creds.read(old.id); if (copied?.payload.authType === wanted) { touchCredential = true; desired = { authType: wanted, secret: copied.payload.secret }; previous = null } }
+      if (inheritSecret) { const wanted = input.authType === 'password' ? 'password' : 'privateKeyPassphrase'; const copied = await creds.read(old.id); if (copied?.payload.authType === wanted) { touchCredential = true; desired = { authType: wanted, secret: copied.payload.secret }; previous = null } }
       else if (touchCredential) { try { previous = await creds.read(targetId) } catch (error) { if (error?.code !== 'CREDENTIAL_RECORD_INVALID') throw error; previous = null } }
       let saved;
       try {
         if (touchCredential) { if (desired) await creds.write(targetId, desired.authType, desired.secret); else await creds.remove(targetId) }
         saved = store._tx(() => {
+          if (touchCredential) checkJump() // A jump may have been deleted during the vault round trip.
           if (old && !saveAsNew) { const fresh = db.prepare('SELECT * FROM hosts WHERE id=?').get(id); if (!fresh || fresh.deleted_at) fail('HOST_DELETED', '该主机已被删除，不能以旧 ID 复活；可另存为新连接或放弃草稿', 409, { canSaveAsNew: true }); assertRevision(fresh, raw.baseRevision, '主机') }
+          if (inheritSecret) {
+            const fresh = activeHost(old.id)
+            if (!fresh) fail('HOST_DELETED', '已删除连接不能复制已保存凭据，请改为不带凭据另存', 409)
+            assertRevision(fresh, old.revision, '主机')
+          }
           assertFolderUsable(folderId); if (nameTaken('host', input.nameKey, folderId, old && !saveAsNew ? id : null)) fail('NAME_CONFLICT', '同级连接名称不能重复（不区分大小写）', 409)
           if (old && !saveAsNew) {
             const moved = old.folder_id !== folderId; const order = moved ? nextOrder('host', folderId) : old.sort_order
@@ -247,11 +262,11 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       })
     })
   }
-  async function deleteHost(raw) {
-    return serial(async () => store._tx(() => {
-      const id = raw?.id; if (typeof id !== 'string' || !UUID.test(id)) fail('INVALID_HOST', '主机 id 无效'); const old = db.prepare('SELECT * FROM hosts WHERE id=?').get(id); if (!old || old.deleted_at) fail('HOST_NOT_FOUND', '主机不存在或已删除', 404); assertRevision(old, raw.baseRevision, '主机'); const stamp = now(); db.prepare('UPDATE hosts SET deleted_at=?,updated_at=?,revision=revision+1 WHERE id=?').run(stamp, stamp, id); return { id, deletedAt: stamp }
-    }, 'host-delete'))
-  }
+  const lifecycle = { db, store, creds, now, random, withCredentialLease, activeHost, activeFolder, assertRevision,
+    assertFolderUsable, nameTaken, nextOrder, hostSelect, hostPublic, fail, UUID, normKey, text, readHostOptions }
+  const recycle = createRecycleService(lifecycle)
+  const clone = createCloneService(lifecycle)
+  const serialized = operation => raw => serial(() => operation(raw))
   async function moveNode(raw) {
     return serial(async () => store._tx(() => {
       const kind = raw?.kind; if (!['host', 'folder'].includes(kind)) fail('INVALID_MOVE', '移动类型必须是 host 或 folder'); const id = raw.id; if (typeof id !== 'string' || !UUID.test(id)) fail('INVALID_MOVE', '节点 id 无效'); const target = folderIdValue(raw.folderId); if (target !== null && !activeFolder(target)) fail('FOLDER_NOT_FOUND', '目标文件夹不存在或已删除', 404)
@@ -477,11 +492,16 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     const tabKey = typeof raw.transferKey === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(raw.transferKey) ? raw.transferKey : null
     const checkVersion = !temporary && Object.hasOwn(raw, 'baseRevision')
     const baseRevision = raw.baseRevision
+    let route = []
     function checkTarget(row) {
-      if (!checkVersion) return
+      if (temporary) return
       const current = row ?? activeHost(host.id)
       if (!current) fail('HOST_DELETED', '主机在握手期间已被删除；会话未创建', 409)
-      assertCurrent(current, baseRevision, '主机已更新，请刷新后重新连接')
+      if (checkVersion) assertCurrent(current, baseRevision, '主机已更新，请刷新后重新连接')
+      for (const hop of route) {
+        const live = activeHost(hop.id)
+        if (!live || live.revision !== hop.revision) fail('JUMP_HOST_UNAVAILABLE', '跳板已更改或删除，请刷新后重新连接', 409, { hostId:hop.id })
+      }
     }
     let host
     if (temporary) {
@@ -524,7 +544,8 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       cancelAttempt(attempt)
     }
     try {
-      const route = jumpChain(host); const path = [...route, host]; let previous = null; let targetTerminal = null; let targetProxy = null
+      route = jumpChain(host)
+      const path = [...route, host]; let previous = null; let targetTerminal = null; let targetProxy = null
       for (const [index, hop] of path.entries()) {
         const isTarget = index === path.length - 1; const prefix = isTarget ? '' : `跳板“${hop.name}”：`
         if (attempt.cancelled || disposed) fail('CONNECT_CANCELLED', '连接已取消；未发送认证信息或创建会话', 409)
@@ -707,6 +728,8 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     sessionListeners.clear()
     for (const session of sessions.values()) closeSession(session)
   }
-  return { bootstrap, saveFolder, deleteFolder, saveHost, deleteHost, moveNode, moveNodes, trustHostKey, storePassphrase, clearRecent, previewImport, commitImport, connect, cancel, disconnect, dispose, listKnownHosts, getSessions: () => [...sessions.values()].map(publicSession), getSessionClient: sessionId => sessions.get(sessionId)?.client || null, getSessionHostId: sessionId => sessions.get(sessionId)?.hostId || null, getTransferOwner: sessionId => sessions.get(sessionId)?.transferKey || null, getTransferConnection: ownerKey => { if (!ownerKey) return null; const match = [...sessions.values()].filter(session => session.transferKey === ownerKey).at(-1); return match ? { sessionId: match.sessionId, client: match.client } : null }, isExecEnabled: sessionId => sessions.get(sessionId)?.snapshot.execEnabled === true, onSessionEvent: listener => { sessionListeners.add(listener); return () => sessionListeners.delete(listener) }, getCredentialStatus: async () => ({ available: await creds.probe() }), validateHost, loadPrivateKey }
+  return { previewDelete: recycle.previewDelete, deleteHost: serialized(recycle.deleteHost),
+    restoreHost: serialized(recycle.restoreHost), purgeHost: serialized(recycle.purgeHost), cloneHost: serialized(clone.cloneHost),
+    bootstrap, saveFolder, deleteFolder, saveHost, moveNode, moveNodes, trustHostKey, storePassphrase, clearRecent, previewImport, commitImport, connect, cancel, disconnect, dispose, listKnownHosts, getSessions: () => [...sessions.values()].map(publicSession), getSessionClient: sessionId => sessions.get(sessionId)?.client || null, getSessionHostId: sessionId => sessions.get(sessionId)?.hostId || null, getTransferOwner: sessionId => sessions.get(sessionId)?.transferKey || null, getTransferConnection: ownerKey => { if (!ownerKey) return null; const match = [...sessions.values()].filter(session => session.transferKey === ownerKey).at(-1); return match ? { sessionId: match.sessionId, client: match.client } : null }, isExecEnabled: sessionId => sessions.get(sessionId)?.snapshot.execEnabled === true, onSessionEvent: listener => { sessionListeners.add(listener); return () => sessionListeners.delete(listener) }, getCredentialStatus: async () => ({ available: await creds.probe() }), validateHost, loadPrivateKey }
 }
 export const connectionInternals = { parseKeyBlob, UUID }

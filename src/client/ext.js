@@ -34,6 +34,7 @@ import * as Directory from './host-directory.js'
 import DIRECTORY from './host-directory.css'
 import { useConnectionBatch } from './connection-batch.js'
 import { useCatalogBatch } from './catalog-batch.js'
+import { HostActionDialog } from './host-actions.js'
 import CONNECTION_BATCH from './connection-batch.css'
 import CATALOG_BATCH from './catalog-batch.css'
 import { Welcome } from './welcome.js'
@@ -44,7 +45,7 @@ import { invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBr
 const ToolsPane = Tools.ToolsPane
 window.__ShellDockExt = Object.freeze({
   readDirectoryStream, brandIcon, SETTINGS, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, ENCODINGS, shortcutFor, matchesShortcut, ShortcutPreferences, TerminalPreferences, i18n, Welcome, CommandPalette,
-  EditorProgramPicker, Directory, useConnectionBatch, useCatalogBatch,
+  EditorProgramPicker, Directory, useConnectionBatch, useCatalogBatch, HostActionDialog,
   MonitorPanel, TerminalPanel, ToolsPane, StoragePanel,
   STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE, COMPOSER, HISTORY, TERMINAL_GRID, TERMINAL_PREFERENCES, SHORTCUTS, COMPLETION, MOUSE, DIRECTORY, CONNECTION_BATCH, CATALOG_BATCH].join('\n'),
   invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,

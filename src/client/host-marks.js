@@ -64,6 +64,18 @@ export function normalizeMarks(data) {
   return Object.fromEntries(entries)
 }
 
+export function lifecycleMarks(marks, action, result) {
+  const next = { ...marks }
+  if (action === 'purge') {
+    // Other windows may still have live shells. Never drop their production guard.
+    if (marks[result.id]?.env === 'prod') next[result.id] = { env:'prod' }
+    else delete next[result.id]
+  } else if (action === 'clone') {
+    for (const { sourceId, id } of result.copies) if (marks[sourceId]) next[id] = marks[sourceId]
+  }
+  return normalizeMarks(next)
+}
+
 export function matchMark(mark, filter = {}) {
   const value = normalizedMark(mark)
   if (own(filter, 'favorite') === true && !value.favorite) return false

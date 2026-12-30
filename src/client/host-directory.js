@@ -1,6 +1,6 @@
 import { t } from './i18n.js'
 import { collectTags, parseTags } from './host-marks.js'
-export { normalizeMarks, matchMark } from './host-marks.js'
+export { normalizeMarks, matchMark, lifecycleMarks } from './host-marks.js'
 
 const environments = { dev:'开发环境', test:'测试环境', prod:'生产环境', personal:'个人服务器' }
 export const envName = mark => Object.hasOwn(environments, mark?.env) ? t(environments[mark.env]) : ''
