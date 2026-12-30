@@ -127,7 +127,7 @@ function startSshFixture() {
   function execResult(command) {
     state.execCommands.push(command)
     if (command.includes("__SHELLDOCK_MON_STAT_A__")) return { code: 0, stdout: monitorOutput(), stderr: "" }
-    if (command.includes("ps -eo pid=")) return { code: 0, stdout: "  PID USER     %CPU %MEM COMMAND\n    1 root      0.5  1.2 /sbin/init\n 4242 tester    7.5  3.4 node /home/tester/server.js\n 5151 tester    1.0  0.5 -bash\n", stderr: "" }
+    if (command.includes("__SHELLDOCK_PROCESS_LIST_BEGIN__")) return { code: 0, stdout: "__SHELLDOCK_PROCESS_LIST_BEGIN__\nM\t120.00\t100\tps\nP\t1\t1\t2\t0\troot\t700\t0.5\tinit\t/sbin/init\t/sbin/init\nP\t4242\t20\t1\t0\ttester\t3482\t7.5\tnode\t/usr/bin/node\tnode /home/tester/server.js\nP\t5151\t10\t1\t0\ttester\t210\t1\tbash\t/bin/bash\t-bash\n__SHELLDOCK_PROCESS_LIST_END__\n", stderr: "" }
     if (command.includes("ss -tunap")) return { code: 0, stdout: "Netid State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process\ntcp   ESTAB  0      0      10.20.30.40:22    10.20.30.1:51234 users:((\"sshd\",pid=111,fd=3))\ntcp   ESTAB  0      0      10.20.30.40:443   10.20.30.9:60001 users:((\"nginx\",pid=222,fd=4))\n", stderr: "" }
     const cmd = command.trim()
     if (/^whoami\b/.test(cmd)) return { code: 0, stdout: USERNAME + "\n", stderr: "" }
@@ -511,10 +511,10 @@ try {
   const processRow = processPane.locator('table[aria-label="远端进程快照"] tbody tr', { hasText: "4242" })
   await processRow.waitFor({ timeout: 15000 })
   const processText = await processRow.innerText()
-  for (const token of ["4242", "tester", "7.5", "3.4", "node /home/tester/server.js"]) assert.ok(processText.includes(token), "process row shows remote " + token + ": " + JSON.stringify(processText))
+  for (const token of ["4242", "tester", "7.5", "3.4 MiB", "node /home/tester/server.js"]) assert.ok(processText.includes(token), "process row shows remote " + token + ": " + JSON.stringify(processText))
   await until(async () => (await processPane.innerText()).includes("3 个远端进程"), "process toolbar reports three remote processes")
   assert.equal(await processPane.locator(".sd-banner.error").count(), 0)
-  assert.ok(fixture.state.execCommands.some(command => command.includes("ps -eo pid=")), "process snapshot came from remote exec")
+  assert.ok(fixture.state.execCommands.some(command => command.includes("__SHELLDOCK_PROCESS_LIST_BEGIN__")), "process snapshot came from remote exec")
 
   await page.locator("#sd-tool-tab-network").click()
   const networkPane = page.locator("#sd-tool-pane .xd-tool.xd-network")

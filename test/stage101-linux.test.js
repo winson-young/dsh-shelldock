@@ -8,6 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import ssh2 from 'ssh2'
 import { createMonitorService, MONITOR_DEFAULTS } from '../src/host/monitor.js'
 import { readSystemInfo } from '../src/host/monitor-system.js'
+import { readProcessList } from '../src/host/process-list.js'
+import { readProcessDetail } from '../src/host/process-detail.js'
 
 // Opt in: SHELLDOCK_LINUX_MONITOR_TEST=1 node --test test/stage101-linux.test.js
 // Fixture-only preflight: add --test-name-pattern=preflight before the file path.
@@ -160,7 +162,7 @@ async function fixture(t) {
   }
   const connections = { getSessionClient: id => id === 'isolated' && connected ? client : null, getSessionHostId: () => 'fixture-host', isExecEnabled: () => true }
   return {
-    client, active, connections, terminalPing,
+    client, shell, active, connections, terminalPing,
     monitor(options = {}) { const service = createMonitorService({ connections, ...options }); services.push(service); return service },
     inject(value) { fault = value },
     counts() { return { connects, execs, execActive, maxExecs } },
@@ -248,6 +250,37 @@ test('10.3 Linux system information: one exec per request with and without commo
   assert.equal(f.counts().execs, 2)
   assert.equal((await f.stats()).acceptedLogins, 1)
   await f.terminalPing('after_system_info')
+})
+
+
+test('10.4 Linux process table: changing CPU baselines, PTY-owned detail and PID mismatch', { skip: !enabled, timeout: 35000 }, async t => {
+  const f = await fixture(t)
+  await f.terminalPing('start')
+  // This unique ordinary-user process belongs to the disposable PTY. Never inspect another environment.
+  const tag = 'sd-proc-' + Date.now()
+  f.shell.write(`LANG=C TZ=UTC bash -c 'exec -a "${tag} with space" sleep 35' &\n`)
+  await f.terminalPing('child')
+  const a = await readProcessList(f.client)
+  await f.idle()
+  const mine = a.entries.find(row => row.command?.includes(tag))
+  assert.ok(mine?.startTime, 'controlled process visible with a start tick')
+  assert.match(mine.exe || '', /[/]sleep$/)
+  assert.equal(mine.name, 'sleep')
+  assert.equal(mine.cpuSource, 'ps')
+  await delay(260)
+  const b = await readProcessList(f.client)
+  await f.idle()
+  assert.equal(b.entries.find(row => row.pid === mine.pid)?.cpuSource, 'delta')
+  const detail = await readProcessDetail(f.client, mine)
+  await f.idle()
+  assert.equal(detail.command, tag + ' with space 35')
+  assert.ok(detail.environment?.some(item => item.name === 'TZ' && item.value === 'UTC'))
+  assert.equal(detail.environmentFiltered, true)
+  await assert.rejects(readProcessDetail(f.client, { ...mine, startTime: String(BigInt(mine.startTime) + 1n) }), { code: 'PROCESS_GONE' })
+  await f.idle()
+  await f.terminalPing('after')
+  assert.equal(f.counts().execs, 4)
+  assert.equal((await f.stats()).acceptedLogins, 1)
 })
 
 test('10.1 Linux monitor: two samples, shared exec, PTY coexistence, timeout and failure recovery', { skip: !enabled, timeout: 60000 }, async t => {

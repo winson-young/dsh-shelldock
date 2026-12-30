@@ -1,0 +1,36 @@
+.sd-root .xd-pd {
+  flex: 0 1 auto; min-height: min(72px, 33%); min-width: 0; overflow: hidden; display: grid;
+  grid-template: 6px auto minmax(0, 1fr) / minmax(0, 1fr) auto; background: var(--sd-panel);
+  font-size: 12px; line-height: 1.45; color: var(--sd-text);
+}
+.sd-root .xd-pd-split { cursor: col-resize; touch-action: none; background: linear-gradient(to right, transparent 2px, var(--sd-border) 2px 3px, transparent 3px); }
+.sd-root .xd-pd > .xd-pd-split { grid-column: 1 / -1; cursor: row-resize; background: linear-gradient(transparent 2px, var(--sd-border) 2px 3px, transparent 3px); }
+.sd-root .xd-pd .xd-pd-split:is(:hover,:active,:focus-visible) { background: var(--sd-accent); }
+.sd-root .xd-pd-tabs, .sd-root .xd-pd-actions, .sd-root .xd-pd-tabs > div { display: flex; align-items: center; gap: 2px; }
+.sd-root .xd-pd-tabs { overflow-x: auto; scrollbar-width: thin; padding-inline: 4px; }
+.sd-root .xd-pd-actions { padding: 2px 4px; }
+.sd-root .xd-pd-tabs > div { flex: none; }
+.sd-root :is(.xd-pd,.xd-pd-menu) button {
+  font: inherit; line-height: 1.4; border: 0; border-radius: 4px; background: transparent; color: inherit;
+  padding: 4px 6px; white-space: nowrap; cursor: pointer;
+}
+.sd-root :is(.xd-pd,.xd-pd-menu) button:enabled:hover { background: var(--sd-hover); }
+.sd-root :is(.xd-pd,.xd-pd-menu) button:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: -2px; }
+.sd-root .xd-pd button:disabled { cursor: default; color: var(--sd-muted); opacity: .7; }
+.sd-root .xd-pd-tabs [role=tab] { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }
+.sd-root .xd-pd-tabs [aria-selected=true] { color: var(--sd-accent); background: var(--sd-hover); box-shadow: inset 0 -2px var(--sd-accent); }
+.sd-root .xd-pd-body { grid-column: 1 / -1; min-height: 0; overflow: auto; border-top: 1px solid var(--sd-border); }
+.sd-root .xd-pd-cols { display: grid; height: 100%; grid-template-rows: minmax(0, 1fr); overflow-wrap: anywhere; }
+.sd-root .xd-pd-cols :is(dl,.xd-pd-env) { margin: 0; padding: 5px 8px; overflow: auto; user-select: text; white-space: normal; }
+.sd-root .xd-pd-cols dl > div:not(.xd-pd-note) { display: grid; grid-template-columns: min(7em, 32%) minmax(0, 1fr); gap: 6px; padding-block: 3px; }
+.sd-root .xd-pd-cols dt, .sd-root .xd-pd-env strong, .sd-root .xd-pd-note { color: var(--sd-muted); }
+.sd-root .xd-pd-cols dd, .sd-root .xd-pd-env button { margin: 0; white-space: pre-wrap; font-family: 'Cascadia Mono', Consolas, monospace; }
+.sd-root .xd-pd-env button { display: block; width: 100%; text-align: start; overflow-wrap: anywhere; user-select: text; padding: 3px; }
+.sd-root .xd-pd-note { padding: 4px; white-space: normal; }
+.sd-root .xd-pd-body > .xd-pd-note { padding: 10px; }
+.sd-root .xd-pd-menu {
+  position: fixed; z-index: 10150; inset: auto; margin: 0; padding: 4px; max-height: calc(100dvh - 8px); overflow: auto;
+  border: 1px solid var(--sd-border); border-radius: 7px; background: var(--sd-panel); color: var(--sd-text);
+  box-shadow: 0 8px 24px #0003; font-size: 12px;
+}
+.sd-root .xd-pd-menu button { display: block; text-align: start; width: 100%; min-width: 120px; }

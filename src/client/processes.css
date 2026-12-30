@@ -1,0 +1,21 @@
+.sd-root .xd-tool.xd-processes { display:flex; flex-direction:column; height:100%; min-height:0; overflow:auto; gap:5px; padding:6px; color:var(--sd-text); font-size:12px; }
+.sd-root .xd-proc-bar, .sd-root .xd-proc-info, .sd-root .xd-proc-pages { display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; flex:none; }
+.sd-root .xd-proc-bar input { min-width:90px; width:110px; flex:1 1 auto; font-size:12px; padding:4px 6px; }
+.sd-root .xd-processes .sd-btn { font-size:12px; min-height:24px; padding:2px 6px; }
+.sd-root .xd-proc-info { font-size:11px; line-height:1.4; color:var(--sd-muted); font-variant-numeric:tabular-nums; }
+.sd-root .xd-proc-info [title] { cursor:help; text-decoration:underline dotted; text-underline-offset:2px; }
+.sd-root .xd-proc-info .xd-proc-warn { color:var(--sd-warn,var(--sd-text)); }
+.sd-root .xd-proc-scroll { min-height:56px; flex:1 1 0; overflow:auto; border:1px solid var(--sd-border); border-radius:6px; }
+.sd-root .xd-proc-scroll table { width:100%; border-spacing:0; white-space:nowrap; text-align:start; color:var(--sd-text); font:inherit; font-variant-numeric:tabular-nums; }
+.sd-root .xd-proc-scroll th { position:sticky; top:0; z-index:1; background:var(--sd-panel); }
+.sd-root .xd-proc-scroll :is(th,td) { border-bottom:1px solid var(--sd-border); padding:3px 6px; max-width:24rem; overflow:hidden; text-overflow:ellipsis; }
+.sd-root .xd-proc-scroll td:nth-child(2) { max-width:9rem; }
+.sd-root .xd-proc-scroll :is(th,td):is(:first-child,:nth-child(3),:nth-child(4)) { text-align:right; }
+.sd-root .xd-proc-scroll th button { border:0; background:none; font:inherit; color:var(--sd-muted); padding:1px 0; cursor:pointer; }
+.sd-root .xd-proc-scroll th:not([aria-sort="none"]) button { color:var(--sd-text); font-weight:700; }
+.sd-root .xd-processes[data-stale="true"] tbody { opacity:.58; filter:grayscale(1); }
+.sd-root .xd-processes[data-stale="false"] tbody tr:hover { background:color-mix(in srgb,var(--sd-text) 7%, transparent); cursor:pointer; }
+.sd-root .xd-proc-scroll tbody tr[aria-selected="true"] td { background:color-mix(in srgb,var(--sd-accent,#20bcaa) 22%, transparent); }
+.sd-root .xd-proc-scroll tbody tr { scroll-margin-top:30px; }
+.sd-root .xd-proc-pages { justify-content:center; }
+.sd-root .xd-proc-menu { position:fixed; inset:auto; display:grid; margin:0; padding:4px; border:1px solid var(--sd-border); border-radius:8px; background:var(--sd-panel); color:var(--sd-text); box-shadow:0 5px 22px #0003; z-index:50; }

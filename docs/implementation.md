@@ -1,8 +1,35 @@
 # ShellDock · 实现细节与验证记录
 
-[返回首页](../README.md) · [10.3 多网卡与系统信息](#monitor-interfaces) · [10.2 服务器监控仪表盘](#monitor-dashboard) · [10.1 监控采集与可靠性](#monitor-sampling) · [09.6 多目标发送与传输实测](#command-delivery) · [09.5 快捷命令与共享草稿](#command-workspace) · [09.4 外部编辑安全增强](#editor-safety) · [09.3 文件管理增强](#file-operations) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
+[返回首页](../README.md) · [10.4 只读进程管理器](#process-manager) · [10.3 多网卡与系统信息](#monitor-interfaces) · [10.2 服务器监控仪表盘](#monitor-dashboard) · [10.1 监控采集与可靠性](#monitor-sampling) · [09.6 多目标发送与传输实测](#command-delivery) · [09.5 快捷命令与共享草稿](#command-workspace) · [09.4 外部编辑安全增强](#editor-safety) · [09.3 文件管理增强](#file-operations) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
 
 以下按交付批次保留原有开发记录。各批的测试数量对应当时的版本，不等于当前版本的桌面验收结果。
+
+<a id="process-manager"></a>
+
+## 2026-12-30 · Stage 10.4 · 只读进程管理器
+
+覆盖 [PROC-01、02、03、05](requirements/acceptance.md#proc-01) 的只读范围。页面不发送信号，不写终端，不安装工具，不提升权限。PROC-04 另行评估。
+
+### 从表格定位到单个进程
+
+- 从监控详情或工具栏进入 **进程**。在名称、用户、命令行中做不区分大小写的子串筛选。七列表头均可切换升降序，默认 CPU 降序，空值在末尾，同值按 PID 排序。每页 100 行，匹配数指本次样本中所有匹配项。
+- [列表与选择模型](../src/client/process-model.js)用 PID 和 `/proc/<pid>/stat` 第 22 字段（启动时钟滴答）识别同一进程。重排时选择随行移动，跨页也跟随；退出或 PID 复用时取消选择。缺启动时间的行不能打开详情。
+- 双击、Enter 或右键打开[详情](../src/client/process-details.js)。按进程分标签，可拖动或用方向键调节上下、左右分隔条。首次打开和点「重新读取」才读详情；表格刷新和标签切换不重读。切出进程工具卸载详情，断线清掉详情内容。
+- **复制前复核**：详情中的「复制全部」只含展示字段。右键环境项可复制值、单行或所有已显示的环境项。语言、时区、路径、终端等字段按白名单在远端过滤，宿主与界面再次筛选；不提供完整环境导出。疑似含凭据的命令整行遮盖，识别不保证穷尽，普通路径、参数仍可能含有内部信息。
+
+### 数据口径及失败状态
+
+1. [只读接口](../src/host/api-remote.js)只使用允许 exec 的当前 SSH 会话。`GET /processes` 与 `GET /processes/detail` 每次各用一个有界 exec。客户端切页、隐藏、断开会中止列表；宿主在断开或 HTTP 请求中断时清理通道。列表同连接互斥，采样约每 2 秒一次，另可手动刷新。宿主超时 10 秒，界面请求设 15 秒保护。
+2. [列表采集](../src/host/process-list.js)用 Linux `/proc`、`ps`、`ls`、`awk`，排除采样脚本和它启动的辅助程序。RSS 由 KiB 转字节。CPU 以一个逻辑核为 100%，相邻两次的用户态、内核态时间增量除以 `CLK_TCK` 和系统运行时间差；多线程可超过 100%。缺 `getconf` 时暂按常见的 100 Hz。首帧、身份变化、计数回退、采样失败或间隔超过 15 秒后取 `ps` 生命周期均值；BusyBox 无均值时按 0 显示。缺工具、权限时只显示可读字段。
+3. 一次最多检查 2,048 个候选 PID，采样响应上限 4 MiB，命令摘要最多 1,024 字节。截断样本显式提示，不用缺行推断详情里的进程已经退出。读失败、超时或断线保留最后一份列表并标为「旧快照」，断线可原位重连；不同会话不继承选择和详情。
+4. [详情采集](../src/host/process-detail.js)在读取前后核对启动时间，按 NUL 字段解析。命令和环境各限 64 KiB，环境单值上限 2,048 字节，总响应限 128 KiB。无权字段单独提示；服务错误不附带远端原始输出。无环境轮询、日志记录或磁盘缓存。
+
+### 验证
+
+- `SHELLDOCK_LINUX_MONITOR_TEST=1 node --test test/monitor.test.js test/monitor-view.test.js test/stage03-exec.test.js test/stage101-*.test.js test/stage102-*.test.js test/stage103-*.test.js test/stage104-*.test.js`：152/152。新增测试覆盖筛选与分页、CPU > 100%、迟到结果、取消、权限、环境过滤和 PID 复用。首次模拟路由用例在通道创建前投递数据，改为等待异步派发后重跑通过。
+- [真实 Linux OpenSSH](../test/stage101-linux.test.js)：一次普通用户登录，在隔离 PTY 启动带空格参数的测试进程，先后读取列表两次和该进程详情一次，模拟错误启动时间再读一次得到 `PROCESS_GONE`。四次 exec 结束后终端仍可用。另在无网络 Alpine 3.22 容器核对 BusyBox 首帧及可执行路径、详情帧。
+- 隔离浏览器 + SSH2 合成帧：150% 样本、大小写筛选、按 RSS 重排、双标签对照、仅手动重读、同 PID 替换、错误旧快照、非 Linux、断开与重连。切到文件页后列表计数保持 45，返回立即到 46，详情仍为 3。重连后列表重新采样，无选中行、无旧详情。
+- 两次 `npm run build:client` 产物 SHA-256 一致（`9450d162…`），`node test/browser/build.mjs`、`npm run check` 通过。`npm test` 共 1,079 项，1,073 通过、0 失败、6 跳过（Windows 的 POSIX 执行位、一项 Linux 工作目录、四项 Linux 监控；后四项另在专项中通过）。真实桌面和多会话开销待验，不回填原始验收。
 
 <a id="monitor-interfaces"></a>
 

@@ -9,6 +9,8 @@ import { openFreshSftp, releaseIdleDirectory, withDirectorySftp } from './direct
 import { readRemoteFileView, validateFileViewRequest } from './file-view.js'
 import { scanRemote } from './file-scan.js'
 import { readSystemInfo } from './monitor-system.js'
+import { readProcessList } from './process-list.js'
+import { readProcessDetail } from './process-detail.js'
 import { moveRemote } from './file-move.js'
 import { normalizeMutationDir, validateMutationName, joinMutationPath, sftpCall, remoteEntryExists, mutationError, chmodRemote, renameMany } from './file-mutations.js'
 
@@ -433,19 +435,8 @@ export function execRemote(client, command, { sessionId, pendingExec, timeoutMs 
   })
 }
 
-const PROCESS_COMMAND = 'LC_ALL=C ps -eo pid=,user=,pcpu=,pmem=,args= 2>/dev/null || ps -eo pid=,user=,pcpu=,pmem=,args= 2>/dev/null || true'
+const listing = new WeakSet()
 const NETWORK_COMMAND = 'ss -tunapH 2>/dev/null || ss -tunap 2>/dev/null || netstat -tunap 2>/dev/null || netstat -an 2>/dev/null || true'
-
-export function parseProcessList(text) {
-  const entries = []
-  for (const line of String(text || '').split(/\r?\n/)) {
-    const match = /^\s*(\d+)\s+(\S+)\s+([\d.,]+)\s+([\d.,]+)\s+(.+)$/.exec(line)
-    if (!match) continue
-    entries.push({ pid: Number(match[1]), user: match[2], cpu: Number(match[3].replace(',', '.')) || 0, mem: Number(match[4].replace(',', '.')) || 0, command: match[5].trim() })
-  }
-  entries.sort((a, b) => b.cpu - a.cpu || b.mem - a.mem || a.pid - b.pid)
-  return entries.slice(0, 80)
-}
 
 export function parseNetworkList(text) {
   const entries = []
@@ -498,10 +489,12 @@ async function readDownload(transfers, id, res) {
 
 export async function handleRemoteApi({ req, res, route, url, method, send, readJson, logger, connections, terminal, transfers, monitor, pendingExec, editor = null, openLocal = openLocalTarget }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
-  if (route === '/monitor/system') {
+  if (route === '/monitor/system' || route === '/processes' || route === '/processes/detail') {
     if (method !== 'GET') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 GET')
     const sessionId = url.searchParams.get('sessionId')
     const client = requireExecClient(connections, sessionId)
+    const list = route === '/processes'
+    if (list && listing.has(client)) throw fail(409, 'PROCESS_BUSY', '正在读取进程列表，请稍后重试')
     const controller = new AbortController()
     const cancel = () => controller.abort(fail(499, 'REQUEST_ABORTED', '请求已中断'))
     const job = { sessionId, cancel: () => controller.abort(fail(409, 'NOT_CONNECTED', '会话已断开，远端执行已取消')) }
@@ -510,10 +503,24 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
     res.once?.('close', cancel)
     if (req.aborted || res.destroyed) cancel()
     try {
-      const info = await readSystemInfo(client, controller.signal)
       controller.signal.throwIfAborted()
-      return send(res, 200, { ok: true, info }), true
+      let payload
+      if (list) {
+        listing.add(client)
+        payload = await readProcessList(client, controller.signal)
+      } else if (route === '/processes/detail') {
+        const pid = url.searchParams.get('pid'), startTime = url.searchParams.get('startTime')
+        if (!/^[1-9][0-9]{0,9}$/.test(pid) || Number(pid) > 2147483647 || !/^(0|[1-9][0-9]{0,19})$/.test(startTime)) {
+          throw fail(400, 'INVALID_PROCESS', '进程身份无效，请刷新列表')
+        }
+        payload = { detail: await readProcessDetail(client, { pid: Number(pid), startTime }, controller.signal) }
+      } else {
+        payload = { info: await readSystemInfo(client, controller.signal) }
+      }
+      controller.signal.throwIfAborted()
+      return send(res, 200, { ok: true, ...payload }), true
     } finally {
+      if (list) listing.delete(client)
       pendingExec?.delete(job)
       req.off?.('aborted', cancel)
       res.off?.('close', cancel)
@@ -694,12 +701,12 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       const sample = await monitor.sample(sessionId)
       return send(res, 200, { ok: true, sample }), true
     }
-    if (route === '/processes' || route === '/network') {
+    if (route === '/network') {
       const sessionId = url.searchParams.get('sessionId')
       const client = requireExecClient(connections, sessionId)
-      const result = await execRemote(client, route === '/processes' ? PROCESS_COMMAND : NETWORK_COMMAND, { sessionId, pendingExec, timeoutMs: 15000 })
+      const result = await execRemote(client, NETWORK_COMMAND, { sessionId, pendingExec, timeoutMs: 15000 })
       if (result.timedOut) throw fail(504, 'REMOTE_EXEC_TIMEOUT', '远端命令执行超时')
-      const entries = route === '/processes' ? parseProcessList(result.stdout) : parseNetworkList(result.stdout)
+      const entries = parseNetworkList(result.stdout)
       return send(res, 200, { ok: true, entries, sampledAt: new Date().toISOString() }), true
     }
     return false

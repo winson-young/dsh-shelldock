@@ -2094,6 +2094,35 @@
     "\u7AEF\u53E3\u8F6C\u53D1 \xB7 \u80FD\u529B\u8FB9\u754C": "Port forwarding \xB7 Availability",
     "\u96A7\u9053\u9875\u4FDD\u7559\u5728\u516D\u9875\u5DE5\u5177\u4E2D\uFF0C\u67E5\u770B\u5165\u53E3\u59CB\u7EC8\u53EF\u7528\u3002\u672C\u5730\u7AEF\u53E3\u8F6C\u53D1\u3001\u8FDC\u7A0B\u8F6C\u53D1\u3001\u52A8\u6001\u4EE3\u7406\u53CA\u5176\u751F\u547D\u5468\u671F\u7BA1\u7406\u5C5E\u4E8E\u540E\u7EED\u9636\u6BB5\u8303\u56F4\uFF0C\u5F53\u524D\u7248\u672C\u4E0D\u5EFA\u7ACB\u4EFB\u4F55\u8F6C\u53D1\u89C4\u5219\uFF0C\u4E5F\u4E0D\u5C55\u793A\u865A\u5047\u96A7\u9053\u3002": "Tunnels is always available as one of the six tool tabs. Local and remote forwarding, dynamic proxies and tunnel management are planned for a later release. This version does not create forwarding rules or show simulated tunnels.",
     "\u73B0\u6709 SSH \u4F1A\u8BDD\u7684\u7EC8\u7AEF\u3001\u6587\u4EF6\u3001\u4F20\u8F93\u3001\u76D1\u63A7\u4E0E\u8FDB\u7A0B\u7F51\u7EDC\u89C6\u56FE\u4E0D\u53D7\u5F71\u54CD\u3002": "Terminals, files, transfers, monitoring, processes and network views for existing SSH sessions are unaffected.",
+    "\u4EC5\u652F\u6301 Linux \u670D\u52A1\u5668\uFF0C\u8BF7\u68C0\u67E5\u8FDC\u7AEF\u57FA\u7840\u5DE5\u5177\u3002": "Requires Linux and standard system utilities.",
+    "\u65E0\u6743\u8BFB\u53D6\u8FDB\u7A0B\uFF0C\u8BF7\u68C0\u67E5 /proc \u6743\u9650\u3002": "Cannot read processes. Check /proc permissions.",
+    "\u4E0A\u4E00\u6B21\u91C7\u6837\u5C1A\u672A\u7ED3\u675F\u3002": "A sample is still in progress.",
+    "\u8BFB\u53D6\u8FDB\u7A0B\u8D85\u65F6\u3002": "Process sampling timed out.",
+    "\u8FDB\u7A0B\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u91CD\u8BD5\u3002": "Incomplete process data. Try again.",
+    "\u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED": "The exec channel is disabled for this host.",
+    "\u65E0\u6CD5\u8BFB\u53D6\u8FDB\u7A0B\uFF0C\u8BF7\u68C0\u67E5\u8FDE\u63A5\u548C\u6267\u884C\u6743\u9650\u3002": "Cannot read processes. Check connectivity and execution permissions.",
+    "\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u526A\u8D34\u677F\u6743\u9650\u3002": "Copy failed. Check clipboard permissions.",
+    "\u6253\u5F00\u8BE6\u60C5": "Open details",
+    "\u590D\u5236 PID": "Copy PID",
+    "\u590D\u5236\u547D\u4EE4\u884C": "Copy command line",
+    "\u5185\u5B58 RSS": "RSS",
+    "ps \u751F\u547D\u5468\u671F\u5747\u503C": "Lifetime average reported by ps",
+    "\u76F8\u90BB\u91C7\u6837\u5DEE\u503C\uFF0C\u5355\u6838\u4E3A 100%": "Sample delta; one core is 100%",
+    "BusyBox \u65E0\u5747\u503C\uFF0C\u9996\u6B21\u6309 0 \u663E\u793A": "BusyBox has no average; first sample shown as 0",
+    "\u5355\u6838\u4E3A 100%\uFF0C\u591A\u7EBF\u7A0B\u53EF\u8D85\u8FC7 100%\u3002\u9996\u6B21\u53D6 ps \u751F\u547D\u5468\u671F\u5747\u503C\uFF0CBusyBox \u7F3A\u5747\u503C\u65F6\u663E\u793A 0\u3002": "One core is 100%. Multiple threads can exceed 100%. The first sample uses the ps lifetime average, or 0 on BusyBox without an average.",
+    "\u6743\u9650\u6216\u5DE5\u5177\u53D7\u9650\uFF0C\u65E0\u6CD5\u8BFB\u53D6\u7684\u5B57\u6BB5\u663E\u793A \u2014\u3002": "Limited permissions or missing tools. Unavailable fields show \u2014.",
+    "\u7B5B\u9009\u8FDB\u7A0B": "Filter processes",
+    "\u540D\u79F0\u3001\u7528\u6237\u6216\u547D\u4EE4\u884C": "Name, user or command line",
+    "\u9ED8\u8BA4\u6392\u5E8F": "Reset sort",
+    "\u6309 CPU \u964D\u5E8F\u6392\u5217": "Sort by CPU descending",
+    "\u65E7\u5FEB\u7167": "Stale snapshot",
+    "\u6BCF 2 \u79D2": "Every 2s",
+    "CPU \u53E3\u5F84": "CPU basis",
+    "\u90E8\u5206\u5B57\u6BB5\u53D7\u9650": "Limited fields",
+    "\u7ED3\u679C\u5DF2\u622A\u65AD": "Truncated results",
+    "\u53CC\u51FB\u6216\u6309 Enter \u6253\u5F00\u8BE6\u60C5": "Double-click or press Enter for details",
+    "\u7F3A\u5C11\u542F\u52A8\u65F6\u95F4\uFF0C\u65E0\u6CD5\u6838\u5BF9\u8FDB\u7A0B\u8EAB\u4EFD\u3002": "Missing start time. Cannot verify process identity.",
+    "\u6CA1\u6709\u5339\u914D\u7684\u8FDB\u7A0B": "No matching processes",
     "{0} \u4E2A\u8FDC\u7AEF\u8FDB\u7A0B": "Remote processes: {0}",
     " \xB7 \u91C7\u6837\u4E8E {0}": " \xB7 Sampled at {0}",
     "\u91C7\u6837\u4E2D\u2026": "Sampling\u2026",
@@ -2393,6 +2422,32 @@
     "\u5BC6\u6587\u4FE1\u5C01": "Encrypted envelope",
     "\u590D\u5236\u5BC6\u6587\u4FE1\u5C01": "Copy encrypted envelope",
     "\u540C\u6B65\u5BC6\u6587\u4FE1\u5C01": "Encrypted sync envelope"
+  };
+
+  // src/client/en-process-details.js
+  var EN_PROCESS_DETAILS = {
+    "\u8FDB\u7A0B\u8BE6\u60C5": "Process details",
+    "\u5173\u95ED\u8BE6\u60C5\uFF1A{0}": "Close details: {0}",
+    "\u547D\u4EE4\u884C": "Command line",
+    "\u53EF\u6267\u884C\u8DEF\u5F84": "Executable path",
+    "\u5DE5\u4F5C\u76EE\u5F55": "Working directory",
+    "\u73AF\u5883\u53D8\u91CF": "Environment variables",
+    "\u9700\u8981 root \u6743\u9650": "Requires root privileges",
+    "\u5DF2\u8FC7\u6EE4\u654F\u611F\u6216\u5176\u4ED6\u73AF\u5883\u53D8\u91CF\u3002": "Sensitive or other environment variables were filtered out.",
+    "\u8BE6\u60C5\u5DF2\u622A\u65AD\u3002": "Some details were truncated.",
+    "\u590D\u5236\u503C": "Copy value",
+    "\u590D\u5236\u4E00\u884C": "Copy line",
+    "\u590D\u5236\u5168\u90E8": "Copy all",
+    "\u8C03\u6574\u5B57\u6BB5\u4E0E\u73AF\u5883\u53D8\u91CF\u7684\u5BBD\u5EA6": "Resize fields and environment variables",
+    "\u8C03\u6574\u8FDB\u7A0B\u8BE6\u60C5\u9AD8\u5EA6": "Resize process details",
+    "\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u65E0\u6CD5\u8BFB\u53D6\u8FDB\u7A0B\u8BE6\u60C5\u3002": "Disconnected. Process details are unavailable.",
+    "\u8FDE\u63A5\u5DF2\u6062\u590D\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u8FDB\u7A0B\u8BE6\u60C5\u3002": "Reconnected. Reload process details.",
+    "\u8FDB\u7A0B\u5DF2\u9000\u51FA\u3002": "This process has exited.",
+    "\u6CA1\u6709\u6743\u9650\u8BFB\u53D6\u8BE5\u8FDB\u7A0B\u7684\u8BE6\u60C5\u3002": "Permission denied for these process details.",
+    "\u6B64\u670D\u52A1\u5668\u4E0D\u652F\u6301\u8FDB\u7A0B\u8BE6\u60C5\u3002": "This server does not support process details.",
+    "\u8FDB\u7A0B\u8BE6\u60C5\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002": "Invalid process details. Reload to try again.",
+    "\u8BFB\u53D6\u8FDB\u7A0B\u8BE6\u60C5\u8D85\u65F6\u3002": "Timed out reading process details.",
+    "\u65E0\u6CD5\u8BFB\u53D6\u8FDB\u7A0B\u8BE6\u60C5\uFF0C\u8BF7\u68C0\u67E5\u8FDE\u63A5\u540E\u91CD\u8BD5\u3002": "Cannot read process details. Check the connection and try again."
   };
 
   // src/client/en-command-library.js
@@ -3822,7 +3877,7 @@
   }
 
   // src/client/i18n.js
-  var english = Object.freeze({ ...en_files_default, ...en_places_default, ...en_scan_default, ...en_operations_default, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_shortcuts_default, ...en_completion_default, ...en_mouse_default, ...en_performance_default, ...en_connections_default, ...en_batch_default, ...en_workbench_default, ...EN_HARBOR, ...enCommandLibrary, ...enCommandDraft, ...en_commands_default });
+  var english = Object.freeze({ ...en_files_default, ...en_places_default, ...en_scan_default, ...en_operations_default, ...EN_PROCESS_DETAILS, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_shortcuts_default, ...en_completion_default, ...en_mouse_default, ...en_performance_default, ...en_connections_default, ...en_batch_default, ...en_workbench_default, ...EN_HARBOR, ...enCommandLibrary, ...enCommandDraft, ...en_commands_default });
   function resolveLanguage(mode, systemLanguage) {
     if (mode === "en" || mode === "zh-CN") return mode;
     return /^zh(?:[-_]|$)/i.test(systemLanguage || "") ? "zh-CN" : "en";
@@ -4984,7 +5039,7 @@
         }
       }
       let end = rows2.length;
-      while (end > main.cursor.y + 1 && rows2[end - 1].every((cell) => cell === BLANK_CELL)) end--;
+      while (end > main.cursor.y + 1 && rows2[end - 1].every((cell2) => cell2 === BLANK_CELL)) end--;
       const start = Math.max(0, end - this._rows);
       this._scrollback = rows2.slice(Math.max(0, start - this._scrollbackLimit), start);
       this._historyHead += dropped + start - history;
@@ -5627,16 +5682,16 @@
     // Repairs wide-character pairs after rows are sliced/shifted: orphaned halves become blanks.
     _normalizeRow(row) {
       for (let x = 0; x < row.length; x++) {
-        const cell = row[x];
-        if (!cell) {
+        const cell2 = row[x];
+        if (!cell2) {
           row[x] = BLANK_CELL;
           continue;
         }
-        if (cell.width === 2) {
+        if (cell2.width === 2) {
           const next = row[x + 1];
           if (next && next.width === 0 && next.text === "") x++;
           else row[x] = BLANK_CELL;
-        } else if (cell.width === 0) {
+        } else if (cell2.width === 0) {
           const prev = x > 0 ? row[x - 1] : null;
           if (!(prev && prev.width === 2 && prev.text !== "")) row[x] = BLANK_CELL;
         }
@@ -5736,10 +5791,10 @@
       for (let i = start; ; i++) {
         const row = at(i), link = wrap(i);
         for (let col = 0; col < (link?.used ?? row.length); col++) {
-          const cell = row[col];
-          if (!cell.width) continue;
-          if (i === target && x >= col && x < col + cell.width) offset = text.length;
-          text += cell.text;
+          const cell2 = row[col];
+          if (!cell2.width) continue;
+          if (i === target && x >= col && x < col + cell2.width) offset = text.length;
+          text += cell2.text;
           if (text.length > 8192) return null;
         }
         if (!link) break;
@@ -5774,12 +5829,12 @@
     // ---- characters ------------------------------------------------------
     _clearForOverwrite(row, x, w) {
       for (let i = x; i < x + w && i < row.length; i++) {
-        const cell = row[i];
-        if (!cell) continue;
-        if (cell.width === 0) {
+        const cell2 = row[i];
+        if (!cell2) continue;
+        if (cell2.width === 0) {
           const prev = row[i - 1];
           if (prev && prev.width === 2) row[i - 1] = BLANK_CELL;
-        } else if (cell.width === 2) {
+        } else if (cell2.width === 2) {
           const next = row[i + 1];
           if (next && next.width === 0) row[i + 1] = BLANK_CELL;
         }
@@ -5805,18 +5860,18 @@
       const row = s.lines[s.cursor.y];
       if (row[x] && row[x].width === 0) x--;
       if (x < 0) return;
-      const cell = row[x];
-      if (!cell) return;
-      const base = cell.text;
+      const cell2 = row[x];
+      if (!cell2) return;
+      const base = cell2.text;
       const join = cp === 8205 && /^\p{Extended_Pictographic}/u.test(base) || base.endsWith("\u200D") && /\p{Extended_Pictographic}/u.test(ch) || /^\p{Regional_Indicator}$/u.test(base) && /\p{Regional_Indicator}/u.test(ch);
       if (!join && !isCombiningCodePoint(cp)) return false;
       const text = base + ch;
-      if (cell.width === 1 && (cp === 65039 || cp === 8419) && /^\p{Emoji}/u.test(base)) {
+      if (cell2.width === 1 && (cp === 65039 || cp === 8419) && /^\p{Emoji}/u.test(base)) {
         row[x] = BLANK_CELL;
         s.cursor.x = x;
         s.pendingWrap = false;
-        this._printGlyph(text, 2, cell.style);
-      } else row[x] = { ...cell, text };
+        this._printGlyph(text, 2, cell2.style);
+      } else row[x] = { ...cell2, text };
       return true;
     }
     _putChar(ch) {
@@ -6117,16 +6172,16 @@
       let currentStyle = null;
       const cols = this._cols;
       for (let x = 0; x < cols; x++) {
-        const cell = row ? row[x] : BLANK_CELL;
-        if (!cell || cell.width === 0) continue;
-        const style = cell.style || DEFAULT_STYLE;
-        const fixed = fixedCells && (cell.width !== 1 || cell.text.length !== 1 || cell.text.charCodeAt(0) > 127);
+        const cell2 = row ? row[x] : BLANK_CELL;
+        if (!cell2 || cell2.width === 0) continue;
+        const style = cell2.style || DEFAULT_STYLE;
+        const fixed = fixedCells && (cell2.width !== 1 || cell2.text.length !== 1 || cell2.text.charCodeAt(0) > 127);
         if (current && !fixed && !current.cellWidth && sameStyle(currentStyle, style)) {
-          current.text += cell.text;
+          current.text += cell2.text;
         } else {
           currentStyle = style;
           current = {
-            text: cell.text,
+            text: cell2.text,
             fg: style.fg,
             bg: style.bg,
             bold: style.bold,
@@ -6136,7 +6191,7 @@
             inverse: style.inverse,
             strike: style.strike
           };
-          if (fixed) current.cellWidth = cell.width;
+          if (fixed) current.cellWidth = cell2.width;
           spans.push(current);
         }
       }
@@ -6159,9 +6214,9 @@
       let text = "";
       if (row) {
         for (let x = 0; x < this._cols && x < row.length; x++) {
-          const cell = row[x];
-          if (!cell || cell.width === 0) continue;
-          text += cell.text;
+          const cell2 = row[x];
+          if (!cell2 || cell2.width === 0) continue;
+          text += cell2.text;
         }
       } else {
         text = " ".repeat(this._cols);
@@ -6215,8 +6270,8 @@
     }
     // Import a previously captured main screen as frozen scrollback rows. The live main screen is
     // cleared and ready for the new shell; history can never exceed the configured scrollback limit.
-    importHistory(snapshot3) {
-      if (!snapshot3 || !Array.isArray(snapshot3.scrollback) || !Array.isArray(snapshot3.screen)) return;
+    importHistory(snapshot4) {
+      if (!snapshot4 || !Array.isArray(snapshot4.scrollback) || !Array.isArray(snapshot4.screen)) return;
       const limit = this._scrollbackLimit;
       if (limit <= 0) return;
       const cols = this._cols;
@@ -6225,8 +6280,8 @@
         for (let x = 0; x < cols && x < row.length; x++) out[x] = row[x] || BLANK_CELL;
         return out;
       };
-      const cutoff = snapshot3.cursorY == null ? snapshot3.screen.length : snapshot3.cursorY + 1;
-      const rows2 = snapshot3.scrollback.map(fit).concat(snapshot3.screen.slice(0, Math.max(0, Math.min(snapshot3.screen.length, cutoff))).map(fit));
+      const cutoff = snapshot4.cursorY == null ? snapshot4.screen.length : snapshot4.cursorY + 1;
+      const rows2 = snapshot4.scrollback.map(fit).concat(snapshot4.screen.slice(0, Math.max(0, Math.min(snapshot4.screen.length, cutoff))).map(fit));
       const onScreen = Math.min(this._rows - 1, rows2.length);
       const older = rows2.slice(0, rows2.length - onScreen);
       this._scrollback = older.slice(Math.max(0, older.length - limit));
@@ -6339,6 +6394,614 @@
       return null;
     }
     return alt ? ESC + seq : seq;
+  }
+
+  // src/client/process-details.js
+  var safeNames = /* @__PURE__ */ new Set([
+    "LANG",
+    "LANGUAGE",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LC_MESSAGES",
+    "LC_COLLATE",
+    "LC_MONETARY",
+    "LC_NUMERIC",
+    "LC_TIME",
+    "TZ",
+    "PATH",
+    "HOME",
+    "PWD",
+    "SHELL",
+    "TERM",
+    "COLORTERM",
+    "COLUMNS",
+    "LINES"
+  ]);
+  var clean = (value) => typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, " ") : "";
+  function snapshot(detail) {
+    const denied = new Set(Array.isArray(detail.restricted) ? detail.restricted : []);
+    const fields2 = { name: t("\u540D\u79F0"), user: t("\u7528\u6237"), command: t("\u547D\u4EE4\u884C"), exe: t("\u53EF\u6267\u884C\u8DEF\u5F84"), cwd: t("\u5DE5\u4F5C\u76EE\u5F55") };
+    const rows2 = [["PID", String(detail.pid)]];
+    for (const [key2, label4] of Object.entries(fields2)) {
+      rows2.push([label4, denied.has(key2) ? t("\u9700\u8981 root \u6743\u9650") : clean(detail[key2]) || "-"]);
+    }
+    const restricted = denied.has("environment");
+    const lines = [];
+    let filtered = detail.environmentFiltered === true;
+    if (!restricted && Array.isArray(detail.environment)) {
+      const seen = /* @__PURE__ */ new Set();
+      for (const entry of detail.environment) {
+        if (!safeNames.has(entry?.name) || seen.has(entry.name) || typeof entry.value !== "string" || entry.value.length > 2048 || entry.value !== clean(entry.value)) {
+          filtered = true;
+          continue;
+        }
+        seen.add(entry.name);
+        lines.push(entry.name + "=" + entry.value);
+      }
+    }
+    return { fields: rows2, lines, restricted, filtered, truncated: detail.truncated === true };
+  }
+  function allText(data) {
+    const text = data.fields.map(([key2, value]) => key2 + ": " + value);
+    text.push(t("\u73AF\u5883\u53D8\u91CF") + ":", ...data.lines.length ? data.lines : [data.restricted ? t("\u9700\u8981 root \u6743\u9650") : "-"]);
+    if (data.filtered) text.push(t("\u5DF2\u8FC7\u6EE4\u654F\u611F\u6216\u5176\u4ED6\u73AF\u5883\u53D8\u91CF\u3002"));
+    if (data.truncated) text.push(t("\u8BE6\u60C5\u5DF2\u622A\u65AD\u3002"));
+    return text.join("\n");
+  }
+  function message(code) {
+    switch (code) {
+      case "DISCONNECTED":
+        return t("\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u65E0\u6CD5\u8BFB\u53D6\u8FDB\u7A0B\u8BE6\u60C5\u3002");
+      case "OFFLINE":
+        return t("\u8FDE\u63A5\u5DF2\u6062\u590D\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u8FDB\u7A0B\u8BE6\u60C5\u3002");
+      case "PROCESS_GONE":
+        return t("\u8FDB\u7A0B\u5DF2\u9000\u51FA\u3002");
+      case "PROCESS_DENIED":
+        return t("\u6CA1\u6709\u6743\u9650\u8BFB\u53D6\u8BE5\u8FDB\u7A0B\u7684\u8BE6\u60C5\u3002");
+      case "PROCESS_UNSUPPORTED":
+        return t("\u6B64\u670D\u52A1\u5668\u4E0D\u652F\u6301\u8FDB\u7A0B\u8BE6\u60C5\u3002");
+      case "PROCESS_INVALID_OUTPUT":
+        return t("\u8FDB\u7A0B\u8BE6\u60C5\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002");
+      case "MONITOR_TIMEOUT":
+        return t("\u8BFB\u53D6\u8FDB\u7A0B\u8BE6\u60C5\u8D85\u65F6\u3002");
+      default:
+        return t("\u65E0\u6CD5\u8BFB\u53D6\u8FDB\u7A0B\u8BE6\u60C5\uFF0C\u8BF7\u68C0\u67E5\u8FDE\u63A5\u540E\u91CD\u8BD5\u3002");
+    }
+  }
+  function separator(h, vertical, value, resize) {
+    const adjust = (next) => resize(Math.max(20, Math.min(80, Math.round(next))));
+    return h("div", {
+      className: "xd-pd-split",
+      role: "separator",
+      tabIndex: 0,
+      "aria-orientation": vertical ? "vertical" : "horizontal",
+      "aria-valuenow": value,
+      "aria-valuemin": 20,
+      "aria-valuemax": 80,
+      "aria-label": vertical ? t("\u8C03\u6574\u5B57\u6BB5\u4E0E\u73AF\u5883\u53D8\u91CF\u7684\u5BBD\u5EA6") : t("\u8C03\u6574\u8FDB\u7A0B\u8BE6\u60C5\u9AD8\u5EA6"),
+      onPointerDown(e) {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+      },
+      onPointerMove(e) {
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+        const pane = e.currentTarget.parentElement;
+        const box = (vertical ? pane : pane.parentElement).getBoundingClientRect();
+        adjust(vertical ? 100 * (e.clientX - box.left) / box.width : 100 * (box.bottom - e.clientY) / box.height);
+      },
+      onKeyDown(e) {
+        const step = vertical ? { ArrowLeft: -5, ArrowRight: 5 } : { ArrowDown: -5, ArrowUp: 5 };
+        if (!Object.hasOwn(step, e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        adjust(value + step[e.key]);
+      }
+    });
+  }
+  function EnvironmentMenu({ h, R, menu, close, copy, lines }) {
+    const ref3 = R.useRef(null);
+    R.useLayoutEffect(() => {
+      const el = ref3.current;
+      el.showPopover?.();
+      el.style.left = Math.max(0, Math.min(menu.x, window.innerWidth - el.offsetWidth - 4)) + "px";
+      el.style.top = Math.max(0, Math.min(menu.y, window.innerHeight - el.offsetHeight - 4)) + "px";
+      el.firstElementChild.focus({ preventScroll: true });
+      const outside = (e) => {
+        if (!el.contains(e.target)) close();
+      };
+      document.addEventListener("pointerdown", outside, true);
+      document.addEventListener("focusin", outside, true);
+      window.addEventListener("resize", close);
+      return () => {
+        document.removeEventListener("pointerdown", outside, true);
+        document.removeEventListener("focusin", outside, true);
+        window.removeEventListener("resize", close);
+        if (el.isConnected) el.hidePopover?.();
+      };
+    }, [menu]);
+    const line = lines[menu.index];
+    function item(label4, text) {
+      return h("button", { type: "button", role: "menuitem", onClick: () => {
+        close();
+        copy(text);
+      } }, label4);
+    }
+    return h("div", {
+      ref: ref3,
+      className: "xd-pd-menu",
+      role: "menu",
+      popover: "manual",
+      "aria-label": t("\u73AF\u5883\u53D8\u91CF"),
+      onContextMenu: (e) => e.preventDefault(),
+      onKeyDown(e) {
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          close();
+          menu.anchor.focus();
+          return;
+        }
+        const buttons = [...e.currentTarget.children], i = buttons.indexOf(e.target);
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          buttons[(i + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length].focus();
+        }
+      }
+    }, item(t("\u590D\u5236\u503C"), line.slice(line.indexOf("=") + 1)), item(t("\u590D\u5236\u4E00\u884C"), line), item(t("\u590D\u5236\u5168\u90E8"), lines.join("\n")));
+  }
+  function Environment({ h, R, data, copy }) {
+    const [menu, setMenu] = R.useState(null);
+    const { lines, filtered, restricted } = data;
+    return h(
+      "div",
+      { className: "xd-pd-env", onScroll: () => setMenu(null) },
+      h("strong", null, t("\u73AF\u5883\u53D8\u91CF")),
+      filtered && h("div", { className: "xd-pd-note" }, t("\u5DF2\u8FC7\u6EE4\u654F\u611F\u6216\u5176\u4ED6\u73AF\u5883\u53D8\u91CF\u3002")),
+      lines.length ? lines.map((line, index) => h("button", {
+        type: "button",
+        key: index,
+        "aria-haspopup": "menu",
+        onContextMenu: (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setMenu({ index, x: e.clientX, y: e.clientY, anchor: e.currentTarget });
+        },
+        onClick: (e) => {
+          const box = e.currentTarget.getBoundingClientRect();
+          setMenu({ index, x: box.left, y: box.bottom, anchor: e.currentTarget });
+        }
+      }, line)) : h("div", null, restricted ? t("\u9700\u8981 root \u6743\u9650") : "-"),
+      menu && h(EnvironmentMenu, { h, R, menu, copy, lines, close: () => setMenu(null) })
+    );
+  }
+  function Detail({ h, R, api, sessionId, online, notify, tab, active, missing, width, resize }) {
+    const [result, setResult] = R.useState(null);
+    const { pid, startTime } = tab;
+    R.useEffect(() => {
+      if (!online) {
+        setResult({ code: "OFFLINE" });
+        return;
+      }
+      if (missing) {
+        setResult({ code: "PROCESS_GONE" });
+        return;
+      }
+      if (result) return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      const timer = setTimeout(() => {
+        controller.abort();
+        setResult({ code: "MONITOR_TIMEOUT" });
+      }, 15e3);
+      queueMicrotask(async () => {
+        if (signal.aborted) return;
+        try {
+          const query = "?sessionId=" + encodeURIComponent(sessionId) + "&pid=" + pid + "&startTime=" + startTime;
+          const { detail } = await api("/processes/detail" + query, { signal });
+          if (signal.aborted) return;
+          setResult(detail?.pid === pid && detail.startTime === startTime ? { data: snapshot(detail) } : { code: "PROCESS_INVALID_OUTPUT" });
+        } catch (error) {
+          if (!signal.aborted) setResult({ code: error?.code || "failed" });
+        } finally {
+          clearTimeout(timer);
+        }
+      });
+      return () => {
+        clearTimeout(timer);
+        controller.abort();
+      };
+    }, [api, sessionId, pid, startTime, online, missing, !!result]);
+    if (!active) return null;
+    const code = !online ? "DISCONNECTED" : missing ? "PROCESS_GONE" : result?.code;
+    const data = !code && result?.data;
+    async function copy(text) {
+      if (!online || !data) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        notify?.(t("\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F"), "info");
+      } catch {
+        notify?.(t("\u590D\u5236\u5931\u8D25\uFF1A\u6D4F\u89C8\u5668\u672A\u6388\u4E88\u526A\u8D34\u677F\u6743\u9650"), "error");
+      }
+    }
+    const body = data ? h(
+      "div",
+      { className: "xd-pd-cols", style: { gridTemplateColumns: `minmax(0,${width}fr) 6px minmax(0,${100 - width}fr)` } },
+      h(
+        "dl",
+        null,
+        data.truncated && h("div", { className: "xd-pd-note" }, t("\u8BE6\u60C5\u5DF2\u622A\u65AD\u3002")),
+        data.fields.map(([name, value]) => h("div", { key: name }, h("dt", null, name), h("dd", null, value)))
+      ),
+      separator(h, true, width, resize),
+      h(Environment, { h, R, data, copy })
+    ) : h("div", { role: "status", className: "xd-pd-note" }, code ? message(code) : t("\u6B63\u5728\u8BFB\u53D6\u2026"));
+    return h(
+      R.Fragment,
+      null,
+      h(
+        "div",
+        { className: "xd-pd-actions" },
+        h("button", { type: "button", disabled: !data, onClick: () => data && copy(allText(data)) }, t("\u590D\u5236\u5168\u90E8")),
+        h("button", { type: "button", disabled: !online || !result || missing, onClick: () => setResult(null) }, t("\u91CD\u65B0\u8BFB\u53D6"))
+      ),
+      h("div", { role: "tabpanel", className: "xd-pd-body", "aria-label": tab.label }, body)
+    );
+  }
+  function ProcessDetails({ h, R, api, sessionId, online, request, entries, complete, notify }) {
+    const [tabs, setTabs] = R.useState([]);
+    const [active, select] = R.useState(null);
+    const [height, setHeight] = R.useState(46);
+    const [width, setWidth] = R.useState(52);
+    const selected = R.useRef(null);
+    R.useEffect(() => {
+      if (!online || !request) return;
+      const { pid, startTime, name } = request;
+      if (!Number.isSafeInteger(pid) || pid <= 0 || typeof startTime !== "string" || !/^[0-9]+$/.test(startTime)) return;
+      const id = pid + ":" + startTime;
+      const tab = { pid, startTime, id, label: pid + "-" + (clean(name) || "-") };
+      setTabs((current) => current.some((item) => item.id === id) ? current : [...current, tab]);
+      select(id);
+    }, [request]);
+    R.useLayoutEffect(() => {
+      selected.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, [active]);
+    if (!tabs.length) return null;
+    function close(tab, i) {
+      setTabs(tabs.filter((item) => item !== tab));
+      if (active === tab.id) select((tabs[i + 1] || tabs[i - 1])?.id ?? null);
+    }
+    return h(
+      "section",
+      { className: "xd-pd", style: { flexBasis: height + "%" }, "aria-label": t("\u8FDB\u7A0B\u8BE6\u60C5") },
+      separator(h, false, height, setHeight),
+      h(
+        "div",
+        { className: "xd-pd-tabs", role: "tablist", "aria-label": t("\u8FDB\u7A0B\u8BE6\u60C5") },
+        tabs.map((tab, i) => h(
+          "div",
+          { key: tab.id, ref: tab.id === active ? selected : null },
+          h("button", { type: "button", role: "tab", "aria-selected": tab.id === active, title: tab.label, onClick: () => select(tab.id) }, tab.label),
+          h("button", { type: "button", "aria-label": t("\u5173\u95ED\u8BE6\u60C5\uFF1A{0}", tab.label), onClick: () => close(tab, i) }, "\xD7")
+        ))
+      ),
+      tabs.map((tab) => h(Detail, {
+        key: tab.id,
+        tab,
+        active: tab.id === active,
+        h,
+        R,
+        api,
+        sessionId,
+        online,
+        notify,
+        width,
+        resize: setWidth,
+        missing: complete && !entries.some((row) => row.pid === tab.pid && (row.startTime == null || row.startTime === tab.startTime))
+      }))
+    );
+  }
+
+  // src/client/process-model.js
+  function identity(row) {
+    return row?.startTime == null ? null : `${row.pid}:${row.startTime}`;
+  }
+  var DEFAULT_SORT = { key: "cpu", descending: true };
+  var PAGE_SIZE = 100;
+  function sortBy(sort, key2) {
+    return { key: key2, descending: sort.key === key2 ? !sort.descending : key2 === "rssBytes" || key2 === "cpu" };
+  }
+  function processPage(entries, { query, sort, selection, page }) {
+    const needle = query.trim().toLowerCase();
+    const rows2 = entries.filter((row) => !needle || [row.name, row.command, row.user].some((value) => value?.toLowerCase().includes(needle)));
+    const { key: key2, descending } = sort;
+    rows2.sort((a, b) => {
+      const x = a[key2], y = b[key2];
+      if (x == null || y == null) return (x == null) - (y == null) || a.pid - b.pid;
+      const cmp = typeof x === "number" ? x - y : x.localeCompare(y);
+      return (descending ? -cmp : cmp) || a.pid - b.pid;
+    });
+    const count = rows2.length, pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
+    const index = selection ? rows2.findIndex((row) => identity(row) === selection) : -1;
+    const current = index >= 0 ? Math.floor(index / PAGE_SIZE) : Math.min(page, pages - 1);
+    const start = current * PAGE_SIZE;
+    return { count, pages, current, selected: rows2[index], rows: rows2.slice(start, start + PAGE_SIZE) };
+  }
+  function createPoller(read, publish) {
+    let active = false, pending, timer;
+    async function refresh() {
+      if (!active || pending) return;
+      clearTimeout(timer);
+      const token = pending = new AbortController();
+      const began = Date.now();
+      publish({ loading: true });
+      const timeout = setTimeout(() => {
+        if (pending !== token) return;
+        pending = null;
+        token.abort();
+        publish({ loading: false, stale: true, error: "MONITOR_TIMEOUT" });
+        timer = setTimeout(refresh, 2e3);
+      }, 15e3);
+      token.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
+      try {
+        const data = await read(token.signal);
+        if (token.signal.aborted) return;
+        if (!Array.isArray(data?.entries) || !Number.isFinite(Date.parse(data.sampledAt))) throw Object.assign(new Error(), { code: "PROCESS_INVALID_OUTPUT" });
+        publish({ data, stale: false, loading: false, error: null });
+      } catch (error) {
+        if (!token.signal.aborted) publish({ stale: true, loading: false, error: error?.code || "FAILED" });
+      } finally {
+        clearTimeout(timeout);
+        if (token === pending) {
+          pending = null;
+          timer = setTimeout(refresh, Math.max(500, 2e3 - (Date.now() - began)));
+        }
+      }
+    }
+    function visible(next) {
+      if (next === active) return;
+      active = next;
+      if (active) return refresh();
+      clearTimeout(timer);
+      pending?.abort();
+      pending = null;
+    }
+    return { refresh, visible };
+  }
+
+  // src/client/processes.js
+  var sessions = /* @__PURE__ */ new WeakMap();
+  var columns = ["pid", "name", "cpu", "rssBytes", "user", "command", "exe"];
+  function message2(code) {
+    if (code === "PROCESS_UNSUPPORTED") return t("\u4EC5\u652F\u6301 Linux \u670D\u52A1\u5668\uFF0C\u8BF7\u68C0\u67E5\u8FDC\u7AEF\u57FA\u7840\u5DE5\u5177\u3002");
+    if (code === "PROCESS_DENIED") return t("\u65E0\u6743\u8BFB\u53D6\u8FDB\u7A0B\uFF0C\u8BF7\u68C0\u67E5 /proc \u6743\u9650\u3002");
+    if (code === "PROCESS_BUSY") return t("\u4E0A\u4E00\u6B21\u91C7\u6837\u5C1A\u672A\u7ED3\u675F\u3002");
+    if (code === "MONITOR_TIMEOUT") return t("\u8BFB\u53D6\u8FDB\u7A0B\u8D85\u65F6\u3002");
+    if (code === "PROCESS_INVALID_OUTPUT") return t("\u8FDB\u7A0B\u6570\u636E\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u91CD\u8BD5\u3002");
+    if (code === "NOT_CONNECTED") return t("SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00");
+    if (code === "EXEC_DISABLED") return t("\u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED");
+    return t("\u65E0\u6CD5\u8BFB\u53D6\u8FDB\u7A0B\uFF0C\u8BF7\u68C0\u67E5\u8FDE\u63A5\u548C\u6267\u884C\u6743\u9650\u3002");
+  }
+  function memory(bytes2) {
+    if (bytes2 < 1024 ** 2) return `${bytes2 / 1024} KiB`;
+    return bytes2 >= 1024 ** 3 ? `${(bytes2 / 1024 ** 3).toFixed(1)} GiB` : `${(bytes2 / 1024 ** 2).toFixed(1)} MiB`;
+  }
+  function cell(row, key2) {
+    if (row[key2] == null) return "\u2014";
+    if (key2 === "rssBytes") return memory(row[key2]);
+    if (key2 === "cpu") return row.cpu.toFixed(1) + "%";
+    return row[key2];
+  }
+  function watch(root, poll, onPause) {
+    let exposed = !globalThis.IntersectionObserver;
+    const sync = () => {
+      const visible = exposed && !document.hidden;
+      if (!visible) onPause();
+      poll.visible(visible);
+    };
+    const observer = globalThis.IntersectionObserver && new IntersectionObserver((entries) => {
+      exposed = entries.at(-1).isIntersecting;
+      sync();
+    });
+    observer?.observe(root);
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      observer?.disconnect();
+      poll.visible(false);
+    };
+  }
+  function ProcessMenu({ h, R, menu, open, close, notify }) {
+    const ref3 = R.useRef(null);
+    R.useLayoutEffect(() => {
+      const panel = ref3.current;
+      panel.showPopover?.();
+      panel.style.left = Math.max(0, Math.min(menu.x, window.innerWidth - panel.offsetWidth)) + "px";
+      panel.style.top = Math.max(0, Math.min(menu.y, window.innerHeight - panel.offsetHeight)) + "px";
+      panel.querySelector("button:not(:disabled)")?.focus();
+      function dismiss(e) {
+        if (!panel.contains(e.target)) close();
+      }
+      document.addEventListener("pointerdown", dismiss, true);
+      return () => document.removeEventListener("pointerdown", dismiss, true);
+    }, [menu]);
+    const row = menu.row;
+    async function copy(text) {
+      close();
+      try {
+        await navigator.clipboard.writeText(text);
+        notify?.(t("\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F"), "info");
+      } catch {
+        notify?.(t("\u590D\u5236\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u526A\u8D34\u677F\u6743\u9650\u3002"), "error");
+      }
+    }
+    const item = (label4, onClick, disabled) => h("button", { type: "button", role: "menuitem", className: "sd-btn ghost", onClick, disabled }, label4);
+    return h(
+      "div",
+      {
+        ref: ref3,
+        className: "xd-proc-menu",
+        role: "menu",
+        popover: "manual",
+        onKeyDown: (e) => {
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            close();
+            menu.trigger.focus();
+          }
+        },
+        onBlur: (e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) close();
+        }
+      },
+      item(t("\u6253\u5F00\u8BE6\u60C5"), () => open(row), !identity(row)),
+      item(t("\u590D\u5236 PID"), () => copy(String(row.pid))),
+      item(t("\u590D\u5236\u547D\u4EE4\u884C"), () => copy(row.command), !row.command)
+    );
+  }
+  function ProcessesTool({ h, R, api, sessionId, activeSession, onReconnect, notify }) {
+    const online = activeSession.status === "connected" && activeSession.execEnabled === true;
+    const root = R.useRef(null), poll = R.useRef(null), chosen = R.useRef(null);
+    const owner = activeSession.screenCache || activeSession;
+    const cached = sessions.get(owner);
+    const [state, update] = R.useState(() => ({ data: cached?.id === sessionId ? cached.data : null, stale: true }));
+    const [filters, change] = R.useState({ query: "", sort: DEFAULT_SORT, page: 0, selection: null });
+    const [request, inspectRow] = R.useState(null), [menu, context] = R.useState(null);
+    const { data, stale, loading, error } = state;
+    const entries = data?.entries || [];
+    const { query, sort, selection } = filters;
+    const { current, count, pages, rows: rows2, selected } = R.useMemo(() => processPage(entries, filters), [data, filters]);
+    const live = online && !stale;
+    R.useEffect(() => {
+      if (!online) return;
+      const sampler = createPoller(
+        (signal) => api("/processes?sessionId=" + encodeURIComponent(sessionId), { signal }),
+        (patch) => {
+          if (patch.data) {
+            sessions.set(owner, { id: sessionId, data: patch.data });
+            context((prev) => prev && patch.data.entries.some((row) => identity(row) && identity(row) === identity(prev.row)) ? prev : null);
+            change((prev) => prev.selection && !patch.data.entries.some((row) => identity(row) === prev.selection) ? { ...prev, selection: null } : prev);
+          }
+          if (patch.stale) context(null);
+          update((prev) => ({ ...prev, ...patch }));
+        }
+      );
+      poll.current = sampler;
+      return watch(root.current, sampler, () => {
+        context(null);
+        update((prev) => ({ ...prev, loading: false, stale: true }));
+      });
+    }, [online, api, sessionId, owner]);
+    const position = selected ? rows2.indexOf(selected) : -1;
+    R.useLayoutEffect(() => {
+      if (live) chosen.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, [position, current, selection, live]);
+    const select = (row) => change((prev) => ({ ...prev, selection: identity(row) }));
+    function open(row) {
+      context(null);
+      if (!identity(row) || !live) return;
+      select(row);
+      inspectRow({ pid: row.pid, startTime: row.startTime, name: row.name });
+    }
+    const button = (text, onClick, disabled, title) => h("button", { type: "button", className: "sd-btn ghost", onClick, disabled, title }, text);
+    const labels2 = ["PID", t("\u540D\u79F0"), "CPU%", t("\u5185\u5B58 RSS"), t("\u7528\u6237"), t("\u547D\u4EE4\u884C"), t("\u53EF\u6267\u884C\u8DEF\u5F84")];
+    const reset = () => change((prev) => ({ ...prev, sort: DEFAULT_SORT, page: 0 }));
+    const turn = (page) => change((prev) => ({ ...prev, page, selection: null }));
+    const sources = { ps: t("ps \u751F\u547D\u5468\u671F\u5747\u503C"), delta: t("\u76F8\u90BB\u91C7\u6837\u5DEE\u503C\uFF0C\u5355\u6838\u4E3A 100%"), fallback: t("BusyBox \u65E0\u5747\u503C\uFF0C\u9996\u6B21\u6309 0 \u663E\u793A") };
+    const hint = t("\u5355\u6838\u4E3A 100%\uFF0C\u591A\u7EBF\u7A0B\u53EF\u8D85\u8FC7 100%\u3002\u9996\u6B21\u53D6 ps \u751F\u547D\u5468\u671F\u5747\u503C\uFF0CBusyBox \u7F3A\u5747\u503C\u65F6\u663E\u793A 0\u3002");
+    const missing = t("\u6743\u9650\u6216\u5DE5\u5177\u53D7\u9650\uFF0C\u65E0\u6CD5\u8BFB\u53D6\u7684\u5B57\u6BB5\u663E\u793A \u2014\u3002");
+    const banner = !online ? t("SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00") : error ? message2(error) : "";
+    return h(
+      "div",
+      { ref: root, className: "xd-tool xd-processes", "data-stale": !live },
+      banner && h(
+        "div",
+        { className: "sd-banner error", role: "status" },
+        banner,
+        !online && onReconnect && button(t("\u91CD\u65B0\u8FDE\u63A5"), () => onReconnect(activeSession))
+      ),
+      h(
+        "div",
+        { className: "xd-proc-bar" },
+        h("input", {
+          type: "search",
+          className: "sd-input",
+          value: query,
+          "aria-label": t("\u7B5B\u9009\u8FDB\u7A0B"),
+          placeholder: t("\u540D\u79F0\u3001\u7528\u6237\u6216\u547D\u4EE4\u884C"),
+          onChange: (e) => change({ ...filters, query: e.target.value, page: 0 })
+        }),
+        button(t("\u9ED8\u8BA4\u6392\u5E8F"), reset, sort.key === "cpu" && sort.descending, t("\u6309 CPU \u964D\u5E8F\u6392\u5217")),
+        button(t("\u5237\u65B0"), () => poll.current?.refresh(), !online || loading, t("\u5237\u65B0\u8FDB\u7A0B\u5FEB\u7167"))
+      ),
+      h(
+        "div",
+        { className: "xd-proc-info" },
+        h("span", null, t("{0} \u4E2A\u8FDC\u7AEF\u8FDB\u7A0B", count), query && ` / ${entries.length}`),
+        data && h("time", { dateTime: data.sampledAt }, new Date(data.sampledAt).toLocaleTimeString(getLanguage())),
+        h("span", { className: live ? "" : "xd-proc-warn" }, !live && data ? t("\u65E7\u5FEB\u7167") : loading ? t("\u91C7\u6837\u4E2D\u2026") : live ? t("\u6BCF 2 \u79D2") : null),
+        h("span", { tabIndex: 0, title: hint, "aria-label": hint }, t("CPU \u53E3\u5F84"), " \u24D8"),
+        data?.limited && h("span", { tabIndex: 0, title: missing, "aria-label": missing }, t("\u90E8\u5206\u5B57\u6BB5\u53D7\u9650")),
+        data?.truncated && h("span", { className: "xd-proc-warn" }, t("\u7ED3\u679C\u5DF2\u622A\u65AD"))
+      ),
+      h(
+        "div",
+        { className: "xd-proc-scroll" },
+        h(
+          "table",
+          { "aria-label": t("\u8FDC\u7AEF\u8FDB\u7A0B\u5FEB\u7167") },
+          h("thead", null, h("tr", null, columns.map((key2, i) => h(
+            "th",
+            {
+              key: key2,
+              scope: "col",
+              "aria-sort": sort.key !== key2 ? "none" : sort.descending ? "descending" : "ascending"
+            },
+            h(
+              "button",
+              { type: "button", title: key2 === "cpu" ? hint : labels2[i], onClick: () => change({ ...filters, sort: sortBy(sort, key2), page: 0 }) },
+              labels2[i],
+              sort.key === key2 ? sort.descending ? " \u2193" : " \u2191" : ""
+            )
+          )))),
+          h("tbody", null, rows2.length ? rows2.map((row) => h("tr", {
+            key: identity(row) || row.pid,
+            tabIndex: live ? 0 : -1,
+            "aria-selected": selected === row,
+            ref: selected === row ? chosen : null,
+            "aria-label": [row.pid, row.name, row.user].filter(Boolean).join(" \xB7 "),
+            title: identity(row) ? t("\u53CC\u51FB\u6216\u6309 Enter \u6253\u5F00\u8BE6\u60C5") : t("\u7F3A\u5C11\u542F\u52A8\u65F6\u95F4\uFF0C\u65E0\u6CD5\u6838\u5BF9\u8FDB\u7A0B\u8EAB\u4EFD\u3002"),
+            onClick: () => live && select(row),
+            onDoubleClick: () => open(row),
+            onKeyDown: (e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                open(row);
+              }
+            },
+            onContextMenu: (e) => {
+              e.preventDefault();
+              if (!live) return;
+              select(row);
+              context({ row, x: e.clientX, y: e.clientY, trigger: e.currentTarget });
+            }
+          }, columns.map((key2) => {
+            const value = cell(row, key2);
+            return h("td", { key: key2, title: row[key2] == null ? missing : key2 === "cpu" ? sources[row.cpuSource] : String(value) }, value);
+          }))) : h("tr", null, h("td", { colSpan: columns.length }, query ? t("\u6CA1\u6709\u5339\u914D\u7684\u8FDB\u7A0B") : loading ? t("\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u8FDB\u7A0B\u2026") : "\u2014")))
+        )
+      ),
+      pages > 1 && h(
+        "div",
+        { className: "xd-proc-pages" },
+        button("\u2039", () => turn(current - 1), !current, t("\u4E0A\u4E00\u9875")),
+        `${current + 1} / ${pages}`,
+        button("\u203A", () => turn(current + 1), current + 1 === pages, t("\u4E0B\u4E00\u9875"))
+      ),
+      live && menu && h(ProcessMenu, { h, R, menu, open, notify, close: () => context(null) }),
+      h(ProcessDetails, { h, R, api, sessionId, online, request, entries, complete: live && !data?.truncated, notify })
+    );
   }
 
   // src/client/file-view-model.js
@@ -6760,10 +7423,10 @@
   var LISTING_TTL = 5e3;
   var MAX_AGE = 6e4;
   function directorySession(api, sessionId) {
-    let sessions = transports.get(api);
-    if (!sessions) transports.set(api, sessions = /* @__PURE__ */ new Map());
-    if (!sessions.has(sessionId)) sessions.set(sessionId, new DirectorySession(api, sessionId, () => sessions.delete(sessionId)));
-    return sessions.get(sessionId);
+    let sessions2 = transports.get(api);
+    if (!sessions2) transports.set(api, sessions2 = /* @__PURE__ */ new Map());
+    if (!sessions2.has(sessionId)) sessions2.set(sessionId, new DirectorySession(api, sessionId, () => sessions2.delete(sessionId)));
+    return sessions2.get(sessionId);
   }
   var DirectorySession = class {
     constructor(api, sessionId, release) {
@@ -6976,14 +7639,14 @@
     return { visible: [root, ...all.slice(first)], overflow: all.slice(1, first) };
   }
   function fileBrowserErrorMessage(error) {
-    const code = error && error.code, message2 = error && error.message || String(error || t("\u672A\u77E5\u9519\u8BEF"));
-    if (code === "NOT_CONNECTED") return { title: t("SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00"), detail: t("\u65E0\u6CD5\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55\uFF1B\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u8BD5\u3002"), message: message2 };
-    if (code === "SFTP_PERMISSION_DENIED") return { title: t("\u65E0\u6743\u9650\u8BFB\u53D6\u6B64\u8FDC\u7AEF\u76EE\u5F55"), detail: t("\u8BF7\u4F7F\u7528\u5730\u5740\u680F\u6216\u201C\u4E0A\u4E00\u7EA7\u201D\u524D\u5F80\u5176\u4ED6\u76EE\u5F55\u3002"), message: message2 };
-    if (code === "SFTP_NOT_FOUND") return { title: t("\u8FDC\u7AEF\u76EE\u5F55\u4E0D\u5B58\u5728"), detail: t("\u8BF7\u68C0\u67E5\u8DEF\u5F84\u540E\u91CD\u8BD5\u3002"), message: message2 };
-    if (code === "SFTP_NOT_DIRECTORY") return { title: t("\u6B64\u8DEF\u5F84\u4E0D\u662F\u53EF\u8BFB\u53D6\u7684\u76EE\u5F55"), detail: t("\u8BF7\u68C0\u67E5\u8DEF\u5F84\u540E\u91CD\u8BD5\u3002"), message: message2 };
-    if (code === "INVALID_PATH") return { title: t("\u8FDC\u7AEF\u8DEF\u5F84\u65E0\u6548"), detail: t("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u7EDD\u5BF9\u8DEF\u5F84\u6216\u4EE5\u5F53\u524D\u76EE\u5F55\u4E3A\u57FA\u51C6\u7684\u76F8\u5BF9\u8DEF\u5F84\u3002"), message: message2 };
-    if (code === "SFTP_UNAVAILABLE") return { title: t("\u8FDC\u7AEF SFTP \u4E0D\u53EF\u7528"), detail: t("\u8BE5 SSH \u4F1A\u8BDD\u65E0\u6CD5\u63D0\u4F9B SFTP \u6587\u4EF6\u670D\u52A1\uFF1B\u7EC8\u7AEF\u4ECD\u53EF\u4F7F\u7528\u3002"), message: message2 };
-    return { title: t("\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25"), detail: "", message: message2 };
+    const code = error && error.code, message4 = error && error.message || String(error || t("\u672A\u77E5\u9519\u8BEF"));
+    if (code === "NOT_CONNECTED") return { title: t("SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00"), detail: t("\u65E0\u6CD5\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55\uFF1B\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u8BD5\u3002"), message: message4 };
+    if (code === "SFTP_PERMISSION_DENIED") return { title: t("\u65E0\u6743\u9650\u8BFB\u53D6\u6B64\u8FDC\u7AEF\u76EE\u5F55"), detail: t("\u8BF7\u4F7F\u7528\u5730\u5740\u680F\u6216\u201C\u4E0A\u4E00\u7EA7\u201D\u524D\u5F80\u5176\u4ED6\u76EE\u5F55\u3002"), message: message4 };
+    if (code === "SFTP_NOT_FOUND") return { title: t("\u8FDC\u7AEF\u76EE\u5F55\u4E0D\u5B58\u5728"), detail: t("\u8BF7\u68C0\u67E5\u8DEF\u5F84\u540E\u91CD\u8BD5\u3002"), message: message4 };
+    if (code === "SFTP_NOT_DIRECTORY") return { title: t("\u6B64\u8DEF\u5F84\u4E0D\u662F\u53EF\u8BFB\u53D6\u7684\u76EE\u5F55"), detail: t("\u8BF7\u68C0\u67E5\u8DEF\u5F84\u540E\u91CD\u8BD5\u3002"), message: message4 };
+    if (code === "INVALID_PATH") return { title: t("\u8FDC\u7AEF\u8DEF\u5F84\u65E0\u6548"), detail: t("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u7EDD\u5BF9\u8DEF\u5F84\u6216\u4EE5\u5F53\u524D\u76EE\u5F55\u4E3A\u57FA\u51C6\u7684\u76F8\u5BF9\u8DEF\u5F84\u3002"), message: message4 };
+    if (code === "SFTP_UNAVAILABLE") return { title: t("\u8FDC\u7AEF SFTP \u4E0D\u53EF\u7528"), detail: t("\u8BE5 SSH \u4F1A\u8BDD\u65E0\u6CD5\u63D0\u4F9B SFTP \u6587\u4EF6\u670D\u52A1\uFF1B\u7EC8\u7AEF\u4ECD\u53EF\u4F7F\u7528\u3002"), message: message4 };
+    return { title: t("\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25"), detail: "", message: message4 };
   }
   function remoteEntryNameError(name) {
     if (typeof name !== "string" || !name.trim()) return t("\u540D\u79F0\u4E0D\u80FD\u4E3A\u7A7A\u3002");
@@ -7047,13 +7710,13 @@
     const upload = session.lastUpload;
     return upload?.verified === true && upload.mode !== "recovery" ? JSON.stringify([upload.at, upload.sha256]) : null;
   }
-  function editorVisitBaseline(sessions) {
-    return new Map(sessions.map((session) => [session.id, uploadKey(session)]));
+  function editorVisitBaseline(sessions2) {
+    return new Map(sessions2.map((session) => [session.id, uploadKey(session)]));
   }
-  function editorTimeHighlights(sessions, initial, path) {
+  function editorTimeHighlights(sessions2, initial, path) {
     const result = /* @__PURE__ */ new Map();
     if (!initial) return result;
-    for (const session of sessions) {
+    for (const session of sessions2) {
       const target = session.resolvedLinkTarget || session.remotePath;
       const key2 = uploadKey(session);
       if (editorSyncState(session) !== "uploaded" || showEditorInFiles(session) || !target || remoteParent(target) !== path || !key2 || key2 === initial.get(session.id)) continue;
@@ -7437,7 +8100,7 @@
       if (!history[index] || state.status === "loading") return Promise.resolve(false);
       return navigate(history[index], { historyIndex: index });
     }
-    const visibleEntriesOf = (snapshot3) => sortRemoteEntries(filterRemoteEntries(snapshot3.data?.entries, snapshot3.filter, snapshot3.showHidden), snapshot3.sort, snapshot3.locale);
+    const visibleEntriesOf = (snapshot4) => sortRemoteEntries(filterRemoteEntries(snapshot4.data?.entries, snapshot4.filter, snapshot4.showHidden), snapshot4.sort, snapshot4.locale);
     const cancelFilterTimer = () => {
       if (filterTimer !== null) {
         timerApi.clearTimeout(filterTimer);
@@ -7851,12 +8514,12 @@
       return target !== state.path && session.prefetch(pane, target);
     }
     const { editorReceipts } = session;
-    async function afterEditorSync(sessions) {
+    async function afterEditorSync(sessions2) {
       if (!active || state.status !== "ready") return;
-      const ids = new Set(sessions.map((session2) => session2?.id));
+      const ids = new Set(sessions2.map((session2) => session2?.id));
       for (const id of editorReceipts.keys()) if (!ids.has(id)) editorReceipts.delete(id);
       const parents = /* @__PURE__ */ new Set();
-      for (const item of sessions) {
+      for (const item of sessions2) {
         const path = item?.resolvedLinkTarget || item?.remotePath;
         if (!path || !item.id) continue;
         const upload = item.lastUpload?.verified === true ? item.lastUpload : null;
@@ -8274,20 +8937,20 @@
     };
     return { ...rows2, onScroll, reveal, hasPosition: positions.get(owner)?.has(path) ?? false };
   }
-  function currentListing(snapshot3, now) {
-    return Boolean(snapshot3?.status === "ready" && !snapshot3.disconnected && snapshot3.data && now?.status === "ready" && !now.disconnected && snapshot3.path === now.path && snapshot3.visit === now.visit && snapshot3.data === now.data);
+  function currentListing(snapshot4, now) {
+    return Boolean(snapshot4?.status === "ready" && !snapshot4.disconnected && snapshot4.data && now?.status === "ready" && !now.disconnected && snapshot4.path === now.path && snapshot4.visit === now.visit && snapshot4.data === now.data);
   }
-  function canAct(snapshot3, now = snapshot3) {
-    return currentListing(snapshot3, now) && !snapshot3.refreshing && !snapshot3.partial && !now.refreshing && !now.partial;
+  function canAct(snapshot4, now = snapshot4) {
+    return currentListing(snapshot4, now) && !snapshot4.refreshing && !snapshot4.partial && !now.refreshing && !now.partial;
   }
-  function useDirectoryDisplay(R, snapshot3) {
+  function useDirectoryDisplay(R, snapshot4) {
     const last = R.useRef(null);
-    const loading = snapshot3.status === "loading" || snapshot3.status === "idle";
-    const pending = Boolean(loading || snapshot3.refreshing || snapshot3.partial);
+    const loading = snapshot4.status === "loading" || snapshot4.status === "idle";
+    const pending = Boolean(loading || snapshot4.refreshing || snapshot4.partial);
     const [delayed, setDelayed] = R.useState(false);
     R.useLayoutEffect(() => {
-      if (!loading || delayed) last.current = snapshot3.status === "ready" ? snapshot3 : null;
-    }, [loading, snapshot3, delayed]);
+      if (!loading || delayed) last.current = snapshot4.status === "ready" ? snapshot4 : null;
+    }, [loading, snapshot4, delayed]);
     R.useEffect(() => {
       if (!pending) {
         setDelayed(false);
@@ -8296,7 +8959,7 @@
       const timer = setTimeout(() => setDelayed(true), 150);
       return () => clearTimeout(timer);
     }, [pending]);
-    const listing = loading && !delayed ? last.current : snapshot3.status === "ready" ? snapshot3 : null;
+    const listing = loading && !delayed ? last.current : snapshot4.status === "ready" ? snapshot4 : null;
     return { listing, loading, pending, showProgress: pending && delayed };
   }
   function directoryIntent(controller, enabled = true) {
@@ -8403,7 +9066,7 @@
       return null;
     }
   }
-  function Places({ h, R, controller, snapshot: snapshot3, activeSession, followCwd = true, onFollowChange, paneCwd, notify, locating }) {
+  function Places({ h, R, controller, snapshot: snapshot4, activeSession, followCwd = true, onFollowChange, paneCwd, notify, locating }) {
     const key2 = favoriteKey(activeSession);
     const [open, setOpen] = R.useState(false);
     const [favorites, setFavorites] = R.useState([]);
@@ -8453,7 +9116,7 @@
         title: path,
         className: "xd-place-path",
         onClick: () => go(path),
-        "aria-current": path === snapshot3.path ? "location" : void 0
+        "aria-current": path === snapshot4.path ? "location" : void 0
       }, h("bdi", { dir: "ltr" }, path)),
       removable ? h("button", {
         type: "button",
@@ -8463,8 +9126,8 @@
         onClick: () => save(path, false)
       }, "\xD7") : null
     ));
-    const recent = snapshot3.recentPaths || [];
-    const saved = favorites?.includes(snapshot3.path);
+    const recent = snapshot4.recentPaths || [];
+    const saved = favorites?.includes(snapshot4.path);
     const title = t("\u6700\u8FD1\u76EE\u5F55\u4E0E\u6536\u85CF");
     return h(
       R.Fragment,
@@ -8525,8 +9188,8 @@
             {
               type: "button",
               className: "xd-place-save",
-              disabled: !canAct(snapshot3, controller.getSnapshot()),
-              onClick: () => save(snapshot3.path, !saved)
+              disabled: !canAct(snapshot4, controller.getSnapshot()),
+              onClick: () => save(snapshot4.path, !saved)
             },
             saved ? t("\u53D6\u6D88\u6536\u85CF\u5F53\u524D\u76EE\u5F55") : t("\u6536\u85CF\u5F53\u524D\u76EE\u5F55")
           ), list(favorites, true))
@@ -8831,7 +9494,7 @@
   var routes = { move: "/files/move", chmod: "/files/chmod", rename: "/files/rename-many" };
   var defaults4 = { prefix: "", suffix: "", find: "", replace: "", numbered: false };
   var octal = (mode) => (mode & 4095).toString(8).padStart(4, "0");
-  var message = (error) => hostMessage(error.rawMessage || error.message || String(error));
+  var message3 = (error) => hostMessage(error.rawMessage || error.message || String(error));
   function matchesRequest(data, kind, request) {
     if (!data?.ok) return false;
     if (kind === "chmod") return Number.isInteger(data.mode) && data.mode >= 0 && ["file", "directory"].includes(data.type);
@@ -9179,9 +9842,9 @@
           move && plan && items.some((item) => item.status === "blocked") && h("p", { className: "xd-dialog-danger" }, t("\u65E0\u6CD5\u64CD\u4F5C\u7684\u9879\u76EE\u4F1A\u7559\u5728\u539F\u5904\uFF0C\u5176\u4F59\u9879\u76EE\u53EF\u7EE7\u7EED\u79FB\u52A8\u3002")),
           rename && plan && !canWrite && h("p", { className: "xd-dialog-danger" }, t("\u8BF7\u4FEE\u6B63\u6807\u51FA\u7684\u540D\u79F0\uFF0C\u518D\u91CD\u65B0\u68C0\u67E5\u3002\u4E0D\u4F1A\u8986\u76D6\u5DF2\u6709\u9879\u76EE\u3002")),
           result && h("p", { role: "status", className: "xd-op-result" }, chmod ? t("\u5DF2\u4FDD\u5B58\u6743\u9650\uFF1A{0}", octal(result.mode)) : result.items.every((item) => ["renamed", "moved"].includes(item.status)) ? t("\u64CD\u4F5C\u5B8C\u6210\uFF0C\u5171 {0} \u9879\u3002", result.items.length) : t("\u90E8\u5206\u9879\u76EE\u672A\u5B8C\u6210\u6216\u5DF2\u8DF3\u8FC7\u3002\u8BF7\u6838\u5BF9\u9010\u9879\u660E\u7EC6\uFF0C\u5DF2\u5B8C\u6210\u7684\u64CD\u4F5C\u4E0D\u4F1A\u56DE\u6EDA\u3002")),
-          errors.write && h("p", { role: "alert", className: "xd-dialog-error" }, t("\u672A\u80FD\u786E\u8BA4\u64CD\u4F5C\u7ED3\u679C\uFF1A{0}\u3002\u8BF7\u6838\u5BF9\u8FDC\u7AEF\u72B6\u6001\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002", message(errors.write))),
-          errors.refresh && h("p", { role: "alert", className: "xd-dialog-error" }, t("\u76EE\u5F55\u5237\u65B0\u5931\u8D25\uFF1A{0}", message(errors.refresh))),
-          errors.read && h("p", { role: "alert", className: "xd-dialog-error" }, message(errors.read)),
+          errors.write && h("p", { role: "alert", className: "xd-dialog-error" }, t("\u672A\u80FD\u786E\u8BA4\u64CD\u4F5C\u7ED3\u679C\uFF1A{0}\u3002\u8BF7\u6838\u5BF9\u8FDC\u7AEF\u72B6\u6001\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002", message3(errors.write))),
+          errors.refresh && h("p", { role: "alert", className: "xd-dialog-error" }, t("\u76EE\u5F55\u5237\u65B0\u5931\u8D25\uFF1A{0}", message3(errors.refresh))),
+          errors.read && h("p", { role: "alert", className: "xd-dialog-error" }, message3(errors.read)),
           busy ? h("p", { role: "status" }, reading ? t("\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u72B6\u6001\u2026") : t("\u6B63\u5728\u6267\u884C\uFF0C\u8BF7\u7B49\u5F85\u76EE\u5F55\u5237\u65B0\u2026")) : check.control
         ),
         h("footer", { className: "sd-dialog-foot xd-dialog-actions" }, ...actions2)
@@ -9563,16 +10226,16 @@
       h("path", { d: FILE_GLYPHS[name] })
     );
   }
-  function AddressBar({ h, R, controller, snapshot: snapshot3, breadcrumb, moveTarget }) {
+  function AddressBar({ h, R, controller, snapshot: snapshot4, breadcrumb, moveTarget }) {
     const [editing, setEditing] = R.useState(false);
-    const [editValue, setEditValue] = R.useState(snapshot3.path || "/");
+    const [editValue, setEditValue] = R.useState(snapshot4.path || "/");
     const [menuOpen, setMenuOpen] = R.useState(false);
     const [width, setWidth] = R.useState(800);
     const barRef = R.useRef(null);
     const editRef = R.useRef(null);
     R.useEffect(() => {
-      if (!editing) setEditValue(snapshot3.path || "/");
-    }, [snapshot3.path, editing]);
+      if (!editing) setEditValue(snapshot4.path || "/");
+    }, [snapshot4.path, editing]);
     R.useEffect(() => {
       if (!breadcrumb) {
         setMenuOpen(false);
@@ -9615,7 +10278,7 @@
     }, [menuOpen]);
     function beginEdit() {
       setMenuOpen(false);
-      setEditValue(snapshot3.path || snapshot3.inputPath || "/");
+      setEditValue(snapshot4.path || snapshot4.inputPath || "/");
       setEditing(true);
       setTimeout(() => {
         editRef.current?.focus();
@@ -9636,12 +10299,12 @@
         if (event.key === "Escape") {
           event.preventDefault();
           setEditing(false);
-          setEditValue(snapshot3.path || "/");
+          setEditValue(snapshot4.path || "/");
         }
       }, onBlur: (event) => {
         if (!event.currentTarget.parentElement.contains(event.relatedTarget)) {
           setEditing(false);
-          setEditValue(snapshot3.path || "/");
+          setEditValue(snapshot4.path || "/");
         }
       } }),
       h("button", { type: "submit", className: "sd-btn ghost xd-icon-action", "aria-label": t("\u8F6C\u5230"), title: t("\u8F6C\u5230") }, fileGlyph(h, "forward"))
@@ -9650,12 +10313,12 @@
       "form",
       { className: "xd-pathform", onSubmit: (event) => {
         event.preventDefault();
-        submit(snapshot3.inputPath);
+        submit(snapshot4.inputPath);
       } },
-      h("input", { className: "sd-input xd-path-input", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u8DEF\u5F84"), value: snapshot3.inputPath, placeholder: t("\u8FDC\u7AEF\u76EE\u5F55\uFF0C\u4F8B\u5982 /home/user\uFF1B\u53EF\u8F93\u5165\u76F8\u5BF9\u8DEF\u5F84 ../x"), spellCheck: false, onChange: (event) => controller.setInput(event.target.value) }),
-      h("button", { type: "submit", className: "sd-btn ghost xd-icon-action", "aria-label": t("\u8F6C\u5230"), title: t("\u8F6C\u5230"), disabled: snapshot3.status === "loading" }, fileGlyph(h, "forward"))
+      h("input", { className: "sd-input xd-path-input", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u8DEF\u5F84"), value: snapshot4.inputPath, placeholder: t("\u8FDC\u7AEF\u76EE\u5F55\uFF0C\u4F8B\u5982 /home/user\uFF1B\u53EF\u8F93\u5165\u76F8\u5BF9\u8DEF\u5F84 ../x"), spellCheck: false, onChange: (event) => controller.setInput(event.target.value) }),
+      h("button", { type: "submit", className: "sd-btn ghost xd-icon-action", "aria-label": t("\u8F6C\u5230"), title: t("\u8F6C\u5230"), disabled: snapshot4.status === "loading" }, fileGlyph(h, "forward"))
     );
-    const segments = breadcrumbSegments(snapshot3.path || snapshot3.inputPath || "/");
+    const segments = breadcrumbSegments(snapshot4.path || snapshot4.inputPath || "/");
     const compact = compactBreadcrumbs(segments, Math.max(0, width - 42));
     const go = (path) => {
       setMenuOpen(false);
@@ -9677,10 +10340,10 @@
           index > 0 ? h("span", { className: "sd-crumb-sep", "aria-hidden": true }, fileGlyph(h, "forward")) : null,
           segment ? h("button", {
             type: "button",
-            className: "sd-crumb" + (segment.path === snapshot3.path ? " current" : ""),
+            className: "sd-crumb" + (segment.path === snapshot4.path ? " current" : ""),
             title: segment.path,
             ...moveTarget(segment.path),
-            "aria-current": segment.path === snapshot3.path ? "page" : void 0,
+            "aria-current": segment.path === snapshot4.path ? "page" : void 0,
             onClick: () => go(segment.path)
           }, segment.label) : h("button", {
             type: "button",
@@ -9700,19 +10363,19 @@
       h("button", { type: "button", className: "sd-address-edit", "aria-label": t("\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84"), title: t("\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84"), onClick: beginEdit }, fileGlyph(h, "edit"))
     );
   }
-  function DirectoryTree({ h, R, controller, snapshot: snapshot3, showProgress, intent, onTreeContextMenu, startPathDrag, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop }) {
+  function DirectoryTree({ h, R, controller, snapshot: snapshot4, showProgress, intent, onTreeContextMenu, startPathDrag, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop }) {
     const ref3 = R.useRef(null);
-    const rows2 = useRowWindow(R, ref3, snapshot3.treeItems.length, TREE_HEIGHT);
-    const current = R.useMemo(() => snapshot3.treeItems.findIndex((item) => item.current), [snapshot3.treeItems]);
+    const rows2 = useRowWindow(R, ref3, snapshot4.treeItems.length, TREE_HEIGHT);
+    const current = R.useMemo(() => snapshot4.treeItems.findIndex((item) => item.current), [snapshot4.treeItems]);
     R.useLayoutEffect(() => {
       if (rows2.virtual) rows2.reveal(current);
-    }, [current, snapshot3.path]);
+    }, [current, snapshot4.path]);
     return h(
       "aside",
       { className: "xd-dir-pane", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u6811") },
       h("div", { className: "xd-dir-head" }, h("strong", null, t("\u76EE\u5F55")), h("span", { className: "xd-dim" }, " / ")),
       h("ul", { ref: ref3, onScroll: rows2.onScroll, className: "xd-tree", role: "tree", "aria-label": t("\u8FDC\u7AEF\u76EE\u5F55\u6811") }, rows2.render((index) => {
-        const item = snapshot3.treeItems[index];
+        const item = snapshot4.treeItems[index];
         return h(
           "li",
           {
@@ -9741,7 +10404,7 @@
           h("button", { type: "button", className: "xd-tree-name", title: item.path, "aria-current": item.current ? "location" : void 0, onClick: () => controller.navigate(item.path) }, item.label)
         );
       }, (start, height) => h("li", { key: "gap:" + start, "aria-hidden": true, role: "presentation", style: { height } }))),
-      snapshot3.status === "ready" || !showProgress && !snapshot3.error ? null : h("div", { className: "xd-tree-status xd-dim", role: "status" }, snapshot3.status === "loading" ? t("\u6B63\u5728\u540C\u6B65\u76EE\u5F55\u6811\u2026") : t("\u76EE\u5F55\u6811\u4EC5\u663E\u793A\u5DF2\u9A8C\u8BC1\u7684\u76EE\u5F55\u3002"))
+      snapshot4.status === "ready" || !showProgress && !snapshot4.error ? null : h("div", { className: "xd-tree-status xd-dim", role: "status" }, snapshot4.status === "loading" ? t("\u6B63\u5728\u540C\u6B65\u76EE\u5F55\u6811\u2026") : t("\u76EE\u5F55\u6811\u4EC5\u663E\u793A\u5DF2\u9A8C\u8BC1\u7684\u76EE\u5F55\u3002"))
     );
   }
   function formatFileMtime(value) {
@@ -10355,7 +11018,7 @@
       }
     };
     const [received, setSessions] = R.useState(null);
-    const sessions = received?.list || [];
+    const sessions2 = received?.list || [];
     const initial = received?.visit === fileVisit ? received?.initial : null;
     const [busy, setBusy] = R.useState("");
     const [confirm, setConfirm] = R.useState(null);
@@ -10500,12 +11163,12 @@
       return externalEditorSessionActions(session).map((item) => h("button", { key: item.action, type: "button", className: "sd-btn " + (item.className || "ghost") + " xd-editor-action", "data-editor-action": item.action, disabled: Boolean(busy || item.disabled), title: item.title || item.label, onClick: (event) => request(session, item.action, event.currentTarget) }, item.label));
     }
     const byPath = /* @__PURE__ */ new Map();
-    for (const item of sessions) {
+    for (const item of sessions2) {
       if (!item?.remotePath) continue;
       if (item.state !== "ended" || item.managed && item.cleanup?.preserved && !byPath.has(item.remotePath)) byPath.set(item.remotePath, item);
     }
     const panelView = (history = false, sessionName = "") => {
-      const cards = history ? sessions : sessions.filter(showEditorInFiles);
+      const cards = history ? sessions2 : sessions2.filter(showEditorInFiles);
       if (!cards.length) return null;
       const conflicts = cards.filter((session) => editorSyncState(session) === "conflict");
       const formats = conflicts.filter((session) => session.conflict?.code === "EDITOR_FORMAT_CHANGED").length;
@@ -10542,7 +11205,7 @@
         ))
       );
     };
-    return { sessions, initial, byPath, busy, confirm, open, run, request, merge, buttons, panelView, cancelConfirm, acceptConfirm };
+    return { sessions: sessions2, initial, byPath, busy, confirm, open, run, request, merge, buttons, panelView, cancelConfirm, acceptConfirm };
   }
   function EditorSessionsPane({ h, R, api, sessionId, notify, history = false, sessionName = "", environmentKey = "", environment = "" }) {
     const editor = useExternalEditorSessions({ R, h, api, sessionId, notify });
@@ -10605,8 +11268,8 @@
     const inputRef = R.useRef(null);
     const dirtyRef = R.useRef(false);
     const join = (base, name) => {
-      const separator = base.includes("\\") ? "\\" : "/";
-      return base.replace(/[\\/]+$/, "") + separator + name;
+      const separator2 = base.includes("\\") ? "\\" : "/";
+      return base.replace(/[\\/]+$/, "") + separator2 + name;
     };
     const load = async (value) => {
       const ticket = ++generation.current;
@@ -10772,9 +11435,9 @@
       h("td", { className: "xd-file-perms" }, entry.permissions || "\u2014")
     );
   }
-  function DirectoryTable({ h, R, controller, snapshot: snapshot3, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, startPathDrag, openTableMenu, openView, remoteOver, remoteDrop, leaveDrag, dragTarget }) {
-    const { visibleEntries, selectedNames, activeName, path, visit, filter, sort } = snapshot3;
-    const active = snapshot3.activeIndex ?? (activeName ? visibleEntries.findIndex((item) => item.name === activeName) : -1);
+  function DirectoryTable({ h, R, controller, snapshot: snapshot4, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, startPathDrag, openTableMenu, openView, remoteOver, remoteDrop, leaveDrag, dragTarget }) {
+    const { visibleEntries, selectedNames, activeName, path, visit, filter, sort } = snapshot4;
+    const active = snapshot4.activeIndex ?? (activeName ? visibleEntries.findIndex((item) => item.name === activeName) : -1);
     const names = R.useMemo(() => new Set(selectedNames), [selectedNames]);
     const Row = R.useMemo(() => R.memo?.(FileRow) || FileRow, [R]);
     const pendingFocus = R.useRef(null);
@@ -10784,10 +11447,10 @@
       owner: controller,
       path: JSON.stringify([path, filter]),
       pinned: active,
-      partial: snapshot3.partial
+      partial: snapshot4.partial
     });
     const focusIndex = active < 0 ? rows2.first : active;
-    const current = () => !frozen && currentListing(snapshot3, controller.getSnapshot());
+    const current = () => !frozen && currentListing(snapshot4, controller.getSnapshot());
     const enter = (entry) => {
       if (!current() || entry.pending || entry.broken) return;
       if (isDirectoryLike(entry)) controller.navigate(joinRemotePath(path, entry.name));
@@ -10853,7 +11516,7 @@
       }
       pendingFocus.current = null;
     }, [path, visit, active, activeName, filter, sort?.key, sort?.dir]);
-    const sortState = snapshot3.sort || { key: "name", dir: "asc" };
+    const sortState = snapshot4.sort || { key: "name", dir: "asc" };
     const sortDir = sortState.dir === "desc" ? "desc" : "asc";
     return h(
       "div",
@@ -10896,7 +11559,7 @@
             editorSession,
             highlighted: !editorSession && matchesBaseline(entry, highlights.get(absolute2)),
             sessionId,
-            locale: snapshot3.locale,
+            locale: snapshot4.locale,
             handlers
           });
         }, (start, height) => h(
@@ -10907,9 +11570,9 @@
       )
     );
   }
-  function planDrop(source, snapshot3, destination2) {
-    if (!canAct(snapshot3) || source.dir !== snapshot3.path || source.visit !== snapshot3.visit || source.data !== snapshot3.data || !source.names.length || source.names.length > 128) return null;
-    const visible = new Set(snapshot3.visibleEntries.filter((entry) => !entry.pending).map((entry) => entry.name));
+  function planDrop(source, snapshot4, destination2) {
+    if (!canAct(snapshot4) || source.dir !== snapshot4.path || source.visit !== snapshot4.visit || source.data !== snapshot4.data || !source.names.length || source.names.length > 128) return null;
+    const visible = new Set(snapshot4.visibleEntries.filter((entry) => !entry.pending).map((entry) => entry.name));
     if (!source.names.every((name) => visible.has(name))) return null;
     return { kind: "move", dir: source.dir, names: source.names, destination: destination2 };
   }
@@ -10933,7 +11596,7 @@
       observer.observe(element);
       return () => observer.disconnect();
     }, []);
-    const [snapshot3, setSnapshot] = R.useState(() => controller ? controller.getSnapshot() : { status: "error", error: { code: "NOT_CONNECTED", message: t("\u7F3A\u5C11 SSH \u4F1A\u8BDD") }, data: null, selectedNames: [], activeName: null, treeItems: [], inputPath: "", path: "", sort: { key: "name", dir: "asc" }, locale: "zh", searchOpen: false, searchText: "", filter: "", visibleEntries: [] });
+    const [snapshot4, setSnapshot] = R.useState(() => controller ? controller.getSnapshot() : { status: "error", error: { code: "NOT_CONNECTED", message: t("\u7F3A\u5C11 SSH \u4F1A\u8BDD") }, data: null, selectedNames: [], activeName: null, treeItems: [], inputPath: "", path: "", sort: { key: "name", dir: "asc" }, locale: "zh", searchOpen: false, searchText: "", filter: "", visibleEntries: [] });
     const fileRef = R.useRef(null);
     const folderRef = R.useRef(null);
     const uploadButtonRef = R.useRef(null);
@@ -10966,15 +11629,15 @@
     const moreButtonRef = R.useRef(null);
     const downloadLockRef = R.useRef(false);
     const refreshRef = R.useRef(null);
-    const editor = useExternalEditorSessions({ R, h, api, sessionId, notify, fallbackFocus: refreshRef, fileVisit: snapshot3.visit });
-    const highlights = editorTimeHighlights(editor.sessions, editor.initial, snapshot3.path);
+    const editor = useExternalEditorSessions({ R, h, api, sessionId, notify, fallbackFocus: refreshRef, fileVisit: snapshot4.visit });
+    const highlights = editorTimeHighlights(editor.sessions, editor.initial, snapshot4.path);
     R.useEffect(() => {
-      if (!editor.initial || snapshot3.status !== "ready") return;
-      if (snapshot3.refreshing || snapshot3.partial) return;
+      if (!editor.initial || snapshot4.status !== "ready") return;
+      if (snapshot4.refreshing || snapshot4.partial) return;
       controller?.afterEditorSync(editor.sessions).then((ok) => {
         if (ok === false && mountedRef.current) notify?.(t("\u5916\u90E8\u7F16\u8F91\u5DF2\u540C\u6B65\uFF0C\u4F46\u6587\u4EF6\u5217\u8868\u66F4\u65B0\u5931\u8D25\u3002\u8BF7\u70B9\u51FB\u300C\u5237\u65B0\u300D\u6838\u5BF9\u4FEE\u6539\u65F6\u95F4\u3002"), "error");
       });
-    }, [controller, editor.initial, editor.sessions, snapshot3.status, snapshot3.refreshing, snapshot3.partial, notify]);
+    }, [controller, editor.initial, editor.sessions, snapshot4.status, snapshot4.refreshing, snapshot4.partial, notify]);
     R.useEffect(() => {
       mountedRef.current = true;
       return () => {
@@ -10994,11 +11657,11 @@
     const deleteSeqRef = R.useRef(0);
     const wrapRef = R.useRef(null);
     const pickerOrigin = R.useRef(null);
-    const { listing, loading, pending, showProgress } = useDirectoryDisplay(R, snapshot3);
+    const { listing, loading, pending, showProgress } = useDirectoryDisplay(R, snapshot4);
     R.useLayoutEffect(() => {
       setMenu(null);
       setDragTarget(null);
-    }, [snapshot3.visit, snapshot3.data, snapshot3.filter, snapshot3.showHidden, pending]);
+    }, [snapshot4.visit, snapshot4.data, snapshot4.filter, snapshot4.showHidden, pending]);
     const intent = useDirectoryIntent(R, controller, settings?.["transfer.prefetch"] !== false);
     const searchBoxRef = R.useRef(null);
     const searchInputRef = R.useRef(null);
@@ -11023,14 +11686,14 @@
       setMenu(null);
     }, [controller, locale]);
     R.useEffect(() => {
-      if (snapshot3.searchOpen && !wasSearchOpenRef.current) {
+      if (snapshot4.searchOpen && !wasSearchOpenRef.current) {
         searchInputRef.current?.focus();
         searchInputRef.current?.select?.();
       }
-      wasSearchOpenRef.current = Boolean(snapshot3.searchOpen);
-    }, [snapshot3.searchOpen]);
+      wasSearchOpenRef.current = Boolean(snapshot4.searchOpen);
+    }, [snapshot4.searchOpen]);
     R.useEffect(() => {
-      if (!controller || !snapshot3.searchOpen) return void 0;
+      if (!controller || !snapshot4.searchOpen) return void 0;
       const onPointerDown = (event) => {
         const box = searchBoxRef.current;
         if (box && box.contains(event.target)) return;
@@ -11038,18 +11701,18 @@
       };
       document.addEventListener("pointerdown", onPointerDown, true);
       return () => document.removeEventListener("pointerdown", onPointerDown, true);
-    }, [controller, snapshot3.searchOpen, snapshot3.searchText]);
+    }, [controller, snapshot4.searchOpen, snapshot4.searchText]);
     if (!controller) return h("div", { className: "xd-tool xd-files" }, h("div", { className: "sd-banner error", role: "status" }, t("\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1A\u7F3A\u5C11 SSH \u4F1A\u8BDD")));
-    const errorInfo = snapshot3.error ? fileBrowserErrorMessage(snapshot3.error) : null;
-    const entries = snapshot3.data && snapshot3.data.entries || [];
-    const visibleEntries = snapshot3.visibleEntries || [];
+    const errorInfo = snapshot4.error ? fileBrowserErrorMessage(snapshot4.error) : null;
+    const entries = snapshot4.data && snapshot4.data.entries || [];
+    const visibleEntries = snapshot4.visibleEntries || [];
     const selectedEntries = controller.selectedEntries();
     const selectedEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
-    const ready = !operation && canAct(snapshot3) && !selectedEntries.some((entry) => entry.pending);
-    const actionable = () => ready && canAct(snapshot3, controller.getSnapshot());
+    const ready = !operation && canAct(snapshot4) && !selectedEntries.some((entry) => entry.pending);
+    const actionable = () => ready && canAct(snapshot4, controller.getSnapshot());
     const canDownload = canDownloadSelection(selectedEntries);
     const clearSelection = () => {
-      controller.selectNames([], snapshot3.activeName);
+      controller.selectNames([], snapshot4.activeName);
       wrapRef.current?.querySelector('tr[data-file-index][tabindex="0"]')?.focus();
     };
     const focusTransferAction = (ref3) => setTimeout(() => (ref3.current || moreButtonRef.current)?.focus(), 0);
@@ -11254,7 +11917,7 @@
         const conflicts = Array.from(preview && preview.conflicts || []);
         const skipConfirmation = Boolean(settings && settings["transfer.confirmOverwrite"] === false);
         if (preview && preview.hasConflicts && conflicts.length && !skipConfirmation) {
-          setConflictRequest({ origin: snapshot3, source, files: source.files, roots: source.roots, dir, manifest, conflicts, direction: "upload" });
+          setConflictRequest({ origin: snapshot4, source, files: source.files, roots: source.roots, dir, manifest, conflicts, direction: "upload" });
           setBusy("");
           keepLock = true;
           return;
@@ -11286,7 +11949,7 @@
     };
     const pickUpload = (input) => {
       if (input && !uploadUnavailable() && actionable()) {
-        pickerOrigin.current = snapshot3;
+        pickerOrigin.current = snapshot4;
         input.click();
       }
     };
@@ -11359,7 +12022,7 @@
       }
       if (!mountedRef.current || !actionable()) return;
       if (conflicts.length && (!settings || settings["transfer.confirmOverwrite"] !== false)) {
-        setDownloadConflicts({ origin: snapshot3, items, destinationDir, conflicts, direction: "download" });
+        setDownloadConflicts({ origin: snapshot4, items, destinationDir, conflicts, direction: "download" });
         return;
       }
       await enqueueDownloadItems(items, destinationDir, conflicts.length ? "overwrite" : void 0);
@@ -11374,7 +12037,7 @@
         const directory = typeof preferences.directory === "string" ? preferences.directory : "";
         if (!mountedRef.current || !actionable()) return;
         if (mode === "choose" || preferences.askDownloadLocation) {
-          if (mountedRef.current) setDownloadPicker({ origin: snapshot3, items, initialPath: directory });
+          if (mountedRef.current) setDownloadPicker({ origin: snapshot4, items, initialPath: directory });
           return;
         }
         if (!directory) throw Object.assign(new Error(t("\u670D\u52A1\u5668\u672A\u89E3\u6790\u9ED8\u8BA4\u4E0B\u8F7D\u76EE\u5F55")), { code: "DOWNLOAD_DIRECTORY_UNAVAILABLE" });
@@ -11551,7 +12214,7 @@
         notify?.(t("\u4E00\u6B21\u6700\u591A\u5904\u7406 128 \u9879"), "error");
         return;
       }
-      const source = names ? { names, visit: snapshot3.visit, dir: currentDir(), data: snapshot3.data } : null;
+      const source = names ? { names, visit: snapshot4.visit, dir: currentDir(), data: snapshot4.data } : null;
       if (beginPathDrag(event, sessionId, paneKey, paths, source)) return;
       event.preventDefault();
       notify?.(t("\u8DEF\u5F84\u542B\u63A7\u5236\u5B57\u7B26\u6216\u8FC7\u957F\uFF0C\u65E0\u6CD5\u5B89\u5168\u63D2\u5165\u3002"), "error");
@@ -11578,7 +12241,7 @@
     };
     const exploreActions = (folder = true) => [
       { id: "scan", label: t("\u641C\u7D22\u540D\u79F0\u6216\u8DEF\u5F84") },
-      { id: "hidden", label: snapshot3.showHidden ? t("\u9690\u85CF\u70B9\u6587\u4EF6") : t("\u663E\u793A\u70B9\u6587\u4EF6") },
+      { id: "hidden", label: snapshot4.showHidden ? t("\u9690\u85CF\u70B9\u6587\u4EF6") : t("\u663E\u793A\u70B9\u6587\u4EF6") },
       ...folder ? [{ id: "size", label: t("\u7EDF\u8BA1\u76EE\u5F55\u5927\u5C0F") }] : []
     ];
     const operationActions = (selected) => {
@@ -11663,12 +12326,12 @@
     };
     const openRenameForEntry = (entry) => {
       const dir = currentDir();
-      setEntryDialog({ origin: snapshot3, key: ++dialogSeqRef.current, mode: "rename", source: "table", dir, oldName: entry.name, type: entry.type || "file" });
+      setEntryDialog({ origin: snapshot4, key: ++dialogSeqRef.current, mode: "rename", source: "table", dir, oldName: entry.name, type: entry.type || "file" });
     };
     const requestTableDelete = (selected, dir) => {
       if (!selected.length) return;
       setDeleteNotice(null);
-      setDeleteJob({ origin: snapshot3, key: ++deleteSeqRef.current, source: "table", dir, names: selected.map((entry) => entry.name), rootPaths: selected.map((entry) => joinRemotePath(dir, entry.name)), includesDirectory: selected.some((entry) => entry.type === "directory"), includesSymlink: selected.some((entry) => entry.type === "symlink"), targets: selected.map((entry) => ({ name: entry.name, type: entry.type || "file" })) });
+      setDeleteJob({ origin: snapshot4, key: ++deleteSeqRef.current, source: "table", dir, names: selected.map((entry) => entry.name), rootPaths: selected.map((entry) => joinRemotePath(dir, entry.name)), includesDirectory: selected.some((entry) => entry.type === "directory"), includesSymlink: selected.some((entry) => entry.type === "symlink"), targets: selected.map((entry) => ({ name: entry.name, type: entry.type || "file" })) });
     };
     const handleMenuAction = (id) => {
       const activeMenu = menu;
@@ -11676,14 +12339,14 @@
       setMenu(null);
       const dir = currentDir();
       if (id === "hidden") {
-        controller.setShowHidden(!snapshot3.showHidden);
+        controller.setShowHidden(!snapshot4.showHidden);
         return;
       }
       if (id === "scan" || id === "size") {
         const selected = controller.selectedEntries();
         const folder = id === "size" && activeMenu.selection && selected.length === 1 && selected[0].type === "directory";
         const path = activeMenu.targetPath || (folder ? joinRemotePath(dir, selected[0].name) : dir);
-        setOperation({ kind: id === "size" ? "size" : "search", path, showHidden: snapshot3.showHidden });
+        setOperation({ kind: id === "size" ? "size" : "search", path, showHidden: snapshot4.showHidden });
         return;
       }
       if (["chmod", "move", "rename-many"].includes(id)) {
@@ -11741,7 +12404,7 @@
       }
       if (id === "create-directory" || id === "create-file") {
         const targetDir = activeMenu.kind === "tree" ? activeMenu.targetPath : dir;
-        setEntryDialog({ origin: snapshot3, key: ++dialogSeqRef.current, mode: id === "create-directory" ? "create-dir" : "create-file", source: activeMenu.kind, dir: targetDir });
+        setEntryDialog({ origin: snapshot4, key: ++dialogSeqRef.current, mode: id === "create-directory" ? "create-dir" : "create-file", source: activeMenu.kind, dir: targetDir });
         return;
       }
       if (id === "rename") {
@@ -11752,7 +12415,7 @@
         }
         const targetPath = activeMenu.targetPath;
         if (!targetPath || targetPath === "/") return;
-        setEntryDialog({ origin: snapshot3, key: ++dialogSeqRef.current, mode: "rename", source: "tree", dir: remoteParent(targetPath), oldName: targetPath.slice(targetPath.lastIndexOf("/") + 1), type: "directory" });
+        setEntryDialog({ origin: snapshot4, key: ++dialogSeqRef.current, mode: "rename", source: "tree", dir: remoteParent(targetPath), oldName: targetPath.slice(targetPath.lastIndexOf("/") + 1), type: "directory" });
         return;
       }
       if (id === "delete") {
@@ -11764,11 +12427,11 @@
         if (!targetPath || targetPath === "/") return;
         const name = targetPath.slice(targetPath.lastIndexOf("/") + 1);
         setDeleteNotice(null);
-        setDeleteJob({ origin: snapshot3, key: ++deleteSeqRef.current, source: "tree", dir: remoteParent(targetPath), names: [name], rootPaths: [targetPath], includesDirectory: true, includesSymlink: false, targets: [{ name, type: "directory" }] });
+        setDeleteJob({ origin: snapshot4, key: ++deleteSeqRef.current, source: "tree", dir: remoteParent(targetPath), names: [name], rootPaths: [targetPath], includesDirectory: true, includesSymlink: false, targets: [{ name, type: "directory" }] });
       }
     };
     const onTableKeyDown = (event) => {
-      if (!currentListing(snapshot3, controller.getSnapshot()) || event.defaultPrevented || menu || entryDialog || deleteJob) return;
+      if (!currentListing(snapshot4, controller.getSnapshot()) || event.defaultPrevented || menu || entryDialog || deleteJob) return;
       const target = event.target;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
       if (event.key === "Escape" && selectedEntries.length) {
@@ -11795,9 +12458,9 @@
         }
       }
     };
-    const onEntryDone = (message2) => {
+    const onEntryDone = (message4) => {
       setEntryDialog(null);
-      if (message2) notify(message2, "");
+      if (message4) notify(message4, "");
     };
     const onDeleteClose = (notice) => {
       setDeleteJob(null);
@@ -11807,7 +12470,7 @@
       setDeleteJob(null);
       setDeleteNotice(notice);
     };
-    const countText = snapshot3.status === "ready" ? snapshot3.filter || !snapshot3.showHidden ? t("\u5171 {0} \u9879 \xB7 \u5339\u914D {1} \u9879", entries.length, visibleEntries.length) : t("\u5171 {0} \u9879", entries.length) : "";
+    const countText = snapshot4.status === "ready" ? snapshot4.filter || !snapshot4.showHidden ? t("\u5171 {0} \u9879 \xB7 \u5339\u914D {1} \u9879", entries.length, visibleEntries.length) : t("\u5171 {0} \u9879", entries.length) : "";
     const localActivity = uploadActivity && uploadActivity.phase !== "accepted" ? uploadActivity : null;
     const taskActive = busy === "uploading" && uploadProgress && ["queued", "running"].includes(uploadProgress.state) ? uploadProgress : null;
     const taskItems = taskActive ? Array.isArray(taskActive.items) ? taskActive.items : [] : [];
@@ -11826,7 +12489,7 @@
       onClick,
       ...options
     }, fileGlyph(h, name));
-    const progress = !loading && showProgress ? snapshot3.partial ? t("\u6B63\u5728\u8BFB\u53D6\u76EE\u5F55\u2026\u5DF2\u663E\u793A {0} \u9879", visibleEntries.length) : t("\u6B63\u5728\u5237\u65B0\u76EE\u5F55\u2026") : "";
+    const progress = !loading && showProgress ? snapshot4.partial ? t("\u6B63\u5728\u8BFB\u53D6\u76EE\u5F55\u2026\u5DF2\u663E\u793A {0} \u9879", visibleEntries.length) : t("\u6B63\u5728\u5237\u65B0\u76EE\u5F55\u2026") : "";
     const closeOperation = () => {
       setOperation(null);
       setTimeout(() => moreButtonRef.current?.focus?.(), 0);
@@ -11841,18 +12504,18 @@
           "div",
           { className: "xd-files-navigation", role: "group", "aria-label": t("\u76EE\u5F55\u5BFC\u822A\u4E0E\u641C\u7D22") },
           iconButton("tree", treeVisible ? t("\u6536\u8D77\u76EE\u5F55\u6811") : t("\u5C55\u5F00\u76EE\u5F55\u6811"), () => setTreeOverride(!treeVisible), { "aria-expanded": treeVisible }),
-          iconButton("back", t("\u540E\u9000"), controller.back, { disabled: !snapshot3.canBack || loading }),
-          iconButton("forward", t("\u524D\u8FDB"), controller.forward, { disabled: !snapshot3.canForward || loading }),
-          iconButton("up", t("\u4E0A\u4E00\u7EA7"), () => controller.up(), { ...moveTarget(remoteParent(snapshot3.path)), disabled: !snapshot3.path || loading, title: t("\u8FD4\u56DE\u4E0A\u7EA7\u76EE\u5F55") }),
+          iconButton("back", t("\u540E\u9000"), controller.back, { disabled: !snapshot4.canBack || loading }),
+          iconButton("forward", t("\u524D\u8FDB"), controller.forward, { disabled: !snapshot4.canForward || loading }),
+          iconButton("up", t("\u4E0A\u4E00\u7EA7"), () => controller.up(), { ...moveTarget(remoteParent(snapshot4.path)), disabled: !snapshot4.path || loading, title: t("\u8FD4\u56DE\u4E0A\u7EA7\u76EE\u5F55") }),
           iconButton("home", t("\u8FD4\u56DE\u8FDC\u7AEF\u4E3B\u76EE\u5F55"), () => controller.navigateSafe(".", { onError: () => notify?.(t("\u65E0\u6CD5\u6253\u5F00\u8FDC\u7AEF\u4E3B\u76EE\u5F55\u3002"), "error") }), { disabled: loading }),
-          h(Places, { h, R, controller, snapshot: snapshot3, activeSession, followCwd, onFollowChange, paneCwd, notify, locating: Boolean(locateRequest) }),
-          h(AddressBar, { h, R, controller, snapshot: snapshot3, breadcrumb, moveTarget }),
+          h(Places, { h, R, controller, snapshot: snapshot4, activeSession, followCwd, onFollowChange, paneCwd, notify, locating: Boolean(locateRequest) }),
+          h(AddressBar, { h, R, controller, snapshot: snapshot4, breadcrumb, moveTarget }),
           iconButton(breadcrumb ? "path" : "crumbs", breadcrumb ? t("\u5207\u6362\u5230\u8DEF\u5F84\u8F93\u5165") : t("\u5207\u6362\u5230\u9762\u5305\u5C51"), () => setBreadcrumb(!breadcrumb)),
           iconButton("refresh", loading && showProgress ? t("\u8F7D\u5165\u4E2D\u2026") : t("\u5237\u65B0"), () => controller.refresh(), { ref: refreshRef, disabled: loading }),
-          snapshot3.searchOpen ? h(
+          snapshot4.searchOpen ? h(
             "div",
             { ref: searchBoxRef, className: "xd-file-search", role: "search", "aria-label": t("\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D") },
-            h("input", { ref: searchInputRef, type: "text", className: "sd-input xd-file-search-input", "aria-label": t("\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D"), placeholder: t("\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D\u2026"), value: snapshot3.searchText || "", spellCheck: false, autoComplete: "off", onChange: (event) => controller.setSearchText(event.target.value), onKeyDown: onSearchKeyDown, onBlur: (event) => {
+            h("input", { ref: searchInputRef, type: "text", className: "sd-input xd-file-search-input", "aria-label": t("\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D"), placeholder: t("\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u6587\u4EF6\u540D\u2026"), value: snapshot4.searchText || "", spellCheck: false, autoComplete: "off", onChange: (event) => controller.setSearchText(event.target.value), onKeyDown: onSearchKeyDown, onBlur: (event) => {
               const box = event.currentTarget.closest(".xd-file-search");
               if (box && !box.contains(event.relatedTarget)) controller.blurSearch();
             } }),
@@ -11967,7 +12630,7 @@
       h(
         "div",
         { className: "xd-files-main" },
-        treeVisible ? h(DirectoryTree, { h, R, controller, snapshot: snapshot3, showProgress, intent, startPathDrag, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }) : null,
+        treeVisible ? h(DirectoryTree, { h, R, controller, snapshot: snapshot4, showProgress, intent, startPathDrag, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }) : null,
         h(
           "section",
           { className: "xd-files-pane" + (dragTarget !== null && dragTarget === currentDir() ? " xd-drop-target" : ""), "aria-busy": pending, "data-drop-target": dragTarget !== null && dragTarget === currentDir() ? "true" : void 0, tabIndex: -1, "aria-label": t("\u5F53\u524D\u4F1A\u8BDD\u6587\u4EF6"), onContextMenu: openCurrentDirMenu, onDragOver: (event) => acceptDrag(event, currentDir()), onDragLeave: (event) => leaveDrag(event, currentDir()), onDrop: (event) => dropUpload(event, null) },
@@ -11993,14 +12656,14 @@
             h("span", { className: "xd-upload-progress-detail" }, t("\u5DF2\u63A5\u6536 {0} / {1} \u5B57\u8282\uFF08{2}%\uFF09 \xB7 \u5DF2\u5199\u5165 {3} \u4E2A\u6587\u4EF6\u3001\u521B\u5EFA {4} \u4E2A\u6587\u4EF6\u5939{5} \xB7 \u8DF3\u8FC7 {6} \u9879 \xB7 \u5931\u8D25 {7} \u9879\u3002\u5DF2\u53D1\u51FA\u7684\u8BF7\u6C42\u4F1A\u5B8C\u6210\uFF1B\u53D6\u6D88\u540E\u4E0D\u56DE\u6EDA\u5DF2\u5199\u5165\u5185\u5BB9\u3002", taskBytes, taskSize, taskPercent, taskDone, taskCreated, taskMerged ? t("\u3001\u6CBF\u7528 {0} \u4E2A\u5DF2\u6709\u6587\u4EF6\u5939", taskMerged) : "", Number(taskActive.skippedCount) || 0, Number(taskActive.failedCount) || 0)),
             uploadCancelError ? h("div", { className: "sd-banner error xd-upload-cancel-error", role: "alert" }, uploadCancelError) : null
           ) : null,
-          errorInfo ? h("div", { className: "sd-banner error xd-files-error", role: "status", "data-error-code": snapshot3.error.code }, h("strong", null, t("\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1A{0}", errorInfo.title)), h("div", null, errorInfo.message), errorInfo.detail ? h("div", { className: "xd-dim" }, errorInfo.detail) : null) : null,
+          errorInfo ? h("div", { className: "sd-banner error xd-files-error", role: "status", "data-error-code": snapshot4.error.code }, h("strong", null, t("\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25\uFF1A{0}", errorInfo.title)), h("div", null, errorInfo.message), errorInfo.detail ? h("div", { className: "xd-dim" }, errorInfo.detail) : null) : null,
           loading && showProgress ? h("div", { className: "xd-files-state xd-files-loading", role: "status" }, t("\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55\u2026\u65E7\u76EE\u5F55\u5185\u5BB9\u5DF2\u6E05\u9664\uFF0C\u7B49\u5F85 SFTP \u54CD\u5E94\u3002")) : null,
-          !pending && !errorInfo && snapshot3.data && entries.length === 0 ? h("div", { className: "xd-files-state xd-files-empty", role: "status" }, t("\u7A7A\u76EE\u5F55\uFF1A\u6B64\u76EE\u5F55\u4E0B\u6CA1\u6709\u6587\u4EF6\u6216\u5B50\u76EE\u5F55\u3002")) : null,
-          !pending && !errorInfo && snapshot3.data && entries.length > 0 && visibleEntries.length === 0 ? h(
+          !pending && !errorInfo && snapshot4.data && entries.length === 0 ? h("div", { className: "xd-files-state xd-files-empty", role: "status" }, t("\u7A7A\u76EE\u5F55\uFF1A\u6B64\u76EE\u5F55\u4E0B\u6CA1\u6709\u6587\u4EF6\u6216\u5B50\u76EE\u5F55\u3002")) : null,
+          !pending && !errorInfo && snapshot4.data && entries.length > 0 && visibleEntries.length === 0 ? h(
             "div",
-            { className: "xd-files-state xd-files-nomatch", role: "status", "data-filter": snapshot3.filter },
+            { className: "xd-files-state xd-files-nomatch", role: "status", "data-filter": snapshot4.filter },
             h("strong", null, t("\u6CA1\u6709\u5339\u914D\u7684\u6587\u4EF6\u6216\u6587\u4EF6\u5939")),
-            !snapshot3.filter && !snapshot3.showHidden ? h("button", { className: "sd-btn ghost", onClick: () => controller.setShowHidden(true) }, t("\u4EC5\u6709\u9690\u85CF\u9879\uFF0C\u70B9\u6B64\u663E\u793A")) : h("span", null, t("\u5F53\u524D\u7B5B\u9009\uFF1A"), h("code", null, snapshot3.filter), t("\u3002\u6309 Esc \u6216\u70B9 \xD7 \u6E05\u7A7A\u641C\u7D22\u5E76\u6536\u8D77\u3002"))
+            !snapshot4.filter && !snapshot4.showHidden ? h("button", { className: "sd-btn ghost", onClick: () => controller.setShowHidden(true) }, t("\u4EC5\u6709\u9690\u85CF\u9879\uFF0C\u70B9\u6B64\u663E\u793A")) : h("span", null, t("\u5F53\u524D\u7B5B\u9009\uFF1A"), h("code", null, snapshot4.filter), t("\u3002\u6309 Esc \u6216\u70B9 \xD7 \u6E05\u7A7A\u641C\u7D22\u5E76\u6536\u8D77\u3002"))
           ) : null,
           !errorInfo && listing?.visibleEntries?.length ? h(DirectoryTable, {
             h,
@@ -12028,7 +12691,7 @@
             { className: "xd-files-current" },
             h("span", { className: "xd-dim", "aria-live": "polite" }, progress || countText),
             h("strong", null, "SFTP"),
-            h("code", { "aria-label": t("\u5F53\u524D\u8FDC\u7AEF\u76EE\u5F55"), title: snapshot3.path || void 0 }, snapshot3.path || t("\u7B49\u5F85\u8FDC\u7AEF\u89E3\u6790\u2026"))
+            h("code", { "aria-label": t("\u5F53\u524D\u8FDC\u7AEF\u76EE\u5F55"), title: snapshot4.path || void 0 }, snapshot4.path || t("\u7B49\u5F85\u8FDC\u7AEF\u89E3\u6790\u2026"))
           ),
           h(
             "details",
@@ -12058,7 +12721,7 @@
       })),
       view && view.controller === controller ? h(FileView, { R, api, sessionId, sessionName, path: view.path, onClose: () => setView(null) }) : null,
       menu ? h(FileContextMenu, { h, R, menu, onClose: closeMenu, onAction: handleMenuAction }) : null,
-      entryDialog ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: snapshot3.data && snapshot3.data.path || snapshot3.path || "/", api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
+      entryDialog ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: snapshot4.data && snapshot4.data.path || snapshot4.path || "/", api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
       deleteJob ? h(DeleteDialog, { key: deleteJob.key, h, R, job: deleteJob, api, sessionId, controller, environmentKey, environment, sessionName, onClose: onDeleteClose, onFinished: onDeleteFinished }) : null,
       downloadPicker ? h(LocalDirectoryPicker, { h, R, api, initialPath: downloadPicker.initialPath, onCancel: cancelDownloadDestination, onSelect: chooseDownloadDestination }) : null,
       downloadConflicts ? h(ConflictDialog, { h, R, conflicts: downloadConflicts.conflicts, direction: "download", destinationDir: downloadConflicts.destinationDir, remoteDir: "", retry: false, onChoose: chooseDownloadConflict, onCancel: cancelDownloadConflict }) : null,
@@ -12115,7 +12778,7 @@
     }
   }
   var LIBRARY = "/commands/library";
-  function snapshot(response) {
+  function snapshot2(response) {
     const library = response?.library;
     if (!Number.isSafeInteger(library?.revision) || library.revision < 0 || !Array.isArray(library.commands) || !Array.isArray(library.groups)) {
       throw new Error(t("\u65E0\u6CD5\u9A8C\u8BC1\u547D\u4EE4\u5E93\u7248\u672C\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002"));
@@ -12123,7 +12786,7 @@
     return library;
   }
   async function saveLibrary(api, baseRevision, { commands, groups }) {
-    const result = snapshot(await api(LIBRARY, { method: "POST", body: { baseRevision, commands, groups } }));
+    const result = snapshot2(await api(LIBRARY, { method: "POST", body: { baseRevision, commands, groups } }));
     if (result.revision <= baseRevision) throw new Error(t("\u547D\u4EE4\u5E93\u6CA1\u6709\u786E\u8BA4\u4FDD\u5B58\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002"));
     return result;
   }
@@ -12146,12 +12809,12 @@
     }));
   }
   async function readLibrary(api, win = browser()) {
-    const current = snapshot(await api(LIBRARY));
+    const current = snapshot2(await api(LIBRARY));
     if (current.revision) return current;
     try {
       return await saveLibrary(api, 0, { commands: legacySeed(win), groups: [] });
     } catch (error) {
-      const latest = snapshot(await api(LIBRARY));
+      const latest = snapshot2(await api(LIBRARY));
       if (latest.revision) return latest;
       throw Object.assign(new Error(t("\u65E0\u6CD5\u8FC1\u79FB\u65E7\u547D\u4EE4\u5E93\u3002\u65E7\u6570\u636E\u4ECD\u5728\u672C\u673A\uFF0C\u672A\u6267\u884C\u547D\u4EE4\u3002") + (error?.code ? " " + error.message : "")), { uninitialized: true });
     }
@@ -12246,7 +12909,7 @@
         current.current = null;
       };
     });
-    const valid = (snapshot3) => Boolean(snapshot3 && snapshot3.writer === writer.current && sameInputTarget(snapshot3, current.current));
+    const valid = (snapshot4) => Boolean(snapshot4 && snapshot4.writer === writer.current && sameInputTarget(snapshot4, current.current));
     const review = (value, kind, accept, restore) => {
       if (!value || !valid(target)) return;
       const input = inspectInput(value);
@@ -12808,7 +13471,7 @@
     const command = text.slice(from, trimmedEnd);
     return { start: from, end: to, command: command.trim() ? command : "", selected };
   }
-  function snapshot2(value) {
+  function snapshot3(value) {
     if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0 || typeof value.text !== "string" || value.text.includes("\r") || typeof value.appendReturn !== "boolean" || typeof value.removeSent !== "boolean") {
       throw Error("\u8349\u7A3F\u8BFB\u53D6\u5931\u8D25\uFF1B\u672A\u8986\u76D6\u672C\u673A\u5DF2\u4FDD\u5B58\u5185\u5BB9\u3002");
     }
@@ -12863,7 +13526,7 @@
           try {
             const response = await api("/commands/draft");
             if (response?.ok === false) throw Error(response.error?.message || "\u8349\u7A3F\u8BFB\u53D6\u5931\u8D25\uFF1B\u672A\u8986\u76D6\u672C\u673A\u5DF2\u4FDD\u5B58\u5185\u5BB9\u3002");
-            const remote = snapshot2(response?.draft);
+            const remote = snapshot3(response?.draft);
             if (value.dirty) {
               if (same(remote, value)) {
                 committed = remote;
@@ -12931,7 +13594,7 @@
           try {
             const response = await api("/commands/draft", { method: "POST", body: sent, ...keepalive ? { keepalive: true } : {} });
             if (response?.ok === false) throw Error(response.error?.message || "\u8349\u7A3F\u6682\u5B58\u5931\u8D25\uFF1B\u5185\u5BB9\u4ECD\u7559\u5728\u5F53\u524D\u7A97\u53E3\u3002");
-            const saved = snapshot2(response?.draft);
+            const saved = snapshot3(response?.draft);
             if (saved.revision <= sent.baseRevision || !same(saved, sent)) throw Error("\u8349\u7A3F\u63D0\u4EA4\u7ED3\u679C\u65E0\u6548\uFF1B\u5185\u5BB9\u4ECD\u7559\u5728\u5F53\u524D\u7A97\u53E3\u3002");
             committed = saved;
             publish({ revision: saved.revision, dirty: !same(value, sent), error: "", remote: null });
@@ -13276,11 +13939,11 @@
     const ref3 = useModal(R);
     const [values, setValues] = R.useState(() => /* @__PURE__ */ new Map());
     const { cmd, names, action } = request;
-    let expanded = "", message2 = "";
+    let expanded = "", message4 = "";
     try {
       expanded = expandTemplate(cmd.command, values);
     } catch (err) {
-      message2 = err.message;
+      message4 = err.message;
     }
     const label4 = action === "insert" ? t("\u4EC5\u586B\u5165") : action === "draft" ? t("\u8FFD\u52A0\u5230\u5171\u4EAB\u8349\u7A3F") : t("\u7EE7\u7EED\u6838\u5BF9\u76EE\u6807");
     return h(
@@ -13312,7 +13975,7 @@
       h(
         "footer",
         null,
-        h("span", { role: "status" }, stale ? t("\u76EE\u6807\u5DF2\u53D8\u5316\uFF0C\u5DF2\u505C\u6B62\u53D1\u9001\u3002") : message2),
+        h("span", { role: "status" }, stale ? t("\u76EE\u6807\u5DF2\u53D8\u5316\uFF0C\u5DF2\u505C\u6B62\u53D1\u9001\u3002") : message4),
         h("button", { type: "button", className: "sd-btn ghost", onClick: onCancel }, t("\u53D6\u6D88")),
         h("button", { type: "button", className: "sd-btn primary", disabled: !expanded || stale, onClick: () => {
           if (expanded && !stale) onAccept(expanded);
@@ -13389,9 +14052,9 @@
       return targetKey(matches2[0]) === targetKey(target);
     });
   }
-  function queueCommand({ api, command, chosen, source, selection, appendReturn, guard, snapshot: snapshot3 }) {
+  function queueCommand({ api, command, chosen, source, selection, appendReturn, guard, snapshot: snapshot4 }) {
     const check = () => {
-      const { roster, current, channels: channels2 } = snapshot3();
+      const { roster, current, channels: channels2 } = snapshot4();
       if (!guard() || !eligible(current) || targetKey(current) !== targetKey(source) || !validSnapshot(chosen, roster)) throw changed();
       if (selection && groupKey(selectedTargets(roster, selection, current)) !== groupKey(chosen)) throw changed();
       return chosen.map((item) => channels2.get(item.terminalId));
@@ -13553,7 +14216,7 @@
     const source = roster.find((item) => eligible(item) && item.sessionId === sessionId && item.terminalId === terminalId && item.paneId === paneKey);
     const chosen = selectedTargets(roster, selection, source);
     const multi = selection.mode !== "current";
-    const identity = JSON.stringify([source && targetKey(source), selection.mode, groupKey(chosen)]);
+    const identity2 = JSON.stringify([source && targetKey(source), selection.mode, groupKey(chosen)]);
     const canRun = Boolean(source && validSnapshot(chosen, roster));
     const canBatch = Boolean(source);
     const label4 = !multi ? source && [source.label, source.detail].filter(Boolean).join(" \xB7 ") : selection.mode === "all" ? t("\u5168\u90E8 \xB7 {0} \u4E2A\u4F1A\u8BDD", chosen.length) : t("\u5DF2\u9009 \xB7 {0} \u4E2A\u4F1A\u8BDD", chosen.length);
@@ -13562,11 +14225,11 @@
       setSelection(value);
     };
     R.useEffect(() => {
-      if (confirmed.current !== identity) confirmed.current = null;
+      if (confirmed.current !== identity2) confirmed.current = null;
       if (selection.mode !== "selected") return;
       const keys = selection.keys.filter((key2) => roster.some((item) => memberKey(item) === key2));
       if (keys.length !== selection.keys.length) change(keys.length ? { mode: "selected", keys } : CURRENT);
-    }, [identity, selection, roster]);
+    }, [identity2, selection, roster]);
     const open = (request) => {
       dialog.current = request;
       setPreview(request);
@@ -13576,9 +14239,9 @@
       pending.current?.(false);
       pending.current = null;
     };
-    const stale = Boolean(preview && preview.identity !== identity);
+    const stale = Boolean(preview && preview.identity !== identity2);
     const run = async (request, targets) => {
-      if (lock.current || !mounted.current || request.identity !== identity || !validSnapshot(targets, roster)) return;
+      if (lock.current || !mounted.current || request.identity !== identity2 || !validSnapshot(targets, roster)) return;
       const { cmd, once } = request;
       const finish = pending.current;
       pending.current = null;
@@ -13602,7 +14265,7 @@
         success = results2.every((item) => item.ok);
         if (!mounted.current) return;
         setResult({ results: results2, label: commandLabel(cmd) });
-        confirmed.current = success && multi && !once ? identity : null;
+        confirmed.current = success && multi && !once ? identity2 : null;
         const current = commandSnapshot().current;
         if (success && current && targetKey(current) === targetKey(request.source)) onEscape?.();
       } catch (err) {
@@ -13627,7 +14290,7 @@
       setError("");
       cmd = { ...cmd, command: input.text.replace(/(?<!\n)\n+$/, ""), appendReturn: cmd.appendReturn !== false };
       const targets = previous?.targets || (once ? roster : chosen);
-      const request = { cmd, action, identity, source, targets, once, editable: once, chosen: targets.filter(eligible) };
+      const request = { cmd, action, identity: identity2, source, targets, once, editable: once, chosen: targets.filter(eligible) };
       if (cmd.template) {
         try {
           const names = templateNames(cmd.command);
@@ -13649,7 +14312,7 @@
       }
       const production2 = targets.some((item) => item.environmentKey === "prod");
       const review = draft || input.multiline || cmd.expanded || production2;
-      if (once || multi && (review || confirmed.current !== identity)) open({ ...request, type: "batch" });
+      if (once || multi && (review || confirmed.current !== identity2)) open({ ...request, type: "batch" });
       else if (review) open({ ...request, type: "single", production: production2, destination: label4 });
       else void run(request, targets);
     };
@@ -13660,7 +14323,7 @@
         use({ ...cmd, name: t("\u547D\u4EE4\u8349\u7A3F") }, "send");
       });
     };
-    const pick = () => open({ type: "pick", identity, targets: roster, editable: true, chosen: selection.mode === "selected" ? chosen : [] });
+    const pick = () => open({ type: "pick", identity: identity2, targets: roster, editable: true, chosen: selection.mode === "selected" ? chosen : [] });
     const accept = (targets) => {
       if (dialog.current !== preview || stale) return;
       if (preview.type === "pick") {
@@ -13784,8 +14447,8 @@
         return transfer.name || transfer.filename || (transfer.remotePath ? String(transfer.remotePath).split("/").pop() : t("\u672A\u547D\u540D"));
       },
       get error() {
-        const message2 = transfer.error && typeof transfer.error === "object" ? transfer.error.message : transfer.error;
-        return (transfer.error?.code ? transfer.error.code + " \xB7 " : "") + hostMessage(message2 || transfer.errorMessage || "");
+        const message4 = transfer.error && typeof transfer.error === "object" ? transfer.error.message : transfer.error;
+        return (transfer.error?.code ? transfer.error.code + " \xB7 " : "") + hostMessage(message4 || transfer.errorMessage || "");
       },
       sessionId: transfer.sessionId,
       remotePath: transfer.remotePath,
@@ -14074,37 +14737,6 @@
   function TunnelsTool({ h }) {
     return h("div", { className: "xd-tool xd-placeholder", role: "note" }, h("strong", null, t("\u7AEF\u53E3\u8F6C\u53D1 \xB7 \u80FD\u529B\u8FB9\u754C")), h("p", null, t("\u96A7\u9053\u9875\u4FDD\u7559\u5728\u516D\u9875\u5DE5\u5177\u4E2D\uFF0C\u67E5\u770B\u5165\u53E3\u59CB\u7EC8\u53EF\u7528\u3002\u672C\u5730\u7AEF\u53E3\u8F6C\u53D1\u3001\u8FDC\u7A0B\u8F6C\u53D1\u3001\u52A8\u6001\u4EE3\u7406\u53CA\u5176\u751F\u547D\u5468\u671F\u7BA1\u7406\u5C5E\u4E8E\u540E\u7EED\u9636\u6BB5\u8303\u56F4\uFF0C\u5F53\u524D\u7248\u672C\u4E0D\u5EFA\u7ACB\u4EFB\u4F55\u8F6C\u53D1\u89C4\u5219\uFF0C\u4E5F\u4E0D\u5C55\u793A\u865A\u5047\u96A7\u9053\u3002")), h("p", { className: "xd-dim" }, t("\u73B0\u6709 SSH \u4F1A\u8BDD\u7684\u7EC8\u7AEF\u3001\u6587\u4EF6\u3001\u4F20\u8F93\u3001\u76D1\u63A7\u4E0E\u8FDB\u7A0B\u7F51\u7EDC\u89C6\u56FE\u4E0D\u53D7\u5F71\u54CD\u3002")));
   }
-  function ProcessesTool({ h, R, api, sessionId }) {
-    const [entries, setEntries] = R.useState([]);
-    const [error, setError] = R.useState("");
-    const [loading, setLoading] = R.useState(false);
-    const [at, setAt] = R.useState(null);
-    const load = R.useCallback(async () => {
-      if (!sessionId) return;
-      setLoading(true);
-      try {
-        const res = await api("/processes?sessionId=" + encodeURIComponent(sessionId));
-        setEntries(res.entries || []);
-        setAt(res.sampledAt || Date.now());
-        setError("");
-      } catch (err) {
-        setError(errorState(err));
-      } finally {
-        setLoading(false);
-      }
-    }, [api, sessionId]);
-    R.useEffect(() => {
-      setEntries([]);
-      if (sessionId) load();
-    }, [sessionId, load]);
-    return h(
-      "div",
-      { className: "xd-tool xd-processes" },
-      h("div", { className: "xd-toolbar" }, h("span", { className: "xd-dim" }, t("{0} \u4E2A\u8FDC\u7AEF\u8FDB\u7A0B", entries.length) + (at ? t(" \xB7 \u91C7\u6837\u4E8E {0}", new Date(at).toLocaleTimeString(getLanguage())) : "")), h("button", { type: "button", className: "sd-btn ghost", onClick: load, disabled: loading }, loading ? t("\u91C7\u6837\u4E2D\u2026") : t("\u5237\u65B0\u8FDB\u7A0B\u5FEB\u7167"))),
-      error ? h("div", { className: "sd-banner error", role: "status" }, t("\u8FDB\u7A0B\u5FEB\u7167\u8BFB\u53D6\u5931\u8D25\uFF1A{0}", errorText3(error))) : null,
-      h("div", { className: "xd-tablewrap" }, h("table", { className: "xd-table", "aria-label": t("\u8FDC\u7AEF\u8FDB\u7A0B\u5FEB\u7167") }, h("thead", null, h("tr", null, h("th", { scope: "col" }, "PID"), h("th", { scope: "col" }, t("\u7528\u6237")), h("th", { scope: "col" }, "CPU%"), h("th", { scope: "col" }, t("\u5185\u5B58%")), h("th", { scope: "col" }, t("\u547D\u4EE4")))), h("tbody", null, entries.length === 0 ? h("tr", null, h("td", { colSpan: 5, className: "xd-dim" }, loading ? t("\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u8FDB\u7A0B\u2026") : t("\u6682\u65E0\u8FDB\u7A0B\u6570\u636E\uFF1B\u5DF2\u8FDE\u63A5\u540E\u53EF\u5237\u65B0\u3002"))) : entries.map((p) => h("tr", { key: String(p.pid) + String(p.command || "") }, h("td", null, String(p.pid)), h("td", null, p.user || "\u2014"), h("td", null, p.cpu === void 0 ? "\u2014" : Number(p.cpu).toFixed(1)), h("td", null, p.mem === void 0 ? "\u2014" : Number(p.mem).toFixed(1)), h("td", { className: "xd-name" }, p.command || p.name || ""))))))
-    );
-  }
   function NetworkTool({ h, R, api, sessionId }) {
     const [entries, setEntries] = R.useState([]);
     const [error, setError] = R.useState("");
@@ -14205,6 +14837,9 @@
       const execDisabled = connected && sid && activeSession.execEnabled !== true;
       return h("div", { className: "xd-tool xd-commands-wrap" }, execDisabled ? execDisabledNotice(h, t(tool.label)) : null, h(CommandsTool, { ...props, key: execDisabled ? "commands-disabled" : "commands-offline", sessionId: void 0 }));
     }
+    if (tool.id === "processes" && sid && activeSession.status === "disconnected") {
+      return h(ProcessesTool, { ...props, key: sid, sessionId: sid });
+    }
     if (!connected || !sid) {
       if (sid) return h(SessionUnavailable, props);
       return h("div", { className: "xd-tool xd-placeholder", role: "status" }, h("strong", null, t("{0} \xB7 \u7B49\u5F85\u5DF2\u8FDE\u63A5\u7684 SSH \u4F1A\u8BDD", t(tool.label))), h("p", null, t("{0}\u3002\u5EFA\u7ACB\u8FDE\u63A5\u540E\u6B64\u9875\u81EA\u52A8\u8F7D\u5165\u5F53\u524D\u4F1A\u8BDD\u7684\u6570\u636E\uFF1B\u5C1A\u672A\u8FDE\u63A5\u65F6\u4E0D\u4F1A\u5C55\u793A\u6A21\u62DF\u5185\u5BB9\u3002", t(tool.hint))));
@@ -14232,8 +14867,8 @@
   }
   function programEntries(listing, query) {
     const needle = query.trim().toLowerCase();
-    const separator = listing.platform === "windows" ? "\\" : "/";
-    const prefix = listing.directory.replace(listing.platform === "windows" ? /[\\/]+$/ : /\/+$/, "") + separator;
+    const separator2 = listing.platform === "windows" ? "\\" : "/";
+    const prefix = listing.directory.replace(listing.platform === "windows" ? /[\\/]+$/ : /\/+$/, "") + separator2;
     return listing.entries.filter((entry) => entry.name.toLowerCase().includes(needle)).map((entry) => ({ ...entry, path: prefix + entry.name }));
   }
   function programTarget(value, windows) {
@@ -14741,11 +15376,11 @@
       ))
     );
   }
-  function systemInfo(h, sample2, identity, open) {
+  function systemInfo(h, sample2, identity2, open) {
     return h(
       "div",
       { className: "xd-mon-identity" },
-      h("div", { className: "xd-monitor-id", title: identity }, identity),
+      h("div", { className: "xd-monitor-id", title: identity2 }, identity2),
       h("button", { type: "button", className: "sd-btn ghost", disabled: !open, "aria-haspopup": "dialog", onClick: open }, t("\u7CFB\u7EDF\u4FE1\u606F"))
     );
   }
@@ -14784,7 +15419,7 @@
     );
   }
   function dashboard(h, sample2, history, visible, stale, networkHistory = history, selector) {
-    const { memory, swap, network, disk, loadavg, topMemory } = sample2 || {};
+    const { memory: memory2, swap, network, disk, loadavg, topMemory } = sample2 || {};
     const point = history.at(-1) || {};
     const date = new Date(sample2?.sampledAt);
     const time = Number.isFinite(date.getTime()) ? date.toLocaleString() : "\u2014";
@@ -14800,7 +15435,7 @@
     }
     const pair = (a, b) => h("div", { className: "xd-mon-pair" }, h("span", null, a), " ", h("span", null, b));
     if (visible.cpu) card("cpu", "CPU", pct(point.cpu), t("\u903B\u8F91\u6838\u6570\uFF1A{0}", sample2?.cpuCount ?? "\u2014"), trace(h, history, ["cpu"], pct, 100));
-    if (visible.memory) card("memory", t("\u5185\u5B58"), pct(point.memory), usage(memory), trace(h, history, ["memory"], pct, 100));
+    if (visible.memory) card("memory", t("\u5185\u5B58"), pct(point.memory), usage(memory2), trace(h, history, ["memory"], pct, 100));
     if (visible.network) {
       const last = networkHistory.at(-1);
       const rates = pair("\u2193 " + rate(last?.rx), "\u2191 " + rate(last?.tx));
@@ -15279,12 +15914,12 @@
     const current = matches2(result) ? result : null;
     const saved = snapshots.get(tabCache);
     const blocked = disabled || current?.code === "EXEC_DISABLED";
-    const snapshot3 = !blocked && (current?.sample ? current : matches2(saved) ? saved : null);
-    const sample2 = snapshot3?.sample;
+    const snapshot4 = !blocked && (current?.sample ? current : matches2(saved) ? saved : null);
+    const sample2 = snapshot4?.sample;
     const error = current?.failed && (current.rawMessage ? hostMessage(current.rawMessage) : current.error || t("\u8FDC\u7AEF\u6682\u4E0D\u63D0\u4F9B\u9065\u6D4B"));
     const available = Boolean(connected && sample2 && current?.sample && !current.stale);
     const stale = Boolean(sample2 && !available);
-    const history = snapshot3?.history || [];
+    const history = snapshot4?.history || [];
     const latest = history.at(-1);
     const cpu = pct(latest?.cpu), mem = pct(latest?.memory);
     const hostRecord = hostId && record2?.id === hostId && !record2.deletedAt ? record2 : null;
@@ -15294,7 +15929,7 @@
     const up = "\u2191 " + rate(networkHistory.at(-1)?.tx);
     const ips = Array.isArray(sample2?.ips) ? sample2.ips.filter(Boolean).join(", ") : "";
     const host2 = sample2?.hostname || activeSession?.title || t("\u8FDC\u7AEF\u4E3B\u673A");
-    const identity = activeSession ? host2 + " \xB7 " + (ips || activeSession.address || t("IP \u4E0D\u53EF\u7528")) : t("\u5C1A\u672A\u8FDE\u63A5 \xB7 \u65E0\u4F1A\u8BDD\u76D1\u63A7");
+    const identity2 = activeSession ? host2 + " \xB7 " + (ips || activeSession.address || t("IP \u4E0D\u53EF\u7528")) : t("\u5C1A\u672A\u8FDE\u63A5 \xB7 \u65E0\u4F1A\u8BDD\u76D1\u63A7");
     const { visible } = visibility;
     const summary = [
       visible.cpu && "CPU " + cpu,
@@ -15358,7 +15993,7 @@
       open && h(
         MonitorDetails,
         { h, R, trigger, setTrigger, stale, label: label4, picking: popup.picking, visibility },
-        systemInfo(h, sample2, identity, canRead ? openSystem : void 0),
+        systemInfo(h, sample2, identity2, canRead ? openSystem : void 0),
         !blocked && error && h("div", { className: "xd-monitor-id", "data-error": true }, t("\u76D1\u63A7\u5F02\u5E38\uFF1A{0}", error)),
         blocked ? execDisabledNotice(h, t("\u76D1\u63A7")) : !sample2 && connected && !error && h("div", null, label4),
         dashboard(
@@ -15509,10 +16144,10 @@
   }
   function cellAt(event, em, grid, probe, clamp) {
     if (!grid || !probe || !em) return null;
-    const box = grid.getBoundingClientRect(), cell = probe.getBoundingClientRect();
-    if (!cell.width || !cell.height) return null;
-    const x = Math.floor((event.clientX - box.left + grid.scrollLeft) * 100 / cell.width);
-    const y = Math.floor((event.clientY - box.top + grid.scrollTop) / cell.height);
+    const box = grid.getBoundingClientRect(), cell2 = probe.getBoundingClientRect();
+    if (!cell2.width || !cell2.height) return null;
+    const x = Math.floor((event.clientX - box.left + grid.scrollLeft) * 100 / cell2.width);
+    const y = Math.floor((event.clientY - box.top + grid.scrollTop) / cell2.height);
     if (!clamp && (x < 0 || x >= em.cols || y < 0 || y >= em.rows)) return null;
     return { x: Math.max(0, Math.min(x, em.cols - 1)), y: Math.max(0, Math.min(y, em.rows - 1)) };
   }
@@ -15627,14 +16262,14 @@
     const tracking = (event) => active && writer.current && !event.shiftKey && cache2.channel === channel && channel?.emulator === cache2.screen && channel?.emulator?.mouseMode;
     const targetAt = (event) => {
       const em = cache2.screen;
-      const cell = cellAt(event, em, gridRef.current, probeRef.current, false);
-      const hit2 = cell && em.textAtCell(cell.x, cell.y);
+      const cell2 = cellAt(event, em, gridRef.current, probeRef.current, false);
+      const hit2 = cell2 && em.textAtCell(cell2.x, cell2.y);
       return hit2 && terminalTarget(hit2);
     };
     const report = (event, kind, button) => {
       const em = channel.emulator;
-      const cell = cellAt(event, em, gridRef.current, probeRef.current, true);
-      if (!cell) return;
+      const cell2 = cellAt(event, em, gridRef.current, probeRef.current, true);
+      if (!cell2) return;
       const mode = em.mouseMode, encoding = em.mouseEncoding;
       const packet = encodeMouse({
         mode,
@@ -15642,8 +16277,8 @@
         charset: channel.encoding,
         kind,
         button,
-        x: cell.x + 1,
-        y: cell.y + 1,
+        x: cell2.x + 1,
+        y: cell2.y + 1,
         altKey: event.altKey,
         ctrlKey: event.ctrlKey
       });
@@ -16145,8 +16780,8 @@
     if (!canInsert(item) || unsafe2.test(word.directory)) return null;
     const relativeOption = word.kind === "path" && !word.directory && item.name.startsWith("-");
     const reuseSpace = item.type !== "directory" && text[word.end] === " ";
-    const separator = item.type === "directory" ? "/" : reuseSpace ? "" : " ";
-    const next = replace(text, word, relativeOption ? "./" : word.directory, escape(item.name) + separator);
+    const separator2 = item.type === "directory" ? "/" : reuseSpace ? "" : " ";
+    const next = replace(text, word, relativeOption ? "./" : word.directory, escape(item.name) + separator2);
     if (reuseSpace) next.caret++;
     return next;
   }
@@ -16664,9 +17299,9 @@
   function terminalSize(grid, probe) {
     if (!grid || !probe || !grid.getClientRects().length) return null;
     const box = getComputedStyle(grid);
-    const cell = getComputedStyle(probe);
-    const cols = Math.floor(parseFloat(box.width) / (parseFloat(cell.width) / 100));
-    const rows2 = Math.floor(parseFloat(box.height) / parseFloat(cell.height));
+    const cell2 = getComputedStyle(probe);
+    const cols = Math.floor(parseFloat(box.width) / (parseFloat(cell2.width) / 100));
+    const rows2 = Math.floor(parseFloat(box.height) / parseFloat(cell2.height));
     if (!Number.isFinite(cols) || !Number.isFinite(rows2) || !grid.clientWidth || !grid.clientHeight) return null;
     return { cols: Math.max(2, Math.min(500, cols)), rows: Math.max(2, Math.min(500, rows2)) };
   }
@@ -16941,13 +17576,13 @@
         resizeObserver?.disconnect();
         source?.close();
       };
-      const finish = (message3) => {
+      const finish = (message5) => {
         if (!current()) return;
         stop();
-        channel.ended = message3;
+        channel.ended = message5;
         interrupt();
         setStatus("closed");
-        setError(message3);
+        setError(message5);
         paint();
       };
       const closeWithReason = (reason, data) => {
@@ -17314,8 +17949,8 @@
     });
     R.useLayoutEffect(() => {
       if (active || !frame?.results?.hit) return;
-      const cell = gridRef.current?.querySelector("[data-hit=current]");
-      cell?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      const cell2 = gridRef.current?.querySelector("[data-hit=current]");
+      cell2?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, [active, frame?.results?.hit?.row, frame?.results?.hit?.start]);
     const returnToLive = () => {
       cache2.screen?.scrollToBottom();
@@ -17408,10 +18043,10 @@
     const port = activeSession?.port;
     const remote = port && Number(port) !== 22 && address ? (address.includes(":") && !address.startsWith("[") ? "[" + address + "]" : address) + ":" + port : address;
     const endpoint = activeSession?.quickTarget || (remote && activeSession.username ? activeSession.username + "@" + remote : remote);
-    const identity = endpoint && endpoint !== name ? name + " \xB7 " + endpoint : name;
+    const identity2 = endpoint && endpoint !== name ? name + " \xB7 " + endpoint : name;
     const role = secondary ? "secondary" : "primary";
     const paneLabel = secondary ? t("\u5BF9\u6BD4\u7EC8\u7AEF") : t("\u5206\u5C4F {0}", paneNumber);
-    const destination2 = t("\u53D1\u9001\u81F3 {0}", [identity, environment || t("\u672A\u6807\u8BB0\u73AF\u5883"), paneLabel].join(" \xB7 "));
+    const destination2 = t("\u53D1\u9001\u81F3 {0}", [identity2, environment || t("\u672A\u6807\u8BB0\u73AF\u5883"), paneLabel].join(" \xB7 "));
     const target = active && focused ? {
       writer: writer.current,
       terminalId: cache2.channel?.terminalId,
@@ -17464,7 +18099,7 @@
       );
     }
     const retry = connected ? openFailed ? false : status === "closed" || status === "reconnecting" : ["failed", "disconnected"].includes(sessionStatus);
-    const message2 = connected ? terminalMessage(error) : sessionStatus === "failed" ? t("\u8FDE\u63A5\u5931\u8D25\uFF1A{0}", hostMessage(activeSession.rawError) || activeSession.error || t("\u8BF7\u68C0\u67E5\u4E3B\u673A\u8BBE\u7F6E\u3002")) : sessionStatus === "disconnected" ? t("SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00\u3002") : t("\u6B63\u5728\u9A8C\u8BC1\u4E3B\u673A\u5E76\u5EFA\u7ACB SSH \u4F1A\u8BDD\u2026");
+    const message4 = connected ? terminalMessage(error) : sessionStatus === "failed" ? t("\u8FDE\u63A5\u5931\u8D25\uFF1A{0}", hostMessage(activeSession.rawError) || activeSession.error || t("\u8BF7\u68C0\u67E5\u4E3B\u673A\u8BBE\u7F6E\u3002")) : sessionStatus === "disconnected" ? t("SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00\u3002") : t("\u6B63\u5728\u9A8C\u8BC1\u4E3B\u673A\u5E76\u5EFA\u7ACB SSH \u4F1A\u8BDD\u2026");
     const cursorShape = mouse.cursorShape || cache2.channel?.cursorShape || "block";
     const visible = active && cache2.screen !== cache2.channel?.emulator ? null : frame;
     const cursor = visible?.cursor;
@@ -17488,7 +18123,7 @@
       },
       h(
         "div",
-        { className: "xd-compare-identity", title: identity },
+        { className: "xd-compare-identity", title: identity2 },
         h("span", null, secondary ? t("\u5BF9\u6BD4\u7EC8\u7AEF") : t("\u4E3B\u7EC8\u7AEF")),
         environment && h("span", { className: "qh-env", "data-env": environmentKey }, environment),
         h("strong", null, name),
@@ -17517,7 +18152,7 @@
           "div",
           { className: "xd-term-placeholder", style: sessionStatus === "connecting" ? { font: "inherit", color: "inherit" } : void 0 },
           h("div", { className: "xd-term-title" }, activeSession.title),
-          !retry && message2
+          !retry && message4
         )
       ),
       mouse.menu,
@@ -17530,10 +18165,10 @@
         onLocatePath && h("button", { type: "button", className: "sd-btn", onClick: () => locateSelection(selection) }, t("\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D")),
         onSaveSelection && h("button", { type: "button", className: "sd-btn", title: t("\u8FFD\u52A0\u5230\u672C\u673A\u5171\u4EAB\u8349\u7A3F\uFF0C\u4E0D\u53D1\u9001\u3002\u8BF7\u52FF\u8F6C\u5B58\u51ED\u636E\u3002"), onClick: () => onSaveSelection(selection) }, t("\u8F6C\u5B58\u5230\u547D\u4EE4\u8349\u7A3F"))
       ),
-      message2 && (hasScreen || retry || openFailed) ? h(
+      message4 && (hasScreen || retry || openFailed) ? h(
         "div",
         { className: "xd-term-status", role: "status" },
-        h("span", null, message2),
+        h("span", null, message4),
         retry && onReconnect && (activeSession.hostId || activeSession.quickTarget) ? h("button", { type: "button", className: "sd-btn", onClick: () => onReconnect(activeSession) }, t("\u91CD\u65B0\u8FDE\u63A5")) : null,
         openFailed && connected ? h("button", { type: "button", className: "sd-btn", "data-action": "retry-pane", onClick: () => {
           setOpenFailed(false);
@@ -17611,9 +18246,9 @@
     } catch {
     }
   }
-  async function confirmAction(confirmed, title, message2) {
+  async function confirmAction(confirmed, title, message4) {
     try {
-      const answer = typeof confirmed === "function" ? confirmed(title, message2) : typeof window !== "undefined" && typeof window.confirm === "function" ? window.confirm(message2 || title) : false;
+      const answer = typeof confirmed === "function" ? confirmed(title, message4) : typeof window !== "undefined" && typeof window.confirm === "function" ? window.confirm(message4 || title) : false;
       return Boolean(await answer);
     } catch {
       return false;
@@ -17668,9 +18303,9 @@
         await fn();
         if (okMessage) notifyUser(notify, okMessage, "");
       } catch (err) {
-        const message2 = errorText4(err);
+        const message4 = errorText4(err);
         setError(errorState2(err));
-        notifyUser(notify, message2, "error");
+        notifyUser(notify, message4, "error");
       } finally {
         setBusy("");
       }
@@ -18975,6 +19610,12 @@
   // src/client/quiet-tools.css
   var quiet_tools_default = '/* Quiet Harbor: a shared queue, and a separate, session-scoped editor history. */\n.sd-root .xd-tool.xd-transfers, .sd-root .xd-tool.xd-commands {\n  min-width: 0; padding: 14px 16px; gap: 10px; color: var(--sd-text);\n}\n.sd-root .xd-transfers { container: sd-queue / inline-size; }\n.sd-root :is(.xd-queue-heading,.xd-quickadd) > .sd-btn { min-height: 34px; }\n.sd-root :is(.xd-processes,.xd-network) > .xd-toolbar .sd-btn,\n.sd-root .xd-quickadd > .sd-btn { margin-inline-start: auto; }\n.sd-root :is(.xd-processes,.xd-network,.xd-transfers) .xd-toolbar .sd-btn,\n.sd-root :is(.xd-conflict-actions,.xd-quickadd,.xd-quick-actions) .sd-btn {\n  max-width: 100%; white-space: normal; overflow-wrap: anywhere; justify-content: center;\n}\n.sd-root .xd-queue-heading strong { flex: 1 1 auto; font-size: 16px; }\n.sd-root .xd-queue-heading .xd-queue-scope { width: auto; min-width: 0; max-width: 100%; }\n.sd-root .xd-queue-summary { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }\n.sd-root .xd-transfers > .xd-tablewrap {\n  border: 0; border-top: 1px solid var(--sd-border); border-radius: 0; background: transparent; min-height: 120px;\n}\n.sd-root .xd-transfers .xd-table { color: var(--sd-text); font-size: 12px; }\n.sd-root .xd-transfers .xd-table :is(th,td) { padding: 10px 6px; border-color: var(--sd-border); }\n.sd-root .xd-transfers .xd-table th { background: var(--sd-panel); color: var(--sd-muted); }\n.sd-root .xd-transfers .xd-transfer-title { font: 650 13px/1.5 system-ui, sans-serif; }\n.sd-root .xd-transfers .xd-transfer-label { font-weight: 600; color: var(--sd-muted); }\n.sd-root .xd-transfers :is(.xd-transfer-running,.xd-transfer-done) .xd-transfer-label,\n.sd-root .xd-transfers .xd-transfer-direction { color: var(--sd-accent); }\n.sd-root .xd-transfers [data-transfer-direction="download"] .xd-transfer-direction { color: var(--sd-accent2); }\n.sd-root .xd-transfers :is(.xd-transfer-skipped,.xd-transfer-offline,.xd-transfer-cancel-pending) { color: var(--sd-warn); }\n.sd-root .xd-transfers .xd-transfer-failed .xd-transfer-label,\n.sd-root .xd-transfers :is(.xd-transfer-failed-count,.xd-transfer-failures,.xd-error-inline) { color: var(--sd-danger); }\n.sd-root .xd-transfers .xd-transfer-progress progress {\n  display: block; appearance: none; width: 100%; height: 5px; border: none; border-radius: 4px; overflow: hidden;\n  background: var(--sd-border); accent-color: var(--sd-accent); margin: 3px 0 7px;\n}\n.sd-root .xd-transfer-progress progress::-webkit-progress-bar { background: var(--sd-border); }\n.sd-root .xd-transfer-progress progress::-webkit-progress-value { background: var(--sd-accent); border-radius: 4px; }\n.sd-root .xd-transfer-stats { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--sd-muted); font-variant-numeric: tabular-nums; }\n.sd-root .xd-transfer-rate { margin-inline-start: auto; }\n\n@container sd-queue (max-width: 780px) {\n  .sd-root .xd-transfers .xd-table, .sd-root .xd-transfers .xd-table tbody { display: block; }\n  .sd-root .xd-transfers .xd-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }\n  .sd-root .xd-transfers .xd-transfer-row {\n    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; align-items: baseline;\n    padding: 14px 2px; border-bottom: 1px solid var(--sd-border); overflow-wrap: anywhere;\n  }\n  .sd-root .xd-transfers .xd-table .xd-transfer-row td { display: block; padding: 0; border: none; background: transparent; }\n  .sd-root .xd-transfers .xd-table .xd-transfer-row :is(td.xd-name,td.xd-transfer-state) { display: contents; }\n  .sd-root .xd-transfers .xd-transfer-direction { font-size: 11px; }\n  .sd-root .xd-transfers .xd-transfer-title { grid-column: 2; }\n  .sd-root .xd-transfers .xd-transfer-label { grid-column: 3; grid-row: 1; }\n  .sd-root .xd-transfers .xd-transfer-progress, .sd-root .xd-transfers .xd-transfer-state > :not(.xd-transfer-label),\n  .sd-root .xd-transfers .xd-transfer-path, .sd-root .xd-transfers .xd-transfer-actions { grid-column: 1 / -1; }\n  .sd-root .xd-transfers .xd-transfer-progress { grid-row: 2; }\n  .sd-root .xd-transfers .xd-transfer-path { order: 1; }\n  .sd-root .xd-transfers .xd-transfer-actions { order: 2; }\n  .sd-root .xd-transfers .xd-transfer-actions .sd-btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }\n  .sd-root .xd-transfers .xd-table .xd-transfer-row .xd-transfer-actions:empty,\n  .sd-root .xd-transfers .xd-transfer-path:empty { display: none; }\n}\n@container sd-queue (max-width: 310px) {\n  .sd-root .xd-queue-heading strong { flex-basis: 100%; }\n  .sd-root .xd-queue-heading .xd-queue-scope { flex: 1 1 0; }\n  .sd-root .xd-transfers .xd-transfer-row { grid-template-columns: auto minmax(0, 1fr); }\n  .sd-root .xd-transfers .xd-transfer-label { grid-column: 1 / -1; grid-row: 2; }\n  .sd-root .xd-transfers .xd-transfer-progress { grid-row: 3; }\n}\n\n/* Keep insertion and execution distinct, even when the side dock is narrow. */\n.sd-root .xd-commands { container: sd-commands / inline-size; }\n.sd-root .xd-commands-wrap > .xd-commands { flex: 1 0 auto; height: auto; padding: 0; }\n.sd-root .xd-commands .xd-quicklist { gap: 0; max-height: max(180px, 50%); }\n.sd-root .xd-commands .xd-quickrow {\n  flex-wrap: wrap; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--sd-border);\n}\n.sd-root .xd-commands .xd-quickrow strong { max-width: 40%; overflow-wrap: anywhere; }\n.sd-root .xd-commands .xd-quickrow .xd-quickcmd {\n  flex: 1 1 5rem; max-height: 6em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;\n  color: var(--sd-muted); border-color: var(--sd-border); background: var(--sd-field);\n}\n.sd-root .xd-quick-actions {\n  display: flex; flex: none; max-width: 100%; flex-wrap: wrap; gap: 6px; align-items: center;\n}\n.sd-root .xd-quick-actions .sd-btn { flex: none; }\n.sd-root .xd-commands .xd-command-insert { color: var(--sd-accent); }\n.sd-root .xd-commands .xd-quickrow .sd-iconbtn { margin-inline-start: auto; }\n.sd-root .xd-commands .xd-result { border-color: var(--sd-border); background: var(--sd-field); box-shadow: none; }\n.sd-root .xd-commands :is(.xd-hint,.xd-result-head) { color: var(--sd-muted); overflow-wrap: anywhere; }\n.sd-root .xd-commands .xd-output { color: var(--sd-text); }\n@container sd-commands (max-width: 580px) {\n  .sd-root .xd-quick-actions { width: 100%; }\n}\n@container sd-commands (max-width: 340px) {\n  .sd-root .xd-quick-actions { display: grid; grid-template-columns: repeat(3, auto) 28px; gap: 4px; }\n  .sd-root .xd-quick-actions .sd-btn { align-self: stretch; padding-inline: 4px; }\n}\n\n/* A native modal keeps background panes inert and restores keyboard focus on close. */\n.sd-root .xd-command-preview {\n  width: min(460px, 94vw); max-height: 88vh; margin: auto; padding: 18px; overflow: auto;\n  background: var(--sd-panel); color: var(--sd-text); border: 1px solid var(--sd-border);\n  border-radius: 14px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere;\n}\n.sd-root .xd-command-preview::backdrop { background: color-mix(in srgb, var(--sd-bg) 66%, transparent); }\n.sd-root .xd-command-preview :is(header,footer) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }\n.sd-root .xd-command-preview header strong { font-size: 16px; }\n.sd-root .xd-command-preview .xd-command-code {\n  padding: 10px 12px; max-height: 20vh; overflow: auto; white-space: pre-wrap; color: var(--sd-text);\n  background: var(--sd-field); border: 1px solid var(--sd-border); border-radius: 8px;\n}\n.sd-root .xd-command-targets { max-height: 32vh; overflow: auto; }\n.sd-root .xd-command-targets label {\n  display: flex; align-items: center; gap: 10px; padding: 8px; cursor: pointer; border-bottom: 1px solid var(--sd-border);\n}\n.sd-root .xd-command-targets label:hover { background: var(--sd-panel2); }\n.sd-root .xd-command-targets input { flex: none; accent-color: var(--sd-accent); width: 16px; height: 16px; }\n.sd-root .xd-command-targets small { display: block; color: var(--sd-muted); }\n.sd-root .xd-command-targets small.xd-command-stale { color: var(--sd-warn); }\n.sd-root .xd-command-preview footer { padding-top: 14px; justify-content: flex-end; }\n.sd-root .xd-command-preview footer span { margin-inline-end: auto; color: var(--sd-muted); }\n';
 
+  // src/client/processes.css
+  var processes_default = '.sd-root .xd-tool.xd-processes { display:flex; flex-direction:column; height:100%; min-height:0; overflow:auto; gap:5px; padding:6px; color:var(--sd-text); font-size:12px; }\n.sd-root .xd-proc-bar, .sd-root .xd-proc-info, .sd-root .xd-proc-pages { display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; flex:none; }\n.sd-root .xd-proc-bar input { min-width:90px; width:110px; flex:1 1 auto; font-size:12px; padding:4px 6px; }\n.sd-root .xd-processes .sd-btn { font-size:12px; min-height:24px; padding:2px 6px; }\n.sd-root .xd-proc-info { font-size:11px; line-height:1.4; color:var(--sd-muted); font-variant-numeric:tabular-nums; }\n.sd-root .xd-proc-info [title] { cursor:help; text-decoration:underline dotted; text-underline-offset:2px; }\n.sd-root .xd-proc-info .xd-proc-warn { color:var(--sd-warn,var(--sd-text)); }\n.sd-root .xd-proc-scroll { min-height:56px; flex:1 1 0; overflow:auto; border:1px solid var(--sd-border); border-radius:6px; }\n.sd-root .xd-proc-scroll table { width:100%; border-spacing:0; white-space:nowrap; text-align:start; color:var(--sd-text); font:inherit; font-variant-numeric:tabular-nums; }\n.sd-root .xd-proc-scroll th { position:sticky; top:0; z-index:1; background:var(--sd-panel); }\n.sd-root .xd-proc-scroll :is(th,td) { border-bottom:1px solid var(--sd-border); padding:3px 6px; max-width:24rem; overflow:hidden; text-overflow:ellipsis; }\n.sd-root .xd-proc-scroll td:nth-child(2) { max-width:9rem; }\n.sd-root .xd-proc-scroll :is(th,td):is(:first-child,:nth-child(3),:nth-child(4)) { text-align:right; }\n.sd-root .xd-proc-scroll th button { border:0; background:none; font:inherit; color:var(--sd-muted); padding:1px 0; cursor:pointer; }\n.sd-root .xd-proc-scroll th:not([aria-sort="none"]) button { color:var(--sd-text); font-weight:700; }\n.sd-root .xd-processes[data-stale="true"] tbody { opacity:.58; filter:grayscale(1); }\n.sd-root .xd-processes[data-stale="false"] tbody tr:hover { background:color-mix(in srgb,var(--sd-text) 7%, transparent); cursor:pointer; }\n.sd-root .xd-proc-scroll tbody tr[aria-selected="true"] td { background:color-mix(in srgb,var(--sd-accent,#20bcaa) 22%, transparent); }\n.sd-root .xd-proc-scroll tbody tr { scroll-margin-top:30px; }\n.sd-root .xd-proc-pages { justify-content:center; }\n.sd-root .xd-proc-menu { position:fixed; inset:auto; display:grid; margin:0; padding:4px; border:1px solid var(--sd-border); border-radius:8px; background:var(--sd-panel); color:var(--sd-text); box-shadow:0 5px 22px #0003; z-index:50; }\n';
+
+  // src/client/process-details.css
+  var process_details_default = ".sd-root .xd-pd {\n  flex: 0 1 auto; min-height: min(72px, 33%); min-width: 0; overflow: hidden; display: grid;\n  grid-template: 6px auto minmax(0, 1fr) / minmax(0, 1fr) auto; background: var(--sd-panel);\n  font-size: 12px; line-height: 1.45; color: var(--sd-text);\n}\n.sd-root .xd-pd-split { cursor: col-resize; touch-action: none; background: linear-gradient(to right, transparent 2px, var(--sd-border) 2px 3px, transparent 3px); }\n.sd-root .xd-pd > .xd-pd-split { grid-column: 1 / -1; cursor: row-resize; background: linear-gradient(transparent 2px, var(--sd-border) 2px 3px, transparent 3px); }\n.sd-root .xd-pd .xd-pd-split:is(:hover,:active,:focus-visible) { background: var(--sd-accent); }\n.sd-root .xd-pd-tabs, .sd-root .xd-pd-actions, .sd-root .xd-pd-tabs > div { display: flex; align-items: center; gap: 2px; }\n.sd-root .xd-pd-tabs { overflow-x: auto; scrollbar-width: thin; padding-inline: 4px; }\n.sd-root .xd-pd-actions { padding: 2px 4px; }\n.sd-root .xd-pd-tabs > div { flex: none; }\n.sd-root :is(.xd-pd,.xd-pd-menu) button {\n  font: inherit; line-height: 1.4; border: 0; border-radius: 4px; background: transparent; color: inherit;\n  padding: 4px 6px; white-space: nowrap; cursor: pointer;\n}\n.sd-root :is(.xd-pd,.xd-pd-menu) button:enabled:hover { background: var(--sd-hover); }\n.sd-root :is(.xd-pd,.xd-pd-menu) button:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: -2px; }\n.sd-root .xd-pd button:disabled { cursor: default; color: var(--sd-muted); opacity: .7; }\n.sd-root .xd-pd-tabs [role=tab] { max-width: 18ch; overflow: hidden; text-overflow: ellipsis; }\n.sd-root .xd-pd-tabs [aria-selected=true] { color: var(--sd-accent); background: var(--sd-hover); box-shadow: inset 0 -2px var(--sd-accent); }\n.sd-root .xd-pd-body { grid-column: 1 / -1; min-height: 0; overflow: auto; border-top: 1px solid var(--sd-border); }\n.sd-root .xd-pd-cols { display: grid; height: 100%; grid-template-rows: minmax(0, 1fr); overflow-wrap: anywhere; }\n.sd-root .xd-pd-cols :is(dl,.xd-pd-env) { margin: 0; padding: 5px 8px; overflow: auto; user-select: text; white-space: normal; }\n.sd-root .xd-pd-cols dl > div:not(.xd-pd-note) { display: grid; grid-template-columns: min(7em, 32%) minmax(0, 1fr); gap: 6px; padding-block: 3px; }\n.sd-root .xd-pd-cols dt, .sd-root .xd-pd-env strong, .sd-root .xd-pd-note { color: var(--sd-muted); }\n.sd-root .xd-pd-cols dd, .sd-root .xd-pd-env button { margin: 0; white-space: pre-wrap; font-family: 'Cascadia Mono', Consolas, monospace; }\n.sd-root .xd-pd-env button { display: block; width: 100%; text-align: start; overflow-wrap: anywhere; user-select: text; padding: 3px; }\n.sd-root .xd-pd-note { padding: 4px; white-space: normal; }\n.sd-root .xd-pd-body > .xd-pd-note { padding: 10px; }\n.sd-root .xd-pd-menu {\n  position: fixed; z-index: 10150; inset: auto; margin: 0; padding: 4px; max-height: calc(100dvh - 8px); overflow: auto;\n  border: 1px solid var(--sd-border); border-radius: 7px; background: var(--sd-panel); color: var(--sd-text);\n  box-shadow: 0 8px 24px #0003; font-size: 12px;\n}\n.sd-root .xd-pd-menu button { display: block; text-align: start; width: 100%; min-width: 120px; }\n";
+
   // src/client/welcome.css
   var welcome_default = '.sd-welcome {\n  container: sd-welcome / size;\n  position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden;\n  color: var(--sd-text); background: var(--sd-bg);\n}\n.sd-harbor { position: absolute; inset: 0; pointer-events: none; user-select: none; }\n.sd-harbor img {\n  width: 100%; height: 100%; object-fit: fill;\n  mask-image: linear-gradient(to right, transparent 31%, var(--sd-bg) 49%);\n}\n.sd-root[data-theme="light"] .sd-harbor img { filter: invert(1) hue-rotate(180deg); opacity: .8; }\n.sd-harbor-route {\n  position: absolute; width: 60%; height: 72%; top: 14%; right: 0;\n  color: var(--sd-accent); font: 600 16px ui-monospace, monospace; letter-spacing: .08em;\n}\n.sd-harbor-compass { position: absolute; width: min(7cqw, 11cqh); right: 6%; bottom: 9%; color: var(--sd-muted); }\n.sd-harbor-pulse { opacity: 0; transform-origin: 0 0; }\n@media (prefers-reduced-motion: no-preference) {\n  .sd-root:not([data-reduce-motion="true"]) .sd-harbor-pulse { animation: sd-harbor-beacon 4.8s ease-out infinite; }\n}\n@keyframes sd-harbor-beacon {\n  from { transform: scale(.22); opacity: .8; }\n  80%, to { transform: scale(1.12); opacity: 0; }\n}\n\n.sd-welcome-scroll {\n  position: relative; height: 100%; overflow: auto; overscroll-behavior: contain;\n  display: flex; flex-direction: column; padding: 4cqh 8.3cqw;\n}\n.sd-welcome-copy {\n  flex: none; width: min(100%, clamp(366px, 30cqw, 470px)); margin-block: auto;\n  font-size: clamp(14px, 1.08cqw, 17px); line-height: 1.5; overflow-wrap: anywhere;\n}\n.sd-welcome h2 {\n  margin: clamp(12px, 2.2cqh, 22px) 0; font-size: clamp(32px, 2.8cqw, 44px);\n  letter-spacing: -.035em; font-weight: 680; line-height: 1.15; text-wrap: balance;\n}\n.sd-root[lang="en"] .sd-welcome h2 { font-size: clamp(29px, 2.6cqw, 42px); }\n.sd-welcome h3 { margin: 0; font-size: 1em; font-weight: 650; }\n.sd-welcome p { color: var(--sd-muted); margin: 0; font-size: 1.08em; }\n.sd-welcome-line, .sd-welcome-actions, .sd-welcome-hint, .sd-welcome-kicker, .sd-welcome button {\n  display: flex; align-items: center; gap: .65em;\n}\n.sd-welcome-line { justify-content: space-between; flex-wrap: wrap; }\n.sd-welcome-kicker { font-weight: 700; letter-spacing: .25em; font-size: .86em; color: var(--sd-accent); }\n.sd-welcome-kicker::before { content: ""; background: currentColor; height: 2px; width: 2.3em; }\n.sd-welcome button { appearance: none; background: transparent; color: inherit; border: 0; padding: 0; }\n.sd-welcome button:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 3px; }\n.sd-welcome button svg, .sd-welcome-hint svg { flex: none; }\n.sd-welcome .sd-welcome-link { font-size: max(13px, .82em); min-height: 32px; color: var(--sd-accent); }\n.sd-welcome-line:first-child .sd-welcome-link { color: var(--sd-muted); }\n.sd-welcome .sd-welcome-link:hover { color: var(--sd-text); text-decoration: underline; text-underline-offset: .3em; }\n.sd-welcome-actions { gap: .9em; flex-wrap: wrap; margin-block: clamp(16px, 4cqh, 40px) clamp(24px, 7cqh, 70px); }\n.sd-welcome[data-first=true] .sd-welcome-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }\n.sd-welcome-actions button {\n  justify-content: center; min-width: 0; max-width: 100%; min-height: 40px; padding: 8px; border-radius: 7px;\n  font-size: 14px; line-height: 1.4; overflow-wrap: anywhere;\n  background: var(--sd-panel); border: 1px solid var(--sd-border);\n}\n.sd-welcome-actions button:first-child {\n  color: var(--sd-bg); background: var(--sd-accent); border-color: var(--sd-accent); font-weight: 650;\n}\n.sd-welcome-actions button:hover { border-color: var(--sd-accent); background: var(--sd-panel2); }\n.sd-welcome-actions button:first-child:hover { background: color-mix(in srgb, var(--sd-accent) 82%, var(--sd-text)); }\n\n.sd-welcome .sd-welcome-search {\n  width: 100%; min-height: 44px; padding: 8px 14px; text-align: start; line-height: 1.5;\n  background: var(--sd-field); border: 1px solid var(--sd-border); border-radius: 8px;\n  color: var(--sd-muted); margin: 0 0 clamp(14px, 3cqh, 28px); font-size: 14px;\n}\n.sd-welcome .sd-welcome-search:hover { color: var(--sd-text); border-color: var(--sd-accent); }\n.sd-welcome[data-first=false] .sd-welcome-actions { margin: clamp(16px, 3cqh, 28px) 0 0; gap: 8px; }\n.sd-welcome[data-first=false] .sd-welcome-actions button {\n  font-size: 13px; font-weight: 500; padding: 6px 12px; min-width: 0; min-height: 34px;\n  border-radius: 6px; color: var(--sd-text); background: var(--sd-panel); border-color: var(--sd-border);\n}\n.sd-welcome[data-first=false] .sd-welcome-actions button:hover { background: var(--sd-hover); color: var(--sd-accent); }\n\n.sd-welcome ul { padding: 0; margin: 1em 0 0; border-top: 1px solid var(--sd-border); list-style: none; }\n.sd-welcome li { margin: 0; padding: 0; border-bottom: 1px solid var(--sd-border); }\n.sd-welcome .sd-welcome-server { width: 100%; text-align: start; gap: 1em; min-height: clamp(56px, 8cqh, 68px); }\n.sd-welcome-server:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--sd-accent) 7%, transparent); }\n.sd-welcome-glyph {\n  width: 2.5em; height: 2.5em; border-radius: .6em; flex: none; display: grid; place-items: center;\n  color: var(--sd-accent); background: color-mix(in srgb, currentColor 10%, transparent);\n}\n.sd-welcome-identity { min-width: 0; flex: 1; }\n.sd-welcome-identity > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.sd-welcome-identity bdi { font-weight: 650; }\n.sd-welcome-identity small { font-size: max(12px, .78em); color: var(--sd-muted); }\n.sd-welcome-server time, .sd-welcome-server > svg, .sd-welcome-hint { color: var(--sd-muted); font-size: max(13px, .82em); }\n.sd-welcome-server time { font-variant-numeric: tabular-nums; }\n.sd-welcome-hint { padding-top: 20px; margin-top: 16px; border-top: 1px solid var(--sd-border); }\n\n@container sd-welcome (max-width: 1080px) {\n  .sd-welcome-scroll { padding-inline: 5cqw; }\n  .sd-harbor-route { width: 48%; }\n  .sd-harbor img { mask-image: linear-gradient(to right, transparent 45%, var(--sd-bg) 67%); }\n}\n@container sd-welcome (max-width: 780px) {\n  .sd-welcome-copy { margin-inline: auto; width: min(100%, 420px); }\n  .sd-harbor svg { display: none; }\n  .sd-harbor img { object-fit: cover; object-position: right; opacity: .13; }\n  .sd-root[data-theme="light"] .sd-harbor img { opacity: .15; }\n}\n@container sd-welcome (max-width: 420px) {\n  .sd-root[lang=en] .sd-welcome[data-first=true] .sd-welcome-actions { grid-template-columns: minmax(0, 1fr); }\n  .sd-welcome-actions button { flex: 1 1 auto; }\n  .sd-welcome .sd-welcome-server { gap: .55em; }\n  .sd-welcome-kicker::before { display: none; }\n}\n@container sd-welcome (max-width: 340px) {\n  .sd-welcome[data-first=true] .sd-welcome-actions { grid-template-columns: minmax(0, 1fr); }\n  .sd-welcome-server time { display: none; }\n}\n@container sd-welcome (max-height: 580px) {\n  .sd-welcome-actions { margin-block: 16px 20px; }\n  .sd-welcome-hint { margin-top: 20px; }\n  .sd-welcome ul { margin-top: .5em; }\n  .sd-welcome .sd-welcome-server { min-height: 54px; }\n}\n';
 
@@ -19359,7 +20000,7 @@
     const { tags, error } = parseTags(draft);
     const suggestions = R.useMemo(() => collectTags(hosts, marks), [hosts, marks]);
     const selected = new Set(tags.map((tag) => tag.toLowerCase()));
-    const message2 = error === "count" ? t("\u6BCF\u53F0\u670D\u52A1\u5668\u6700\u591A 12 \u4E2A\u6807\u7B7E\u3002") : error === "length" ? t("\u6BCF\u4E2A\u6807\u7B7E\u6700\u591A 24 \u4E2A\u5B57\u7B26\u3002") : error ? t("\u6807\u7B7E\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\u3002") : "";
+    const message4 = error === "count" ? t("\u6BCF\u53F0\u670D\u52A1\u5668\u6700\u591A 12 \u4E2A\u6807\u7B7E\u3002") : error === "length" ? t("\u6BCF\u4E2A\u6807\u7B7E\u6700\u591A 24 \u4E2A\u5B57\u7B26\u3002") : error ? t("\u6807\u7B7E\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\u3002") : "";
     R.useLayoutEffect(() => {
       const node = dialog.current;
       node.showModal();
@@ -19403,7 +20044,7 @@
           }
         })
       ),
-      message2 && h("div", { className: "sd-error-text", role: "alert" }, message2),
+      message4 && h("div", { className: "sd-error-text", role: "alert" }, message4),
       !!suggestions.length && h("div", { className: "sd-tag-choices" }, suggestions.map((tag) => {
         const active = selected.has(tag.toLowerCase());
         return h("button", {
@@ -19477,7 +20118,7 @@
     async function connect(host2, prompt) {
       const state = (status) => progress(host2.id, status);
       const transferKey = "tab-" + uuid();
-      let secret, message2, needSecret = host2.authType === "password" && !host2.credential?.configured;
+      let secret, message4, needSecret = host2.authType === "password" && !host2.credential?.configured;
       while (!signal.aborted) {
         validate(host2);
         if (needSecret) {
@@ -19485,7 +20126,7 @@
           const response = await prompt({
             host: host2,
             kind: host2.authType === "password" ? "password" : "passphrase",
-            message: message2 || t("\u6279\u91CF\u8FDE\u63A5\u4EC5\u4F7F\u7528\u672C\u6B21\u8F93\u5165\uFF0C\u4E0D\u4FDD\u5B58\u51ED\u636E\u3002\u53EF\u8DF3\u8FC7\u5F53\u524D\u670D\u52A1\u5668\u3002")
+            message: message4 || t("\u6279\u91CF\u8FDE\u63A5\u4EC5\u4F7F\u7528\u672C\u6B21\u8F93\u5165\uFF0C\u4E0D\u4FDD\u5B58\u51ED\u636E\u3002\u53EF\u8DF3\u8FC7\u5F53\u524D\u670D\u52A1\u5668\u3002")
           });
           if (!response || signal.aborted) return state("skipped");
           secret = response.secret;
@@ -19530,7 +20171,7 @@
           await post("/known-hosts/trust", { challengeId: details.challengeId });
         } else if (!details?.hopId && (details?.retryable || retryCodes.has(code))) {
           secret = void 0;
-          message2 = failure.message;
+          message4 = failure.message;
           needSecret = true;
         } else throw failure || new Error(t("\u672A\u6536\u5230\u6709\u6548\u7684\u4F1A\u8BDD\u4FE1\u606F\u3002"));
       }
@@ -21179,7 +21820,7 @@
     TerminalPanel,
     ToolsPane: ToolsPane2,
     StoragePanel,
-    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, monitor_dashboard_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default, host_directory_default, connection_batch_default, catalog_batch_default, file_view_default, file_places_default, file_scan_default, file_operations_default, command_library_default, command_draft_default, commands_default].join("\n"),
+    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, monitor_dashboard_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default, host_directory_default, connection_batch_default, catalog_batch_default, file_view_default, file_places_default, file_scan_default, file_operations_default, command_library_default, command_draft_default, commands_default, processes_default, process_details_default].join("\n"),
     selectedRemotePath,
     disposeFilePane,
     invalidateFileBrowser,
@@ -22973,7 +23614,7 @@
         const toolsZone = h(Zone, { block:'tools', bodyClass:'sd-tools-body', className:'sd-zone-tools', title:t(activeTool.label), subtitle:activeSession && tabLabel(activeSession), actions:h(React.Fragment, null,
           plan.mode !== 'single' && iconButton(maximized ? 'restore' : 'maximize', maximized ? t('还原面板') : t('放大面板'), toggleMaximize, { 'data-testid':'tools-maximize', 'aria-pressed':maximized }),
           iconButton('close', t('收起工具面板'), hideTool, { 'data-action':'hide-dock' })), },
-          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, environmentKey:mark?.env, environment:envName(mark), productionTargets, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, followCwd, onFollowChange:changeFollow, locateRequest:locating ? locateRequest : null, onLocated:finishLocate, draftRequest, onDraftConsumed:nonce => setDraftRequest(prev => prev?.nonce === nonce ? null : prev), onEscape:focusFromDraft, onInsert: insertCommandToTerminal, commandSnapshot, commandTargets: commandRoster(tabs, marks), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache?.channel?.sessionId === activeSession.sessionId ? cache.cwd || '' : ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
+          h("div", { className: "sd-body", role: "region", id: "sd-tool-pane", "aria-labelledby": "sd-tool-tab-" + activeTool.id, tabIndex: 0 }, window.__ShellDockExt ? h(window.__ShellDockExt.ToolsPane, { h, R: React, api, tool: activeTool, activeSession, onReconnect:reconnectTab, environmentKey:mark?.env, environment:envName(mark), productionTargets, sessionName: activeSession ? tabLabel(activeSession) : '', sessionNames, settings: settingsSnap.values, notify, onJump: openTool, followCwd, onFollowChange:changeFollow, locateRequest:locating ? locateRequest : null, onLocated:finishLocate, draftRequest, onDraftConsumed:nonce => setDraftRequest(prev => prev?.nonce === nonce ? null : prev), onEscape:focusFromDraft, onInsert: insertCommandToTerminal, commandSnapshot, commandTargets: commandRoster(tabs, marks), paneKey: activeSession && activeSession.status !== 'empty' ? activePaneOf(activeSession) : 'primary', paneCwd: (() => { if (!activeSession || activeSession.status === 'empty') return ''; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache?.channel?.sessionId === activeSession.sessionId ? cache.cwd || '' : ''; })(), terminalId: (() => { if (!activeSession || activeSession.status === 'empty') return null; const paneId = activePaneOf(activeSession); const cache = paneId === 'primary' ? activeSession.screenCache : activeSession.paneCaches && activeSession.paneCaches[paneId]; return cache && cache.channel && cache.channel.terminalId || null; })(), paneCount: activeSession && activeSession.status !== 'empty' ? countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) : 1, confirmed: (title, message) => window.confirm(message || title) }) : h(Empty, { title: t(activeTool.label) + t(" · 尚未加载"), text: t("扩展脚本未载入") })));
         // Keep the same terminal subtree mounted through resize, focus mode and tool changes.
         const columns = [plan.left && !plan.drawer && plan.leftWidth + 'px 6px', 'minmax(0,1fr)', plan.side && '6px ' + plan.dockWidth + 'px', plan.rail && DOCK_STRIP_WIDTH + 'px'].filter(Boolean).join(' ');
         const gridNodes = h('div', { className:'sd-grid qh-grid', 'data-mode':plan.mode, ref:stageRef, 'data-testid':'workspace-grid', style:{ gridTemplateColumns:columns } },
