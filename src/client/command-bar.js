@@ -57,9 +57,10 @@ export function applyCommandInsert(cache, commandInsert, input) {
 }
 
 export function CommandBar({ h, R, api, cache, commandRef, commandId, commandInsert, active,
-  sessionId, paneId, hostId, destination, historyEnabled, review, sendInput, focusTerminal, split, notify }) {
+  sessionId, paneId, hostId, destination, historyEnabled, review, sendInput, focusTerminal, split, onSensitiveChange, notify }) {
   const store = paneDraft(cache);
   const draft = R.useSyncExternalStore(store.subscribe, store.read, store.read);
+  R.useEffect(() => { onSensitiveChange?.(); }, [draft.sensitive]);
   const [history, setHistory] = R.useState(null);
   const [menu, setMenu] = R.useState(false);
   const [sending, setSending] = R.useState(false);

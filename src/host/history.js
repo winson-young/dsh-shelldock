@@ -49,10 +49,13 @@ function validate(action, body) {
   }
 }
 
-function record(db, host, command) {
-  // Deleting and reinserting preserves the star but advances recency even within one millisecond.
-  const old = db.prepare('DELETE FROM command_history WHERE host_id=? AND command=? RETURNING favorite').get(host, command)
-  db.prepare('INSERT INTO command_history(host_id,command,favorite) VALUES(?,?,?)').run(host, command, old?.favorite ?? 0)
+function record(db, host, commands) {
+  // One ordered upsert per host. A conflict advances the rowid without changing the star.
+  // Older non-stars beyond the recency window would be deleted immediately; skip those writes.
+  db.prepare(`INSERT INTO command_history(host_id,command)
+    SELECT ?,value FROM json_each(?) WHERE key>=? OR value IN (
+      SELECT command FROM command_history WHERE host_id=? AND favorite=1) ORDER BY key
+    ON CONFLICT(host_id,command) DO UPDATE SET seq=excluded.seq`).run(host, JSON.stringify(commands), commands.length - LIMIT, host)
   db.prepare(`DELETE FROM command_history WHERE seq IN (
     SELECT seq FROM (SELECT seq, row_number() OVER recent AS n, sum(length(CAST(command AS BLOB))) OVER recent AS bytes
       FROM command_history WHERE host_id=? WINDOW recent AS (ORDER BY favorite DESC,seq DESC))
@@ -149,18 +152,50 @@ export function createHistoryService(store, connections) {
     return { recording: row.recording !== 0, remoteEnabled: row.remote_enabled === 1 }
   }
 
-  return async (action, body) => {
+  function init() {
+    if (!ready) { store._tx(() => store.db.exec(SCHEMA), 'history-init'); ready = true }
+  }
+
+  // This is deliberately not an HTTP history action. Only the sender knows which writes succeeded.
+  function recordSent(sessions, text, appendReturn) {
+    const failed = new Set()
+    const lines = text.split('\n')
+    // Check the entire draft, including a non-submitted tail. Never save the other half of
+    // a credential, private key, or hidden/continued command as a standalone history entry.
+    if (!sessions.size || !scanSecrets(text).clean || lines.some(line => line && (!isSafeHistoryCommand(line) || line.endsWith('\\')))) return failed
+    if (!appendReturn) lines.pop()
+    // Keep only the final occurrence, in submission order.
+    const commands = [...new Set(lines.filter(Boolean).reverse())].reverse()
+    if (!commands.length) return failed
+    const recorded = new Set()
+    for (const sessionId of sessions) {
+      try {
+        const host = connections.getSessionHostId(sessionId)
+        if (!host || recorded.has(host) || connections.getSessions?.().some(s => s.sessionId === sessionId && s.temporary)) continue
+        const client = connections.getSessionClient(sessionId)
+        if (!client) { failed.add(sessionId); continue }
+        init()
+        store._tx(() => {
+          if (settings(sessionId, host, client).recording) record(store.db, host, commands)
+        }, 'history-record')
+        recorded.add(host)
+      } catch { failed.add(sessionId) }
+    }
+    return failed
+  }
+
+  async function history(action, body) {
     validate(action, body)
     const { sessionId, command } = body
     const host = connections.getSessionHostId(sessionId)
     const client = connections.getSessionClient(sessionId)
     if (!host || !client) fail(409, 'NOT_CONNECTED', '会话未连接')
-    if (!ready) { store._tx(() => store.db.exec(SCHEMA), 'history-init'); ready = true }
+    init()
     const db = store.db
     const current = () => settings(sessionId, host, client)
     let options = action === 'list' ? current() : store._tx(() => {
       const state = current()
-      if (action === 'record' && state.recording) record(db, host, command)
+      if (action === 'record' && state.recording) record(db, host, [command])
       if (action === 'favorite') favorite(db, host, command, body.favorite)
       if (action === 'clear') db.prepare('DELETE FROM command_history WHERE host_id=?').run(host)
       if (action === 'config') {
@@ -195,4 +230,5 @@ export function createHistoryService(store, connections) {
     }
     return { local, favorites, ...options, ...result }
   }
+  return Object.assign(history, { recordSent })
 }

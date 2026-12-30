@@ -5,3 +5,12 @@
 .sd-root .xd-command-params .sd-field { display:grid; gap:4px; margin:8px 0; overflow-wrap:anywhere; }
 .sd-root .xd-command-params .sd-input { width:100%; min-width:0; }
 .sd-root .xd-commands .sd-banner { overflow-wrap:anywhere; flex:none; }
+.sd-root .xd-send-scope { display:flex; align-items:center; flex-wrap:wrap; flex:none; gap:4px 8px; padding:3px 5px; border:1px solid var(--sd-border); border-radius:7px; background:var(--sd-field); font-size:12px; }
+.sd-root .xd-send-scope label { display:flex; align-items:center; gap:6px; white-space:nowrap; }
+.sd-root .xd-send-scope .sd-input { width:auto; min-width:0; padding:2px 5px; height:27px; }
+.sd-root .xd-send-scope small { min-width:0; flex:1 1 90px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; color:var(--sd-muted); font-size:12px; }
+.sd-root .xd-send-scope[data-multi=true] { border-color:var(--sd-warn); }
+.sd-root .xd-send-scope[data-multi=true] :is(label,small,button) { color:var(--sd-warn); }
+.sd-root .xd-target-dot { color:var(--sd-muted); font-size:10px; }
+.sd-root .xd-target-dot[data-ready=true] { color:var(--sd-accent); }
+.sd-root .xd-command-targets label { overflow-wrap:anywhere; }

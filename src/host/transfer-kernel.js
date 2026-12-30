@@ -628,11 +628,29 @@ function snapshotTransaction(txn) {
   return { version: 1, target, part, backup, targetExisted, writtenSha256, writtenSize, partWritten, backupMoved, published, rolledBack, originalState, committed, residualPart, residualBackup, needsRecovery, ...(closeFailure ? { closeFailure } : {}), ...(cleanupFailure ? { cleanupFailure } : {}) }
 }
 
+const STOP_FILES = Symbol('recorded stream failure')
+
+async function transferFiles(manifest, targetKinds, window, hooks, items, transfer) {
+  let acknowledged = 0
+  const tracked = { ...hooks, async onBytes(count) { await hooks.onBytes(count); acknowledged += count } }
+  try {
+    await scheduleFiles(manifest, targetKinds, window, tracked, transfer)
+  } catch (error) {
+    // A file-level I/O error already has a failure receipt. Stop admission, drain
+    // workers and preserve those receipts. Cancellation and conflicts still throw.
+    if (error !== STOP_FILES) throw error
+  }
+  const order = new Map(manifest.map((item, index) => [item.path, index]))
+  // Live receipts follow publication; the final snapshot follows manifest order
+  // within each phase (directories first, then files), regardless of latency.
+  items.sort((a, b) => a.kind === b.kind ? order.get(a.path) - order.get(b.path) : a.kind === 'directory' ? -1 : 1)
+  return acknowledged
+}
+
 // Large files own the entire request window. Only consecutive, fresh, single-
 // chunk siblings may overlap; known conflicts and potential aliases serialize.
-async function transferFiles(manifest, targetKinds, window, hooks, items, transfer) {
+async function scheduleFiles(manifest, targetKinds, window, hooks, transfer) {
   const files = manifest.filter(item => item.kind === 'file')
-  const order = new Map(manifest.map((item, index) => [item.path, index]))
   for (let start = 0; start < files.length;) {
     const parent = parentRelative(files[start].path)
     const names = new Set()
@@ -658,9 +676,6 @@ async function transferFiles(manifest, targetKinds, window, hooks, items, transf
     })
     start = end
   }
-  // Live receipts follow publication; the final snapshot follows manifest order
-  // within each phase (directories first, then files), regardless of latency.
-  items.sort((a, b) => a.kind === b.kind ? order.get(a.path) - order.get(b.path) : a.kind === 'directory' ? -1 : 1)
 }
 
 /** Upload one normalized manifest to an SFTP destination through the single chunked kernel. */
@@ -707,7 +722,7 @@ export async function uploadManifest({ sftp, manifest: rawManifest, stageRoot, r
       recordItem({ path: item.path, kind: 'directory', status: 'failed' })
     }
   }
-  await transferFiles(manifest, targetKinds, window, hooks, items, async (item, hooks) => {
+  const transferred = await transferFiles(manifest, targetKinds, window, hooks, items, async (item, hooks) => {
     if (skipPaths.has(item.path)) return recordItem({ path: item.path, kind: 'file', status: 'skipped' })
     if (isUnderAny(item.path, mismatchRoots)) return recordItem({ path: item.path, kind: 'file', status: 'failed' })
     await hooks.checkpoint()
@@ -732,13 +747,14 @@ export async function uploadManifest({ sftp, manifest: rawManifest, stageRoot, r
       await uploadOneFile({ sftp, localPath: localJoin(stageRoot, item.path), size: item.size, target, overwrite, tag: shortTag(), hooks, window })
       recordItem({ path: item.path, kind: 'file', status: 'done' })
     } catch (error) {
-      if (error?.code === 'TRANSFER_CANCELLED' || error?.code === 'CONFLICT_CONFIRMATION_REQUIRED') throw error
+      if (error === STOP_FILES || error?.code === 'TRANSFER_CANCELLED' || error?.code === 'CONFLICT_CONFIRMATION_REQUIRED') throw error
       const failure = normalizeFailure(error)
       failedItems.push({ path: item.path, code: failure.code, message: failure.message })
       recordItem({ path: item.path, kind: 'file', status: 'failed' })
+      throw STOP_FILES
     }
   })
-  return { totalBytes, transferred: planned.reduce((sum, item) => sum + item.size, 0), skippedPaths, failedItems, items, conflicts, plannedFiles: planned.length }
+  return { totalBytes, transferred, skippedPaths, failedItems, items, conflicts, plannedFiles: planned.length }
 }
 
 /** Walk an ordinary remote file or directory tree for a fresh download/check. Links and special files are rejected, never followed. */
@@ -879,7 +895,7 @@ export async function downloadManifest({ sftp, manifest: rawManifest, remotePath
       items.push({ path: item.path, kind: 'directory', status: 'failed' })
     }
   }
-  await transferFiles(manifest, targetKinds, window, hooks, items, async (item, hooks) => {
+  const transferred = await transferFiles(manifest, targetKinds, window, hooks, items, async (item, hooks) => {
     if (skipPaths.has(item.path)) return items.push({ path: item.path, kind: 'file', status: 'skipped' })
     if (isUnderAny(item.path, mismatchRoots)) return items.push({ path: item.path, kind: 'file', status: 'failed' })
     await hooks.checkpoint()
@@ -918,11 +934,12 @@ export async function downloadManifest({ sftp, manifest: rawManifest, remotePath
       items.push({ path: item.path, kind: 'file', status: 'done' })
     } catch (error) {
       if (staged) { try { await fsp.unlink(workFile) } catch { /* ignore */ } }
-      if (error?.code === 'TRANSFER_CANCELLED' || error?.code === 'CONFLICT_CONFIRMATION_REQUIRED') throw error
+      if (error === STOP_FILES || error?.code === 'TRANSFER_CANCELLED' || error?.code === 'CONFLICT_CONFIRMATION_REQUIRED') throw error
       const failure = normalizeFailure(error)
       failedItems.push({ path: item.path, code: failure.code, message: failure.message })
       items.push({ path: item.path, kind: 'file', status: 'failed' })
+      throw STOP_FILES
     }
   })
-  return { totalBytes, transferred: planned.reduce((sum, item) => sum + item.size, 0), skippedPaths, failedItems, items, conflicts, plannedFiles: planned.length, manifest }
+  return { totalBytes, transferred, skippedPaths, failedItems, items, conflicts, plannedFiles: planned.length, manifest }
 }

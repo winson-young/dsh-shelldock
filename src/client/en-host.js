@@ -1,6 +1,13 @@
 // ShellDock host messages only. Named fields in the source determine how to match
 // each argument; the translation refers to the captures by their zero-based index.
 export default {
+  "命令发送请求无效": "Invalid command delivery request.",
+  "命令为空、超过 16,384 个字符或包含不安全的控制符": "The command is empty, over 16,384 characters, or contains unsafe control characters.",
+  "请选择 1 至 64 个不重复的终端分屏": "Choose 1–64 distinct terminal panes, one per session.",
+  "该发送请求已处理，请勿重复发送": "This request has already been processed. Do not resend it.",
+  "命令发送请求过于频繁，本次未发送": "Too many command requests. Nothing was sent.",
+  "目标终端不属于当前连接或尚未就绪，整批命令未发送": "A terminal is not ready or does not belong to the selected connection. Nothing was sent.",
+  "终端写入失败，请核对终端状态，勿重复发送": "Failed to write to terminal. Check its state before retrying.",
   "名称编码无效": "Invalid filename encoding",
   "当前会话正在修改远端文件，请稍后再试": "Another file operation is in progress in this session. Try again later.",
   "请求已中止，请刷新核对远端状态": "Request cancelled. Refresh to check the remote state.",

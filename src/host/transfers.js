@@ -113,7 +113,9 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   const base = tempDir || os.tmpdir()
   fs.mkdirSync(base, { recursive: true })
   const rootDir = fs.mkdtempSync(path.join(base, 'shelldock-transfers-'))
-  const records = []
+  // Insertion order is the display order; a retry moves the same id to the tail.
+  const records = new Map()
+  const queued = new Set()
   const stages = new Map()
   const listeners = new Set()
   let concurrency = TRANSFER_CONCURRENCY_DEFAULT
@@ -124,7 +126,6 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     gates.download.setLimit(values['transfer.downloadKiB'])
     gates.upload.setLimit(values['transfer.uploadKiB'])
   }
-  let seq = 0
   let active = 0
   let disposed = false
   let downloadPreferences = { directory: '', askDownloadLocation: false }
@@ -195,7 +196,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   }
   function findRecord(id) {
     if (typeof id !== 'string') return null
-    return records.find(item => item.id === id) || null
+    return records.get(id) || null
   }
   function attachSftp(rec, sftp) {
     rec.sftp = sftp
@@ -260,15 +261,17 @@ export function createTransferService({ connections, logger = null, tempDir, clo
 
   function createRecord(fields) {
     const ownerKey = fields.sessionId ? ownerOf(fields.sessionId) : null
-    const rec = { id: crypto.randomUUID(), createdAt: now(clock), state: 'queued', size: 0, transferred: 0, chunks: 0, _seq: ++seq, settled: false, ownerKey, bytesPerSecond: null, etaSeconds: null, ...fields }
-    records.push(rec)
+    const rec = { id: crypto.randomUUID(), createdAt: now(clock), state: 'queued', size: 0, transferred: 0, chunks: 0, settled: false, ownerKey, bytesPerSecond: null, etaSeconds: null, ...fields }
+    records.set(rec.id, rec)
+    queued.add(rec)
     return rec
   }
   function pump() {
     if (disposed) return
     while (active < concurrency) {
-      const next = records.filter(rec => rec.state === 'queued').sort((a, b) => a._seq - b._seq)[0]
+      const next = queued.values().next().value
       if (!next) break
+      queued.delete(next)
       next.state = 'running'
       next.startedAt = now(clock)
       next.settled = false
@@ -393,7 +396,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   // No manifest cloning or remote calls for the workspace status line.
   function activity() {
     const summary = { active: 0, failed: 0, rate: 0, progress: null }
-    for (const rec of records) {
+    for (const rec of records.values()) {
       if (rec.state === 'failed') summary.failed++
       if (rec.state !== 'running' && rec.state !== 'queued') continue
       summary.active++
@@ -402,7 +405,20 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     }
     return summary
   }
-  function list() { return records.map(rec => snapshot(rec)).sort((a, b) => (findRecord(a.id)?._seq || 0) - (findRecord(b.id)?._seq || 0)) }
+  function list() { return [...records.values()].filter(rec => !rec.historyCleared).map(snapshot) }
+  function clearCompleted(args) {
+    const sessionId = validateSession(args)
+    let cleared = 0
+    for (const rec of records.values()) {
+      if (rec.sessionId !== sessionId || rec.state !== 'done' || rec.historyCleared) continue
+      // History visibility is independent of delivery: a consumer may still be
+      // polling get() or about to fetch downloadPath(). Keep these private records
+      // and temporary bytes until dispose; never remove a published local file.
+      rec.historyCleared = true
+      cleared++
+    }
+    return { cleared }
+  }
   function get(id) {
     const rec = findRecord(id)
     if (!rec) throw transferError(404, 'TRANSFER_NOT_FOUND', 'Transfer not found')
@@ -438,6 +454,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   function cancel(id) {
     const rec = findRecord(id)
     if (!rec || rec.state !== 'queued' && rec.state !== 'running') return { cancelled: false }
+    queued.delete(rec)
     rec.cancelled = true
     rec.settled = true
     rec.state = 'cancelled'
@@ -456,8 +473,9 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   }
   function cancelSession(sessionId, reason) {
     let cancelled = 0
-    for (const rec of records) {
+    for (const rec of records.values()) {
       if (rec.sessionId !== sessionId || rec.state !== 'queued' && rec.state !== 'running') continue
+      queued.delete(rec)
       rec.cancelled = true
       rec.settled = true
       rec.state = 'cancelled'
@@ -685,7 +703,9 @@ export function createTransferService({ connections, logger = null, tempDir, clo
     rec.skippedPaths = []; rec.failedItems = []; rec.items = []; rec.plan = null
     // A retry is a fresh decision: never carry an older overwrite/skip policy into it.
     rec.conflictPolicy = policy
-    rec._seq = ++seq
+    records.delete(rec.id)
+    records.set(rec.id, rec)
+    queued.add(rec)
     emit(rec)
     pump()
     return snapshot(rec)
@@ -694,7 +714,8 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   async function dispose() {
     if (disposed) return
     disposed = true
-    for (const rec of records) {
+    queued.clear()
+    for (const rec of records.values()) {
       if (rec.state === 'queued' || rec.state === 'running') { rec.settled = true; gates[rec.direction].cancel(rec); rec.state = 'cancelled'; rec.finishedAt = now(clock); if (rec.sftp) detachSftp(rec, true); cleanupDownload(rec) }
       else if (rec.direction === 'download' && rec.workRoot) cleanupDownload(rec)
     }
@@ -703,7 +724,7 @@ export function createTransferService({ connections, logger = null, tempDir, clo
   }
 
   return {
-    list, activity, get, downloadPath, localTarget, setPerformance, setConcurrency, getConcurrency, setDownloadPreferences, getDownloadPreferences, cancel, cancelSession, subscribe,
+    list, activity, get, downloadPath, localTarget, clearCompleted, setPerformance, setConcurrency, getConcurrency, setDownloadPreferences, getDownloadPreferences, cancel, cancelSession, subscribe,
     retry, dispose, createUploadStage, getUploadStage, writeStageFile, abortUploadStage, commitUploadStage,
     previewConflicts, enqueueUpload, enqueueDownload,
   }

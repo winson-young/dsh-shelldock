@@ -532,17 +532,14 @@ try {
   await commandsPane.waitFor({ timeout: 10000 })
   const quickCommands = (await commandsPane.locator(".xd-quickrow .xd-quickcmd").allInnerTexts()).map(text => text.trim())
   for (const command of ["uname -a", "df -h", "free -m", "whoami"]) assert.ok(quickCommands.includes(command), "quick command row present: " + command + " in " + JSON.stringify(quickCommands))
-  await commandsPane.getByRole("button", { name: /运行\s*当前用户/ }).click()
-  await until(async () => (await commandsPane.locator(".xd-result-head").innerText().catch(() => "")).includes("whoami"), "whoami result rendered")
-  assert.equal((await commandsPane.locator(".xd-result .sd-pill").innerText()).trim(), "退出码 0")
-  assert.equal((await commandsPane.locator("pre.xd-output").innerText()).trim(), "tester")
-  await commandsPane.getByRole("button", { name: /运行\s*系统信息/ }).click()
-  await until(async () => (await commandsPane.locator(".xd-result-head").innerText().catch(() => "")).includes("uname -a"), "uname -a result rendered")
-  assert.equal((await commandsPane.locator(".xd-result .sd-pill").innerText()).trim(), "退出码 0")
-  const unameOut = (await commandsPane.locator("pre.xd-output").innerText()).trim()
-  assert.ok(unameOut.includes("Linux tester-box 6.8.0-mock"), "uname output rendered from remote exec: " + unameOut)
-  assert.ok(fixture.state.execCommands.some(command => /^whoami\b/.test(command.trim())), "whoami ran remotely via commands/run")
-  assert.ok(fixture.state.execCommands.some(command => /^uname -a\b/.test(command.trim())), "uname -a ran remotely via commands/run")
+  const shellBefore = fixture.state.shellInput
+  const execCount = fixture.state.execCommands.length
+  await commandsPane.locator('.xd-command-run[aria-label="运行 当前用户"]').click()
+  await until(async () => fixture.state.shellInput.slice(shellBefore.length).includes('whoami\r'), 'whoami reached the active PTY')
+  await commandsPane.locator('.xd-command-run[aria-label="运行 系统信息"]').click()
+  await until(async () => fixture.state.shellInput.slice(shellBefore.length).includes('uname -a\r'), 'uname reached the active PTY')
+  assert.equal(fixture.state.execCommands.slice(execCount).filter(cmd => /^(whoami|uname -a)$/.test(cmd.trim())).length, 0)
+  assert.ok((await commandsPane.locator('.xd-result').innerText()).includes('已发送到焦点分屏'))
   assert.equal(await commandsPane.locator(".sd-banner.error").count(), 0)
 
   // (5) SET-04 multi-session policy: background completion, unread/selection, setting changes and opening with no active tab.

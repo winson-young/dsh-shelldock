@@ -3,6 +3,7 @@ import { ShellDockStorageError, SCHEMA_VERSION } from './storage.js'
 import { createConnectionService } from './connections.js'
 import { listTerminalThemes } from './terminal-themes.js'
 import { createHistoryService } from './history.js'
+import { createCommandSender } from './command-send.js'
 import { createCommandLibraryService, COMMAND_LIBRARY_BODY_BYTES, COMMAND_DRAFT_BODY_BYTES } from './command-library.js'
 import { listLocalFiles, listLocalPrograms, programLocations } from './local-files.js'
 import { createCompletionService } from './completion.js'
@@ -50,6 +51,7 @@ function decodeArchiveBase64(raw) {
 export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger = null, connections = null, getCredentials = null, terminal = null, transfers = null, monitor = null, editor = null, workspace = null, workspaceRoot = null, openLocal = undefined }) {
   const catalog = connections || createConnectionService({ store, getCredentials })
   const history = createHistoryService(store, catalog)
+  const sendCommands = createCommandSender({ connections: catalog, terminal, history })
   const commands = createCommandLibraryService(store)
   // The managed workspace is host-local application data. Supplying editor/workspace stays
   // an explicit injection point for isolated tests; production defaults to durable copies.
@@ -147,6 +149,7 @@ export function createApiHandler({ store, maxArchiveBytes = MAX_ARCHIVE, logger 
       if (req.method !== 'POST') return send(res, 405, { ok: false, error: { code: 'METHOD_NOT_ALLOWED', message: '仅支持 GET 与 POST' } })
       if (route === '/commands/library') return send(res, 200, { ok: true, library: commands.saveLibrary(await readJson(req, COMMAND_LIBRARY_BODY_BYTES)) })
       if (route === '/commands/draft') return send(res, 200, { ok: true, draft: commands.saveDraft(await readJson(req, COMMAND_DRAFT_BODY_BYTES)) })
+      if (route === '/commands/send') return send(res, 200, sendCommands(await readJson(req, MAX_JSON)))
       if (route === '/completion') return send(res, 200, { ok: true, ...await complete(await readJson(req, 64 * 1024)) })
       if (route.startsWith('/history/')) return send(res, 200, { ok: true, ...await history(route.slice('/history/'.length), await readJson(req, MAX_JSON)) })
       if (route === '/settings') { const body = await readJson(req, MAX_JSON); if (!isRevision(body.baseRevision)) return send(res, 400, { ok: false, error: { code: 'INVALID_REVISION', message: 'baseRevision 必须是非负整数' } }); const saved = store.saveSettings(body.values, body.baseRevision); transfers?.setPerformance?.(saved.values); if (transfers && typeof transfers.setConcurrency === 'function') { try { transfers.setConcurrency(saved.values['transfer.concurrent']) } catch {} } if (transfers && typeof transfers.setDownloadPreferences === 'function') { try { transfers.setDownloadPreferences({ directory: saved.values['transfer.downloadDirectory'], askDownloadLocation: saved.values['transfer.askDownloadLocation'] }) } catch {} } return send(res, 200, { ok: true, settings: saved }) }

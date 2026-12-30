@@ -21,6 +21,7 @@ function commands() {
     useLayoutEffect() {},
     useEffect() {},
   }
+  const channels = new Map([[first.terminalId, {}], [second.terminalId, {}]])
   function render(commandTargets, overrides = {}) {
     index = 0
     const controls = {}
@@ -34,8 +35,12 @@ function commands() {
       h, R, sessionId:first.sessionId,
       render:controls => h(CommandLibrary, { h, R, ...controls, library:{ revision:1, groups:[], commands:DEFAULT_COMMANDS } }),
       commandTargets, paneCount: 2, paneKey: first.paneId, terminalId: first.terminalId,
-      onRunAll: async (_command, targets) => { calls.push(targets); return { results: [] } },
-      api: async (_route, { body }) => { calls.push(body); return {} }, ...overrides,
+      commandSnapshot:() => ({ roster:commandTargets, current:first, channels }),
+      api:async (route, { body }) => {
+        assert.equal(route, '/commands/send')
+        calls.push(body.targets.map(target => commandTargets.find(item => item.sessionId === target.sessionId)))
+        return { results:body.targets.map(target => ({ ...target, ok:true })) }
+      }, ...overrides,
     })
     return { open: controls['xd-command-all'][0], run: controls['xd-command-run'][0],
       confirm: controls['xd-command-confirm']?.[0], cancel: controls['xd-command-cancel']?.[0], checks: controls.checks }
@@ -56,10 +61,10 @@ test('selected targets cannot silently shrink or change identity before confirma
   }
 })
 
-test('two independent command panes: a late session never joins a preview and cancel sends nothing', () => {
+test('two independent command panes: a late session never joins a preview and cancel sends nothing', async () => {
   const left = commands(), right = commands()
   left.render([first, second]).open.onClick()
-  right.render([second]).open.onClick()
+  right.render([first]).open.onClick()
   const preview = left.render([first, second])
   assert.equal(preview.checks.length, 2)
   preview.checks[1].onChange()
@@ -67,17 +72,19 @@ test('two independent command panes: a late session never joins a preview and ca
   assert.equal(chosen.confirm.disabled, false)
   chosen.confirm.onClick()
   chosen.confirm.onClick()
-  right.render([second]).cancel.onClick()
+  right.render([first]).cancel.onClick()
+  await new Promise(setImmediate)
   assert.deepEqual(left.calls, [[first]])
   assert.deepEqual(right.calls, [])
 })
 
-test('two same-name hosts receive one confirmed batch in preview order, not live tab order', () => {
+test('two same-name hosts receive one confirmed batch in preview order, not live tab order', async () => {
   const { render, calls } = commands()
   render([first, second]).open.onClick()
   const { confirm } = render([second, first])
   confirm.onClick()
   confirm.onClick()
+  await new Promise(setImmediate)
   assert.deepEqual(calls, [[first, second]])
 })
 
@@ -90,17 +97,18 @@ test('an ambiguous duplicate session in the preview cannot dispatch twice', () =
   assert.deepEqual(calls, [])
 })
 
-test('an initially unavailable pane cannot join a batch when it becomes ready', () => {
+test('an initially unavailable pane cannot join a batch when it becomes ready', async () => {
   const { render, calls } = commands()
   render([first, { ...second, blocked: true }]).open.onClick()
   const preview = render([first, second])
   assert.equal(preview.checks[1].disabled, true)
   assert.equal(preview.confirm.disabled, false)
   preview.confirm.onClick()
+  await new Promise(setImmediate)
   assert.deepEqual(calls, [[first]])
 })
 
-test('single command uses only the active split, never another session or a fallback channel', () => {
+test('single command uses only the active split, never another session or a fallback channel', async () => {
   for (const change of [{ terminalId: null }, { terminalId: second.terminalId }, { paneKey: second.paneId }]) {
     const { render, calls } = commands()
     const { run } = render([first, second], change)
@@ -110,7 +118,7 @@ test('single command uses only the active split, never another session or a fall
   }
   const { render, calls } = commands()
   render([first, second]).run.onClick()
+  await new Promise(setImmediate)
   assert.equal(calls.length, 1)
-  assert.equal(calls[0].sessionId, first.sessionId)
-  assert.equal(calls[0].terminalId, first.terminalId)
+  assert.deepEqual(calls[0], [first])
 })

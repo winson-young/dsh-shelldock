@@ -6,6 +6,7 @@ import { Readable } from 'node:stream'
 import ssh2 from 'ssh2'
 import { createEmulator } from '../src/client/terminal-core.js'
 import { applyTerminalOutput, terminalChannel } from '../src/client/terminal-view.js'
+import { validSnapshot } from '../src/client/command-targets.js'
 import { createTerminalService } from '../src/host/terminal.js'
 import { createApiHandler } from '../src/host/api.js'
 
@@ -23,27 +24,30 @@ const t = browserModule().__test
 
 test('Quiet Harbor: execution is restricted to the exact previewed pane and channel', () => {
   const one = { status:'connected', sessionId:'a', title:'same', username:'ops', address:'::1', port:2222, execEnabled:true }
-  const two = { ...one, sessionId:'b', address:'example.test', paneLayout:t.splitPaneLayout(t.normalizePaneLayout(null), 'primary', 'other'), activePaneId:'other' }
+  const two = { ...one, sessionId:'b', hostId:'hostB', address:'example.test', paneLayout:t.splitPaneLayout(t.normalizePaneLayout(null), 'primary', 'other'), activePaneId:'other' }
   const noExec = { ...one, sessionId:'c', execEnabled:false }
   const offline = { ...one, sessionId:'d', status:'disconnected' }
   const list = [one, two, noExec, offline]
-  const preview = t.commandTargetsFor(list)
-  assert.equal(preview.length, 2)
+  const preview = t.commandRoster(list)
+  assert.equal(preview.length, 4)
+  assert.ok(preview.every(target => target.blocked))
   assert.equal(t.endpoint(one), 'ops@[::1]:2222')
   assert.equal(preview[1].blocked, true)
-  assert.throws(() => t.checkedCommandTargets(list, preview))
-  two.paneCaches = { other: { channel: { sessionId:'b', terminalId:'pty2' } } }
-  const selected = t.commandTargetsFor(list).slice(1)
+  assert.equal(validSnapshot(preview, t.commandRoster(list)), false)
+  two.paneCaches = { other: { channel: { sessionId:'b', terminalId:'pty2', shellReady:true } } }
+  const selected = t.commandRoster(list).slice(1, 2)
+  const accepts = (tabs, chosen = selected, marks) => validSnapshot(chosen, t.commandRoster(tabs, marks))
   assert.equal(selected[0].blocked, false)
-  assert.deepEqual(Array.from(t.checkedCommandTargets([...list, { ...one, sessionId:'new' }], selected), x => x.sessionId), ['b'])
-  assert.throws(() => t.checkedCommandTargets(list, selected.concat(selected)))
-  assert.throws(() => t.checkedCommandTargets([one], selected))
-  assert.throws(() => t.checkedCommandTargets([{ ...two, activePaneId:'primary' }], selected))
-  for (const change of [{ environment:'Production' }, { address:'other' }, { username:'guest' }, { customName:'new' }]) {
-    assert.throws(() => t.checkedCommandTargets([{ ...two, ...change }], selected))
+  assert.ok(accepts([...list, { ...one, sessionId:'new' }]))
+  assert.ok(!accepts(list, selected.concat(selected)))
+  assert.ok(!accepts([one]))
+  assert.ok(!accepts([{ ...two, activePaneId:'primary' }]))
+  assert.ok(!accepts(list, selected, { hostB:{ env:'prod' } }))
+  for (const change of [{ hostId:'other' }, { address:'other' }, { username:'guest' }, { customName:'new' }]) {
+    assert.ok(!accepts([{ ...two, ...change }]))
   }
   two.paneCaches.other.channel.terminalId = 'replacement'
-  assert.throws(() => t.checkedCommandTargets(list, selected))
+  assert.ok(!accepts(list))
 })
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))

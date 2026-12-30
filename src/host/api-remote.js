@@ -554,6 +554,12 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
   }
   // Live transfer conflict discovery, raw streaming staging and retry are method-specific operations, not GET reads.
   // Keep this dispatch before the GET/POST branches so PUT /transfers/upload-stage/file reaches the raw-body handler.
+    if (route === '/transfers/clear-completed') {
+      if (method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 POST')
+      if (!transfers || typeof transfers.clearCompleted !== 'function') throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
+      const body = await readJson(req, 16 * 1024)
+      return send(res, 200, { ok: true, ...transfers.clearCompleted(body) }), true
+    }
     if (route === '/transfers/conflicts') {
       if (!transfers) throw fail(503, 'TRANSFERS_UNAVAILABLE', '传输服务不可用')
       if (method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 POST')

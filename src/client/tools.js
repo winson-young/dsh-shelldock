@@ -4,11 +4,10 @@ import { getLanguage, hostMessage, t } from './i18n.js';
 import { FilesTool as FileBrowser, invalidateFileBrowser, EditorSessionsPane, productionFileNotice } from './file-browser.js';
 import { ConflictDialog } from './transfer-dialog.js';
 import { useCommandLibrary } from './command-store.js';
-import { CommandLibrary, commandLabel as commandName } from './command-library.js';
+import { CommandLibrary } from './command-library.js';
 import { CommandDraftLayout } from './command-draft.js';
-import { inspectInput } from './input-review.js';
-import { templateNames } from './command-template.js';
-import { ParameterDialog, SendDialog } from './command-use.js';
+import { CommandActions } from './command-actions.js';
+export { CommandActions };
 
 export function formatBytes(n) {
   const value = Number(n); if (!Number.isFinite(value) || value < 0) return '—';
@@ -84,7 +83,15 @@ function transferCounts(items) {
 function TransfersTool({ h, R, api, activeSession, environmentKey, environment, notify, settings, sessionNames = {}, productionTargets = {} }) {
   const view = transferView(api);
   const [items, setItems] = R.useState(() => view.items); const [error, setError] = R.useState(''); const [conflict, setConflict] = R.useState(null); const [retryBusyId, setRetryBusyId] = R.useState(''); const [cancellingId, setCancellingId] = R.useState(''); const [actionError, setActionError] = R.useState(''); const [localBusy, setLocalBusy] = R.useState(''); const retryLockRef = R.useRef(false); const cancelLockRef = R.useRef('');
-  const load = R.useCallback(async () => { try { const res = await api('/transfers/list'); const next = (res.transfers || []).map(normalizeTransfer); view.items = next; view.loaded = true; setItems(next); setError(''); } catch (err) { setError(errorState(err)); } }, [api, view]);
+  const load = R.useCallback(async () => {
+    const token = view.loading = {};
+    try {
+      const res = await api('/transfers/list');
+      if (view.loading !== token) return;
+      view.items = (res.transfers || []).map(normalizeTransfer);
+      view.loaded = true; setItems(view.items); setError('');
+    } catch (err) { if (view.loading === token) setError(errorState(err)); }
+  }, [api, view]);
   R.useEffect(() => { let alive = true; let timer = null; const tick = async () => { await load(); if (alive) timer = setTimeout(tick, 800); }; tick(); return () => { alive = false; clearTimeout(timer); }; }, [load]);
   const cancel = async id => { if (cancelLockRef.current) return; cancelLockRef.current = id; setCancellingId(id); setActionError(''); try { await api('/transfers/cancel', { method: 'POST', body: { id } }); await load(); } catch (err) { setActionError({ text: () => t('取消请求未送达：{0}；任务可能仍在继续，已发出的请求不会撤销。', errorText(err)) }); } finally { cancelLockRef.current = ''; setCancellingId(''); } };
   const conflictFromError = (id, err) => {
@@ -125,6 +132,18 @@ function TransfersTool({ h, R, api, activeSession, environmentKey, environment, 
   const [scope, setScope] = R.useState('all');
   const currentOnly = scope === 'current' && Boolean(activeSession?.sessionId);
   const visible = currentOnly ? items.filter(item => item.sessionId === activeSession.sessionId) : items;
+  const [clearing, setClearing] = R.useState(false);
+  const clearingRef = R.useRef(false);
+  const completed = new Set(visible.filter(item => item.state === 'done' && item.sessionId).map(item => item.sessionId));
+  const clear = async () => {
+    if (clearingRef.current || !completed.size) return;
+    clearingRef.current = true; setClearing(true); setActionError('');
+    try {
+      for (const sessionId of completed) await api('/transfers/clear-completed', { method:'POST', body:{ sessionId } });
+    } catch (err) {
+      setActionError({ text:() => t('清除记录失败：{0}', errorText(err)) });
+    } finally { await load(); clearingRef.current = false; setClearing(false); }
+  };
   const activeCount = visible.filter(item => item.state === 'running').length;
   const queuedCount = visible.filter(item => item.state === 'queued').length;
   const limit = settings?.['transfer.concurrent'] || 2;
@@ -134,6 +153,8 @@ function TransfersTool({ h, R, api, activeSession, environmentKey, environment, 
       h('select', { className: 'sd-input xd-queue-scope', 'aria-label': t('传输队列范围'), value: currentOnly ? 'current' : 'all', onChange: event => setScope(event.target.value) },
         h('option', { value: 'all' }, t('全部会话')),
         h('option', { value: 'current', disabled: !activeSession?.sessionId }, t('当前会话'))),
+      h('button', { type:'button', className:'sd-btn ghost', disabled:clearing || !completed.size, onClick:clear,
+        title:t('仅清除所选范围的成功记录，不删除本机或远端文件。') }, t('清除已完成')),
       h('button', { type: 'button', className: 'sd-btn ghost', onClick: load }, t('刷新'))),
     h('div', { className: 'xd-queue-summary xd-dim', role: 'status', title: t('可在选项中心调整并发上限（1–4），独立任务按最小并发执行。') },
       currentOnly ? t('当前会话 · 进行中 {0} · 排队 {1} · 共 {2} 个 · 全局并发上限 {3}', activeCount, queuedCount, visible.length, limit)
@@ -196,152 +217,6 @@ function NetworkTool({ h, R, api, sessionId }) {
     h('div', { className: 'xd-tablewrap' }, h('table', { className: 'xd-table', 'aria-label': t('远端网络连接') }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('协议')), h('th', { scope: 'col' }, t('本地地址')), h('th', { scope: 'col' }, t('远端地址')), h('th', { scope: 'col' }, t('状态')), h('th', { scope: 'col' }, t('进程')))), h('tbody', null, entries.length === 0 ? h('tr', null, h('td', { colSpan: 5, className: 'xd-dim' }, loading ? t('正在读取远端网络连接…') : entries.length ? '' : t('暂无连接摘要；已连接后可刷新。'))) : entries.map((c, i) => h('tr', { key: String(i) }, h('td', null, c.proto || '—'), h('td', { className: 'xd-name' }, c.local || '—'), h('td', { className: 'xd-name' }, c.remote || '—'), h('td', null, c.state || '—'), h('td', null, c.process || '—')))))));
 }
 
-function commandResult({ cmd, response, sessions }) {
-  const label = commandName(cmd);
-  if (!sessions) {
-    const routed = response.routed === 'pane';
-    return { label, command: cmd.command, code: routed ? '—' : response.code, stderr: response.stderr,
-      stdout: routed ? t('已发送到焦点分屏；命令在交互式终端中运行，请到分屏查看输出。') : response.stdout };
-  }
-  const lines = []; const errs = []; let failed = 0;
-  for (const item of sessions) {
-    const prefix = '[' + [item.label, item.detail].filter(Boolean).join(' · ') + ']';
-    if (!item.ok) { failed += 1; errs.push(prefix + ' ' + (item.error || t('执行失败'))); continue; }
-    const res = item.res || {};
-    if (res.routed === 'pane') { lines.push(prefix + t(' 已发送到焦点分屏')); continue; }
-    lines.push(prefix + (res.code == null ? '' : ' ' + t('退出码 {0}', res.code)));
-    if (res.stdout) lines.push(res.stdout);
-    if (res.stderr) errs.push(prefix + ' ' + res.stderr);
-  }
-  lines.unshift(failed ? t('已发送到 {0} 个会话，其中 {1} 个失败。', sessions.length, failed) : t('已发送到 {0} 个会话。', sessions.length));
-  return { label: t('{0} · 所选会话', label), command: cmd.command, code: failed || sessions.some(item => item.res?.routed === 'pane' || item.res?.code !== 0) ? '—' : 0, stdout: lines.join('\n'), stderr: errs.join('\n') };
-}
-
-function CommandPreview({ h, R, cmd, targets, commandTargets, onCancel, onConfirm }) {
-  const ref = R.useRef(null);
-  const [selected, setSelected] = R.useState(() => new Set(targets.filter(target => !target.blocked).map(target => target.sessionId)));
-  R.useLayoutEffect(() => {
-    const dialog = ref.current;
-    dialog.showModal();
-    dialog.querySelector('.xd-command-cancel').focus();
-    return () => dialog.close();
-  }, []);
-  // Keep the selected snapshot intact. Silently dropping a stale target would
-  // turn the confirmed operation into a different, partial batch.
-  const live = new Map(commandTargets.map(item => [item.sessionId, item]));
-  const available = target => {
-    const item = live.get(target.sessionId);
-    return !target.blocked && item && !item.blocked && item.paneId === target.paneId &&
-      item.terminalId === target.terminalId && item.label === target.label && item.detail === target.detail;
-  };
-  const chosen = targets.filter(target => selected.has(target.sessionId));
-  const stale = chosen.length !== selected.size || chosen.some(target => !available(target));
-  const canConfirm = !stale && chosen.length > 0;
-  const toggle = id => setSelected(previous => {
-    const next = new Set(previous);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    return next;
-  });
-  return h('dialog', { className: 'xd-command-preview', ref, 'aria-labelledby': 'xd-command-title', 'aria-describedby': 'xd-command-description',
-    onCancel: event => { event.preventDefault(); onCancel(); }, onKeyDown: event => event.stopPropagation() },
-    h('header', null, h('strong', { id: 'xd-command-title' }, t('确认批量执行')),
-      h('span', { className: 'xd-dim' }, commandName(cmd))),
-    h('pre', { className: 'xd-command-code', tabIndex: 0, 'aria-label': t('命令预览') }, cmd.command),
-    h('p', { id: 'xd-command-description' }, t('请核对命令和执行通道。每个勾选的目标只执行一次。')),
-    h('div', { className: 'xd-command-targets', role: 'group', 'aria-label': t('目标会话') }, targets.map(target => {
-      const valid = available(target);
-      return h('label', { key: target.sessionId },
-        h('input', { type: 'checkbox', checked: selected.has(target.sessionId), disabled: !valid, onChange: () => toggle(target.sessionId) }),
-        h('span', null, h('strong', null, target.label), target.detail ? h('small', null, target.detail) : null,
-          valid ? null : h('small', { className: 'xd-command-stale' }, target.blocked ? t('分屏尚未就绪，请稍后重新预览') : t('会话或分屏已变更，请重新预览'))));
-    })),
-    h('footer', null, h('span', { role: 'status' }, stale ? t('执行目标已变化，请重新选择会话。') : t('已选 {0} / {1}', chosen.length, targets.length)),
-      h('button', { type: 'button', className: 'sd-btn ghost xd-command-cancel', onClick: onCancel }, t('取消')),
-      h('button', { type: 'button', className: 'sd-btn primary xd-command-confirm', disabled: !canConfirm, onClick: () => { if (canConfirm) onConfirm(cmd, chosen); } }, t('确认执行'))));
-}
-
-// Keep the send controller independent from the lifetime of the library and draft editors.
-export function CommandActions({ h, R, api, sessionId, onInsert, onDraft, render, terminalId = null, onRunAll = null, commandTargets = [], paneCount = 1, paneKey = 'primary', environmentKey, sessionName }) {
-  const [lastRun, setResult] = R.useState(null);
-  const [busy, setBusy] = R.useState(false), [error, setError] = R.useState('');
-  const [preview, setPreview] = R.useState(null);
-  const runLock = R.useRef(false), pending = R.useRef(null);
-  R.useEffect(() => () => { pending.current?.(false); pending.current = null; }, []);
-  const live = commandTargets.find(target => !target.blocked && target.sessionId === sessionId &&
-    target.paneId === paneKey && target.terminalId === terminalId);
-  const canRun = Boolean(sessionId && (paneCount <= 1 || (terminalId && live)));
-  const canBatch = typeof onRunAll === 'function' && commandTargets.length > 0;
-  const destination = live ? [live.label, live.detail].filter(Boolean).join(' · ') : sessionName || sessionId || '';
-  const identity = JSON.stringify([sessionId, terminalId, paneKey, paneCount, environmentKey, destination]);
-  const stale = preview && preview.identity !== identity;
-  const cancel = () => { setPreview(null); pending.current?.(false); pending.current = null; };
-  const run = async (cmd, chosen, draft = false) => {
-    if (runLock.current || (chosen ? !chosen.length || !canBatch : !canRun)) return;
-    const appendReturn = cmd.appendReturn !== false;
-    runLock.current = true; setPreview(null); setBusy(true); setError(''); setResult(null);
-    const finish = pending.current; pending.current = null;
-    let ok = false;
-    try {
-      if (chosen) {
-        const out = await onRunAll(cmd.command, chosen, { appendReturn });
-        if (!out?.results?.length) throw new Error(t('没有可用的目标会话，未执行命令。'));
-        setResult({ identity, cmd, sessions: out.results });
-      } else {
-        const body = { sessionId, command: cmd.command, appendReturn };
-        if ((paneCount > 1 || !appendReturn || draft) && !live?.terminalId) throw new Error(t('分屏尚未就绪，请稍后重新预览'));
-        if (paneCount > 1 || !appendReturn || draft) body.terminalId = terminalId;
-        const response = await api('/commands/run', { method: 'POST', body });
-        ok = response.routed === 'pane' ? response.terminalId === terminalId : !draft && response.code === 0;
-        setResult({ identity, cmd, response });
-      }
-    } catch (err) { setError(errorState(err)); }
-    finally { runLock.current = false; setBusy(false); finish?.(ok); }
-  };
-  const use = (cmd, action, snapshot = null) => {
-    if (runLock.current || pending.current || (action === 'run' && !canRun) || (action === 'batch' && !canBatch)) return;
-    const input = inspectInput(cmd.command);
-    if (!input || !input.text.trim()) { setError(t('输入含有不安全的控制字符，已阻止。')); return; }
-    cmd = { ...cmd, command:input.text.replace(/\n+$/, ''), appendReturn:cmd.appendReturn !== false };
-    const route = paneCount > 1 || !cmd.appendReturn ? destination : [sessionName, t('独立执行通道')].filter(Boolean).join(' · ');
-    const request = { identity, destination:route, production:environmentKey === 'prod', targets:snapshot || commandTargets, cmd, action };
-    setError('');
-    if (cmd.template) {
-      try {
-        const names = templateNames(cmd.command);
-        if (!names.length) throw new Error(t('请在模板中添加 {{参数名}}。'));
-        setPreview({ ...request, type:'params', names });
-      } catch (err) { setError(errorState(err)); }
-      return;
-    }
-    setPreview(null);
-    if (action === 'insert') { if (!input.multiline) onInsert?.(input.text); return; }
-    if (action === 'draft') { onDraft(input.text); return; }
-    if (action === 'batch') { setPreview({ ...request, type:'batch' }); return; }
-    if (input.multiline || cmd.expanded || request.production) { setPreview({ ...request, type:'single' }); return; }
-    void run(cmd);
-  };
-  const send = cmd => {
-    if (!canRun || !live?.terminalId || runLock.current || pending.current || preview) return Promise.resolve(false);
-    const input = inspectInput(cmd.command);
-    if (!input || !input.text.trim() || input.text.length > 16384) { setError(t('草稿为空、过长或包含不安全的控制字符，未发送。')); return Promise.resolve(false); }
-    return new Promise(resolve => {
-      pending.current = resolve;
-      setPreview({ type:'single', draft:true, identity, destination, production:environmentKey === 'prod',
-        cmd:{ ...cmd, name:t('命令草稿'), command:input.text } });
-    });
-  };
-  const result = lastRun?.identity === identity ? commandResult(lastRun) : null;
-  return h('div', { className: 'xd-tool xd-commands' },
-    render({ onUse:use, onSend:send, busy, canRun, canBatch, canInsert:typeof onInsert === 'function', canSend:canRun && Boolean(live?.terminalId), targetLabel:destination }),
-    preview?.type === 'params' && h(ParameterDialog, { h, R, request:preview, stale:preview.action !== 'draft' && stale, onCancel:cancel,
-      onAccept:command => use({ ...preview.cmd, command, template:false, expanded:true }, preview.action, preview.targets) }),
-    preview?.type === 'single' && h(SendDialog, { h, R, request:preview, stale:stale || !canRun, onCancel:cancel,
-      onAccept:() => { if (!stale) void run(preview.cmd, null, preview.draft); } }),
-    preview?.type === 'batch' && h(CommandPreview, { h, R, ...preview, commandTargets, onCancel:cancel, onConfirm:run }),
-    error ? h('div', { className: 'sd-banner error', role: 'status' }, t('命令执行失败：{0}', errorText(error))) : null,
-    result ? h('div', { className: 'xd-result' }, h('div', { className: 'xd-result-head' }, h('strong', null, result.label || ''), h('code', null, result.command || ''), h('button', { type:'button', className:'sd-iconbtn', 'aria-label':t('关闭运行结果'), onClick:() => setResult(null) }, '×'), h('span', { className: 'sd-pill' }, t('退出码 {0}', result.code ?? '—'))), h('pre', { className: 'xd-output', tabIndex: 0, 'aria-label': t('命令输出') }, (result.stdout || '') + (result.stderr ? (result.stdout ? '\n' : '') + '[stderr]\n' + result.stderr : '') || t('（无输出）'))) : null);
-}
-
 function CommandsTool(props) {
   const { h, R, api, draftRequest, onDraftConsumed, onEscape } = props;
   const { library, error, save, refresh } = useCommandLibrary(R, api);
@@ -402,7 +277,7 @@ export function ToolsPane(props) {
   if (activeSession.execEnabled !== true && ['processes', 'network', 'commands'].includes(tool.id)) {
     return execDisabledNotice(h, t(tool.label));
   }
-  const bound = { ...props, key: sid, sessionId: sid };
+  const bound = { ...props, key: tool.id === 'commands' ? 'commands' : sid, sessionId: sid };
   if (tool.id === 'processes') return h(ProcessesTool, bound);
   if (tool.id === 'network') return h(NetworkTool, bound);
   if (tool.id === 'commands') return h(CommandsTool, bound);

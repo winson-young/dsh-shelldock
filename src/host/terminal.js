@@ -232,9 +232,9 @@ export function createTerminalService({ connections, logger = null } = {}) {
         if (term.stream !== stream || term.state !== 'open') return
         closeTerminal(term, 'closed')
       },
-      error: error => {
+      error: () => {
         if (term.stream !== stream || term.state !== 'open') return
-        debug(`终端通道出错：${error?.message || '未知错误'}`)
+        debug('终端通道出错')
         closeTerminal(term, 'closed')
       },
     }
@@ -245,8 +245,8 @@ export function createTerminalService({ connections, logger = null } = {}) {
     stream.on('error', handlers.error)
     if (term.cols !== term.initialCols || term.rows !== term.initialRows) { try { stream.setWindow?.(term.rows, term.cols, 0, 0) } catch {} }
     for (const chunk of term.queue.splice(0, term.queue.length)) {
-      try { stream.write(chunk) } catch (error) {
-        debug(`终端输入写入失败：${error?.message || '未知错误'}`)
+      try { stream.write(chunk) } catch {
+        debug('终端输入写入失败')
         closeTerminal(term, 'closed')
         break
       }
@@ -369,6 +369,15 @@ export function createTerminalService({ connections, logger = null } = {}) {
     return unsubscribe
   }
 
+  function commandReady(sessionId, terminalId, client) {
+    const term = terminals.get(terminalId)
+    const stream = term?.stream
+    return !disposed && term?.state === 'open' && !term.exitSent && term.sessionId === sessionId &&
+      term.client === client && isClientOpen(client) && typeof stream?.write === 'function' &&
+      !stream.destroyed && !stream.errored && !stream.readableEnded && !stream.writableEnded && stream.writable !== false &&
+      (!stream.outgoing || stream.outgoing.state === 'open')
+  }
+
   function input(terminalId, data, rawMouse = false) {
     const term = requireTerminal(terminalId)
     if (term.state !== 'open') throw new TerminalError('TERMINAL_CLOSED', '终端已关闭，无法继续输入', 409)
@@ -379,9 +388,12 @@ export function createTerminalService({ connections, logger = null } = {}) {
     const buffer = rawMouse === true ? Buffer.from(data, 'latin1') : encodeInput(term.encoding, data)
     const stream = term.stream
     if (!stream) { term.queue.push(buffer); return true }
-    try { stream.write(buffer) } catch (error) {
-      debug(`终端输入写入失败：${error?.message || '未知错误'}`)
+    // A false write return means backpressure, not rejection. A synchronous close is different.
+    try { stream.write(buffer) } catch {
+      debug('终端输入写入失败')
       closeTerminal(term, 'closed')
+    }
+    if (term.stream !== stream || stream.errored) {
       throw new TerminalError('TERMINAL_CLOSED', '终端通道已关闭，无法继续输入', 409)
     }
     if (!rawMouse && /[\r\n]/.test(data)) emitFrame(term, { type: 'submitted', terminalId })
@@ -436,5 +448,5 @@ export function createTerminalService({ connections, logger = null } = {}) {
     return { reason: term.closedReason || 'closed', ...(term.closeCode ? { code: term.closeCode } : {}), ...(term.closeMessage ? { message: term.closeMessage } : {}) }
   }
 
-  return { create, list, cwd, snapshot, subscribe, input, resize, close, closeSession, dispose, describe, closeDetail }
+  return { create, list, cwd, snapshot, subscribe, input, commandReady, resize, close, closeSession, dispose, describe, closeDetail }
 }

@@ -115,12 +115,11 @@ export function terminalChannel(cache, sessionId, create) {
 
 // One writer per uninterrupted stream. Serialize keystrokes, and check ownership
 // *after* earlier requests or clipboard reads finish, not just at keydown.
-export function terminalWriter(api, terminalId, isCurrent, onError) {
-  let pending = Promise.resolve();
+export function terminalWriter(api, terminalId, isCurrent, onError, lane = {}) {
   const write = (data, guard = () => true, rawMouse = false, verify = null) => {
     if (!data || !isCurrent() || !guard()) return Promise.resolve(false);
-    write.sequence++;
-    pending = pending.then(async () => {
+    lane.inputSequence = (lane.inputSequence || 0) + 1;
+    lane.pendingWrite = (lane.pendingWrite || Promise.resolve()).then(async () => {
       if (!isCurrent() || !guard()) return false;
       if (verify) {
         // A lost command-library read must not poison later keyboard writes.
@@ -130,9 +129,9 @@ export function terminalWriter(api, terminalId, isCurrent, onError) {
       try { await api('/terminal/input', { method: 'POST', body: { terminalId, data, ...(rawMouse ? { rawMouse: true } : {}) } }); return true; }
       catch (err) { if (isCurrent()) onError(err); return false; }
     });
-    return pending;
+    return lane.pendingWrite;
   };
-  write.sequence = 0;
+  Object.defineProperty(write, 'sequence', { get:() => lane.inputSequence || 0 });
   return write;
 }
 
@@ -291,6 +290,12 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
       'terminal.backspaceSend', 'terminal.deleteSend',
     ].map(key => [key, values[key]]));
     const current = () => !disposed && cache.channel === channel;
+    const stateChanged = () => onTerminalReadyRef.current?.({ terminalId:channel.terminalId, paneId, sessionId });
+    const interrupt = () => {
+      channel.shellReady = false;
+      channel.commandEpoch = (channel.commandEpoch || 0) + 1;
+      stateChanged();
+    };
     const stop = () => {
       disposed = true; writer.current = null;
       cwdProbe.current?.stop(); cwdProbe.current = null;
@@ -301,6 +306,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
       if (!current()) return;
       stop();
       channel.ended = message;
+      interrupt();
       setStatus('closed'); setError(message); paint();
     };
     const closeWithReason = (reason, data) => {
@@ -328,7 +334,6 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         const id = term.terminalId;
         channel.terminalId = id;
         channel.encoding = term.encoding || values['terminal.encoding'] || 'utf-8';
-        try { onTerminalReadyRef.current?.({ terminalId: id, paneId, sessionId }); } catch {}
         channel.notifyCwd = path => {
           if (!current() || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(path)) return;
           channel.oscCwd = true; cwdProbe.current?.cancel(); cache.cwd = path;
@@ -367,7 +372,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         let exited = false;
         const activateWriter = () => {
           if (exited || writer.current || source.readyState !== EventSource.OPEN) return;
-          const send = terminalWriter(api, id, () => current() && writer.current === send && source.readyState === EventSource.OPEN, requestFailed);
+          const send = terminalWriter(api, id, () => current() && writer.current === send && source.readyState === EventSource.OPEN, requestFailed, channel);
           writer.current = send;
           setStatus('open'); setError(''); scheduleFit();
         };
@@ -384,6 +389,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
           if (detail.terminalId !== id) return;
           channel.shellReady = true;
           activateWriter(); startLogin();
+          stateChanged();
         });
         // Includes application commands routed to this PTY even with echo off.
         source.addEventListener('submitted', () => { if (current()) cwdProbe.current?.trigger('submit'); });
@@ -403,6 +409,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         source.addEventListener('exit', event => {
           if (!current()) return;
           exited = true; writer.current = null;
+          interrupt();
           let code; try { code = JSON.parse(event.data).code; } catch {}
           notify?.(code == null ? t("远程 Shell 已退出") : t("远程 Shell 已退出（退出码 {0}）", code), 'info');
           setStatus('closed'); setError({ kind: 'exited' });
@@ -416,6 +423,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
           if (!current()) return;
           writer.current = null;
           if (source.readyState === EventSource.CLOSED || exited) return finish({ kind: 'interrupted' });
+          interrupt();
           setStatus('reconnecting'); setError({ kind: 'reconnecting' });
         });
       } catch (err) { finish({ kind: 'open-failed', detail: err?.message || String(err) }); }
@@ -657,6 +665,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   }, [cache, showCommandBar, secondary, commandInsert?.nonce]);
   const commandBar = show => show && showCommandBar && h(CommandBar, {
     h, R, api, cache, commandId, commandRef, active, destination, review, focusTerminal, sendInput,
+    onSensitiveChange:() => onTerminalReadyRef.current?.({ terminalId:cache.channel?.terminalId, paneId, sessionId }),
     sessionId, paneId, hostId: activeSession?.hostId, notify, split: onSplit, commandInsert: secondary ? null : commandInsert,
     historyEnabled: settings?.['terminal.showHistory'] !== false,
   });

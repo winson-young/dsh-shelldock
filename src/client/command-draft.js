@@ -232,15 +232,18 @@ export function CommandDraftLayout({ h, R, api, renderLibrary, onSaveCommand, on
     const selected = draftLines(original.text, input.current?.selectionStart ?? selection.start, input.current?.selectionEnd ?? selection.end);
     if (!selected.command) return;
     if (selected.command.length > 16384) { setError('单次最多发送 16384 个字符，请缩小选区；内容未截断。'); return; }
+    let sent = false;
     lock.current = true; setSending(true); setError('');
     try {
       const ok = await onSend({ command: selected.command, appendReturn: original.appendReturn });
+      sent = ok === true;
       if (ok === true && original.removeSent && store.read().text === original.text) {
         store.edit({ text: original.text.slice(0, selected.start) + original.text.slice(selected.end) });
-        pendingCaret.current = selected.start;
+        setSelection({ start:selected.start, end:selected.start });
+        input.current?.setSelectionRange(selected.start, selected.start);
       }
     } catch { setError('发送失败；草稿内容已保留。'); }
-    finally { lock.current = false; setSending(false); focus(); }
+    finally { lock.current = false; setSending(false); if (!sent) focus(); }
   };
   const keyDown = event => {
     if (event.nativeEvent?.isComposing || event.isComposing || event.keyCode === 229) return;

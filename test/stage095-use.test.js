@@ -95,9 +95,11 @@ function panel() {
   const h = (tag,props) => { if (typeof tag === 'function') dialog = props }
   const draw = (terminalId = 'one') => {
     i = 0; dialog = null
+    const target = { sessionId:'s', paneId:'primary', terminalId, label:'target' }, channels = new Map([[terminalId, {}]])
     CommandActions({ h, R, sessionId:'s', paneKey:'primary', terminalId, onDraft:text => appended.push(text), onInsert:text => inserted.push(text),
       commandTargets:[{ sessionId:'s', paneId:'primary', terminalId, label:'target' }], render:props => { controls = props },
-      api:async (_, { body }) => { calls.push(body); return { routed:'pane', terminalId } } })
+      commandSnapshot:() => ({ roster:[target], current:target, channels }),
+      api:async (_, { body }) => { calls.push(body); return { results:body.targets.map(item => ({ ...item, ok:true })) } } })
     return { controls, dialog }
   }
   return { draw, calls, inserted, appended }
@@ -123,5 +125,6 @@ test('09.5 draft target change, cancellation and double confirmation cannot misr
   const b = ui.draw().controls.onSend({ command:'a\nb', appendReturn:false })
   const confirm = ui.draw().dialog; confirm.onAccept(); confirm.onAccept()
   assert.equal(await b, true)
-  assert.deepEqual(ui.calls, [{ sessionId:'s', terminalId:'one', command:'a\nb', appendReturn:false }])
+  assert.equal(ui.calls.length, 1)
+  assert.deepEqual(ui.calls[0], { requestId:ui.calls[0].requestId, recordHistory:true, targets:[{ sessionId:'s', terminalId:'one' }], command:'a\nb', appendReturn:false })
 })
