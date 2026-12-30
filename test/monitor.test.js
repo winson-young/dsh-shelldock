@@ -195,6 +195,11 @@ test('首次采样：一次 exec 批量采集，CPU 取同脚本两次读数差�
     loadavg: [0.52, 0.41, 0.35],
     memory: { totalBytes: 8192000000, availableBytes: 3072000000, usedBytes: 5120000000, percent: 62.5 },
     network: { rxBytes: 1500000, txBytes: 3000000, rxBps: null, txBps: null },
+    interfaces: [
+      { name: 'lo', rxBytes: 999999, txBytes: 999999, rxBps: null, txBps: null },
+      { name: 'eth0', rxBytes: 1000000, txBytes: 2000000, rxBps: null, txBps: null },
+      { name: 'eth1', rxBytes: 500000, txBytes: 1000000, rxBps: null, txBps: null },
+    ], interfacesTruncated: false,
     swap: { totalBytes: 0, availableBytes: 0, usedBytes: 0, percent: null },
     disk: { totalBytes: null, usedBytes: null, availableBytes: null, percent: null, readBps: null, writeBps: null },
     topMemory: null, latencyMs: 0,

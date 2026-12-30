@@ -19,13 +19,10 @@ export function sectionPicker(h, visibility, ref) {
         onChange: e => visibility.change(key, e.currentTarget.checked) }), labels[key])));
 }
 
-export function systemInfo(h, sample, identity) {
+export function systemInfo(h, sample, identity, open) {
   return h('div', { className: 'xd-mon-identity' },
     h('div', { className: 'xd-monitor-id', title: identity }, identity),
-    h('details', null, h('summary', null, t('系统信息')),
-      sample ? h('div', null, 'Linux · ', t('逻辑核数 / 运行时间'), ' ', sample.cpuCount ?? '—', ' / ', formatDuration(sample.uptimeSeconds),
-        h('br'), t('已用 / 总内存'), ' ', usage(sample.memory), h('br'), t('根分区 /'), ' ', usage(sample.disk))
-        : t('暂无系统采样')));
+    h('button', { type: 'button', className: 'sd-btn ghost', disabled: !open, 'aria-haspopup': 'dialog', onClick: open }, t('系统信息')));
 }
 
 function trace(h, history, keys, format, ceiling) {
@@ -44,7 +41,7 @@ function trace(h, history, keys, format, ceiling) {
         points.length > 0 && h('circle', { cx: points.at(-1)[0], cy: points.at(-1)[1], r: 2, fill: 'currentColor' })))));
 }
 
-export function dashboard(h, sample, history, visible, stale) {
+export function dashboard(h, sample, history, visible, stale, networkHistory = history, selector) {
   const { memory, swap, network, disk, loadavg, topMemory } = sample || {};
   const point = history.at(-1) || {};
   const date = new Date(sample?.sampledAt);
@@ -58,8 +55,12 @@ export function dashboard(h, sample, history, visible, stale) {
   const pair = (a, b) => h('div', { className: 'xd-mon-pair' }, h('span', null, a), ' ', h('span', null, b));
   if (visible.cpu) card('cpu', 'CPU', pct(point.cpu), t('逻辑核数：{0}', sample?.cpuCount ?? '—'), trace(h, history, ['cpu'], pct, 100));
   if (visible.memory) card('memory', t('内存'), pct(point.memory), usage(memory), trace(h, history, ['memory'], pct, 100));
-  if (visible.network) card('network', t('网络'), pair('↓ ' + rate(point.rx), '↑ ' + rate(point.tx)),
-    t('接收 / 发送'), trace(h, history, ['rx', 'tx'], rate));
+  if (visible.network) {
+    const last = networkHistory.at(-1);
+    const rates = pair('↓ ' + rate(last?.rx), '↑ ' + rate(last?.tx));
+    card('network', t('网络'), selector || rates, t('接收 / 发送'),
+      h('div', null, selector && rates, trace(h, networkHistory, ['rx', 'tx'], rate)));
+  }
   if (visible.disk) card('disk', t('磁盘'), pair(t('读 {0}', rate(point.read)), t('写 {0}', rate(point.write))),
     t('根分区 /') + ' · ' + usage(disk) + ' · ' + pct(point.disk), trace(h, history, ['read', 'write'], rate));
   if (visible.load) card('load', t('1 分钟负载'), point.load ?? '—',
@@ -73,8 +74,8 @@ export function dashboard(h, sample, history, visible, stale) {
       : h('div', { className: 'xd-mon-caption' }, sample && !topMemory ? t('无法读取进程，请检查 ps 和 awk 是否可用。') : '—'));
   const missing = (visible.cpu && point.cpu == null) || (visible.memory && point.memory == null) || (visible.swap && swap?.totalBytes == null)
     || (visible.disk && disk?.totalBytes == null) || (visible.load && (point.load == null || sample?.uptimeSeconds == null))
-    || (visible.network && network?.rxBytes == null) || (visible.latency && point.latency == null);
-  const waiting = (visible.network && (point.rx == null || point.tx == null)) || (visible.disk && (point.read == null || point.write == null));
+    || (visible.network && (sample?.interfaces ? !sample.interfaces.length : network?.rxBytes == null)) || (visible.latency && point.latency == null);
+  const waiting = (visible.network && (networkHistory.at(-1)?.rx == null || networkHistory.at(-1)?.tx == null)) || (visible.disk && (point.read == null || point.write == null));
   return h('div', { className: 'xd-mon-dashboard' },
     sample && h('div', { className: 'xd-sample-at', 'data-stale': stale },
       stale ? t('上次有效采样 · {0} · 非实时', time) : t('Linux 采样 · {0}', time),

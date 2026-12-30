@@ -21,9 +21,7 @@
 .sd-root .xd-mon-identity, .sd-root .xd-sample-at, .sd-root .xd-mon-pref-error, .sd-root .xd-mon-reading, .sd-root .xd-mon-pair {
   display: flex; align-items: baseline; justify-content: space-between; gap: 2px 8px; flex-wrap: wrap;
 }
-.sd-root .xd-mon-identity { font-size: 12px; }
-.sd-root .xd-mon-identity details[open] { flex-basis: 100%; }
-.sd-root .xd-mon-identity summary { width: fit-content; color: var(--sd-accent); cursor: pointer; }
+.sd-root .xd-mon-identity { font-size: 12px; flex-direction: column; align-items: start; }
 .sd-root .xd-mon-dashboard { display: grid; gap: 8px; font-size: 12px; color: var(--sd-muted); }
 .sd-root .xd-monitor [data-stale=true], .sd-root .xd-mon-pref-error { color: var(--sd-warn); font-weight: 600; }
 .sd-root .xd-mon-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
@@ -46,3 +44,21 @@
 .sd-root .xd-mon-grid ol { list-style: none; margin: 4px 0 0; padding: 0; }
 .sd-root .xd-mon-grid li { display: flex; justify-content: space-between; gap: 6px; }
 .sd-root .xd-mon-grid li b { flex: none; font-weight: 500; color: var(--sd-text); }
+
+.sd-root .xd-mon-nics { font: 12px/1.5 system-ui, sans-serif; color: var(--sd-muted); text-align: start; }
+.sd-root .xd-mon-nics summary { color: var(--sd-accent); cursor: pointer; font-weight: 600; }
+.sd-root .xd-mon-options { display: grid; padding: 4px; max-height: 160px; overflow: auto; background: var(--sd-panel); border: 1px solid var(--sd-border); border-radius: 6px; }
+.sd-root .xd-mon-options label { display: flex; align-items: center; gap: 6px; min-height: 27px; padding-inline: 5px; cursor: pointer; }
+.sd-root .xd-mon-options label:is(:focus-within,:hover) { background: var(--sd-hover); }
+.sd-root .xd-mon-options input { accent-color: var(--sd-accent); margin: 0; }
+.sd-root .xd-mon-options .sd-btn { height: auto; white-space: normal; overflow-wrap: anywhere; }
+.sd-root .xd-mon-nics :is([role=status],[role=alert]) { color: var(--sd-warn); }
+.sd-root .xd-mon-system { position: fixed; inset: 0; margin: auto; padding: 0; border: none; background: none; max-width: none; max-height: none; white-space: normal; text-align: start; }
+.sd-root .xd-mon-system::backdrop { background: rgba(2,9,15,.68); }
+.sd-root .xd-mon-system .sd-dialog { width: min(550px,calc(100vw - 24px)); max-height: 90vh; display: flex; flex-direction: column; overflow: auto; font: 14px/1.5 system-ui, sans-serif; color: var(--sd-text); }
+.sd-root .xd-mon-system bdi { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-root .xd-mon-system :is(dl,p) { margin: 0; padding: 12px 20px; overflow: auto; user-select: text; }
+.sd-root .xd-mon-system dl > div { display: grid; grid-template-columns: 32% 1fr; gap: 12px; padding-block: 6px; overflow-wrap: anywhere; }
+.sd-root .xd-mon-system dl > div + div { border-top: 1px solid var(--sd-border); }
+.sd-root .xd-mon-system dt { color: var(--sd-muted); }
+.sd-root .xd-mon-system dd { margin: 0; font-variant-numeric: tabular-nums; }

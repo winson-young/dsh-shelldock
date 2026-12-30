@@ -1,9 +1,11 @@
-/** The footer owns sampling. Presentation and section preferences never start an exec. */
+/** The footer owns polling; only an explicit system information request starts a separate exec. */
 import { hostMessage, t } from './i18n.js';
 import { execDisabledNotice } from './tools.js';
 import { appendSample } from './monitor-series.js';
 import { allVisible } from './monitor-visibility.js';
 import { dashboard, sectionPicker, systemInfo, rate, pct } from './monitor-dashboard.js';
+import { InterfacePicker, projectNetwork, resolveInterfaces } from './monitor-network.js';
+import { SystemDialog } from './monitor-system.js';
 
 // The popup is a sibling of its trigger in tab order. Paint it in the top layer so
 // the dock and the terminal never clip it, even when the host panel is resized.
@@ -30,6 +32,8 @@ function MonitorDetails({ h, R, trigger, setTrigger, picking, visibility, stale,
     };
     const escape = event => {
       if (event.key !== 'Escape') return;
+      const menu = popup.querySelector('.xd-mon-nics details[open]');
+      if (menu) { event.preventDefault(); event.stopPropagation(); menu.open = false; menu.querySelector('summary').focus(); return; }
       event.preventDefault(); event.stopPropagation();
       if (picker.current) {
         setTrigger({ trigger, picking: false }); toggle.current.focus(); return;
@@ -77,7 +81,7 @@ function MonitorDetails({ h, R, trigger, setTrigger, picking, visibility, stale,
 // Tab-owned cache keys are replaced on reconnect. Nothing persists in settings or storage.
 const snapshots = new WeakMap();
 
-export function MonitorPanel({ h, R, api, activeSession, settings, onStatus, onJump, compact = false, visibility = { visible: allVisible } }) {
+export function MonitorPanel({ h, R, api, activeSession, record, reloadCatalog, settings, onStatus, onJump, compact = false, visibility = { visible: allVisible } }) {
   const [popup, setTrigger] = R.useState(null);
   const trigger = popup?.trigger;
   const [result, setResult] = R.useState(null);
@@ -90,6 +94,8 @@ export function MonitorPanel({ h, R, api, activeSession, settings, onStatus, onJ
   const interval = Number(settings['monitor.refreshMs']) || 2000;
   R.useEffect(() => {
     setResult(null);
+    // A system dialog belongs to the session that opened it, not the next active tab.
+    if (popup?.system && (popup.system !== sessionId || popup.hostId !== hostId || !connected || disabled)) setTrigger(null);
     if (!connected || disabled) {
       const status = activeSession?.status;
       // The parent keeps the status between samples. Translate on read, without restarting polling.
@@ -176,8 +182,11 @@ export function MonitorPanel({ h, R, api, activeSession, settings, onStatus, onJ
   const history = snapshot?.history || [];
   const latest = history.at(-1);
   const cpu = pct(latest?.cpu), mem = pct(latest?.memory);
-  const down = '↓ ' + rate(sample?.network?.rxBps);
-  const up = '↑ ' + rate(sample?.network?.txBps);
+  const hostRecord = hostId && record?.id === hostId && !record.deletedAt ? record : null;
+  const model = Array.isArray(sample?.interfaces) ? resolveInterfaces(sample.interfaces, hostRecord?.options?.monitorInterfaces) : null;
+  const networkHistory = model ? projectNetwork(history, model.effective) : history;
+  const down = '↓ ' + rate(networkHistory.at(-1)?.rx);
+  const up = '↑ ' + rate(networkHistory.at(-1)?.tx);
   const ips = Array.isArray(sample?.ips) ? sample.ips.filter(Boolean).join(', ') : '';
   const host = sample?.hostname || activeSession?.title || t('远端主机');
   const identity = activeSession ? host + ' · ' + (ips || activeSession.address || t('IP 不可用')) : t('尚未连接 · 无会话监控');
@@ -190,13 +199,16 @@ export function MonitorPanel({ h, R, api, activeSession, settings, onStatus, onJ
     : error ? t('监控暂不可用') : current?.stale ? t('监控已暂停')
     : connected ? t('正在采样…') : t('监控未连接，无遥测数据');
   const open = Boolean(trigger);
+  const canRead = connected && !blocked;
+  const system = popup?.system === sessionId && popup?.hostId === hostId && canRead;
+  const openSystem = () => { trigger.focus({ preventScroll: true }); setTrigger({ system: sessionId, hostId }); };
   const jump = tool => { setTrigger(null); trigger.focus({ preventScroll: true }); onJump(tool); };
   const choose = e => {
     e.preventDefault(); e.stopPropagation();
     setTrigger({ trigger: trigger || e.currentTarget.querySelector('.xd-monitor-trigger'), picking: true });
   };
   return h('div', { ref: anchor, className: 'xd-monitor-summary', 'data-live': available, 'data-compact': compact,
-    onContextMenu: choose, onKeyDown: e => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) choose(e); } },
+    onContextMenu: system ? undefined : choose, onKeyDown: e => { if (system) return; if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) choose(e); } },
     h('button', { type: 'button', className: 'xd-monitor-trigger', title: label, 'aria-label': label, 'aria-haspopup': 'dialog',
       'aria-expanded': open, 'data-error': Boolean((error || stale) && !blocked), onClick: e => setTrigger(open ? null : { trigger: e.currentTarget, picking: false }) },
       h('svg', { width: 15, height: 15, viewBox: '0 0 20 20', fill: 'none', 'aria-hidden': true },
@@ -207,11 +219,13 @@ export function MonitorPanel({ h, R, api, activeSession, settings, onStatus, onJ
       available && visible.network && h('span', { className: 'xd-monitor-rates' }, down, '  ', up),
       available && !summary.length && h('span', null, t('监控'))),
     open && h(MonitorDetails, { h, R, trigger, setTrigger, stale, label, picking: popup.picking, visibility },
-      systemInfo(h, sample, identity),
+      systemInfo(h, sample, identity, canRead ? openSystem : undefined),
       !blocked && error && h('div', { className: 'xd-monitor-id', 'data-error': true }, t('监控异常：{0}', error)),
       blocked ? execDisabledNotice(h, t('监控')) : !sample && connected && !error && h('div', null, label),
-      dashboard(h, sample, history, visible, stale),
+      dashboard(h, sample, history, visible, stale, networkHistory,
+        model && h(InterfacePicker, { h, R, key: sessionId, model, host: hostRecord, api, reloadCatalog, truncated: sample.interfacesTruncated })),
       onJump && h('div', { className: 'xd-monitor-jumps', role: 'group', 'aria-label': t('从监控跳转到工具页') },
         h('button', { type: 'button', className: 'sd-btn ghost', 'aria-label': t('查看进程'), 'data-monitor-jump': 'processes', onClick: () => jump('processes') }, t('进程')),
-        h('button', { type: 'button', className: 'sd-btn ghost', 'aria-label': t('查看网络'), 'data-monitor-jump': 'network', onClick: () => jump('network') }, t('网络')))));
+        h('button', { type: 'button', className: 'sd-btn ghost', 'aria-label': t('查看网络'), 'data-monitor-jump': 'network', onClick: () => jump('network') }, t('网络')))),
+    system && h(SystemDialog, { h, R, api, key: sessionId, sessionId, title: activeSession.title, onClose: () => setTrigger(null) }));
 }

@@ -1,4 +1,5 @@
 import { ENCODINGS } from '../shared/terminal-keys.js'
+import { MAX_SELECTED_INTERFACES, validInterfaceName } from '../shared/monitor-interfaces.js'
 
 /** Host-level overrides. No secret belongs here; keepalive, jump routing and unauthenticated proxy routing are applied to new connections. */
 export const TERMINAL_OVERRIDE_CHOICES = Object.freeze({
@@ -13,6 +14,11 @@ export function isValidKeepaliveSeconds(value) { return value === 'inherit' || (
 const HOST_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 export const DEFAULT_HOST_OPTIONS = Object.freeze({ terminal: Object.freeze({ encoding:'inherit', term:'inherit', backspace:'inherit', deleteSend:'inherit', keepaliveSeconds:'inherit' }), jump: Object.freeze({ hostId: null }), proxy: Object.freeze({ mode:'direct' }), exec: Object.freeze({ enabled:true }) })
 export class HostOptionsError extends Error { constructor(field, message, code = 'INVALID_TERMINAL_OVERRIDE') { super(message); this.name = 'HostOptionsError'; this.code = code; this.field = field } }
+export function isValidMonitorInterfaces(names) {
+  if (!Array.isArray(names) || names.length > MAX_SELECTED_INTERFACES) return false
+  for (const name of names) if (!validInterfaceName(name)) return false
+  return new Set(names).size === names.length
+}
 /** Parse persisted JSON without making a corrupted optional field block the connection catalogue. */
 export function readHostOptions(raw = {}) {
   let value
@@ -29,6 +35,7 @@ export function readHostOptions(raw = {}) {
 function normalizeHostOptions(value, execEnabled) {
   const terminal = value.terminal && typeof value.terminal === 'object' && !Array.isArray(value.terminal) ? value.terminal : {}
   const out = { terminal: {}, jump: { hostId: null }, proxy: { mode: 'direct' }, exec: { enabled:execEnabled } }
+  if (isValidMonitorInterfaces(value.monitorInterfaces)) out.monitorInterfaces = [...value.monitorInterfaces]
   for (const [key, choices] of Object.entries(TERMINAL_OVERRIDE_CHOICES)) out.terminal[key] = choices.includes(terminal[key]) ? terminal[key] : 'inherit'
   out.terminal.keepaliveSeconds = isValidKeepaliveSeconds(terminal.keepaliveSeconds) ? terminal.keepaliveSeconds : 'inherit'
   const jump = value.jump && typeof value.jump === 'object' && !Array.isArray(value.jump) ? value.jump : {}
@@ -44,7 +51,8 @@ export function validateHostOptions(raw) {
 function checkHostOptions(raw, { stored = false } = {}) {
   if (raw === undefined || raw === null) raw = {}
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new HostOptionsError('options', '高级选项必须是对象')
-  if (Object.keys(raw).some(key => key !== 'terminal' && key !== 'jump' && key !== 'proxy' && key !== 'exec' && key !== 'agent' && key !== 'loginCommandId')) throw new HostOptionsError('options', '高级选项包含未知分区')
+  if (Object.keys(raw).some(key => !['terminal', 'jump', 'proxy', 'exec', 'agent', 'loginCommandId', 'monitorInterfaces'].includes(key))) throw new HostOptionsError('options', '高级选项包含未知分区')
+  if (!stored && Object.hasOwn(raw, 'monitorInterfaces') && !isValidMonitorInterfaces(raw.monitorInterfaces)) throw new HostOptionsError('monitorInterfaces', '网卡选择无效，请重新选择', 'INVALID_MONITOR_INTERFACES')
   const terminal = raw.terminal === undefined ? {} : raw.terminal
   if (!terminal || typeof terminal !== 'object' || Array.isArray(terminal)) throw new HostOptionsError('terminal', '终端覆盖必须是对象')
   for (const [key, value] of Object.entries(terminal)) {
@@ -72,7 +80,7 @@ function checkHostOptions(raw, { stored = false } = {}) {
   }
   const exec = !stored && !Object.hasOwn(raw, 'exec') ? DEFAULT_HOST_OPTIONS.exec : raw.exec
   if (!exec || typeof exec !== 'object' || Array.isArray(exec) || Object.keys(exec).some(key => key !== 'enabled') || typeof exec.enabled !== 'boolean') throw new HostOptionsError('execEnabled', 'exec 通道偏好格式无效：启用值必须是布尔值', 'INVALID_EXEC_OPTIONS')
-  const out = normalizeHostOptions({ terminal, jump, proxy: normalizedProxy }, exec.enabled)
+  const out = normalizeHostOptions({ terminal, jump, proxy: normalizedProxy, monitorInterfaces: raw.monitorInterfaces }, exec.enabled)
   if (raw.loginCommandId != null) {
     if (typeof raw.loginCommandId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(raw.loginCommandId)) throw new HostOptionsError('loginCommandId', '登录命令引用无效，请重新选择快捷命令', 'INVALID_LOGIN_COMMAND')
     out.loginCommandId = raw.loginCommandId

@@ -2,6 +2,7 @@
 import net from 'node:net'
 import { executeMonitor } from './monitor-exec.js'
 import { EXTRA_MARKERS, extraSampleLines, parseExtras } from './monitor-extra.js'
+import { parseInterfaces } from './monitor-interfaces.js'
 
 export const MONITOR_DEFAULTS = Object.freeze({ timeoutMs: 10000, maxOutputBytes: 1024 * 1024, statIntervalMs: 80 })
 const MAX_STAT_INTERVAL_MS = 250
@@ -280,18 +281,19 @@ export function createMonitorService({
     const prior = previous && readAt > previous.at && readAt - previous.at <= 30000 &&
       !(uptimeSeconds != null && previous.uptimeSeconds != null && uptimeSeconds < previous.uptimeSeconds) ? previous : null
     const { network, baseline: net } = parseNetDev(sections.net, prior?.net, readAt)
+    const { interfaces, interfacesTruncated, baseline: devices } = parseInterfaces(sections.net, prior?.devices, readAt)
     const { disk, topMemory, baseline: io } = parseExtras(sections, prior?.io, readAt)
-    if (!first && !second && memory.totalBytes == null && !net && uptimeSeconds == null && loadavg[0] == null && disk.totalBytes == null && !io && !topMemory?.length) {
+    if (!first && !second && memory.totalBytes == null && !net && !interfaces.length && uptimeSeconds == null && loadavg[0] == null && disk.totalBytes == null && !io && !topMemory?.length) {
       return unavailable('无法读取系统指标，请检查 /proc 访问权限和远端工具。', sampledAt)
     }
     const cpuCount = first?.cpuCount ?? second?.cpuCount ?? null
     const cpuPercent = prior?.cpu && prior.cpuCount === cpuCount && first
       ? computeCpuPercent(prior.cpu, first.cpu) : computeCpuPercent(first?.cpu, second?.cpu)
-    cache.set(sessionId, { cpu: second?.cpu ?? first?.cpu, cpuCount, uptimeSeconds, net, io, at: readAt })
+    cache.set(sessionId, { cpu: second?.cpu ?? first?.cpu, cpuCount, uptimeSeconds, net, devices, io, at: readAt })
     return {
       available: true, platform: 'linux', sampledAt, latencyMs: readAt >= started ? readAt - started : null,
       hostname: parseHostname(sections.host), ips: parseIps(sections.ips), uptimeSeconds, loadavg,
-      cpuCount, cpuPercent, memory, swap, network, disk, topMemory,
+      cpuCount, cpuPercent, memory, swap, network, interfaces, interfacesTruncated, disk, topMemory,
     }
   }
 

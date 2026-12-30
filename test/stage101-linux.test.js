@@ -7,6 +7,7 @@ import { Duplex } from 'node:stream'
 import { setTimeout as delay } from 'node:timers/promises'
 import ssh2 from 'ssh2'
 import { createMonitorService, MONITOR_DEFAULTS } from '../src/host/monitor.js'
+import { readSystemInfo } from '../src/host/monitor-system.js'
 
 // Opt in: SHELLDOCK_LINUX_MONITOR_TEST=1 node --test test/stage101-linux.test.js
 // Fixture-only preflight: add --test-name-pattern=preflight before the file path.
@@ -222,6 +223,33 @@ test('10.1 Linux OpenSSH fixture preflight: one ordinary-user login, PTY and exe
   t.diagnostic(JSON.stringify({ realOpenSSH: true, ordinaryUser: true, acceptedLogins: stats.acceptedLogins, liveChannels: f.active.size }))
 })
 
+test('10.3 Linux system information: one exec per request with and without common tools', { skip: !enabled, timeout: 35000 }, async t => {
+  const f = await fixture(t)
+  const info = await readSystemInfo(f.client)
+  await f.idle()
+  assert.ok(info.hostname && info.os && info.kernel && info.arch)
+  assert.ok(info.cpuCount > 0 && info.memoryBytes > 0 && info.uptimeSeconds > 0)
+  assert.ok(info.disk?.totalBytes > 0)
+  assert.ok(Array.isArray(info.ips))
+  assert.equal(f.counts().execs, 1)
+  const restricted = {
+    exec(command, callback) {
+      // Simulate a minimal account in this one shell only, without changing PATH or any files.
+      const prefix = ['hostname', 'ip', 'nproc', 'lscpu'].map(name => `${name}() { return 127; }`).join('\n')
+      return f.client.exec(prefix + '\n' + command, callback)
+    },
+  }
+  const limited = await readSystemInfo(restricted)
+  await f.idle()
+  assert.equal(limited.hostname, info.hostname)
+  assert.equal(limited.cpuCount, info.cpuCount)
+  assert.equal(limited.os, info.os)
+  assert.deepEqual(limited.ips, [])
+  assert.equal(f.counts().execs, 2)
+  assert.equal((await f.stats()).acceptedLogins, 1)
+  await f.terminalPing('after_system_info')
+})
+
 test('10.1 Linux monitor: two samples, shared exec, PTY coexistence, timeout and failure recovery', { skip: !enabled, timeout: 60000 }, async t => {
   const f = await fixture(t)
   assert.equal(MONITOR_DEFAULTS.timeoutMs, 10000)
@@ -233,6 +261,8 @@ test('10.1 Linux monitor: two samples, shared exec, PTY coexistence, timeout and
   assert.deepEqual(a, same)
   assert.equal(f.counts().execs, 1, 'one exec per coalesced sample')
   sampleShape(a)
+  assert.ok(a.interfaces.some(item => item.name === 'lo'))
+  assert.ok(a.interfaces.every(item => item.rxBps === null && item.txBps === null))
   assert.equal(a.disk.readBps, null, 'first disk sample has no rate baseline')
   assert.equal(a.disk.writeBps, null)
   await f.idle()
@@ -240,6 +270,7 @@ test('10.1 Linux monitor: two samples, shared exec, PTY coexistence, timeout and
   await delay(2100)
   const b = await monitor.sample('isolated')
   sampleShape(b)
+  assert.ok(b.interfaces.some(item => item.name === 'lo' && item.rxBps > 0 && item.txBps > 0))
   assert.ok(Date.parse(b.sampledAt) > Date.parse(a.sampledAt))
   assert.equal(f.counts().execs, 2)
   await f.idle()

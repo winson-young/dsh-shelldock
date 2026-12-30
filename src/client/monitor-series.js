@@ -1,4 +1,4 @@
-// Session-local numeric history; no host identity, process names or persistence.
+// Session-local counters and interface rates; no host identity, processes or persistence.
 const WINDOW_MS = 120000
 const MAX_POINTS = 120
 const DEFAULT_INTERVAL = 2000
@@ -43,6 +43,13 @@ export function appendSample(history = [], sample = {}, intervalMs = DEFAULT_INT
     rx: value(sample?.network?.rxBps), tx: value(sample?.network?.txBps),
     read: value(sample?.disk?.readBps), write: value(sample?.disk?.writeBps),
     latency: value(sample?.latencyMs), disk: value(sample?.disk?.percent, true),
+  }
+  if (Array.isArray(sample?.interfaces)) {
+    const interfaces = Object.create(null)
+    for (const { name, rxBps, txBps } of sample.interfaces) {
+      interfaces[name] = Object.freeze({ rx: value(rxBps), tx: value(txBps) })
+    }
+    record.interfaces = Object.freeze(interfaces)
   }
   if (disconnected || !available) record.breakBefore = true
   // Counter resets are local to their line. Missing metrics never break other lines.

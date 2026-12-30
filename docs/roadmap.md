@@ -1,6 +1,6 @@
 # ShellDock 产品路线 · Stage 07–15
 
-**2026-12-29 规划基线 · 2026-12-30 更新至 10.2。** ShellDock 是 DSH 内的 SSH 工作台。先让用户能在正确的服务器上找到问题、修改文件、验证结果，再让用户自主选择把哪些上下文交给 AI。
+**2026-12-29 规划基线 · 2026-12-30 更新至 10.3。** ShellDock 是 DSH 内的 SSH 工作台。先让用户能在正确的服务器上找到问题、修改文件、验证结果，再让用户自主选择把哪些上下文交给 AI。
 
 [开发旅程](shelldock-journey.html) · [当前交付状态](implementation.md) · [Stage 07 分批计划](stage07-plan.md) · [Stage 08 交付对照](stage08-status.md) · [Stage 09 分批计划](#stage09-plan) · [Stage 10 分批计划](#stage10-plan) · [发布门槛](release-gates.md) · [原始验收清单](requirements/acceptance.md)
 
@@ -116,24 +116,26 @@
 
 [V1.0 · P0 · 原始 14 项 / 42 条 AC](shelldock-journey.html#stage-10)。底栏先给摘要，点击再看趋势、进程和连接，不另做长期监控平台。
 
-**第十站分六批**。10.1 对应 MON-01，10.2 对应 MON-02。后续批次保留进程、网络和诊断的只读边界，独立记录验证结果。
+**第十站分六批**。10.1 对应 MON-01，10.2 对应 MON-02，10.3 对应 MON-03 和 MON-04。后续批次保留进程、网络和诊断的只读边界，独立记录验证结果。
 
 | 批次 | 范围 | 进度 |
 | --- | --- | --- |
 | [10.1 · 监控采集与可靠性增强](implementation.md#monitor-sampling) | 会话内 Linux 采集、分项降级、10 秒超时、停采与非实时快照 | 已实现，隔离验证；桌面待验 |
 | [10.2 · 服务器监控仪表盘](implementation.md#monitor-dashboard) | 底栏与响应式详情、120 秒趋势、八分区显隐与本机持久化 | 已实现，隔离验证；桌面待验 |
-| 10.3 · 多网卡与系统信息 | 网卡选择与合计历史、系统信息汇总与复制 | 待开发 |
+| [10.3 · 多网卡与系统信息](implementation.md#monitor-interfaces) | 按主机记忆网卡，切换合计历史；按需读取、复制系统信息 | 已实现，隔离验证；桌面待验 |
 | 10.4 · 进程管理器增强 | 只读筛选排序、详情、刷新时跟随选中进程、权限提示 | 待开发 |
 | 10.5 · 网络连接管理 | TCP/UDP、监听端口、连接详情、进程归属与吞吐口径 | 待开发 |
 | 10.6 · 故障排查联动与性能验收 | 指标到进程和连接定位、选定摘要复制、多会话开销及资源回收 | 待开发 |
 
 **10.1 验证**：真实 Linux 普通用户通过单条 SSH 连接同时使用终端和采样。12 秒阻塞触发 10 秒超时，之后恢复；6 个采样通道均已关闭。浏览器回环确认缺失数据不显示为零，断线快照不冒充实测。
 
-**10.2 验证**：全隐藏后刷新仍保留设置，恢复网络时可查看隐藏期间的速率。键盘和右键共用同一选择区，窄窗单列。系统信息入口仅展示已有采样。
+**10.2 验证**：全隐藏后刷新仍保留设置，恢复网络时可查看隐藏期间的速率。键盘和右键共用同一选择区，窄窗单列。
+
+**10.3 验证**：双卡合计立即显示历史；模拟部分缺失、全部缺失和恢复时，主机保存的选择不变。普通 Linux SSH 登录实测每次读取系统信息只用一个 exec；缺少常用工具时其余字段可用。
 
 | 原始编号 | 决策 | 当前范围 |
 | --- | --- | --- |
-| [MON-01](requirements/acceptance.md#mon-01)、[MON-02](requirements/acceptance.md#mon-02)、[MON-03](requirements/acceptance.md#mon-03)、[MON-04](requirements/acceptance.md#mon-04) | MON-01、02 已实现，03、04 待增强 | 隐藏分区仍采样，隐藏工作台暂停轮询。多网卡与完整系统信息见 10.3。 |
+| [MON-01](requirements/acceptance.md#mon-01)、[MON-02](requirements/acceptance.md#mon-02)、[MON-03](requirements/acceptance.md#mon-03)、[MON-04](requirements/acceptance.md#mon-04) | 四项已实现，桌面待验 | 隐藏分区仍采样，隐藏工作台暂停轮询。网卡选择跟随主机，历史留在会话。系统信息按需读取，不额外轮询。 |
 | [PROC-01](requirements/acceptance.md#proc-01)、[PROC-02](requirements/acceptance.md#proc-02)、[PROC-03](requirements/acceptance.md#proc-03)、[PROC-05](requirements/acceptance.md#proc-05) | 详情提前 | 优先只读筛选、排序、进程详情与刷新选择保持；说明断开和权限限制。 |
 | [NET-01](requirements/acceptance.md#net-01)、[NET-02](requirements/acceptance.md#net-02)、[NET-03](requirements/acceptance.md#net-03) | 完善网络视图 | 定位监听端口、连接详情与吞吐，标明统计口径及不可用原因。 |
 | [PROC-04](requirements/acceptance.md#proc-04) | 后续增强 | 进程操作另行确认，复核身份，目标已变化则停止。 |

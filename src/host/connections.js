@@ -8,7 +8,7 @@ import { createCredentialVault, credentialKey } from './credentials.js'
 import { createAgentService, validateAgentAddress } from './ssh-agent.js'
 import { createRecycleService } from './recycle.js'
 import { createCloneService } from './clone-host.js'
-import { readHostOptions, validateHostOptions, serializeHostOptions, resolveTerminalOptions, HostOptionsError } from './host-options.js'
+import { readHostOptions, validateHostOptions, serializeHostOptions, resolveTerminalOptions, HostOptionsError, isValidMonitorInterfaces } from './host-options.js'
 import { createImportService } from './import-plan.js'
 import { openProxyTunnel, ProxyTunnelError } from './proxy.js'
 import { createKeepalive } from './keepalive.js'
@@ -162,10 +162,14 @@ export function createConnectionService({ store, getCredentials = null, vault = 
   function descendant(folderId, ancestorId) { let cursor = folderId; const seen = new Set(); while (cursor !== null && cursor !== undefined) { if (cursor === ancestorId) return true; if (seen.has(cursor)) fail('FOLDER_CYCLE', '文件夹层级数据异常，已停止移动', 409); seen.add(cursor); cursor = db.prepare('SELECT parent_id AS p FROM folders WHERE id=?').get(cursor)?.p ?? null } return false }
 
   async function describe(host) { if (host.authType === 'agent') return { configured:false, authType:null }; if (!creds.available()) return { configured: null, authType: null, error: 'CREDENTIAL_SERVICE_UNAVAILABLE' }; try { return await creds.describe(host.id) } catch (error) { return { configured: false, authType: null, error: error?.code === 'CREDENTIAL_RECORD_INVALID' ? 'CREDENTIAL_RECORD_INVALID' : 'CREDENTIAL_SERVICE_UNAVAILABLE' } } }
+  async function withCredentialStatus(host) {
+    const credential = await describe(host)
+    return { ...host, configured:credential.configured, credential, ...(credential.error ? { credentialError:credential.error } : {}) }
+  }
   async function bootstrap(includeDeleted = false) {
     const hosts = store._tx(() => db.prepare(hostSelect + (includeDeleted ? '' : ' WHERE deleted_at IS NULL') + ' ORDER BY folder_id IS NOT NULL,folder_id,sort_order,created_at,id').all().map(hostPublic), 'catalog-read')
     const folders = store._tx(() => db.prepare(folderSelect + (includeDeleted ? '' : ' WHERE deleted_at IS NULL') + ' ORDER BY parent_id IS NOT NULL,parent_id,sort_order,created_at,id').all().map(folderPublic), 'catalog-read')
-    const decorated = await Promise.all(hosts.map(async host => { const credential = await describe(host); return { ...host, configured:credential.configured, credential, ...(credential.error ? { credentialError:credential.error } : {}) } }))
+    const decorated = await Promise.all(hosts.map(withCredentialStatus))
     const serviceAvailable = await creds.probe()
     return { hosts: decorated, folders, credentials: { available: serviceAvailable } }
   }
@@ -212,6 +216,28 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     }, 'folder-delete'))
   }
 
+  function saveMonitorInterfaces(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).some(key => !['id', 'baseRevision', 'interfaces'].includes(key)) || !isValidMonitorInterfaces(raw.interfaces)) {
+      fail('INVALID_MONITOR_INTERFACES', '网卡选择无效，请重新选择')
+    }
+    const { id, baseRevision, interfaces } = raw
+    if (typeof id !== 'string' || !UUID.test(id)) fail('INVALID_HOST', '主机 id 无效')
+    const saved = store._tx(() => {
+      const row = db.prepare('SELECT revision, deleted_at, options_json FROM hosts WHERE id=?').get(id)
+      if (!row) fail('HOST_NOT_FOUND', '主机不存在', 404)
+      if (row.deleted_at) fail('HOST_DELETED', '主机已删除，无法保存网卡选择', 409)
+      assertCurrent(row, baseRevision, '主机已更新，请刷新后重新选择网卡')
+      // Patch only the selection. Normalizing the whole record could discard unrelated or legacy options.
+      let options
+      try { options = JSON.parse(row.options_json) } catch { options = null }
+      if (!options || typeof options !== 'object' || Array.isArray(options)) fail('INVALID_HOST_OPTIONS', '主机配置损坏，请检查主机设置后重试', 422)
+      options.monitorInterfaces = interfaces
+      db.prepare('UPDATE hosts SET options_json=?, revision=revision+1, updated_at=? WHERE id=?').run(JSON.stringify(options), now(), id)
+      return hostPublic(db.prepare(hostSelect + ' WHERE id=?').get(id))
+    }, 'host-monitor-interfaces')
+    return withCredentialStatus(saved)
+  }
+
   async function saveHost(raw) {
     return serial(async () => {
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('INVALID_HOST', '主机资料必须是对象'); const input = validateHost(raw); const id = raw.id ?? null; const saveAsNew = raw.saveAsNew === true; if (raw.saveAsNew !== undefined && typeof raw.saveAsNew !== 'boolean') fail('INVALID_HOST', 'saveAsNew 必须是布尔值')
@@ -222,14 +248,16 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       const inheritSecret = saveAsNew && input.authType !== 'agent' && authKind(old) !== 'agent' && input.credential.mode === 'keep'
       if (inheritSecret && old.deleted_at) fail('HOST_DELETED', '已删除连接不能复制已保存凭据，请改为不带凭据另存', 409)
       // A partial edit or copy must not undo a saved opt-out.
-      if (old && raw.options?.exec === undefined) input.options.exec = readHostOptions(old.options_json).exec
+      const priorOptions = old && readHostOptions(old.options_json)
+      if (old && raw.options?.exec === undefined) input.options.exec = priorOptions.exec
+      if (priorOptions?.monitorInterfaces && raw.options?.monitorInterfaces === undefined) input.options.monitorInterfaces = priorOptions.monitorInterfaces
       if (old && !saveAsNew && authKind(old) === 'agent' && input.authType === 'agent' && !raw.options?.agent) {
-        const provider = readHostOptions(old.options_json).agent
+        const provider = priorOptions.agent
         if (!provider) fail('INVALID_AGENT_OPTIONS', 'SSH Agent 配置无效，请检查地址', 422)
         input.options.agent = { address:validateAgentAddress(provider.address) }
       }
       if (old && !saveAsNew && !Object.hasOwn(raw.options || {}, 'loginCommandId')) {
-        const prior = readHostOptions(old.options_json).loginCommandId
+        const prior = priorOptions.loginCommandId
         if (prior) input.options.loginCommandId = prior
       }
       const targetId = old && !saveAsNew ? id : random(); if (typeof targetId !== 'string' || !UUID.test(targetId)) throw new Error('invalid id generator')
@@ -697,6 +725,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     for (const session of sessions.values()) closeSession(session)
   }
   return { probeAgent, previewDelete: recycle.previewDelete, deleteHost: serialized(recycle.deleteHost),
+    saveMonitorInterfaces: serialized(saveMonitorInterfaces),
     restoreHost: serialized(recycle.restoreHost), purgeHost: serialized(recycle.purgeHost), cloneHost: serialized(clone.cloneHost),
     bootstrap, saveFolder, deleteFolder, saveHost, moveNode, moveNodes, trustHostKey, storePassphrase, clearRecent, previewImport, commitImport, connect, cancel, disconnect, dispose, listKnownHosts, getSessions: () => [...sessions.values()].map(publicSession), getSessionClient: sessionId => sessions.get(sessionId)?.client || null, getSessionHostId: sessionId => sessions.get(sessionId)?.hostId || null, getTransferOwner: sessionId => sessions.get(sessionId)?.transferKey || null, getTransferConnection: ownerKey => { if (!ownerKey) return null; const match = [...sessions.values()].filter(session => session.transferKey === ownerKey).at(-1); return match ? { sessionId: match.sessionId, client: match.client } : null }, isExecEnabled: sessionId => sessions.get(sessionId)?.snapshot.execEnabled === true, onSessionEvent: listener => { sessionListeners.add(listener); return () => sessionListeners.delete(listener) }, getCredentialStatus: async () => ({ available: await creds.probe() }), validateHost, loadPrivateKey }
 }

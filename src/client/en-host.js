@@ -765,6 +765,13 @@ export default {
   // Monitoring
   "监控显示偏好必须指定有效分区和布尔显隐值": "Monitor preferences require a valid section and a Boolean visibility value.",
   "监控显示偏好操作失败；请重新载入核对当前状态": "Could not access monitor preferences. Reload to check the current state.",
+  "网卡选择无效，请重新选择": "Invalid network interface selection. Select again.",
+  "主机已删除，无法保存网卡选择": "This host was deleted. Cannot save network interfaces.",
+  "主机已更新，请刷新后重新选择网卡": "This host changed. Refresh and select interfaces again.",
+  "主机配置损坏，请检查主机设置后重试": "Invalid host configuration. Check the host settings and retry.",
+  "远端系统信息输出无效或不完整，请重试": "The remote system report is invalid or incomplete. Try again.",
+  "远端采样执行失败": "Remote sampling failed.",
+  "远端采样命令未正常退出": "Remote sampling command did not exit normally.",
   "远端会话尚未连接，无法采集监控数据": "Session not connected. Cannot collect monitoring data.",
   "监控服务已释放，采样已取消": "The monitoring service has closed. Sampling canceled.",
   "当前连接不支持远程命令执行": "This connection does not support remote command execution.",

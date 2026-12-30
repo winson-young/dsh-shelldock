@@ -8,6 +8,7 @@ import { openLocalTarget } from './local-open.js'
 import { openFreshSftp, releaseIdleDirectory, withDirectorySftp } from './directory-channel.js'
 import { readRemoteFileView, validateFileViewRequest } from './file-view.js'
 import { scanRemote } from './file-scan.js'
+import { readSystemInfo } from './monitor-system.js'
 import { moveRemote } from './file-move.js'
 import { normalizeMutationDir, validateMutationName, joinMutationPath, sftpCall, remoteEntryExists, mutationError, chmodRemote, renameMany } from './file-mutations.js'
 
@@ -497,6 +498,27 @@ async function readDownload(transfers, id, res) {
 
 export async function handleRemoteApi({ req, res, route, url, method, send, readJson, logger, connections, terminal, transfers, monitor, pendingExec, editor = null, openLocal = openLocalTarget }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
+  if (route === '/monitor/system') {
+    if (method !== 'GET') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 GET')
+    const sessionId = url.searchParams.get('sessionId')
+    const client = requireExecClient(connections, sessionId)
+    const controller = new AbortController()
+    const cancel = () => controller.abort(fail(499, 'REQUEST_ABORTED', '请求已中断'))
+    const job = { sessionId, cancel: () => controller.abort(fail(409, 'NOT_CONNECTED', '会话已断开，远端执行已取消')) }
+    pendingExec?.add(job)
+    req.once?.('aborted', cancel)
+    res.once?.('close', cancel)
+    if (req.aborted || res.destroyed) cancel()
+    try {
+      const info = await readSystemInfo(client, controller.signal)
+      controller.signal.throwIfAborted()
+      return send(res, 200, { ok: true, info }), true
+    } finally {
+      pendingExec?.delete(job)
+      req.off?.('aborted', cancel)
+      res.off?.('close', cancel)
+    }
+  }
   if (route === '/terminal/cwd') {
     if (method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 POST')
     const body = await readJson(req, 4096)

@@ -1,8 +1,38 @@
 # ShellDock · 实现细节与验证记录
 
-[返回首页](../README.md) · [10.2 服务器监控仪表盘](#monitor-dashboard) · [10.1 监控采集与可靠性](#monitor-sampling) · [09.6 多目标发送与传输实测](#command-delivery) · [09.5 快捷命令与共享草稿](#command-workspace) · [09.4 外部编辑安全增强](#editor-safety) · [09.3 文件管理增强](#file-operations) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
+[返回首页](../README.md) · [10.3 多网卡与系统信息](#monitor-interfaces) · [10.2 服务器监控仪表盘](#monitor-dashboard) · [10.1 监控采集与可靠性](#monitor-sampling) · [09.6 多目标发送与传输实测](#command-delivery) · [09.5 快捷命令与共享草稿](#command-workspace) · [09.4 外部编辑安全增强](#editor-safety) · [09.3 文件管理增强](#file-operations) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
 
 以下按交付批次保留原有开发记录。各批的测试数量对应当时的版本，不等于当前版本的桌面验收结果。
+
+<a id="monitor-interfaces"></a>
+
+## 2026-12-30 · Stage 10.3 · 多网卡与系统信息
+
+对应 [MON-03](requirements/acceptance.md#mon-03) 和 [MON-04](requirements/acceptance.md#mon-04)，见[第十站计划](roadmap.md#stage10-plan)。独立验证通过，真实 DSH Desktop 待验。
+
+### 切换网卡时，底栏和曲线如何算
+
+- [网卡明细](../src/host/monitor-interfaces.js)复用每次采样的 `/proc/net/dev`，不增加 SSH 通道。按名称比较两次收发字节计数，首次、重新出现、计数倒退或基线失效时速率为 `null`。同名重复不计；最多返回 256 张，解析限 4,096 行、256 KiB，单行 512 字节。截断时提示列表不完整。保留旧 `network` 非回环合计字段供兼容，当前界面使用 `interfaces`。
+- 点网络图右上角的名称，[自动模式](../src/client/monitor-network.js)选择本次可见、开机累计收发字节之和最大的非 `lo` 接口，不按瞬时速度排名。可以手动勾选 `lo`、VPN、`veth*` 等，最多 32 张。底栏、读数和趋势按相同集合求和。虚拟接口可能重复计算同一批流量，合计不代表公网吞吐。
+- [会话历史](../src/client/monitor-series.js)每个时间点保留各卡速率，不论是否勾选或显示。切换后用**当前在场的有效集合**重算整段 120 秒；某一时刻缺任一成员的读数，就在该方向留空，不以部分和替代。当前缺失的勾选项标「不存在」并跳过；全缺时临时显示「自动」，没有非回环网卡则显示 `—`。网卡重新出现后恢复原选择，等待第二次可比采样。
+- `POST /hosts/monitor-interfaces` 只接收 `{id, baseRevision, interfaces}`，按主机记录修订号更新 `options.monitorInterfaces` 并通知目录刷新。旧记录未设置或用户主动清空 `[]` 表示自动；改地址保留，同地址不同记录独立，随主机配置保存。过期修订或已删除记录拒绝写入。不把曲线、读数或本机八分区开关写入主机配置。
+
+### 系统信息按需读取
+
+点 IP 下方的 **系统信息**，或失败后点 **重试**。`GET /monitor/system?sessionId=…` 检查当前会话及 exec 权限，复用登录，单开一次[只读命令](../src/host/monitor-system.js)，不向终端写入。超时 10 秒，输出上限 64 KiB。关闭、断开和释放服务会中止在途请求；收不到响应时界面也有 15 秒截止时间。切换会话不会把先前结果填入新弹窗。
+
+静态 POSIX sh 脚本读取主机名、系统、内核、架构、CPU 型号与逻辑核数、总内存、运行时间、IP 地址和根分区用量。只把 `/etc/os-release` 当数据读，不执行其中内容；`/proc` 提供 CPU、内存和运行时间。缺字段标「未知」，整帧不可用则明确失败。过滤控制字符，[展示和复制](../src/client/monitor-system.js)共用十行白名单，不附加命令、凭据或进程信息。主机名与 IP 仍会复制，分享前请自行检查。
+
+### 验证
+
+```sh
+SHELLDOCK_LINUX_MONITOR_TEST=1 node --test test/monitor.test.js test/monitor-view.test.js test/stage03-exec.test.js test/stage101-*.test.js test/stage102-*.test.js test/stage103-*.test.js
+```
+
+- 监控专项 **119/119**，含真实 Linux OpenSSH。普通用户同一登录分别读取完整环境和模拟缺少 `hostname`、`ip`、`nproc`、`lscpu` 的环境，共两次 exec。后者仍能读取主机名、系统和核数，IP 未知，终端正常。真实回环卡首次无速率，第二次收发可测。
+- 临时 SQLite + ssh2 合成指标 + 隔离浏览器：`lo` 流量最大时默认选 `eth0`。第 41 帧勾选 `eth0 + wg0`，立即出现 40 个合计速率点。移除 `wg0` 同时加入 `tun1`，再移除 `eth0`，自动回退 `veth9`；两项选择仍保留，恢复后先显示 `—`。主动点自动才清空选择。
+- 系统信息首次打开、异常输出重开、手动重试共 3 次 exec，复制不触发读取，隔离剪贴板替身收到十行纯文本。交互终端未收到输入。不代表真实桌面剪贴板或长稳签收。
+- `npm run build:client` 两次 SHA-256 一致，`node test/browser/build.mjs` 和 `npm run check` 通过。全量回归修复了离线注册依赖及采样监听兼容问题。其后旧 SSH 测试夹具生成的临时密钥曾解析失败，单跑 4/4 通过，再跑 `npm test` 共 1,046 项，1,041 通过、0 失败、5 跳过（Windows POSIX 执行位、09.2 可选 SSH、上述已启用的 3 项 Linux SSH）。
 
 <a id="monitor-dashboard"></a>
 
@@ -14,7 +44,7 @@
 
 1. 点底栏监控摘要。展开后可看运行时间和负载、CPU、内存、交换空间、进程、网络、采样延迟和磁盘。默认全开；CPU、内存和网络的开关也控制底栏摘要。宽时两列，内容宽度不超过 510 px 改为单列。受高度限制时在详情内滚动。沿用 [WS-03 响应式工作台](stage06-status.md)，不恢复旧的左右换栏。
 2. 右键监控区或点 **显示分区**。键盘聚焦底栏后按 `Shift+F10` 或菜单键，用 `Tab` 和空格切换原生复选框。`Esc` 先收起选择区并返回显示按钮，再按一次回到底栏。未连接也可设置；全隐藏仍有主机与 IP 行、系统信息、恢复提示及工具入口。
-3. [仪表盘](../src/client/monitor-dashboard.js)只使用已有采样。网络为非回环接口合计；磁盘读写来自整盘汇总，容量为根分区；延迟是包含远端执行的采样耗时，不是 ping。系统信息展开已有的 Linux、逻辑核数、运行时间、内存和根分区读数，不额外执行命令。多网卡选择、完整系统信息及复制留给 10.3。
+3. [仪表盘](../src/client/monitor-dashboard.js)复用已有采样；磁盘读写来自整盘汇总，容量为根分区；延迟是包含远端执行的采样耗时，不是 ping。10.2 版本网络取非回环接口合计，系统信息只展开已有读数；自 [10.3](#monitor-interfaces) 起改为按所选网卡统计，系统信息按需另读。
 
 ### 采样与配置的边界
 
@@ -43,7 +73,7 @@ SHELLDOCK_LINUX_MONITOR_TEST=1 node --test test/monitor.test.js test/monitor-vie
 
 - [采样服务](../src/host/monitor.js)通过已有 SSH 连接执行一次只读脚本。每次新开短命 exec 通道并关闭，不复用已经结束的通道、不借用交互终端，不额外登录、安装或提权。主机的 exec 关闭时不执行，明确非 Linux 时提示并停止轮询。
 - CPU 为全机平均忙碌比例，逻辑核数另列。`/proc/stat` 前八列求和，idle 和 iowait 计为空闲，guest 不重复计入；首次用脚本内两次读数（默认间隔 80 ms），之后优先对比上次末值与本次首值。`/proc/loadavg` 为 1、5、15 分钟负载，不是百分比。
-- 内存取 `MemTotal − MemAvailable`，后者缺失时仅在 MemFree、Buffers、Cached 全部可读时用三者之和估算。Swap 单列；总量为零表示未配置。`/proc/net/dev` 为非 lo 接口合计字节差分，可能包含虚拟接口，不等同公网流量。
+- 内存取 `MemTotal − MemAvailable`，后者缺失时仅在 MemFree、Buffers、Cached 全部可读时用三者之和估算。Swap 单列；总量为零表示未配置。`/proc/net/dev` 的兼容字段 `network` 为非 lo 接口合计字节差分，可能包含虚拟接口，不等同公网流量。
 - [磁盘与进程采集](../src/host/monitor-extra.js)：容量取 `df -Pk /`，使用率按 df 报告，保留块会影响百分比。读写速率汇总 `/sys/block` 可见底层整盘，以 512 字节扇区计，排除分区、叠加设备、loop、ram、zram 及 NVMe 多路径成员，包含非根盘。最多遍历 1,024 项、纳入 256 块盘。远端用 ps 和 awk 取可见进程 RSS 前五，只回传 PID、进程名和 RSS，不取参数。
 - 时间为本地宿主收到采样的时间；耗时含通道建立、脚本和传输，**不是 ping**。速率以两次采样完成的时间差估算；首样、计数倒退、接口或设备变化、时间倒退、间隔超过 30 秒、检测到重启和整次失败后重新建立基线。
 

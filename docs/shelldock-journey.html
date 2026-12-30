@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#061118">
-<meta name="description" content="ShellDock 远港 · 2026-12-30。10.2 仪表盘可选择八个分区，重新显示能看到最近 120 秒的趋势。10.1 Linux 监控区分缺失、过期和实时读数。09.6 支持多目标确认和逐台回执，含 12 组加密传输实测。09.5 支持快捷命令分组收藏、参数模板和共享草稿，终端选区只转存不执行。09.4 外部编辑遇到 BOM、换行格式或尾换行变化先暂停回传。09.3 支持递归搜索、权限调整、批量改名和移动合并预览。09.2 支持终端目录跟随、选区反查与路径草稿。09.1 已实现文件只读查看、日志查找、JSON 与图片预览。07.5 终端质量回放 19/19。08.1–08.6 已实现临时直连、目录与生产提醒、批量管理、复制与回收站、SSH Agent 和配置导入，支持 Xshell、FinalShell、OpenSSH 与文本表格。15 站共 139 项原始需求、421 条验收标准；隔离验证不等于桌面签收。">
+<meta name="description" content="ShellDock 远港 · 2026-12-30。10.3 按主机选择网卡，切换即看合计历史；系统信息按需读取和复制。10.2 仪表盘可选择八个分区，重新显示能看到最近 120 秒的趋势。10.1 Linux 监控区分缺失、过期和实时读数。09.6 支持多目标确认和逐台回执，含 12 组加密传输实测。09.5 支持快捷命令分组收藏、参数模板和共享草稿，终端选区只转存不执行。09.4 外部编辑遇到 BOM、换行格式或尾换行变化先暂停回传。09.3 支持递归搜索、权限调整、批量改名和移动合并预览。09.2 支持终端目录跟随、选区反查与路径草稿。09.1 已实现文件只读查看、日志查找、JSON 与图片预览。07.5 终端质量回放 19/19。08.1–08.6 已实现临时直连、目录与生产提醒、批量管理、复制与回收站、SSH Agent 和配置导入，支持 Xshell、FinalShell、OpenSSH 与文本表格。15 站共 139 项原始需求、421 条验收标准；隔离验证不等于桌面签收。">
 <title>ShellDock 开发旅程 · 15 站航线与交付状态（2026-12-30）</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Crect%20width%3D%2240%22%20height%3D%2240%22%20rx%3D%2211%22%20fill%3D%22%2363ead0%22%2F%3E%3Cpath%20d%3D%22M20%207.5v6%22%20stroke%3D%22%2305262d%22%20stroke-width%3D%222.1%22%20stroke-linecap%3D%22round%22%2F%3E%3Cpath%20d%3D%22M22%2011.2L30.2%2024.5H22V11.2ZM18%2014.8V24.5H11.4L18%2014.8Z%22%20fill%3D%22%2305262d%22%2F%3E%3Cpath%20d%3D%22M9.4%2027.2h21.2l-2.8%204.6H13.1l-3.7-4.6Z%22%20fill%3D%22%2305262d%22%2F%3E%3C%2Fsvg%3E">
 <style>
@@ -1093,12 +1093,12 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
   <section class="hero" aria-labelledby="heroTitle">
     <div class="hero-copy">
       <p class="hero-kicker"><span>QUIET HARBOR 2.0</span><span class="sep"></span><span class="cn">远港 · 产品路线</span></p>
-      <h1 id="heroTitle">隐藏网络，<br>不丢这段<span class="hl">趋势。</span></h1>
-      <p class="hero-lead"><strong>10.2 · 服务器监控仪表盘。</strong>点底栏查看最近两分钟，八个分区按需显示。选择留在本机，曲线只留在会话里。</p>
-      <div class="journey-links"><a href="#stage-10">演示监控分区 ↓</a><a href="#stage-09">多目标发送 ↓</a><a href="#delivery">交付明细 ↓</a></div>
+      <h1 id="heroTitle">换张网卡，<br>回看两分钟<span class="hl">流量。</span></h1>
+      <p class="hero-lead"><strong>10.3 · 多网卡与系统信息。</strong>选中几张网卡，就能看它们的合计趋势。点系统信息，读一次、复制一份纯文本。</p>
+      <div class="journey-links"><a href="#stage-10">演示网卡切换 ↓</a><a href="#stage-09">多目标发送 ↓</a><a href="#delivery">交付明细 ↓</a></div>
     </div>
     <aside class="baseline-card" aria-label="当前交付与验收基线">
-      <div class="baseline-head"><span class="eyebrow">DELIVERY / 交付与验收</span><span class="live-chip">已更新至 10.2</span></div>
+      <div class="baseline-head"><span class="eyebrow">DELIVERY / 交付与验收</span><span class="live-chip">已更新至 10.3</span></div>
       <div class="baseline-main">
         <div class="ring-wrap">
           <div class="ring" aria-hidden="true"><div class="ring-inner"><b>81</b><small>/ 81 AC</small></div></div>
@@ -1111,7 +1111,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
       </div>
       <div class="baseline-stats">
         <div><strong>139</strong><span>项功能需求 · 421 条 AC</span></div>
-        <div><strong>1,010</strong><span>项 Node 测试通过 · 共 1,014 项，0 失败，4 项跳过</span></div>
+        <div><strong>1,041</strong><span>项 Node 测试通过 · 共 1,046 项，0 失败，5 项跳过</span></div>
         <div><strong>0 / 421</strong><span>真实 desktop 全量成品签收</span></div>
       </div>
     </aside>
@@ -1181,7 +1181,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     </div>
   </section>
 
-  <!-- STATUS-DATA — 2026-12-30 · 07.5 回放、08.1–08.6 、09.1–09.6 与 10.1–10.2 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
+  <!-- STATUS-DATA — 2026-12-30 · 07.5 回放、08.1–08.6 、09.1–09.6 与 10.1–10.3 隔离验证。同步页首、明细与 window.STAGES；独立验收不回填原始 AC。 -->
   <section class="snapshot" id="delivery" aria-labelledby="snapshotTitle">
     <div class="snapshot-head">
       <h2 id="snapshotTitle">交付状态一览<small>DELIVERY SNAPSHOT · 源码侧与验收侧分开看</small></h2>
@@ -1189,15 +1189,15 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
     </div>
     <div class="snap-grid">
       <article class="snap-card progress" aria-labelledby="snapSample">
-        <div class="snap-top"><span class="snap-stage">STAGE 10 · 服务器可观测与故障排查</span><span class="snap-badge">10.2 · 服务器监控仪表盘</span></div>
-        <h3 id="snapSample">显示分区按需选，隐藏期间仍采样</h3>
-        <div class="snap-num"><b>14</b><span>项原始需求 · 42 条 AC，本批对应 MON-02</span></div>
+        <div class="snap-top"><span class="snap-stage">STAGE 10 · 服务器可观测与故障排查</span><span class="snap-badge">10.3 · 多网卡与系统信息</span></div>
+        <h3 id="snapSample">按主机记住网卡，按会话保留趋势</h3>
+        <div class="snap-num"><b>14</b><span>项原始需求 · 42 条 AC，本批对应 MON-03、MON-04</span></div>
         <ul>
-          <li><strong>选择：</strong>点显示分区、右键或按 Shift+F10 勾选八项。本机所有主机共用，重启保留。全隐藏仍有 IP 与系统信息入口。</li>
-          <li><strong>趋势：</strong>最近 120 秒，最多 120 点。缺项不补零，失败后不跨空档连线。窄窗自动排成单列。</li>
-          <li><strong>断线：</strong>停止新请求，旧读数标明时间与「非实时」。新会话不接着上次的数字画曲线。</li>
-          <li><strong>验证：</strong><a href="implementation.md#monitor-dashboard">监控专项 87/87</a>。隔离回环第 15 次采样时恢复网络，立即看到 14 个速率点。</li>
-          <li><strong>下一批：</strong><a href="roadmap.md#stage10-plan">10.3 多网卡与系统信息</a>。多会话开销和真实桌面签收待验。</li>
+          <li><strong>选择：</strong>默认按累计流量选非 lo 网卡。可手动勾选 VPN、veth 或 lo，底栏和最近 120 秒的曲线一起变。</li>
+          <li><strong>缺失：</strong>只统计当前在场的网卡。全缺时暂用自动，保留原选择。缺少可比读数时不补零，断线后标明「非实时」。</li>
+          <li><strong>系统信息：</strong>每次打开只读一次，缺项标未知，复制十行纯文本。常规采样不附带这份报告。</li>
+          <li><strong>验证：</strong><a href="implementation.md#monitor-interfaces">监控专项 119/119</a>。隔离回环勾选两张卡后立即看到 40 个合计速率点。</li>
+          <li><strong>下一批：</strong><a href="roadmap.md#stage10-plan">10.4 进程管理器增强</a>。多会话开销和真实桌面签收待验。</li>
         </ul>
       </article>
       <article class="snap-card progress" aria-labelledby="snapView">
@@ -1344,7 +1344,7 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
         </ul>
       </article>
     </div>
-    <p class="snap-source">状态来源：<a href="implementation.md#monitor-dashboard">10.2 服务器监控仪表盘</a> · <a href="implementation.md#monitor-sampling">10.1 监控采集与可靠性</a> · <a href="implementation.md#command-delivery">09.6 多目标发送与传输实测</a> · <a href="implementation.md#command-workspace">09.5 快捷命令与草稿</a> · <a href="implementation.md#editor-safety">09.4 外部编辑安全增强</a> · <a href="implementation.md#file-operations">09.3 文件管理增强</a> · <a href="implementation.md#file-link">09.2 终端与文件联动</a> · <a href="implementation.md#file-view">09.1 只读查看</a> · <a href="stage08-status.md">Stage 08 交付对照</a> · <a href="stage06-status.md">Stage 06 当前状态</a> · <a href="stage07-plan.md">Stage 07 分批计划</a> · <a href="stage01-status.md">Stage 01</a> · <a href="stage02-status.md">Stage 02</a> · <a href="stage03-status.md">Stage 03</a> · <a href="stage04-status.md">Stage 04</a> · <a href="stage04-plan.md">第四站范围修订</a> · <a href="stage04.7-acceptance.md">EXT-01 验收</a> · <a href="stage05-status.md">Stage 05 / LINK-01R</a> · <a href="stage05-link02-acceptance.md">LINK-02</a> · <a href="stage05-link03-acceptance.md">LINK-03</a> · <a href="stage05-link04-acceptance.md">LINK-04</a> · <a href="stage05-link05-acceptance.md">LINK-05</a> · <a href="stage05-link06-acceptance.md">LINK-06</a> · <a href="stage05-link07-acceptance.md">LINK-07</a>。
+    <p class="snap-source">状态来源：<a href="implementation.md#monitor-interfaces">10.3 多网卡与系统信息</a> · <a href="implementation.md#monitor-dashboard">10.2 服务器监控仪表盘</a> · <a href="implementation.md#monitor-sampling">10.1 监控采集与可靠性</a> · <a href="implementation.md#command-delivery">09.6 多目标发送与传输实测</a> · <a href="implementation.md#command-workspace">09.5 快捷命令与草稿</a> · <a href="implementation.md#editor-safety">09.4 外部编辑安全增强</a> · <a href="implementation.md#file-operations">09.3 文件管理增强</a> · <a href="implementation.md#file-link">09.2 终端与文件联动</a> · <a href="implementation.md#file-view">09.1 只读查看</a> · <a href="stage08-status.md">Stage 08 交付对照</a> · <a href="stage06-status.md">Stage 06 当前状态</a> · <a href="stage07-plan.md">Stage 07 分批计划</a> · <a href="stage01-status.md">Stage 01</a> · <a href="stage02-status.md">Stage 02</a> · <a href="stage03-status.md">Stage 03</a> · <a href="stage04-status.md">Stage 04</a> · <a href="stage04-plan.md">第四站范围修订</a> · <a href="stage04.7-acceptance.md">EXT-01 验收</a> · <a href="stage05-status.md">Stage 05 / LINK-01R</a> · <a href="stage05-link02-acceptance.md">LINK-02</a> · <a href="stage05-link03-acceptance.md">LINK-03</a> · <a href="stage05-link04-acceptance.md">LINK-04</a> · <a href="stage05-link05-acceptance.md">LINK-05</a> · <a href="stage05-link06-acceptance.md">LINK-06</a> · <a href="stage05-link07-acceptance.md">LINK-07</a>。
       <br>2026-12-30 静态快照。<a href="requirements/catalog.json">原始需求目录</a>仍为 139 项 / 421 条 AC。前三站原始 82 条，按约定排除 SET-05/3 后完成 81/81。EXT-01 与 LINK-01R 各自单列，均不回填原始验收。
       <br>证据：<a href="product-acceptance-2026-12-24.md#desktop-check">用户补验与历轮记录</a> · <a href="evidence/restore-drill/report.md">历史恢复演练与风险</a>。</p>
   </section>
@@ -1850,16 +1850,16 @@ body[data-act="4"]{--accent:#83caff;--accent-rgb:131,202,255}
 <template id="tpl-10">
   <div class="demo" data-step="0">
     <div class="mock-app">
-      <header><span class="app-icon">&gt;_</span><b>Linux · api-01</b><small>显示分区 · 示例</small></header>
+      <header><span class="app-icon">&gt;_</span><b>Linux · api-01</b><small>多网卡 · 示例</small></header>
       <div class="mock-main">
-        <div class="trio"><div class="pane" data-focus="0"><small>CPU</small><strong class="big-num" data-show="0">25%</strong><strong class="big-num" data-show="1 2">31%</strong></div><div class="pane" data-focus="1"><small>内存</small><b class="big-num" data-show="0">75%</b><b class="big-num" data-show="1 2">78%</b></div><div class="pane"><small>根分区 /</small><b class="big-num">70%</b></div></div>
-        <div class="pane" data-focus="2"><h4 data-show="0">14:02:10 · 网络已隐藏</h4><h4 data-show="1">14:02:38 · 已恢复网络</h4><h4 data-show="2">已断开 · 非实时</h4><small data-show="0">仍按 2 秒周期采集，显隐选择保存在本机</small><small data-show="1">最近 120 秒 · 14 个速率点</small><small data-show="2">上次有效采样 · 14:02:38</small></div>
-        <div class="rows"><div class="mock-row" data-show="0"><b>显示分区</b><span>☑ CPU　☑ 内存　☐ 网络</span></div><div class="mock-row" data-show="1 2"><b>网络</b><svg width="92" height="26" viewBox="0 0 92 26" aria-hidden="true"><polyline points="1,22 8,16 15,18 22,8 29,10 36,12 43,5 50,9 57,15 64,13 71,8 78,5 85,8 91,4" fill="none" stroke="currentColor" stroke-width="2"/></svg><span class="code">↓ 9.7 KB/s　↑ 2.4 KB/s</span></div></div>
+        <div class="trio"><div class="pane" data-focus="0"><small>eth0</small><strong data-show="0">☑ 48.8 KB/s</strong><strong data-show="1 2">☑ 不存在</strong></div><div class="pane"><small>wg0</small><strong data-show="0">☑ 4.9 KB/s</strong><strong data-show="1 2">☑ 不存在</strong></div><div class="pane" data-focus="1"><small>veth9</small><strong data-show="0">1.0 KB/s</strong><strong data-show="1 2">自动</strong></div></div>
+        <div class="pane" data-focus="2"><h4 data-show="0">eth0 + wg0</h4><h4 data-show="1">自动 · veth9</h4><h4 data-show="2">系统信息 · api-01</h4><small data-show="0">最近 120 秒 · 按所选网卡合计</small><small data-show="1">已跳过缺失网卡：eth0, wg0</small><small data-show="2">Linux · x86_64 · 4 核 · 3.9 GB</small></div>
+        <div class="rows"><div class="mock-row" data-show="0"><b>合计</b><span class="code">↓ 53.7 KB/s　↑ 26.8 KB/s</span></div><div class="mock-row" data-show="1"><b>自动</b><span>↓ 1.0 KB/s　↑ 500 B/s</span></div><div class="mock-row" data-show="2"><b>复制</b><span>10 行纯文本 · 不含进程信息</span></div></div>
       </div>
       <div class="app-status">
-        <b class="tone" data-show="0">隐藏分区 · 继续采样</b>
-        <b class="tone" data-show="1">重新显示 · 带回历史</b>
-        <b class="tone" data-show="2">暂停采集 · 保留快照</b>
+        <b class="tone" data-show="0">双卡合计 · 立即回看</b>
+        <b class="tone" data-show="1">暂用自动 · 保留选择</b>
+        <b class="tone" data-show="2">按需读取 · 不轮询</b>
         <span>只读诊断</span>
       </div>
     </div>
@@ -3188,19 +3188,19 @@ window.STAGES = [
   },
   {
     "short": "服务器可观测与故障排查",
-    "headline": "隐藏分区，重新打开还能看见趋势。",
-    "problem": "只想盯住 CPU，又怕隐藏网络以后，错过刚才的流量变化。",
-    "after": "从底栏展开仪表盘，按需勾选八个分区。隐藏分区不停止采样，恢复后能看到最近两分钟的读数。",
+    "headline": "切换网卡，也能回看刚才的流量。",
+    "problem": "服务器上既有业务网卡，又有 VPN 和虚拟接口。把流量全部加起来，很难看出变化来自哪里。",
+    "after": "点网卡名，勾选需要的接口。底栏和曲线一起切换。需要发给同事的系统概况，可以从 IP 下方单独读取。",
     "gains": [
-      "右键或 Shift+F10 选择分区，本机各主机共用。全隐藏也保留 IP 和系统信息。",
-      "监控区变窄时切换单列；隐藏工作台才暂停当前会话采样。",
-      "缺项不补零，采样失败不跨空档连线。断线快照注明时间和非实时状态。"
+      "自动选择开机累计流量最大的非 lo 接口。手动选择随主机记录保存。",
+      "每张网卡独立保留最近 120 秒。缺失时保留选择，全缺暂用自动。",
+      "系统信息每次打开读取一次，缺项显示未知。复制前请核对主机名和 IP。"
     ],
-    "caption": "演示数据：隐藏网络、恢复历史、查看断线快照。",
+    "caption": "演示数据：查看合计、缺卡回退、按需读取系统信息。",
     "steps": [
-      "隐藏网络",
-      "恢复历史",
-      "断线快照"
+      "双卡合计",
+      "缺卡回退",
+      "系统信息"
     ],
     "ids": [
       "MON-01",
@@ -3241,14 +3241,14 @@ window.STAGES = [
         "title": "网卡选择、合计历史与缺失降级",
         "pri": "M2",
         "ac": 3,
-        "state": "规划 / 复核"
+        "state": "已实现 / 桌面待验"
       },
       {
         "id": "MON-04",
         "title": "系统信息只读汇总与复制",
         "pri": "M2",
         "ac": 3,
-        "state": "规划 / 复核"
+        "state": "已实现 / 桌面待验"
       },
       {
         "id": "PROC-01",
@@ -3324,11 +3324,11 @@ window.STAGES = [
     "itemCount": 14,
     "acCount": 42,
     "status": "progress",
-    "statusLabel": "10.2 · 服务器监控仪表盘",
-    "statusShort": "两批交付",
-    "statusText": "采样与仪表盘已通过 Linux 回环及浏览器隔离验证。下一批完善多网卡与系统信息。",
+    "statusLabel": "10.3 · 多网卡与系统信息",
+    "statusShort": "三批交付",
+    "statusText": "监控采样、仪表盘、多网卡与系统信息已通过独立验证。下一批增强只读进程管理器。",
     "afterLabel": "当前体验",
-    "reqNote": "已覆盖 MON-01、MON-02。发送信号另行评估，IP 归属地与路由追踪暂缓。原始条数不等于已签收。",
+    "reqNote": "已覆盖 MON-01 至 MON-04。发送信号另行评估，IP 归属地与路由追踪暂缓。原始条数不等于已签收。",
     "nav": "故障排查"
   },
   {

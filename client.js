@@ -2170,6 +2170,29 @@
     "{0}\u3002\u5EFA\u7ACB\u8FDE\u63A5\u540E\u6B64\u9875\u81EA\u52A8\u8F7D\u5165\u5F53\u524D\u4F1A\u8BDD\u7684\u6570\u636E\uFF1B\u5C1A\u672A\u8FDE\u63A5\u65F6\u4E0D\u4F1A\u5C55\u793A\u6A21\u62DF\u5185\u5BB9\u3002": "{0}. This tab loads data for the current session automatically after connecting. No simulated data is shown.",
     "{0} \xB7 \u6B64\u5DE5\u5177\u9875\u6682\u65E0\u5185\u5BB9\u3002": "{0} \xB7 This tab has no content yet.",
     "\u7CFB\u7EDF\u4FE1\u606F": "System information",
+    "\u81EA\u52A8": "Auto",
+    "\u9009\u62E9\u7F51\u5361\uFF1A{0}": "Select interfaces: {0}",
+    "\u81EA\u52A8 \xB7 \u7D2F\u8BA1\u6D41\u91CF\u6700\u5927\uFF08\u4E0D\u542B lo\uFF09": "Auto \xB7 Most traffic since boot (except lo)",
+    "\uFF08\u4E0D\u5B58\u5728\uFF09": " (missing)",
+    "\u4E3B\u673A\u8BB0\u5F55\u4E0D\u53EF\u7528\uFF0C\u65E0\u6CD5\u4FDD\u5B58\u9009\u62E9\u3002": "This host is unavailable. Selection cannot be saved.",
+    "\u6700\u591A\u9009\u62E9 {0} \u5F20\u7F51\u5361": "Select up to {0} interfaces",
+    "\u672A\u80FD\u786E\u8BA4\u7F51\u5361\u9009\u62E9\u5DF2\u4FDD\u5B58\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u8BD5\u3002": "Could not confirm the saved interfaces. Check and retry.",
+    "\u5DF2\u8DF3\u8FC7\u7F3A\u5931\u7F51\u5361\uFF1A{0}": "Missing interfaces skipped: {0}",
+    "\u7F51\u5361\u5217\u8868\u4E0D\u5B8C\u6574\uFF0C\u4EC5\u7EDF\u8BA1\u5DF2\u8BFB\u53D6\u7684\u7F51\u5361\u3002": "Incomplete list. Only reported interfaces are included.",
+    "\u6CA1\u6709\u53EF\u81EA\u52A8\u9009\u62E9\u7684\u7F51\u5361\u3002": "No interface available for automatic selection.",
+    "\u4E3B\u673A\u540D": "Hostname",
+    "\u64CD\u4F5C\u7CFB\u7EDF": "Operating system",
+    "\u5185\u6838": "Kernel",
+    "\u67B6\u6784": "Architecture",
+    "CPU \u578B\u53F7": "CPU model",
+    "\u903B\u8F91\u6838\u6570": "Logical CPUs",
+    "\u603B\u5185\u5B58": "Total memory",
+    "\u8FD0\u884C\u65F6\u95F4": "Uptime",
+    "IP \u5730\u5740": "IP addresses",
+    "\u6839\u5206\u533A / \xB7 \u5DF2\u7528 / \u603B\u91CF": "Root / \xB7 Used / total",
+    "\u8BFB\u53D6\u7CFB\u7EDF\u4FE1\u606F\u8D85\u65F6\u3002": "System information request timed out.",
+    "\u65E0\u6CD5\u8BFB\u53D6\u7CFB\u7EDF\u4FE1\u606F\uFF0C\u8BF7\u68C0\u67E5\u8FDE\u63A5\u548C\u8FDC\u7AEF\u6267\u884C\u6743\u9650\u3002": "Cannot read system information. Check your connection and remote execution permissions.",
+    "\u8FDC\u7AEF\u7CFB\u7EDF\u4FE1\u606F\u8F93\u51FA\u65E0\u6548\u6216\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u91CD\u8BD5": "The remote system report is invalid or incomplete. Try again.",
     "\u78C1\u76D8\u4F7F\u7528": "Disk usage",
     "\u5185\u5B58\u6982\u89C8": "Memory overview",
     "\u5F53\u524D\u7528\u6237": "Current user",
@@ -3492,6 +3515,13 @@
     // Monitoring
     "\u76D1\u63A7\u663E\u793A\u504F\u597D\u5FC5\u987B\u6307\u5B9A\u6709\u6548\u5206\u533A\u548C\u5E03\u5C14\u663E\u9690\u503C": "Monitor preferences require a valid section and a Boolean visibility value.",
     "\u76D1\u63A7\u663E\u793A\u504F\u597D\u64CD\u4F5C\u5931\u8D25\uFF1B\u8BF7\u91CD\u65B0\u8F7D\u5165\u6838\u5BF9\u5F53\u524D\u72B6\u6001": "Could not access monitor preferences. Reload to check the current state.",
+    "\u7F51\u5361\u9009\u62E9\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9": "Invalid network interface selection. Select again.",
+    "\u4E3B\u673A\u5DF2\u5220\u9664\uFF0C\u65E0\u6CD5\u4FDD\u5B58\u7F51\u5361\u9009\u62E9": "This host was deleted. Cannot save network interfaces.",
+    "\u4E3B\u673A\u5DF2\u66F4\u65B0\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u65B0\u9009\u62E9\u7F51\u5361": "This host changed. Refresh and select interfaces again.",
+    "\u4E3B\u673A\u914D\u7F6E\u635F\u574F\uFF0C\u8BF7\u68C0\u67E5\u4E3B\u673A\u8BBE\u7F6E\u540E\u91CD\u8BD5": "Invalid host configuration. Check the host settings and retry.",
+    "\u8FDC\u7AEF\u7CFB\u7EDF\u4FE1\u606F\u8F93\u51FA\u65E0\u6548\u6216\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u91CD\u8BD5": "The remote system report is invalid or incomplete. Try again.",
+    "\u8FDC\u7AEF\u91C7\u6837\u6267\u884C\u5931\u8D25": "Remote sampling failed.",
+    "\u8FDC\u7AEF\u91C7\u6837\u547D\u4EE4\u672A\u6B63\u5E38\u9000\u51FA": "Remote sampling command did not exit normally.",
     "\u8FDC\u7AEF\u4F1A\u8BDD\u5C1A\u672A\u8FDE\u63A5\uFF0C\u65E0\u6CD5\u91C7\u96C6\u76D1\u63A7\u6570\u636E": "Session not connected. Cannot collect monitoring data.",
     "\u76D1\u63A7\u670D\u52A1\u5DF2\u91CA\u653E\uFF0C\u91C7\u6837\u5DF2\u53D6\u6D88": "The monitoring service has closed. Sampling canceled.",
     "\u5F53\u524D\u8FDE\u63A5\u4E0D\u652F\u6301\u8FDC\u7A0B\u547D\u4EE4\u6267\u884C": "This connection does not support remote command execution.",
@@ -14543,6 +14573,13 @@
       latency: value(sample2?.latencyMs),
       disk: value(sample2?.disk?.percent, true)
     };
+    if (Array.isArray(sample2?.interfaces)) {
+      const interfaces = /* @__PURE__ */ Object.create(null);
+      for (const { name, rxBps, txBps } of sample2.interfaces) {
+        interfaces[name] = Object.freeze({ rx: value(rxBps), tx: value(txBps) });
+      }
+      record2.interfaces = Object.freeze(interfaces);
+    }
     if (disconnected || !available) record2.breakBefore = true;
     const breaks = ["rx", "tx"].filter((key2) => {
       const current = key2 === "rx" ? rxBytes : txBytes;
@@ -14704,34 +14741,12 @@
       ))
     );
   }
-  function systemInfo(h, sample2, identity) {
+  function systemInfo(h, sample2, identity, open) {
     return h(
       "div",
       { className: "xd-mon-identity" },
       h("div", { className: "xd-monitor-id", title: identity }, identity),
-      h(
-        "details",
-        null,
-        h("summary", null, t("\u7CFB\u7EDF\u4FE1\u606F")),
-        sample2 ? h(
-          "div",
-          null,
-          "Linux \xB7 ",
-          t("\u903B\u8F91\u6838\u6570 / \u8FD0\u884C\u65F6\u95F4"),
-          " ",
-          sample2.cpuCount ?? "\u2014",
-          " / ",
-          formatDuration(sample2.uptimeSeconds),
-          h("br"),
-          t("\u5DF2\u7528 / \u603B\u5185\u5B58"),
-          " ",
-          usage(sample2.memory),
-          h("br"),
-          t("\u6839\u5206\u533A /"),
-          " ",
-          usage(sample2.disk)
-        ) : t("\u6682\u65E0\u7CFB\u7EDF\u91C7\u6837")
-      )
+      h("button", { type: "button", className: "sd-btn ghost", disabled: !open, "aria-haspopup": "dialog", onClick: open }, t("\u7CFB\u7EDF\u4FE1\u606F"))
     );
   }
   function trace(h, history, keys, format, ceiling) {
@@ -14768,7 +14783,7 @@
       )
     );
   }
-  function dashboard(h, sample2, history, visible, stale) {
+  function dashboard(h, sample2, history, visible, stale, networkHistory = history, selector) {
     const { memory, swap, network, disk, loadavg, topMemory } = sample2 || {};
     const point = history.at(-1) || {};
     const date = new Date(sample2?.sampledAt);
@@ -14786,13 +14801,17 @@
     const pair = (a, b) => h("div", { className: "xd-mon-pair" }, h("span", null, a), " ", h("span", null, b));
     if (visible.cpu) card("cpu", "CPU", pct(point.cpu), t("\u903B\u8F91\u6838\u6570\uFF1A{0}", sample2?.cpuCount ?? "\u2014"), trace(h, history, ["cpu"], pct, 100));
     if (visible.memory) card("memory", t("\u5185\u5B58"), pct(point.memory), usage(memory), trace(h, history, ["memory"], pct, 100));
-    if (visible.network) card(
-      "network",
-      t("\u7F51\u7EDC"),
-      pair("\u2193 " + rate(point.rx), "\u2191 " + rate(point.tx)),
-      t("\u63A5\u6536 / \u53D1\u9001"),
-      trace(h, history, ["rx", "tx"], rate)
-    );
+    if (visible.network) {
+      const last = networkHistory.at(-1);
+      const rates = pair("\u2193 " + rate(last?.rx), "\u2191 " + rate(last?.tx));
+      card(
+        "network",
+        t("\u7F51\u7EDC"),
+        selector || rates,
+        t("\u63A5\u6536 / \u53D1\u9001"),
+        h("div", null, selector && rates, trace(h, networkHistory, ["rx", "tx"], rate))
+      );
+    }
     if (visible.disk) card(
       "disk",
       t("\u78C1\u76D8"),
@@ -14822,8 +14841,8 @@
       null,
       topMemory?.length ? h("ol", null, topMemory.map((p) => h("li", { key: p.pid }, h("span", null, p.pid + " \xB7 " + p.name), h("b", null, bytes(p.rssBytes))))) : h("div", { className: "xd-mon-caption" }, sample2 && !topMemory ? t("\u65E0\u6CD5\u8BFB\u53D6\u8FDB\u7A0B\uFF0C\u8BF7\u68C0\u67E5 ps \u548C awk \u662F\u5426\u53EF\u7528\u3002") : "\u2014")
     );
-    const missing = visible.cpu && point.cpu == null || visible.memory && point.memory == null || visible.swap && swap?.totalBytes == null || visible.disk && disk?.totalBytes == null || visible.load && (point.load == null || sample2?.uptimeSeconds == null) || visible.network && network?.rxBytes == null || visible.latency && point.latency == null;
-    const waiting = visible.network && (point.rx == null || point.tx == null) || visible.disk && (point.read == null || point.write == null);
+    const missing = visible.cpu && point.cpu == null || visible.memory && point.memory == null || visible.swap && swap?.totalBytes == null || visible.disk && disk?.totalBytes == null || visible.load && (point.load == null || sample2?.uptimeSeconds == null) || visible.network && (sample2?.interfaces ? !sample2.interfaces.length : network?.rxBytes == null) || visible.latency && point.latency == null;
+    const waiting = visible.network && (networkHistory.at(-1)?.rx == null || networkHistory.at(-1)?.tx == null) || visible.disk && (point.read == null || point.write == null);
     return h(
       "div",
       { className: "xd-mon-dashboard" },
@@ -14836,6 +14855,216 @@
       cards.length ? h("div", { className: "xd-mon-grid" }, cards) : h("p", null, t("\u53F3\u952E\u9009\u62E9\u663E\u793A\u54EA\u4E9B\u5185\u5BB9\uFF0C\u6216\u4F7F\u7528\u201C\u663E\u793A\u5206\u533A\u201D\u3002")),
       sample2 && missing && h("div", null, t("\u90E8\u5206\u6307\u6807\u4E0D\u53EF\u7528\uFF0C\u8BF7\u68C0\u67E5\u8BFB\u53D6\u6743\u9650\u548C\u7CFB\u7EDF\u5DE5\u5177\u3002")),
       sample2 && waiting && h("div", null, t("\u901F\u7387\u9700\u4E24\u6B21\u53EF\u6BD4\u8F83\u7684\u8BFB\u6570\uFF1B\u7F3A\u5931\u65F6\u663E\u793A \u2014\u3002"))
+    );
+  }
+
+  // src/shared/monitor-interfaces.js
+  var MAX_SELECTED_INTERFACES = 32;
+
+  // src/client/monitor-network.js
+  function resolveInterfaces(interfaces, selected = []) {
+    const names = interfaces.map((item) => item.name);
+    const present = new Set(names);
+    const missing = selected.filter((name) => !present.has(name));
+    const effective = selected.filter((name) => present.has(name));
+    const automatic = !effective.length;
+    if (automatic) {
+      let best, max = -1;
+      for (const { name, rxBytes, txBytes } of interfaces) {
+        if (name === "lo" || !Number.isSafeInteger(rxBytes) || !Number.isSafeInteger(txBytes)) continue;
+        const total = rxBytes + txBytes;
+        if (total > max) {
+          best = name;
+          max = total;
+        }
+      }
+      if (best) effective.push(best);
+    }
+    return { names, missing, selected, automatic, effective };
+  }
+  function projectNetwork(history, effective) {
+    return history.map((point) => {
+      let rx = 0, tx = 0;
+      for (const name of effective) {
+        const pair = point.interfaces?.[name];
+        rx = rx == null || pair?.rx == null ? null : rx + pair.rx;
+        tx = tx == null || pair?.tx == null ? null : tx + pair.tx;
+      }
+      return {
+        at: point.at,
+        breakBefore: point.breakBefore,
+        rx: effective.length ? rx : null,
+        tx: effective.length ? tx : null
+      };
+    });
+  }
+  function InterfacePicker({ h, R, model, truncated, host: host2, api, reloadCatalog }) {
+    const [saving, setSaving] = R.useState(false);
+    const [failed, setFailed] = R.useState(false);
+    const { names, missing, selected, automatic, effective } = model;
+    const label4 = [automatic && t("\u81EA\u52A8"), effective.join(" + ")].filter(Boolean).join(" \xB7 ");
+    const atLimit = selected.length >= MAX_SELECTED_INTERFACES;
+    async function save(interfaces) {
+      if (saving || !host2) return;
+      setSaving(true);
+      setFailed(false);
+      try {
+        await api("/hosts/monitor-interfaces", { method: "POST", body: { id: host2.id, baseRevision: host2.revision, interfaces } });
+      } catch {
+        setFailed(true);
+      } finally {
+        if (!await reloadCatalog()) setFailed(true);
+        setSaving(false);
+      }
+    }
+    return h(
+      "div",
+      { className: "xd-mon-nics" },
+      h(
+        "details",
+        null,
+        h("summary", { title: label4, "aria-label": t("\u9009\u62E9\u7F51\u5361\uFF1A{0}", label4) }, label4),
+        h(
+          "div",
+          { className: "xd-mon-options" },
+          h("button", {
+            type: "button",
+            className: "sd-btn ghost",
+            disabled: saving || !host2 || !selected.length,
+            onClick: () => save([])
+          }, t("\u81EA\u52A8 \xB7 \u7D2F\u8BA1\u6D41\u91CF\u6700\u5927\uFF08\u4E0D\u542B lo\uFF09")),
+          [...names, ...missing].map((name) => {
+            const checked = selected.includes(name);
+            return h(
+              "label",
+              { key: name },
+              h("input", {
+                type: "checkbox",
+                checked,
+                disabled: saving || !host2 || !checked && atLimit,
+                onChange: () => save(checked ? selected.filter((item) => item !== name) : [...selected, name])
+              }),
+              h("bdi", null, name),
+              missing.includes(name) && t("\uFF08\u4E0D\u5B58\u5728\uFF09")
+            );
+          }),
+          !host2 ? t("\u4E3B\u673A\u8BB0\u5F55\u4E0D\u53EF\u7528\uFF0C\u65E0\u6CD5\u4FDD\u5B58\u9009\u62E9\u3002") : atLimit ? t("\u6700\u591A\u9009\u62E9 {0} \u5F20\u7F51\u5361", MAX_SELECTED_INTERFACES) : null
+        )
+      ),
+      saving && h("span", { role: "status" }, t("\u4FDD\u5B58\u4E2D\u2026")),
+      failed && h("div", { role: "alert" }, t("\u672A\u80FD\u786E\u8BA4\u7F51\u5361\u9009\u62E9\u5DF2\u4FDD\u5B58\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u8BD5\u3002")),
+      missing.length > 0 && h("div", { role: "status" }, t("\u5DF2\u8DF3\u8FC7\u7F3A\u5931\u7F51\u5361\uFF1A{0}", missing.join(", "))),
+      truncated && h("div", { role: "status" }, t("\u7F51\u5361\u5217\u8868\u4E0D\u5B8C\u6574\uFF0C\u4EC5\u7EDF\u8BA1\u5DF2\u8BFB\u53D6\u7684\u7F51\u5361\u3002")),
+      !effective.length && h("div", null, t("\u6CA1\u6709\u53EF\u81EA\u52A8\u9009\u62E9\u7684\u7F51\u5361\u3002"))
+    );
+  }
+
+  // src/client/monitor-system.js
+  function systemRows(info) {
+    const unknown = t("\u672A\u77E5");
+    const text = (value) => typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/g, " ").trim() : "";
+    const valid = (n) => Number.isFinite(n) && n >= 0;
+    const bytes2 = (n) => valid(n) ? formatBytes(n) : unknown;
+    const disk = info.disk;
+    return [
+      [t("\u4E3B\u673A\u540D"), text(info.hostname) || unknown],
+      [t("\u64CD\u4F5C\u7CFB\u7EDF"), text(info.os) || unknown],
+      [t("\u5185\u6838"), text(info.kernel) || unknown],
+      [t("\u67B6\u6784"), text(info.arch) || unknown],
+      [t("CPU \u578B\u53F7"), text(info.cpuModel) || unknown],
+      [t("\u903B\u8F91\u6838\u6570"), Number.isSafeInteger(info.cpuCount) && info.cpuCount > 0 ? String(info.cpuCount) : unknown],
+      [t("\u603B\u5185\u5B58"), bytes2(info.memoryBytes)],
+      [t("\u8FD0\u884C\u65F6\u95F4"), valid(info.uptimeSeconds) ? formatDuration(info.uptimeSeconds) : unknown],
+      [t("IP \u5730\u5740"), Array.isArray(info.ips) && info.ips.map(text).filter(Boolean).join(", ") || unknown],
+      [t("\u6839\u5206\u533A / \xB7 \u5DF2\u7528 / \u603B\u91CF"), disk ? bytes2(disk.usedBytes) + " / " + bytes2(disk.totalBytes) : unknown]
+    ];
+  }
+  function systemText(rows2) {
+    return rows2.map(([key2, value]) => key2 + ": " + value).join("\n");
+  }
+  function errorMessage(code) {
+    if (code === "MONITOR_TIMEOUT") return t("\u8BFB\u53D6\u7CFB\u7EDF\u4FE1\u606F\u8D85\u65F6\u3002");
+    if (code === "MONITOR_INVALID_OUTPUT") return t("\u8FDC\u7AEF\u7CFB\u7EDF\u4FE1\u606F\u8F93\u51FA\u65E0\u6548\u6216\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u91CD\u8BD5");
+    return t("\u65E0\u6CD5\u8BFB\u53D6\u7CFB\u7EDF\u4FE1\u606F\uFF0C\u8BF7\u68C0\u67E5\u8FDE\u63A5\u548C\u8FDC\u7AEF\u6267\u884C\u6743\u9650\u3002");
+  }
+  function SystemDialog({ h, R, api, sessionId, title, onClose }) {
+    const root = R.useRef(null);
+    const [attempt, retry] = R.useState(0);
+    const [result, setResult] = R.useState(null);
+    const [copied, setCopied] = R.useState(null);
+    R.useLayoutEffect(() => {
+      const dialog = root.current;
+      dialog.showModal();
+      return () => dialog.close();
+    }, []);
+    R.useEffect(() => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      const timer = setTimeout(() => {
+        setResult({ error: "MONITOR_TIMEOUT" });
+        controller.abort();
+      }, 15e3);
+      queueMicrotask(async () => {
+        if (signal.aborted) return;
+        try {
+          const { info } = await api("/monitor/system?sessionId=" + encodeURIComponent(sessionId), { signal });
+          if (!signal.aborted) setResult(info ? { info } : { error: "MONITOR_INVALID_OUTPUT" });
+        } catch (error) {
+          if (!signal.aborted) setResult({ error: error?.code || "failed" });
+        } finally {
+          clearTimeout(timer);
+        }
+      });
+      return () => {
+        clearTimeout(timer);
+        controller.abort();
+      };
+    }, [api, sessionId, attempt]);
+    const rows2 = result?.info && systemRows(result.info);
+    async function copy() {
+      try {
+        await navigator.clipboard.writeText(systemText(rows2));
+        setCopied(true);
+      } catch {
+        setCopied(false);
+      }
+    }
+    return h(
+      "dialog",
+      {
+        ref: root,
+        className: "xd-mon-system",
+        "aria-label": t("\u7CFB\u7EDF\u4FE1\u606F"),
+        onKeyDown: (e) => e.stopPropagation(),
+        onCancel: (e) => {
+          e.preventDefault();
+          onClose();
+        },
+        onClick: (e) => {
+          if (e.target === root.current) onClose();
+        }
+      },
+      h(
+        "div",
+        { className: "sd-dialog" },
+        h(
+          "header",
+          { className: "sd-dialog-head" },
+          h("strong", null, t("\u7CFB\u7EDF\u4FE1\u606F")),
+          h("bdi", null, title),
+          h("button", { className: "sd-iconbtn", type: "button", "aria-label": t("\u5173\u95ED"), onClick: onClose }, "\u2715")
+        ),
+        rows2 ? h("dl", null, rows2.map(([key2, value]) => h("div", { key: key2 }, h("dt", null, key2), h("dd", null, value)))) : result ? h("p", { role: "alert" }, errorMessage(result.error)) : h("p", { role: "status" }, t("\u6B63\u5728\u8BFB\u53D6\u2026")),
+        h(
+          "footer",
+          { className: "sd-dialog-foot" },
+          copied !== null && h("span", { role: "status" }, copied ? t("\u5DF2\u590D\u5236\u5230\u526A\u8D34\u677F") : t("\u590D\u5236\u5931\u8D25\uFF1A\u6D4F\u89C8\u5668\u672A\u6388\u4E88\u526A\u8D34\u677F\u6743\u9650")),
+          rows2 ? h("button", { className: "sd-btn", type: "button", onClick: copy }, t("\u590D\u5236")) : result && h("button", { className: "sd-btn", type: "button", onClick: () => {
+            setResult(null);
+            retry(attempt + 1);
+          } }, t("\u91CD\u8BD5"))
+        )
+      )
     );
   }
 
@@ -14863,6 +15092,14 @@
       };
       const escape2 = (event) => {
         if (event.key !== "Escape") return;
+        const menu = popup.querySelector(".xd-mon-nics details[open]");
+        if (menu) {
+          event.preventDefault();
+          event.stopPropagation();
+          menu.open = false;
+          menu.querySelector("summary").focus();
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         if (picker.current) {
@@ -14938,7 +15175,7 @@
     );
   }
   var snapshots = /* @__PURE__ */ new WeakMap();
-  function MonitorPanel({ h, R, api, activeSession, settings, onStatus, onJump, compact = false, visibility = { visible: allVisible } }) {
+  function MonitorPanel({ h, R, api, activeSession, record: record2, reloadCatalog, settings, onStatus, onJump, compact = false, visibility = { visible: allVisible } }) {
     const [popup, setTrigger] = R.useState(null);
     const trigger = popup?.trigger;
     const [result, setResult] = R.useState(null);
@@ -14951,6 +15188,7 @@
     const interval = Number(settings["monitor.refreshMs"]) || 2e3;
     R.useEffect(() => {
       setResult(null);
+      if (popup?.system && (popup.system !== sessionId || popup.hostId !== hostId || !connected || disabled)) setTrigger(null);
       if (!connected || disabled) {
         const status = activeSession?.status;
         onStatus?.({ active: false, get label() {
@@ -15049,8 +15287,11 @@
     const history = snapshot3?.history || [];
     const latest = history.at(-1);
     const cpu = pct(latest?.cpu), mem = pct(latest?.memory);
-    const down = "\u2193 " + rate(sample2?.network?.rxBps);
-    const up = "\u2191 " + rate(sample2?.network?.txBps);
+    const hostRecord = hostId && record2?.id === hostId && !record2.deletedAt ? record2 : null;
+    const model = Array.isArray(sample2?.interfaces) ? resolveInterfaces(sample2.interfaces, hostRecord?.options?.monitorInterfaces) : null;
+    const networkHistory = model ? projectNetwork(history, model.effective) : history;
+    const down = "\u2193 " + rate(networkHistory.at(-1)?.rx);
+    const up = "\u2191 " + rate(networkHistory.at(-1)?.tx);
     const ips = Array.isArray(sample2?.ips) ? sample2.ips.filter(Boolean).join(", ") : "";
     const host2 = sample2?.hostname || activeSession?.title || t("\u8FDC\u7AEF\u4E3B\u673A");
     const identity = activeSession ? host2 + " \xB7 " + (ips || activeSession.address || t("IP \u4E0D\u53EF\u7528")) : t("\u5C1A\u672A\u8FDE\u63A5 \xB7 \u65E0\u4F1A\u8BDD\u76D1\u63A7");
@@ -15062,6 +15303,12 @@
     ].filter(Boolean);
     const label4 = available ? summary.length === 3 ? t("\u5F53\u524D\u4F1A\u8BDD\u76D1\u63A7 CPU {0}\uFF0C\u5185\u5B58 {1}\uFF0C\u7F51\u7EDC {2}", cpu, mem, down + " " + up) : [t("\u5F53\u524D\u4F1A\u8BDD\u76D1\u63A7"), ...summary].join(" \xB7 ") : blocked ? t("\u6B64\u4E3B\u673A\u7684 exec \u901A\u9053\u5DF2\u5173\u95ED\uFF0C\u76D1\u63A7\u5DF2\u505C\u7528") : !connected && stale ? t("\u5DF2\u65AD\u5F00 \xB7 \u975E\u5B9E\u65F6") : error ? t("\u76D1\u63A7\u6682\u4E0D\u53EF\u7528") : current?.stale ? t("\u76D1\u63A7\u5DF2\u6682\u505C") : connected ? t("\u6B63\u5728\u91C7\u6837\u2026") : t("\u76D1\u63A7\u672A\u8FDE\u63A5\uFF0C\u65E0\u9065\u6D4B\u6570\u636E");
     const open = Boolean(trigger);
+    const canRead = connected && !blocked;
+    const system = popup?.system === sessionId && popup?.hostId === hostId && canRead;
+    const openSystem = () => {
+      trigger.focus({ preventScroll: true });
+      setTrigger({ system: sessionId, hostId });
+    };
     const jump = (tool) => {
       setTrigger(null);
       trigger.focus({ preventScroll: true });
@@ -15079,8 +15326,9 @@
         className: "xd-monitor-summary",
         "data-live": available,
         "data-compact": compact,
-        onContextMenu: choose,
+        onContextMenu: system ? void 0 : choose,
         onKeyDown: (e) => {
+          if (system) return;
           if (e.key === "ContextMenu" || e.shiftKey && e.key === "F10") choose(e);
         }
       },
@@ -15110,17 +15358,26 @@
       open && h(
         MonitorDetails,
         { h, R, trigger, setTrigger, stale, label: label4, picking: popup.picking, visibility },
-        systemInfo(h, sample2, identity),
+        systemInfo(h, sample2, identity, canRead ? openSystem : void 0),
         !blocked && error && h("div", { className: "xd-monitor-id", "data-error": true }, t("\u76D1\u63A7\u5F02\u5E38\uFF1A{0}", error)),
         blocked ? execDisabledNotice(h, t("\u76D1\u63A7")) : !sample2 && connected && !error && h("div", null, label4),
-        dashboard(h, sample2, history, visible, stale),
+        dashboard(
+          h,
+          sample2,
+          history,
+          visible,
+          stale,
+          networkHistory,
+          model && h(InterfacePicker, { h, R, key: sessionId, model, host: hostRecord, api, reloadCatalog, truncated: sample2.interfacesTruncated })
+        ),
         onJump && h(
           "div",
           { className: "xd-monitor-jumps", role: "group", "aria-label": t("\u4ECE\u76D1\u63A7\u8DF3\u8F6C\u5230\u5DE5\u5177\u9875") },
           h("button", { type: "button", className: "sd-btn ghost", "aria-label": t("\u67E5\u770B\u8FDB\u7A0B"), "data-monitor-jump": "processes", onClick: () => jump("processes") }, t("\u8FDB\u7A0B")),
           h("button", { type: "button", className: "sd-btn ghost", "aria-label": t("\u67E5\u770B\u7F51\u7EDC"), "data-monitor-jump": "network", onClick: () => jump("network") }, t("\u7F51\u7EDC"))
         )
-      )
+      ),
+      system && h(SystemDialog, { h, R, api, key: sessionId, sessionId, title: activeSession.title, onClose: () => setTrigger(null) })
     );
   }
 
@@ -18698,7 +18955,7 @@
   var quiet_instruments_default = '/* The status bar allocates a shrinking slot, never a second row. */\n.sd-root .xd-monitor-summary {\n  container: monitor-summary / inline-size; flex: 0 1 110px; min-width: 28px; max-width: 100%;\n}\n.sd-root:lang(en) .xd-monitor-summary { flex-basis: 150px; }\n.sd-root .xd-monitor-summary[data-live=true] { flex-basis: 390px; }\n.sd-root .xd-monitor-summary[data-compact=true] { flex-basis: 190px; }\n.sd-root[data-theme] .xd-monitor-trigger {\n  display: inline-flex; align-items: center; gap: 9px; max-width: 100%; height: 22px; margin: 0; padding: 0 6px;\n  border: 0; border-radius: 4px; background: transparent; color: var(--sd-muted); overflow: hidden;\n  font-size: 12px; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: middle;\n}\n.sd-root .xd-monitor-trigger svg { flex: none; }\n.sd-root .xd-monitor-summary[data-live=true] .xd-monitor-trigger svg { color: var(--sd-accent); }\n.sd-root .xd-monitor-trigger b { font-weight: 500; color: var(--sd-text); }\n.sd-root .xd-monitor-rates { white-space: pre; }\n.sd-root .xd-monitor-trigger span { overflow: hidden; text-overflow: ellipsis; }\n.sd-root[data-theme] .xd-monitor-trigger[data-error=true] { color: var(--sd-warn); }\n.sd-root[data-theme] .xd-monitor-trigger:is(:hover,[aria-expanded=true]) { color: var(--sd-accent); background: var(--sd-hover); }\n.sd-root[data-theme] .xd-monitor-trigger:focus-visible { outline-offset: -2px; }\n@container monitor-summary (max-width: 365px) { .sd-root .xd-monitor-rates { display: none; } }\n@container monitor-summary (max-width: 192px) { .sd-root .xd-monitor-mem { display: none; } }\n@container monitor-summary (max-width: 102px) { .sd-root .xd-monitor-trigger span { display: none; } }\n\n.sd-root[data-theme] .xd-monitor {\n  display: flex; flex-direction: column; gap: 10px; position: fixed; inset: auto; z-index: 90;\n  height: auto; margin: 0; padding: 10px 14px 12px; overflow: auto; overscroll-behavior: contain;\n  color: var(--sd-text); background: var(--sd-panel); border: 1px solid var(--sd-border); border-radius: 10px;\n  box-shadow: 0 10px 36px #0003; font-size: 13px; line-height: 1.5; text-align: start;\n}\n.sd-root .xd-monitor > * { flex: none; min-width: 0; }\n.sd-root .xd-monitor-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; }\n.sd-root .xd-monitor .xd-placeholder { min-height: 0; padding: 0; text-align: start; align-items: start; }\n.sd-root[data-theme] .xd-monitor .xd-monitor-id {\n  white-space: normal; overflow-wrap: anywhere; color: var(--sd-muted); font-size: 12px;\n}\n.sd-root[data-theme] .xd-monitor .xd-monitor-id[data-error=true] { color: var(--sd-warn); }\n.sd-root .xd-monitor .xd-monitor-jumps { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; margin: 0; padding-top: 10px; border-top: 1px solid var(--sd-border); }\n\n/* Five actions must fit even when a split reaches its 120px minimum. */\n.sd-root .sd-pane { container: sd-pane / inline-size; }\n.sd-root .sd-pane-head-spacer { display: none; }\n.sd-root[data-theme] .sd-pane .sd-pane-head button {\n  font: 14px/1 "Segoe UI Symbol", sans-serif; letter-spacing: 0;\n}\n.sd-root[data-theme] :is(.sd-pane-head, .xd-monitor-jumps) button:focus-visible {\n  outline: 2px solid var(--sd-focus); outline-offset: -2px;\n}\n.sd-root .sd-pane-body > .xd-term { overflow: auto; }\n.sd-root .xd-term-status .sd-btn {\n  max-width: 100%; justify-content: center; white-space: normal; overflow-wrap: anywhere;\n}\n@container sd-pane (max-width: 200px) {\n  .sd-root .sd-pane-head { gap: 0; padding-inline: 3px 1px; }\n  .sd-root .sd-pane-drag-handle { width: 16px; }\n  .sd-root[data-theme] .sd-pane .sd-pane-head button { width: clamp(20px, 14cqi, 26px); }\n  .sd-root .xd-term-status .sd-btn { padding-inline: 4px; }\n}\n\n/* Comparison mode is two independent sessions, not two panes of a single session. */\n.sd-root .xd-compare-identity { display: none; }\n.sd-root .sd-split-pane .xd-compare-identity {\n  display: flex; align-items: center; flex: none; gap: 9px; min-width: 0; padding: 6px 10px;\n  font-size: 12px; color: var(--sd-muted); background: var(--sd-panel); border-bottom: 1px solid var(--sd-border);\n}\n.sd-root .sd-split-pane .xd-compare-identity > * {\n  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;\n}\n.sd-root .xd-compare-identity > span:first-child { flex: none; color: var(--sd-accent); }\n.sd-root .sd-split-pane + .sd-split-pane .xd-compare-identity > span:first-child { color: var(--sd-accent2); }\n.sd-root .xd-compare-identity strong { flex-shrink: 0; max-width: 49%; color: var(--sd-text); }\n.sd-root .xd-compare-identity > span:last-child { font: 11px/1.4 Consolas, monospace; }\n\n.sd-root[data-theme] .xd-term .xd-term-command {\n  display: flex; min-width: 0; margin: 7px 9px; padding: 3px 6px 3px 9px; gap: 6px;\n  border: 1px solid var(--sd-border); border-radius: 8px; background: var(--sd-field);\n  container: sd-command / inline-size;\n}\n.sd-root[data-theme] .xd-term .xd-term-command:focus-within { border-color: var(--sd-accent); }\n.sd-root[data-theme] .xd-term .xd-term-command .sd-command-prompt { color: var(--sd-accent); }\n.sd-root[data-theme] .xd-term .xd-term-command .sd-command-input {\n  min-width: 0; height: 30px; padding: 0 3px; background: transparent; color: var(--sd-text);\n  border: 0; box-shadow: none; outline: none; font-size: 13px;\n}\n.sd-root[data-theme] .xd-term .xd-term-command .sd-command-input::placeholder { color: var(--sd-muted); }\n.sd-root .xd-command-target {\n  max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;\n  color: var(--sd-muted); font-size: 12px;\n}\n.sd-root .sd-command-input:read-only + .xd-command-target { color: var(--sd-warn); }\n.sd-root .xd-command-short { display: none; }\n.sd-root[data-theme] .xd-term .xd-term-command .sd-btn {\n  flex: none; justify-content: center; min-height: 24px; padding: 0 8px; color: var(--sd-accent); font-weight: 500;\n  background: transparent; border: 0; border-left: 1px solid var(--sd-border); border-radius: 0; box-shadow: none;\n}\n.sd-root[data-theme] .xd-term .xd-term-command .sd-btn:disabled { color: var(--sd-muted); opacity: 1; }\n.sd-root[data-theme] .xd-term .xd-term-command .sd-btn:hover:not(:disabled) { color: var(--sd-text); background: var(--sd-panel2); }\n@container sd-command (max-width: 320px) {\n  .sd-root .xd-command-target > span:first-child { display: none; }\n  .sd-root .xd-command-short { display: inline; }\n  .sd-root[data-theme] .xd-term .xd-term-command .sd-command-prompt { display: none; }\n  .sd-root[data-theme] .xd-term .xd-term-command .sd-btn { padding-inline: 5px; }\n  .sd-root .xd-command-target { font-size: 11px; }\n}\n@container sd-pane (max-width: 200px) {\n  .sd-root[data-theme] .xd-term .xd-term-command {\n    display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0;\n    margin-inline: 4px; padding-inline: 4px;\n  }\n  .sd-root .xd-command-target { grid-column: 1 / -1; grid-row: 2; max-width: 100%; }\n  .sd-root .xd-term-command .sd-command-input { width: 100%; }\n}\n';
 
   // src/client/monitor-dashboard.css
-  var monitor_dashboard_default = '/* The top-layer popup is constrained by the workbench, not the browser viewport. */\n.sd-root[data-theme] .xd-monitor {\n  container: monitor-detail / inline-size; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere;\n  font-variant-numeric: tabular-nums; scroll-padding-block-start: 52px;\n}\n.sd-root .xd-monitor-heading {\n  position: sticky; z-index: 1; top: -10px; margin: -10px 0 0; padding-block: 8px;\n  background: var(--sd-panel); border-bottom: 1px solid var(--sd-border); flex-wrap: wrap;\n}\n.sd-root .xd-monitor-heading strong { margin-inline-end: auto; font-size: 14px; }\n.sd-root[data-theme] .xd-monitor .sd-btn.ghost { min-height: 28px; padding: 3px 10px; font-size: 12px; }\n.sd-root .xd-mon-picker {\n  margin: 0; padding: 8px 10px; border: 1px solid var(--sd-border); border-radius: 6px;\n  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)); gap: 2px;\n}\n.sd-root .xd-mon-picker legend { padding: 0 6px; color: var(--sd-muted); font-size: 12px; }\n.sd-root .xd-mon-picker label { display: flex; align-items: center; gap: 6px; padding: 4px; cursor: pointer; }\n.sd-root .xd-mon-picker label:is(:hover, :focus-within) { background: var(--sd-hover); border-radius: 4px; }\n.sd-root .xd-mon-picker input { margin: 0; accent-color: var(--sd-accent); cursor: pointer; }\n.sd-root .xd-monitor :is(input,summary):focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }\n.sd-root .xd-mon-identity, .sd-root .xd-sample-at, .sd-root .xd-mon-pref-error, .sd-root .xd-mon-reading, .sd-root .xd-mon-pair {\n  display: flex; align-items: baseline; justify-content: space-between; gap: 2px 8px; flex-wrap: wrap;\n}\n.sd-root .xd-mon-identity { font-size: 12px; }\n.sd-root .xd-mon-identity details[open] { flex-basis: 100%; }\n.sd-root .xd-mon-identity summary { width: fit-content; color: var(--sd-accent); cursor: pointer; }\n.sd-root .xd-mon-dashboard { display: grid; gap: 8px; font-size: 12px; color: var(--sd-muted); }\n.sd-root .xd-monitor [data-stale=true], .sd-root .xd-mon-pref-error { color: var(--sd-warn); font-weight: 600; }\n.sd-root .xd-mon-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }\n.sd-root .xd-mon-grid > :only-child { grid-column: 1 / -1; }\n@container monitor-detail (max-width: 510px) { .sd-root .xd-mon-grid { grid-template-columns: minmax(0,1fr); } }\n.sd-root .xd-mon-grid section { padding: 8px 10px; min-width: 0; border-radius: 6px; background: var(--sd-panel2); }\n.sd-root .xd-mon-reading strong { font-weight: 500; color: var(--sd-text); }\n.sd-root[data-theme] .xd-monitor .xd-mon-reading .sd-metric-value {\n  color: var(--sd-accent); text-shadow: none; font: 600 14px/1.4 Consolas, monospace; letter-spacing: normal;\n  white-space: normal; overflow: visible; max-width: 100%;\n}\n.sd-root .xd-mon-pair { font: 600 12px/1.5 Consolas, monospace; }\n.sd-root .xd-mon-pair span:last-child { color: var(--sd-accent2); }\n.sd-root .xd-mon-pair span::before { content: ""; display: inline-block; width: 10px; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }\n.sd-root .xd-mon-pair span:last-child::before { border-top-style: dashed; }\n.sd-root .xd-mon-trace, .sd-root .xd-mon-empty { height: 48px; margin: 4px 0; position: relative; }\n.sd-root .xd-mon-empty { display: grid; place-items: center; }\n.sd-root .xd-mon-trace svg { width: 100%; height: 100%; display: block; }\n.sd-root .xd-mon-trace span { position: absolute; top: 2px; left: 2px; font: 11px/1.2 Consolas, monospace; }\n.sd-root .xd-mon-grid ol { list-style: none; margin: 4px 0 0; padding: 0; }\n.sd-root .xd-mon-grid li { display: flex; justify-content: space-between; gap: 6px; }\n.sd-root .xd-mon-grid li b { flex: none; font-weight: 500; color: var(--sd-text); }\n';
+  var monitor_dashboard_default = '/* The top-layer popup is constrained by the workbench, not the browser viewport. */\n.sd-root[data-theme] .xd-monitor {\n  container: monitor-detail / inline-size; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere;\n  font-variant-numeric: tabular-nums; scroll-padding-block-start: 52px;\n}\n.sd-root .xd-monitor-heading {\n  position: sticky; z-index: 1; top: -10px; margin: -10px 0 0; padding-block: 8px;\n  background: var(--sd-panel); border-bottom: 1px solid var(--sd-border); flex-wrap: wrap;\n}\n.sd-root .xd-monitor-heading strong { margin-inline-end: auto; font-size: 14px; }\n.sd-root[data-theme] .xd-monitor .sd-btn.ghost { min-height: 28px; padding: 3px 10px; font-size: 12px; }\n.sd-root .xd-mon-picker {\n  margin: 0; padding: 8px 10px; border: 1px solid var(--sd-border); border-radius: 6px;\n  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)); gap: 2px;\n}\n.sd-root .xd-mon-picker legend { padding: 0 6px; color: var(--sd-muted); font-size: 12px; }\n.sd-root .xd-mon-picker label { display: flex; align-items: center; gap: 6px; padding: 4px; cursor: pointer; }\n.sd-root .xd-mon-picker label:is(:hover, :focus-within) { background: var(--sd-hover); border-radius: 4px; }\n.sd-root .xd-mon-picker input { margin: 0; accent-color: var(--sd-accent); cursor: pointer; }\n.sd-root .xd-monitor :is(input,summary):focus-visible { outline: 2px solid var(--sd-focus); outline-offset: 2px; }\n.sd-root .xd-mon-identity, .sd-root .xd-sample-at, .sd-root .xd-mon-pref-error, .sd-root .xd-mon-reading, .sd-root .xd-mon-pair {\n  display: flex; align-items: baseline; justify-content: space-between; gap: 2px 8px; flex-wrap: wrap;\n}\n.sd-root .xd-mon-identity { font-size: 12px; flex-direction: column; align-items: start; }\n.sd-root .xd-mon-dashboard { display: grid; gap: 8px; font-size: 12px; color: var(--sd-muted); }\n.sd-root .xd-monitor [data-stale=true], .sd-root .xd-mon-pref-error { color: var(--sd-warn); font-weight: 600; }\n.sd-root .xd-mon-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }\n.sd-root .xd-mon-grid > :only-child { grid-column: 1 / -1; }\n@container monitor-detail (max-width: 510px) { .sd-root .xd-mon-grid { grid-template-columns: minmax(0,1fr); } }\n.sd-root .xd-mon-grid section { padding: 8px 10px; min-width: 0; border-radius: 6px; background: var(--sd-panel2); }\n.sd-root .xd-mon-reading strong { font-weight: 500; color: var(--sd-text); }\n.sd-root[data-theme] .xd-monitor .xd-mon-reading .sd-metric-value {\n  color: var(--sd-accent); text-shadow: none; font: 600 14px/1.4 Consolas, monospace; letter-spacing: normal;\n  white-space: normal; overflow: visible; max-width: 100%;\n}\n.sd-root .xd-mon-pair { font: 600 12px/1.5 Consolas, monospace; }\n.sd-root .xd-mon-pair span:last-child { color: var(--sd-accent2); }\n.sd-root .xd-mon-pair span::before { content: ""; display: inline-block; width: 10px; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }\n.sd-root .xd-mon-pair span:last-child::before { border-top-style: dashed; }\n.sd-root .xd-mon-trace, .sd-root .xd-mon-empty { height: 48px; margin: 4px 0; position: relative; }\n.sd-root .xd-mon-empty { display: grid; place-items: center; }\n.sd-root .xd-mon-trace svg { width: 100%; height: 100%; display: block; }\n.sd-root .xd-mon-trace span { position: absolute; top: 2px; left: 2px; font: 11px/1.2 Consolas, monospace; }\n.sd-root .xd-mon-grid ol { list-style: none; margin: 4px 0 0; padding: 0; }\n.sd-root .xd-mon-grid li { display: flex; justify-content: space-between; gap: 6px; }\n.sd-root .xd-mon-grid li b { flex: none; font-weight: 500; color: var(--sd-text); }\n\n.sd-root .xd-mon-nics { font: 12px/1.5 system-ui, sans-serif; color: var(--sd-muted); text-align: start; }\n.sd-root .xd-mon-nics summary { color: var(--sd-accent); cursor: pointer; font-weight: 600; }\n.sd-root .xd-mon-options { display: grid; padding: 4px; max-height: 160px; overflow: auto; background: var(--sd-panel); border: 1px solid var(--sd-border); border-radius: 6px; }\n.sd-root .xd-mon-options label { display: flex; align-items: center; gap: 6px; min-height: 27px; padding-inline: 5px; cursor: pointer; }\n.sd-root .xd-mon-options label:is(:focus-within,:hover) { background: var(--sd-hover); }\n.sd-root .xd-mon-options input { accent-color: var(--sd-accent); margin: 0; }\n.sd-root .xd-mon-options .sd-btn { height: auto; white-space: normal; overflow-wrap: anywhere; }\n.sd-root .xd-mon-nics :is([role=status],[role=alert]) { color: var(--sd-warn); }\n.sd-root .xd-mon-system { position: fixed; inset: 0; margin: auto; padding: 0; border: none; background: none; max-width: none; max-height: none; white-space: normal; text-align: start; }\n.sd-root .xd-mon-system::backdrop { background: rgba(2,9,15,.68); }\n.sd-root .xd-mon-system .sd-dialog { width: min(550px,calc(100vw - 24px)); max-height: 90vh; display: flex; flex-direction: column; overflow: auto; font: 14px/1.5 system-ui, sans-serif; color: var(--sd-text); }\n.sd-root .xd-mon-system bdi { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.sd-root .xd-mon-system :is(dl,p) { margin: 0; padding: 12px 20px; overflow: auto; user-select: text; }\n.sd-root .xd-mon-system dl > div { display: grid; grid-template-columns: 32% 1fr; gap: 12px; padding-block: 6px; overflow-wrap: anywhere; }\n.sd-root .xd-mon-system dl > div + div { border-top: 1px solid var(--sd-border); }\n.sd-root .xd-mon-system dt { color: var(--sd-muted); }\n.sd-root .xd-mon-system dd { margin: 0; font-variant-numeric: tabular-nums; }\n';
 
   // src/client/command-bar.css
   var command_bar_default = "/* The input and its destination always belong to the same pane. */\n.sd-root[data-theme] .xd-term .xd-term-command.xd-composer {\n  display:flex; flex-direction:column; align-items:stretch; gap:1px; flex:none; height:auto;\n  margin:5px 7px; padding:3px 6px; overflow:visible; --xd-line:var(--sd-border);\n}\n.sd-root .xd-compose-line, .sd-root .xd-compose-meta, .sd-root .xd-compose-menu { display:flex; align-items:center; gap:5px; min-width:0; }\n.sd-root .xd-compose-line .sd-command-input { flex:1 1 0%; width:0; min-width:0; }\n.sd-root[data-theme] .xd-term .xd-composer textarea.sd-command-input { height:5.6em; resize:vertical; min-height:2.8em; max-height:26vh; line-height:1.4; white-space:pre-wrap; text-overflow:clip; }\n.sd-root .xd-compose-meta { border-top:1px solid var(--xd-line); padding-top:2px; }\n.sd-root .xd-compose-meta .xd-command-target { flex:1; min-width:0; max-width:none; font-size:11px; padding-left:2px; white-space:normal; overflow-wrap:anywhere; line-height:1.35; }\n.sd-root .xd-compose-action { flex:none; display:inline-flex; align-items:center; justify-content:center; font:inherit; font-size:12px; line-height:20px; min-width:22px; padding:0 5px; border:0; border-radius:4px; background:none; color:var(--sd-muted); cursor:pointer; }\n.sd-root .xd-compose-action:hover:not(:disabled), .sd-root .xd-compose-action[aria-expanded=true], .sd-root .xd-compose-action[aria-pressed=true] { background:var(--sd-panel2); color:var(--sd-accent); }\n.sd-root .xd-compose-meta [aria-pressed=true] { color:var(--sd-warn); box-shadow:inset 0 0 0 1px currentColor; }\n.sd-root .xd-compose-action:disabled { opacity:.52; cursor:default; }\n.sd-root .xd-compose-menu { justify-content:flex-end; flex-wrap:wrap; }\n.sd-root .xd-input-preview { width:min(520px, 88vw); max-height:80vh; box-sizing:border-box; padding:18px; margin:auto; color:var(--sd-text); background:var(--sd-panel); border:1px solid var(--sd-border); border-radius:12px; box-shadow:0 18px 64px #0005; }\n.sd-root .xd-input-preview::backdrop { background:#07111c96; }\n.sd-root .xd-input-preview h3 { font-size:16px; margin:0; }\n.sd-root .xd-input-preview p { font-size:13px; color:var(--sd-accent); overflow-wrap:anywhere; }\n.sd-root .xd-input-preview p[role=status] { color:var(--sd-warn); }\n.sd-root .xd-input-preview pre { max-height:38vh; overflow:auto; padding:12px; border-radius:7px; background:var(--sd-field); white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.55 Consolas,monospace; }\n.sd-root .xd-input-preview footer { display:flex; justify-content:flex-end; gap:8px; }\n@container sd-command (max-width: 300px) {\n  .sd-root .xd-compose-meta { flex-wrap:wrap; justify-content:flex-end; gap:2px; }\n  .sd-root .xd-compose-meta .xd-command-target { flex:1 0 100%; }\n  .sd-root .xd-compose-line { gap:1px; }\n  .sd-root .xd-compose-action { padding:0 3px; }\n}\n";
@@ -22683,7 +22940,8 @@
           setMarks(next);
           try { window.localStorage.setItem(markKey, JSON.stringify(next)); } catch { notify(() => t('标记仅在当前窗口生效。')); }
         };
-        const monitorZone = h(window.__ShellDockExt.MonitorPanel, { h, R:React, api, activeSession:activeSession?.status === 'empty' ? null : activeSession, settings, visibility:monitorVisibility, onStatus:setMonitorStatus, onJump:openTool });
+        const monitorHost = activeSession?.hostId ? catalog.hosts.find(row => row.id === activeSession.hostId) : null;
+        const monitorZone = h(window.__ShellDockExt.MonitorPanel, { h, R:React, api, activeSession:activeSession?.status === 'empty' ? null : activeSession, settings, record:monitorHost, reloadCatalog, visibility:monitorVisibility, onStatus:setMonitorStatus, onJump:openTool });
         const sessionTabs = tabs.length > 0 && h(SessionTabs, { tabs, marks, attention, activeTab, splitTab, activeSession, renameRequest, onRename: (tab, value) => renameTab(tab, value), onRestoreName: restoreTabName, onSelect:selectTab, onClose: closeTab, onToggleSplit: toggleSplit, onReorder: (source, target, edge) => setTabs(prev => reorderTabs(prev, source, target, edge)), onOpenMenu: (tab, point, trigger) => setTabMenu({ tabKey: tab.key, ...point, trigger }), onOpenBlankMenu: point => { setTabMenu(null); setBlankMenu(point); } });
         const serverPane = h('aside', { key:'catalog', className:'qh-catalog', 'aria-label':t('服务器'), 'data-drawer':plan.drawer, hidden:!plan.left },
           h(QuickConnect, { hosts:catalog.hosts, folders:catalog.folders, tabs, marks, markHost, activeId:activeSession?.hostId, onSelectTab:selectTab, onConnect:startConnect, onNew:() => openEditor(null, {}), onManager:() => setManagerOpen(true), onImport:openImportNotice, onClearRecent:clearRecent }));
