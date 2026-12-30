@@ -1,6 +1,20 @@
 // ShellDock host messages only. Named fields in the source determine how to match
 // each argument; the translation refers to the captures by their zero-based index.
 export default {
+  "SSH Agent 地址无效，请填写本机 socket 绝对路径或本地命名管道": "Invalid SSH Agent address. Enter an absolute local socket path or a local named pipe.",
+  "SSH Agent 未运行或默认地址不可用，请启动 Agent 并核对地址": "No SSH Agent at the default address. Start the agent and check its address.",
+  "指定的 SSH Agent 地址不存在或未监听，请核对 socket 或命名管道路径": "No SSH Agent is listening at that address. Check the socket or named pipe path.",
+  "无法访问 SSH Agent，请检查地址、权限和 Agent 状态": "Cannot reach the SSH Agent. Check its address, permissions and status.",
+  "SSH Agent 响应超时，请检查 Agent 是否等待确认后重试": "SSH Agent timed out. Check whether it is waiting for confirmation and try again.",
+  "SSH Agent 未提供可用密钥，请先向 Agent 添加密钥": "No usable SSH Agent keys. Add a key to the agent first.",
+  "SSH Agent 未能完成签名，请检查密钥是否已解锁或需要确认": "SSH Agent signing failed. Unlock the key or check for a confirmation prompt.",
+  "登录命令引用无效，请重新选择快捷命令": "Invalid login command reference. Select a quick command again.",
+  "SSH Agent 配置无效，请检查地址": "Invalid SSH Agent configuration. Check the address.",
+  "仅 SSH Agent 认证可指定 Agent 地址": "Only agent authentication accepts an agent address.",
+  "认证方式仅支持密码、私钥文件或 SSH Agent": "Select password, private key file or SSH Agent.",
+  "SSH Agent 认证不接受密码、私钥文件或口令": "SSH Agent authentication does not accept passwords, key files or passphrases.",
+  "服务器未接受 SSH Agent 提供的密钥，请检查用户名、服务器授权和 Agent 设置": "The server rejected all SSH Agent keys. Check the username, authorized keys and agent settings.",
+  "末行不回车需要就绪的交互终端，命令未发送": "Leaving the last line at the prompt requires a ready terminal. Nothing was sent.",
   "跳板已更改或删除，请刷新后重新连接": "A jump host changed or was deleted. Refresh and reconnect.",
   "请先将连接移入回收站": "Move the connection to trash first.",
   "跳板依赖需要重新核对，请刷新后再次确认": "Jump host dependencies have changed. Refresh and review them again.",

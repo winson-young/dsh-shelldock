@@ -4,6 +4,20 @@
 
 以下按交付批次保留原有开发记录。各批的测试数量对应当时的版本，不等于当前版本的桌面验收结果。
 
+<a id="host-access"></a>
+
+## 2026-12-30 · Stage 08.5 · SSH Agent、登录命令与终端继承
+
+基线 `4afeade`。对应 [AUTH-06](requirements/acceptance.md#auth-06)、[AUTH-07](requirements/acceptance.md#auth-07) 和 [AUTH-08](requirements/acceptance.md#auth-08)。
+
+- [Agent](../src/host/ssh-agent.js) / [连接服务](../src/host/connections.js)：保留 schema 4 的约束，Agent 使用公钥认证行（`privateKey`、空私钥路径、`options.agent.address`），对外 `authType: agent`。配置损坏时拒绝认证，不回退到文件或密码。`POST /hosts/agent-keys` 仅返回公钥类型、SHA-256 指纹和注释。每次认证重新获取有序身份，由本地 Agent 签名，禁用转发，跳板与目标分别处理。仅支持 OpenSSH Agent 协议，不调用 Pageant 或系统命令。
+- [登录命令](../src/client/login-command.js)：在浏览器本地快捷命令库为旧项补稳定 ID。主机及会话快照只有 `loginCommandId`，不存正文。SSH 通道申请与 Shell 就绪分开；[终端服务](../src/host/terminal.js) 在绑定通道后发 `ready`，也通知迟到的 SSE 订阅者。首分屏按会话去重，写入前复查命令和目标；失效、已删除或结果不确定不重放。使用交互终端编码和原有目录跟随路径，不启用额外 exec，也不写本地输入历史。
+- [编辑器](../src/client/host-access.js) / [主机选项](../src/host/host-options.js)：显示终端生效值，重置后不持久化 `inherit` 覆盖项；分屏使用会话快照。命令工具默认保留单窗执行结果；关闭末行回车时必须有就绪的交互终端，不降级到独立 exec。
+
+**隔离回环**：临时 Windows 命名管道、测试密钥、真实 `ssh2` 服务、临时 SQLite 和内存凭据服务。浏览器切换 Agent 后探测次数为 0；主动检测显示指纹和注释，信任主机前签名为 0。使用 Agent 登录后凭据记录为 0。首分屏收到 `cd /home/tester/projects` 与 `pwd`，工作目录实际改变，第二分屏输入为空。恢复全局后原两屏保持 GBK / vt100，重连两屏使用 UTF-8 / xterm-256color；关闭回车仅末行不执行。删除命令再重连，两屏均无输入且有跳过提示。更改为不存在的测试管道后旧会话保留，重连失败可直达 SSH 认证设置。未接入用户实际 Agent 或生产主机；未在 macOS、Linux 或已安装 Desktop 插件上实测。
+
+**回归**：`node --test test/stage085-*.test.js` 20/20 通过。`npm run build:client` 重建前后产物 SHA-256 一致；`node test/browser/build.mjs`、`npm run check` 通过。`npm test` 664 项，663 通过、0 失败，Windows 跳过 1 项 POSIX 执行位检查。
+
 <a id="host-lifecycle"></a>
 
 ## 2026-12-30 · Stage 08.4 · 复制连接与回收站

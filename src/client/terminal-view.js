@@ -8,6 +8,7 @@ import { matchesShortcut, shortcutPlatform } from '../shared/shortcuts.js';
 import { useTerminalMouse } from './terminal-mouse.js';
 import { CommandBar } from './command-bar.js';
 import { useInputReview } from './input-review.js';
+import { runLoginOnce } from './login-command.js';
 
 const ANSI_COLORS = {
   black: '#1b222a', red: '#ff6b6b', green: '#7ee787', yellow: '#f2cc60', blue: '#79c0ff', magenta: '#d2a8ff', cyan: '#56d4dd', white: '#d7e3ea',
@@ -299,6 +300,26 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
           resizeObserver.observe(probeRef.current);
         }
         let exited = false;
+        const activateWriter = () => {
+          if (exited || writer.current || source.readyState !== EventSource.OPEN) return;
+          const send = terminalWriter(api, id, () => current() && writer.current === send && source.readyState === EventSource.OPEN, requestFailed);
+          writer.current = send;
+          setStatus('open'); setError(''); scheduleFit();
+        };
+        const startLogin = () => {
+          if (!channel.shellReady || !writer.current || exited || !current()) return;
+          const send = writer.current;
+          void runLoginOnce({ state:activeSession.loginState || (channel.loginState ||= {}), sessionId, paneId,
+            loginPaneId:activeSession.loginPaneId || 'primary', commandId:activeSession.loginCommandId, write:send,
+            isCurrent:() => current() && writer.current === send && source.readyState === EventSource.OPEN, notify });
+        };
+        source.addEventListener('ready', event => {
+          if (!current()) return;
+          let detail; try { detail = JSON.parse(event.data); } catch { return; }
+          if (detail.terminalId !== id) return;
+          channel.shellReady = true;
+          activateWriter(); startLogin();
+        });
         source.addEventListener('output', event => {
           if (!current()) return;
           try {
@@ -306,12 +327,9 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
             if (output.terminalId !== id) return;
             const response = applyTerminalOutput(cache, channel, output);
             paint();
-            if (!exited && !writer.current && source.readyState === EventSource.OPEN) {
-              const send = terminalWriter(api, id, () => current() && writer.current === send && source.readyState === EventSource.OPEN, requestFailed);
-              writer.current = send;
-              setStatus('open'); setError(''); scheduleFit();
-            }
+            activateWriter();
             if (response) writer.current?.(response);
+            startLogin();
           } catch (err) { finish({ kind: 'render-failed', detail: err?.message || String(err) }); }
         });
         source.addEventListener('exit', event => {

@@ -5,9 +5,10 @@ import os from 'node:os'
 import crypto from 'node:crypto'
 import ssh2 from 'ssh2'
 import { createCredentialVault, credentialKey } from './credentials.js'
+import { createAgentService, validateAgentAddress } from './ssh-agent.js'
 import { createRecycleService } from './recycle.js'
 import { createCloneService } from './clone-host.js'
-import { readHostOptions, validateHostOptions, resolveTerminalOptions, HostOptionsError } from './host-options.js'
+import { readHostOptions, validateHostOptions, serializeHostOptions, resolveTerminalOptions, HostOptionsError } from './host-options.js'
 import { parseImportText, parseFolderPath, readAuthType, ImportError, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS } from './connection-import.js'
 import { openProxyTunnel, ProxyTunnelError } from './proxy.js'
 import { createKeepalive } from './keepalive.js'
@@ -40,7 +41,13 @@ function portValue(value) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) fail('INVALID_PORT', '端口必须是 1 到 65535 的整数')
   return port
 }
-function authValue(value) { if (!['password', 'privateKey'].includes(value)) fail('INVALID_AUTH_TYPE', '认证方式仅支持密码或私钥文件'); return value }
+function authValue(value) { if (!['password', 'privateKey', 'agent'].includes(value)) fail('INVALID_AUTH_TYPE', '认证方式仅支持密码、私钥文件或 SSH Agent'); return value }
+// Schema 4 distinguishes password from public-key authentication. An Agent is a
+// public-key provider with no private key path; a missing/invalid provider fails closed.
+function authKind(row) {
+  return row.auth_type === 'privateKey' && row.private_key_path == null ? 'agent' : row.auth_type
+}
+const storedKind = authType => authType === 'agent' ? 'privateKey' : authType
 function folderIdValue(value) { if (value === undefined || value === null || value === '') return null; if (typeof value !== 'string' || !UUID.test(value)) fail('INVALID_FOLDER', '文件夹 id 无效'); return value }
 function credentialValue(raw) {
   const value = raw === undefined ? { mode: 'keep' } : raw
@@ -57,10 +64,10 @@ function parseKeyBlob(raw) {
 }
 const hostSelect = `SELECT rowid AS sequence,id,name,name_key AS nameKey,address,port,username,note,folder_id AS folderId,sort_order AS sortOrder,auth_type AS authType,private_key_path AS privateKeyPath,options_json AS optionsJson,last_connect_at AS lastConnectAt,revision,created_at AS createdAt,updated_at AS updatedAt,deleted_at AS deletedAt FROM hosts`
 const folderSelect = `SELECT rowid AS sequence,id,name,name_key AS nameKey,parent_id AS parentId,sort_order AS sortOrder,revision,created_at AS createdAt,updated_at AS updatedAt,deleted_at AS deletedAt FROM folders`
-const hostPublic = row => ({ id: row.id, name: row.name, address: row.address, port: row.port, username: row.username, note: row.note, folderId: row.folderId, sortOrder: row.sortOrder, authType: row.authType, privateKeyPath: row.privateKeyPath, options: readHostOptions(row.optionsJson), lastConnectAt: row.lastConnectAt, revision: row.revision, createdAt: row.createdAt, updatedAt: row.updatedAt, deletedAt: row.deletedAt, sequence: row.sequence })
+const hostPublic = row => ({ id: row.id, name: row.name, address: row.address, port: row.port, username: row.username, note: row.note, folderId: row.folderId, sortOrder: row.sortOrder, authType: authKind({ auth_type:row.authType, private_key_path:row.privateKeyPath }), privateKeyPath: row.privateKeyPath, options: readHostOptions(row.optionsJson), lastConnectAt: row.lastConnectAt, revision: row.revision, createdAt: row.createdAt, updatedAt: row.updatedAt, deletedAt: row.deletedAt, sequence: row.sequence })
 const folderPublic = row => ({ id: row.id, name: row.name, parentId: row.parentId, sortOrder: row.sortOrder, revision: row.revision, createdAt: row.createdAt, updatedAt: row.updatedAt, deletedAt: row.deletedAt, sequence: row.sequence })
 
-export function createConnectionService({ store, getCredentials = null, vault = null, clock = () => new Date(), random = () => crypto.randomUUID(), platform = process.platform, readFile = fs.readFileSync, sshClientFactory = config => new Client(), readyTimeout = 15000, proxyTunnel = openProxyTunnel, keepaliveFactory = createKeepalive } = {}) {
+export function createConnectionService({ store, getCredentials = null, vault = null, clock = () => new Date(), random = () => crypto.randomUUID(), platform = process.platform, agentService = createAgentService({ platform }), readFile = fs.readFileSync, sshClientFactory = config => new Client(), readyTimeout = 15000, proxyTunnel = openProxyTunnel, keepaliveFactory = createKeepalive } = {}) {
   if (!store) throw new Error('connection service requires store')
   const creds = vault || createCredentialVault(getCredentials)
   const now = () => clock().toISOString()
@@ -122,7 +129,15 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     const port = portValue(raw.port)
     const authType = authValue(raw.authType)
     const privateKeyPath = authType === 'privateKey' ? text(raw.privateKeyPath ?? '', '私钥文件路径', { required: true, max: 2048 }) : null
-    return { name, nameKey: normKey(name), address, port, username, note, authType, privateKeyPath, folderId: folderIdValue(raw.folderId), credential: credentialValue(raw.credential), options: (() => { try { return validateHostOptions(raw.options) } catch (error) { if (error instanceof HostOptionsError) fail(error.code, error.message, 400, { field: error.field }); throw error } })() }
+    const credential = credentialValue(raw.credential)
+    let options
+    try { options = validateHostOptions(raw.options) }
+    catch (error) { if (error instanceof HostOptionsError) fail(error.code, error.message, 400, { field:error.field }); throw error }
+    if (authType === 'agent') {
+      if (credential.mode === 'set' || raw.privateKeyPath || raw.password || raw.passphrase) fail('INVALID_CREDENTIAL', 'SSH Agent 认证不接受密码、私钥文件或口令')
+      options.agent = { address:validateAgentAddress(options.agent?.address ?? '') }
+    } else if (options.agent) fail('INVALID_AGENT_OPTIONS', '仅 SSH Agent 认证可指定 Agent 地址')
+    return { name, nameKey: normKey(name), address, port, username, note, authType, privateKeyPath, folderId:folderIdValue(raw.folderId), credential, options }
   }
   function validateFolder(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('INVALID_FOLDER', '文件夹资料必须是对象')
@@ -145,7 +160,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
   function assertFolderUsable(id) { if (id !== null && !activeFolder(id)) fail('FOLDER_NOT_FOUND', '目标文件夹不存在或已删除', 404) }
   function descendant(folderId, ancestorId) { let cursor = folderId; const seen = new Set(); while (cursor !== null && cursor !== undefined) { if (cursor === ancestorId) return true; if (seen.has(cursor)) fail('FOLDER_CYCLE', '文件夹层级数据异常，已停止移动', 409); seen.add(cursor); cursor = db.prepare('SELECT parent_id AS p FROM folders WHERE id=?').get(cursor)?.p ?? null } return false }
 
-  async function describe(host) { if (!creds.available()) return { configured: null, authType: null, error: 'CREDENTIAL_SERVICE_UNAVAILABLE' }; try { return await creds.describe(host.id) } catch (error) { return { configured: false, authType: null, error: error?.code === 'CREDENTIAL_RECORD_INVALID' ? 'CREDENTIAL_RECORD_INVALID' : 'CREDENTIAL_SERVICE_UNAVAILABLE' } } }
+  async function describe(host) { if (host.authType === 'agent') return { configured:false, authType:null }; if (!creds.available()) return { configured: null, authType: null, error: 'CREDENTIAL_SERVICE_UNAVAILABLE' }; try { return await creds.describe(host.id) } catch (error) { return { configured: false, authType: null, error: error?.code === 'CREDENTIAL_RECORD_INVALID' ? 'CREDENTIAL_RECORD_INVALID' : 'CREDENTIAL_SERVICE_UNAVAILABLE' } } }
   async function bootstrap(includeDeleted = false) {
     const hosts = store._tx(() => db.prepare(hostSelect + (includeDeleted ? '' : ' WHERE deleted_at IS NULL') + ' ORDER BY folder_id IS NOT NULL,folder_id,sort_order,created_at,id').all().map(hostPublic), 'catalog-read')
     const folders = store._tx(() => db.prepare(folderSelect + (includeDeleted ? '' : ' WHERE deleted_at IS NULL') + ' ORDER BY parent_id IS NOT NULL,parent_id,sort_order,created_at,id').all().map(folderPublic), 'catalog-read')
@@ -203,10 +218,19 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       let old = null; if (id !== null) { if (typeof id !== 'string' || !UUID.test(id)) fail('INVALID_HOST', '主机 id 无效'); old = db.prepare('SELECT * FROM hosts WHERE id=?').get(id); if (!old) fail('HOST_NOT_FOUND', '主机不存在', 404); if (old.deleted_at && !saveAsNew) fail('HOST_DELETED', '该主机已被删除，不能以旧 ID 复活；可另存为新连接或放弃草稿', 409, { canSaveAsNew: true }) }
       // An omitted credential on an old save-as-new request must not opt into copying.
       if (saveAsNew && raw.credential === undefined) input.credential = { mode: 'none' }
-      const inheritSecret = saveAsNew && input.credential.mode === 'keep'
+      const inheritSecret = saveAsNew && input.authType !== 'agent' && authKind(old) !== 'agent' && input.credential.mode === 'keep'
       if (inheritSecret && old.deleted_at) fail('HOST_DELETED', '已删除连接不能复制已保存凭据，请改为不带凭据另存', 409)
       // A partial edit or copy must not undo a saved opt-out.
       if (old && raw.options?.exec === undefined) input.options.exec = readHostOptions(old.options_json).exec
+      if (old && !saveAsNew && authKind(old) === 'agent' && input.authType === 'agent' && !raw.options?.agent) {
+        const provider = readHostOptions(old.options_json).agent
+        if (!provider) fail('INVALID_AGENT_OPTIONS', 'SSH Agent 配置无效，请检查地址', 422)
+        input.options.agent = { address:validateAgentAddress(provider.address) }
+      }
+      if (old && !saveAsNew && !Object.hasOwn(raw.options || {}, 'loginCommandId')) {
+        const prior = readHostOptions(old.options_json).loginCommandId
+        if (prior) input.options.loginCommandId = prior
+      }
       const targetId = old && !saveAsNew ? id : random(); if (typeof targetId !== 'string' || !UUID.test(targetId)) throw new Error('invalid id generator')
       return await withCredentialLease(targetId, async () => {
       const jumpId = input.options.jump.hostId
@@ -226,9 +250,11 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       const stamp = now(); const folderId = input.folderId
       // Only credential mutations need the external vault. Metadata-only edits keep working when it is temporarily offline.
       let previous = null; let desired = null; let touchCredential = false
-      const sameAuth = old && old.auth_type === input.authType; const oldAuth = old?.auth_type === 'password' ? 'password' : old?.auth_type === 'privateKey' ? 'privateKeyPassphrase' : null
+      const previousKind = old && authKind(old)
+      const sameAuth = old && previousKind === input.authType
+      const oldAuth = !saveAsNew && old && previousKind !== 'agent'
       if (input.credential.mode === 'set') { touchCredential = true; desired = { authType: input.authType === 'password' ? 'password' : 'privateKeyPassphrase', secret: input.credential.value } }
-      else if (input.credential.mode === 'keep') { if (!sameAuth) { touchCredential = !!oldAuth; desired = null } }
+      else if (input.credential.mode === 'keep' || input.authType === 'agent') { if (!sameAuth) { touchCredential = !!oldAuth; desired = null } }
       else if (input.credential.mode === 'clear') { touchCredential = !!old; desired = null }
       // Copying a connection never mutates the source credential. Copy it only when its stored auth kind still matches the new draft and the user kept credentials.
       if (inheritSecret) { const wanted = input.authType === 'password' ? 'password' : 'privateKeyPassphrase'; const copied = await creds.read(old.id); if (copied?.payload.authType === wanted) { touchCredential = true; desired = { authType: wanted, secret: copied.payload.secret }; previous = null } }
@@ -247,9 +273,9 @@ export function createConnectionService({ store, getCredentials = null, vault = 
           assertFolderUsable(folderId); if (nameTaken('host', input.nameKey, folderId, old && !saveAsNew ? id : null)) fail('NAME_CONFLICT', '同级连接名称不能重复（不区分大小写）', 409)
           if (old && !saveAsNew) {
             const moved = old.folder_id !== folderId; const order = moved ? nextOrder('host', folderId) : old.sort_order
-            db.prepare('UPDATE hosts SET name=?,name_key=?,address=?,port=?,username=?,note=?,folder_id=?,sort_order=?,auth_type=?,private_key_path=?,options_json=?,revision=revision+1,updated_at=? WHERE id=?').run(input.name, input.nameKey, input.address, input.port, input.username, input.note, folderId, order, input.authType, input.privateKeyPath, JSON.stringify(input.options), stamp, id)
+            db.prepare('UPDATE hosts SET name=?,name_key=?,address=?,port=?,username=?,note=?,folder_id=?,sort_order=?,auth_type=?,private_key_path=?,options_json=?,revision=revision+1,updated_at=? WHERE id=?').run(input.name, input.nameKey, input.address, input.port, input.username, input.note, folderId, order, storedKind(input.authType), input.privateKeyPath, serializeHostOptions(input.options), stamp, id)
           } else {
-            db.prepare('INSERT INTO hosts(id,name,name_key,address,port,username,note,folder_id,sort_order,auth_type,private_key_path,options_json,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)').run(targetId, input.name, input.nameKey, input.address, input.port, input.username, input.note, folderId, nextOrder('host', folderId), input.authType, input.privateKeyPath, JSON.stringify(input.options), stamp, stamp)
+            db.prepare('INSERT INTO hosts(id,name,name_key,address,port,username,note,folder_id,sort_order,auth_type,private_key_path,options_json,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)').run(targetId, input.name, input.nameKey, input.address, input.port, input.username, input.note, folderId, nextOrder('host', folderId), storedKind(input.authType), input.privateKeyPath, serializeHostOptions(input.options), stamp, stamp)
           }
           const row = hostPublic(db.prepare(hostSelect + ' WHERE id=?').get(targetId)); return { ...row, credential: { configured: desired ? true : touchCredential ? false : null, authType: desired?.authType ?? null }, savedAsNew: saveAsNew }
         }, 'host-save')
@@ -384,7 +410,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       if (!Number.isSafeInteger(raw?.baseRevision) || raw.baseRevision < 0) fail('REVISION_REQUIRED', '保存私钥口令需要提供有效的 baseRevision');
       const host = activeHost(id); if (!host) fail('HOST_NOT_FOUND', '主机不存在或已删除', 404);
       assertRevision(host, raw.baseRevision, '主机');
-      if (host.auth_type !== 'privateKey') fail('INVALID_AUTH_TYPE', '只有私钥认证的连接可以保存私钥口令');
+      if (authKind(host) !== 'privateKey') fail('INVALID_AUTH_TYPE', '只有私钥认证的连接可以保存私钥口令');
       if (typeof raw.passphrase !== 'string' || !raw.passphrase.length || raw.passphrase.length > 8192) fail('INVALID_CREDENTIAL', '私钥口令不能为空', 422);
       return await withCredentialLease(id, async () => {
       const previous = await creds.read(id);
@@ -393,7 +419,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
         const saved = store._tx(() => {
           const fresh = activeHost(id); if (!fresh) fail('HOST_NOT_FOUND', '主机不存在或已删除', 404);
           assertRevision(fresh, raw.baseRevision, '主机');
-          if (fresh.auth_type !== 'privateKey') fail('INVALID_AUTH_TYPE', '主机的认证方式已更改，口令未保存');
+          if (authKind(fresh) !== 'privateKey') fail('INVALID_AUTH_TYPE', '主机的认证方式已更改，口令未保存');
           const stamp = now();
           const result = db.prepare('UPDATE hosts SET revision=revision+1, updated_at=? WHERE id=? AND deleted_at IS NULL AND revision=?').run(stamp, id, raw.baseRevision);
           if (Number(result.changes) !== 1) fail('REVISION_CONFLICT', '主机已被其他窗口更新；口令未保存', 409);
@@ -416,7 +442,17 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     if (!parsed || typeof parsed.isPrivateKey !== 'function' || !parsed.isPrivateKey()) fail('INVALID_PRIVATE_KEY', '所选文件不是私钥（可能是公钥）；请选择私钥文件', 422)
     return { resolved, bytes, parsed }
   }
+  async function probeAgent(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).some(k => k !== 'address')) fail('INVALID_AGENT_OPTIONS', 'SSH Agent 配置无效，请检查地址')
+    return agentService.probe(validateAgentAddress(raw.address ?? ''))
+  }
   async function resolveAuth(host, raw) {
+    if (authKind(host) === 'agent') {
+      const provider = readHostOptions(host.options_json).agent
+      if (!provider) fail('INVALID_AGENT_OPTIONS', 'SSH Agent 配置无效，请检查地址', 422)
+      if (raw.password !== undefined || raw.passphrase !== undefined) fail('INVALID_CREDENTIAL', 'SSH Agent 认证不接受密码、私钥文件或口令')
+      return agentService.auth(validateAgentAddress(provider.address))
+    }
     if (host.auth_type === 'password') { let password = raw.password; if (typeof password !== 'string' || !password.length) { const saved = await creds.read(host.id); if (!saved || saved.payload.authType !== 'password') fail('PASSWORD_REQUIRED', '此连接未保存密码，请输入本次登录密码', 422); password = saved.payload.secret } if (!password.length) fail('PASSWORD_REQUIRED', '请输入本次登录密码', 422); return { password } }
     let passphrase = raw.passphrase; if (typeof passphrase !== 'string' || !passphrase.length) { passphrase = undefined; if (creds.available()) { const saved = await creds.read(host.id); if (saved?.payload.authType === 'privateKeyPassphrase') passphrase = saved.payload.secret } }
     const key = loadPrivateKey(host.private_key_path, passphrase); return { privateKey: key.bytes, ...(passphrase ? { passphrase } : {}) }
@@ -445,7 +481,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     if (pendingHostKeys.get(raw?.challengeId)?.temporary) fail('HOST_KEY_CHALLENGE_INVALID', '临时连接的指纹只能随本次连接确认，不能保存到 known_hosts', 409)
     return store._tx(() => { const pending = pendingHostKeys.get(raw?.challengeId); if (!pending || pending.expiresAt < Date.now()) { if (pending) pendingHostKeys.delete(raw.challengeId); fail('HOST_KEY_CHALLENGE_EXPIRED', '指纹确认已过期，请重新连接以重新获取主机密钥', 409) } const host = activeHost(pending.hostId); if (!host || host.address !== pending.address || host.port !== pending.port) { pendingHostKeys.delete(raw.challengeId); fail('HOST_KEY_CHALLENGE_INVALID', '主机资料已变化，请重新连接并核对新的指纹', 409) } const stored = db.prepare('SELECT algorithm,fingerprint FROM known_hosts WHERE address=? AND port=?').get(pending.address, pending.port); if (stored && stored.fingerprint !== pending.fingerprint) fail('HOST_KEY_CHANGED', '主机密钥已与已信任记录不同，不能覆盖', 409); if (!stored) db.prepare('INSERT INTO known_hosts(address,port,algorithm,fingerprint,first_seen_at) VALUES(?,?,?,?,?)').run(pending.address, pending.port, pending.algorithm, pending.fingerprint, now()); pendingHostKeys.delete(raw.challengeId); return { trusted: true, address: pending.address, port: pending.port, algorithm: pending.algorithm, fingerprint: pending.fingerprint } }, 'host-key-trust')
   }
-  function publicSession(s) { return { sessionId: s.sessionId, hostId: s.hostId, ...(s.temporary ? { temporary:true } : {}), title: s.title, address: s.address, port: s.port, username: s.username, connectedAt: s.connectedAt, terminal: s.snapshot.terminal, proxy: s.snapshot.proxy || { mode:'direct' }, jumps: s.snapshot.jumps || [], execEnabled: s.snapshot.execEnabled === true } }
+  function publicSession(s) { return { sessionId: s.sessionId, hostId: s.hostId, ...(s.temporary ? { temporary:true } : {}), ...(s.snapshot.loginCommandId ? { loginCommandId:s.snapshot.loginCommandId } : {}), title: s.title, address: s.address, port: s.port, username: s.username, connectedAt: s.connectedAt, terminal: s.snapshot.terminal, proxy: s.snapshot.proxy || { mode:'direct' }, jumps: s.snapshot.jumps || [], execEnabled: s.snapshot.execEnabled === true } }
   function terminate(client) { try { client?.end?.() } catch {} try { client?.destroy?.() } catch {} }
   function terminateChain({ keepalives, chain }) {
     for (const keepalive of keepalives) { try { keepalive?.stop?.() } catch {} }
@@ -605,7 +641,11 @@ export function createConnectionService({ store, getCredentials = null, vault = 
           if (refusal) throw new ConnectionError(refusal.code, prefix + refusal.message, refusal.status, { ...refusal, ...(isTarget ? {} : { hopId:hop.id, hopName:hop.name, stage:'verify-host-key' }) })
           const level = sshError?.level; const details = { ...(isTarget ? {} : { hopId:hop.id, hopName:hop.name, stage:'authenticate' }) }
           if (level === 'client-authentication') {
-            const authType = hop.auth_type === 'privateKey' ? 'privateKey' : 'password';
+            const authType = authKind(hop)
+            if (authType === 'agent') {
+              const cause = auth.agent.signError
+              throw new ConnectionError(cause?.code || 'AGENT_AUTH_FAILED', prefix + (cause?.message || '服务器未接受 SSH Agent 提供的密钥，请检查用户名、服务器授权和 Agent 设置'), 422, { ...details, authType, retryable:false })
+            }
             if (authType === 'privateKey') throw new ConnectionError('SSH_AUTH_FAILED', prefix + '服务器拒绝了此私钥；请确认该用户名的公钥已获服务器授权，或更换私钥文件', 422, { ...details, authType, retryable:false })
             throw new ConnectionError('SSH_AUTH_FAILED', prefix + 'SSH 认证失败，请检查用户名或密码后重试', 422, { ...details, authType, retryable:true })
           }
@@ -621,7 +661,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
       const sessionId = random(); let connectedAt = now(); const jumps = Object.freeze(route.map(hop => Object.freeze({ hostId:hop.id, name:hop.name, address:hop.address, port:hop.port })))
       // Keep the original tab ID for fingerprint checks; scope transfer ownership to this target.
       const transferKey = temporary && tabKey ? `quick:${sha256(host.target)}:${tabKey}` : tabKey
-      session = { client:previous, chain:attempt.chain, attemptId, sessionId, hostId:host.id, temporary, title:host.name, address:host.address, port:host.port, username:host.username, connectedAt, keepalives:attempt.keepalives, transferKey, snapshot:Object.freeze({ name:host.name, address:host.address, port:host.port, username:host.username, authType:host.auth_type, privateKeyPath:host.private_key_path, terminal:Object.freeze(targetTerminal), proxy:Object.freeze({ ...targetProxy }), jumps, execEnabled:readHostOptions(host.options_json).exec.enabled }) }
+      session = { client:previous, chain:attempt.chain, attemptId, sessionId, hostId:host.id, temporary, title:host.name, address:host.address, port:host.port, username:host.username, connectedAt, keepalives:attempt.keepalives, transferKey, snapshot:Object.freeze({ name:host.name, address:host.address, port:host.port, username:host.username, authType:authKind(host), loginCommandId:readHostOptions(host.options_json).loginCommandId, privateKeyPath:host.private_key_path, terminal:Object.freeze(targetTerminal), proxy:Object.freeze({ ...targetProxy }), jumps, execEnabled:readHostOptions(host.options_json).exec.enabled }) }
       if (!temporary) store._tx(() => {
         checkTarget()
         const latest = db.prepare('SELECT MAX(last_connect_at) AS value FROM hosts').get()?.value
@@ -728,7 +768,7 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     sessionListeners.clear()
     for (const session of sessions.values()) closeSession(session)
   }
-  return { previewDelete: recycle.previewDelete, deleteHost: serialized(recycle.deleteHost),
+  return { probeAgent, previewDelete: recycle.previewDelete, deleteHost: serialized(recycle.deleteHost),
     restoreHost: serialized(recycle.restoreHost), purgeHost: serialized(recycle.purgeHost), cloneHost: serialized(clone.cloneHost),
     bootstrap, saveFolder, deleteFolder, saveHost, moveNode, moveNodes, trustHostKey, storePassphrase, clearRecent, previewImport, commitImport, connect, cancel, disconnect, dispose, listKnownHosts, getSessions: () => [...sessions.values()].map(publicSession), getSessionClient: sessionId => sessions.get(sessionId)?.client || null, getSessionHostId: sessionId => sessions.get(sessionId)?.hostId || null, getTransferOwner: sessionId => sessions.get(sessionId)?.transferKey || null, getTransferConnection: ownerKey => { if (!ownerKey) return null; const match = [...sessions.values()].filter(session => session.transferKey === ownerKey).at(-1); return match ? { sessionId: match.sessionId, client: match.client } : null }, isExecEnabled: sessionId => sessions.get(sessionId)?.snapshot.execEnabled === true, onSessionEvent: listener => { sessionListeners.add(listener); return () => sessionListeners.delete(listener) }, getCredentialStatus: async () => ({ available: await creds.probe() }), validateHost, loadPrivateKey }
 }

@@ -267,6 +267,7 @@ export function createTerminalService({ connections, logger = null } = {}) {
         return
       }
       attachStream(term, stream)
+      if (term.state === 'open') emitFrame(term, { type:'ready', terminalId:term.terminalId })
     }
     releaseIdleDirectory(client)
     try { client.shell(pty, onOpen) } catch {
@@ -317,16 +318,21 @@ export function createTerminalService({ connections, logger = null } = {}) {
       try { listener({ type: 'closed', terminalId, reason: term.closedReason || 'closed', ...(term.closeCode ? { code: term.closeCode } : {}), ...(term.closeMessage ? { message: term.closeMessage } : {}) }) } catch { debug('终端订阅回调抛出异常，已忽略') }
       return () => {}
     }
-    term.listeners.add(listener)
+    // Only SSE clients request readiness; internal consumers keep the output-only contract.
+    const subscriber = options.ready ? listener : frame => { if (frame.type !== 'ready') listener(frame) }
+    term.listeners.add(subscriber)
     let active = true
     const unsubscribe = () => {
       if (!active) return
       active = false
-      term.listeners.delete(listener)
+      term.listeners.delete(subscriber)
     }
     if (replay) {
       // Even if the callback throws, or closes the terminal mid-replay, the subscription above stays consistent.
       try { listener({ type: 'output', terminalId, seq: term.seq, data: bufferText(term), replay: true }) } catch { debug('终端订阅回调抛出异常，已忽略') }
+    }
+    if (options.ready && term.stream && term.state === 'open' && active) {
+      try { listener({ type:'ready', terminalId }) } catch { debug('终端订阅回调抛出异常，已忽略') }
     }
     return unsubscribe
   }

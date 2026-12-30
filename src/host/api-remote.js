@@ -604,7 +604,7 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       unsubscribe = terminal.subscribe(id, frame => {
         if (closed) return
         try { res.write(`event: ${frame.type || 'message'}\ndata: ${JSON.stringify(frame)}\n\n`) } catch { cleanup() }
-      }, { replay: true })
+      }, { replay: true, ready: true })
       if (closed) unsubscribe()
       return true
     }
@@ -832,9 +832,11 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
         const info = typeof terminal?.describe === 'function' ? terminal.describe(body.terminalId) : null
         if (!info || info.sessionId !== body.sessionId) throw fail(409, 'TERMINAL_MISMATCH', '焦点分屏不属于当前 SSH 会话，命令未发送')
         if (info.state !== 'open') throw fail(409, 'TERMINAL_CLOSED', '焦点分屏已关闭，命令未发送')
-        terminal.input(info.terminalId, body.command + '\r')
+        const lines = body.command.replace(/\r\n?|\n/g, '\r')
+        terminal.input(info.terminalId, lines + (body.appendReturn === false ? '' : '\r'))
         return send(res, 200, { ok: true, routed: 'pane', terminalId: info.terminalId, code: 0, stdout: '', stderr: '' }), true
       }
+      if (body.appendReturn === false) throw fail(409, 'TERMINAL_NOT_READY', '末行不回车需要就绪的交互终端，命令未发送')
       const result = await execRemote(client, body.command, { sessionId: body.sessionId, pendingExec })
       return send(res, 200, { ok: true, ...result }), true
     }

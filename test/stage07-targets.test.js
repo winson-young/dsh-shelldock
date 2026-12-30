@@ -17,6 +17,7 @@ function commands() {
     },
     useRef(initial) { return slots[index++] ??= { current: initial } },
     useLayoutEffect() {},
+    useEffect() {},
   }
   function render(commandTargets, overrides = {}) {
     index = 0
@@ -24,7 +25,7 @@ function commands() {
     const h = (type, props, ...children) => {
       if (typeof type === 'function') return type(props)
       for (const name of props?.className?.split(' ') || []) (controls[name] ??= []).push(props)
-      if (type === 'input' && props.type === 'checkbox') (controls.checks ??= []).push(props)
+      if (type === 'input' && props.type === 'checkbox' && !props['data-command-return']) (controls.checks ??= []).push(props)
       return { type, props, children }
     }
     ToolsPane({

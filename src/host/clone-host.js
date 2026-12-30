@@ -1,3 +1,5 @@
+import { serializeHostOptions } from './host-options.js'
+
 // The root and every jump receive independent host IDs. Never accept destination
 // credentials, addresses or routing from the caller of this operation.
 export function createCloneService({ db, store, creds, now, random, withCredentialLease, activeHost,
@@ -71,8 +73,10 @@ export function createCloneService({ db, store, creds, now, random, withCredenti
         const name = copyName(row)
         const stamp = new Date(time++).toISOString()
         const clonedOptions = { ...options, jump: { hostId: chain[i + 1]?.id ?? null } }
+        // A copy may be repurposed for another environment. Auto-run is opt-in per host.
+        delete clonedOptions.loginCommandId
         insert.run(id, name, normKey(name), row.address, row.port, row.username, row.note, row.folder_id,
-          nextOrder('host', row.folder_id), row.auth_type, row.private_key_path, JSON.stringify(clonedOptions), stamp, stamp)
+          nextOrder('host', row.folder_id), row.auth_type, row.private_key_path, serializeHostOptions(clonedOptions), stamp, stamp)
         return { sourceId: row.id, id, name, configured: Boolean(configured) }
       })
       const host = hostPublic(db.prepare(hostSelect + ' WHERE id=?').get(copies[0].id))
@@ -88,6 +92,7 @@ export function createCloneService({ db, store, creds, now, random, withCredenti
     try {
       for (const item of chain) {
         const { row, id } = item
+        if (row.auth_type === 'privateKey' && row.private_key_path == null) continue
         if (await creds.read(id)) fail('CREDENTIAL_CONFLICT', '副本凭据位置已占用，请重新复制', 409)
         const record = await creds.read(row.id)
         if (!record) continue

@@ -238,6 +238,12 @@ test('SES-10: 宿主拒绝新终端通道时只关闭该终端并返回明确原
     const routed = await request(handler, '/commands/run', { sessionId: 'session-a', terminalId: first.terminalId, command: 'routed-cmd' })
     assert.equal(routed.status, 200); assert.equal(routed.data.ok, true); assert.equal(routed.data.routed, 'pane'); assert.equal(routed.data.terminalId, first.terminalId)
     await waitFor(() => received.some(text => text.includes('routed-cmd')))
+    const noEnter = await request(handler, '/commands/run', { sessionId:'session-a', terminalId:first.terminalId, command:'line-a\r\nline-b', appendReturn:false })
+    assert.equal(noEnter.status, 200)
+    await waitFor(() => received.join('').includes('line-a' + CR + 'line-b'))
+    assert.ok(received.join('').endsWith('line-b'))
+    const noPane = await request(handler, '/commands/run', { sessionId:'session-a', command:'not-sent', appendReturn:false })
+    assert.equal(noPane.data.error.code, 'TERMINAL_NOT_READY')
     const mark = received.length
     const closedTarget = await request(handler, '/commands/run', { sessionId: 'session-a', terminalId: rejected.terminalId, command: 'x' })
     assert.equal(closedTarget.status, 409); assert.equal(closedTarget.data.error.code, 'TERMINAL_CLOSED')

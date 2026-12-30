@@ -44,7 +44,7 @@ export function validateHostOptions(raw) {
 function checkHostOptions(raw, { stored = false } = {}) {
   if (raw === undefined || raw === null) raw = {}
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new HostOptionsError('options', '高级选项必须是对象')
-  if (Object.keys(raw).some(key => key !== 'terminal' && key !== 'jump' && key !== 'proxy' && key !== 'exec')) throw new HostOptionsError('options', '高级选项包含未知分区')
+  if (Object.keys(raw).some(key => key !== 'terminal' && key !== 'jump' && key !== 'proxy' && key !== 'exec' && key !== 'agent' && key !== 'loginCommandId')) throw new HostOptionsError('options', '高级选项包含未知分区')
   const terminal = raw.terminal === undefined ? {} : raw.terminal
   if (!terminal || typeof terminal !== 'object' || Array.isArray(terminal)) throw new HostOptionsError('terminal', '终端覆盖必须是对象')
   for (const [key, value] of Object.entries(terminal)) {
@@ -72,7 +72,22 @@ function checkHostOptions(raw, { stored = false } = {}) {
   }
   const exec = !stored && !Object.hasOwn(raw, 'exec') ? DEFAULT_HOST_OPTIONS.exec : raw.exec
   if (!exec || typeof exec !== 'object' || Array.isArray(exec) || Object.keys(exec).some(key => key !== 'enabled') || typeof exec.enabled !== 'boolean') throw new HostOptionsError('execEnabled', 'exec 通道偏好格式无效：启用值必须是布尔值', 'INVALID_EXEC_OPTIONS')
-  return normalizeHostOptions({ terminal, jump, proxy: normalizedProxy }, exec.enabled)
+  const out = normalizeHostOptions({ terminal, jump, proxy: normalizedProxy }, exec.enabled)
+  if (raw.loginCommandId != null) {
+    if (typeof raw.loginCommandId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(raw.loginCommandId)) throw new HostOptionsError('loginCommandId', '登录命令引用无效，请重新选择快捷命令', 'INVALID_LOGIN_COMMAND')
+    out.loginCommandId = raw.loginCommandId
+  }
+  if (Object.hasOwn(raw, 'agent')) {
+    const agent = raw.agent
+    if (!agent || typeof agent !== 'object' || Array.isArray(agent) || Object.keys(agent).some(k => k !== 'address') || typeof agent.address !== 'string' || agent.address.length > 2048) throw new HostOptionsError('agentAddress', 'SSH Agent 配置无效，请检查地址', 'INVALID_AGENT_OPTIONS')
+    out.agent = { address:agent.address }
+  }
+  return out
+}
+// Persist actual overrides only. Public drafts always receive the complete 'inherit' shape.
+export function serializeHostOptions(options) {
+  const terminal = Object.fromEntries(Object.entries(options.terminal).filter(([, value]) => value !== 'inherit'))
+  return JSON.stringify({ ...options, terminal })
 }
 /** Resolve the next connection only. Existing sessions keep their own frozen snapshot. */
 export function resolveTerminalOptions(hostOptions, globalSettings = {}) {

@@ -3,6 +3,7 @@
 import { getLanguage, hostMessage, t } from './i18n.js';
 import { FilesTool as FileBrowser, invalidateFileBrowser, EditorSessionsPane, productionFileNotice } from './file-browser.js';
 import { ConflictDialog } from './transfer-dialog.js';
+import { DEFAULT_COMMANDS, loadCommands, saveCommands, watchCommands, readAppendReturn, saveAppendReturn } from './login-command.js';
 
 export function formatBytes(n) {
   const value = Number(n); if (!Number.isFinite(value) || value < 0) return '—';
@@ -190,14 +191,6 @@ function NetworkTool({ h, R, api, sessionId }) {
     h('div', { className: 'xd-tablewrap' }, h('table', { className: 'xd-table', 'aria-label': t('远端网络连接') }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('协议')), h('th', { scope: 'col' }, t('本地地址')), h('th', { scope: 'col' }, t('远端地址')), h('th', { scope: 'col' }, t('状态')), h('th', { scope: 'col' }, t('进程')))), h('tbody', null, entries.length === 0 ? h('tr', null, h('td', { colSpan: 5, className: 'xd-dim' }, loading ? t('正在读取远端网络连接…') : entries.length ? '' : t('暂无连接摘要；已连接后可刷新。'))) : entries.map((c, i) => h('tr', { key: String(i) }, h('td', null, c.proto || '—'), h('td', { className: 'xd-name' }, c.local || '—'), h('td', { className: 'xd-name' }, c.remote || '—'), h('td', null, c.state || '—'), h('td', null, c.process || '—')))))));
 }
 
-const DEFAULT_COMMANDS = [
-  { name: '系统信息', command: 'uname -a' },
-  { name: '磁盘使用', command: 'df -h' },
-  { name: '内存概览', command: 'free -m' },
-  { name: '当前用户', command: 'whoami' },
-];
-const COMMANDS_KEY = 'shelldock.quickCommands.v1';
-function loadCommands() { try { const raw = JSON.parse(window.localStorage.getItem(COMMANDS_KEY) || 'null'); if (Array.isArray(raw)) return raw.filter(x => x && typeof x.name === 'string' && typeof x.command === 'string').slice(0, 50); } catch {} return DEFAULT_COMMANDS.map(x => ({ ...x, builtin: true })); }
 // Saved command names are user data, even if they match a built-in label.
 function commandName(cmd) {
   const preset = cmd.builtin === true && DEFAULT_COMMANDS.find(item => item.name === cmd.name && item.command === cmd.command);
@@ -270,23 +263,25 @@ function CommandPreview({ h, R, cmd, targets, commandTargets, onCancel, onConfir
 function CommandsTool({ h, R, api, sessionId, onInsert, terminalId = null, onRunAll = null, commandTargets = [], paneCount = 1, paneKey = 'primary' }) {
   const [commands, setCommands] = R.useState(loadCommands); const [name, setName] = R.useState(''); const [command, setCommand] = R.useState(''); const [lastRun, setResult] = R.useState(null); const [busy, setBusy] = R.useState(''); const [error, setError] = R.useState('');
   const [preview, setPreview] = R.useState(null);
+  const [appendReturn, setAppendReturn] = R.useState(readAppendReturn);
+  R.useEffect(() => watchCommands(() => { setCommands(loadCommands()); setAppendReturn(readAppendReturn()); }), []);
   const runLock = R.useRef(false);
   const splitReady = paneCount <= 1 || (terminalId && commandTargets.some(target => !target.blocked &&
     target.sessionId === sessionId && target.paneId === paneKey && target.terminalId === terminalId));
-  const persist = next => { setCommands(next); try { window.localStorage.setItem(COMMANDS_KEY, JSON.stringify(next)); } catch {} };
-  const add = event => { event.preventDefault(); const n = name.trim(), c = command.trim(); if (!n || !c) return; persist([...commands, { name: n, command: c }]); setName(''); setCommand(''); };
+  const persist = next => { try { setCommands(saveCommands(next)); setError(''); return true; } catch (err) { setError(errorState(err)); return false; } };
+  const add = event => { event.preventDefault(); const n = name.trim(), c = command.trim(); if (!n || !c || commands.length >= 50) return; if (persist([...commands, { name:n, command:c }])) { setName(''); setCommand(''); } };
   const run = async (cmd, chosen) => {
     if (runLock.current || (chosen ? !chosen.length || typeof onRunAll !== 'function' : !sessionId)) return;
     runLock.current = true; setPreview(null); setBusy(cmd.command); setError(''); setResult(null);
     try {
       if (chosen) {
-        const out = await onRunAll(cmd.command, chosen);
+        const out = await onRunAll(cmd.command, chosen, { appendReturn });
         if (!out?.results?.length) throw new Error(t('没有可用的目标会话，未执行命令。'));
         setResult({ cmd, sessions: out.results });
       } else {
-        const body = { sessionId, command: cmd.command };
-        if (!splitReady) throw new Error(t('分屏尚未就绪，请稍后重新预览'));
-        if (paneCount > 1) body.terminalId = terminalId;
+        const body = { sessionId, command: cmd.command, appendReturn };
+        if (!splitReady || (!appendReturn && !terminalId)) throw new Error(t('分屏尚未就绪，请稍后重新预览'));
+        if (paneCount > 1 || !appendReturn) body.terminalId = terminalId;
         const response = await api('/commands/run', { method: 'POST', body });
         setResult({ cmd, response });
       }
@@ -295,17 +290,18 @@ function CommandsTool({ h, R, api, sessionId, onInsert, terminalId = null, onRun
   };
   const result = lastRun && commandResult(lastRun);
   return h('div', { className: 'xd-tool xd-commands' },
+    h('label', { className:'xd-hint' }, h('input', { type:'checkbox', 'data-command-return':true, checked:appendReturn, onChange:event => { try { saveAppendReturn(event.target.checked); setAppendReturn(event.target.checked); setError(''); } catch (err) { setError(errorState(err)); } } }), t('每行发送后按回车（关闭时末行不执行）')),
     h('div', { className: 'xd-quicklist', role: 'list', 'aria-label': t('快捷命令') }, commands.map((cmd, index) =>
-      h('div', { key: index, className: 'xd-quickrow', role: 'listitem' },
+      h('div', { key: cmd.id, className: 'xd-quickrow', role: 'listitem' },
         h('strong', null, commandName(cmd)),
         h('code', { className: 'xd-quickcmd' }, cmd.command),
         h('div', { className: 'xd-quick-actions' },
           h('button', { type: 'button', className: 'sd-btn ghost xd-command-insert', 'data-command-insert': cmd.name, disabled: typeof onInsert !== 'function', title: t('放入命令输入框，不会自动发送'), onClick: () => onInsert?.(cmd.command) }, t('仅填入')),
-          h('button', { type: 'button', className: 'sd-btn xd-command-run', disabled: !splitReady || !sessionId || Boolean(busy), onClick: () => run(cmd), title: cmd.command, 'aria-label': t('运行 {0}', commandName(cmd)) }, busy === cmd.command ? t('执行中…') : t('运行')),
+          h('button', { type: 'button', className: 'sd-btn xd-command-run', disabled: !splitReady || !sessionId || Boolean(busy) || (!appendReturn && !terminalId), onClick: () => run(cmd), title: cmd.command, 'aria-label': t('运行 {0}', commandName(cmd)) }, busy === cmd.command ? t('执行中…') : t('运行')),
           h('button', { type: 'button', className: 'sd-btn ghost xd-command-all', 'data-command-all': cmd.name, disabled: typeof onRunAll !== 'function' || Boolean(busy) || !commandTargets.length,
             title: commandTargets.length ? t('预览命令并选择执行会话') : t('没有可执行命令的会话'), onClick: () => setPreview({ cmd, targets: commandTargets }) }, t('全部会话') + '…'),
           h('button', { type: 'button', className: 'sd-iconbtn', 'aria-label': t('删除快捷命令 {0}', commandName(cmd)), onClick: () => persist(commands.filter((_, i) => i !== index)) }, '×'))))),
-    h('form', { className: 'xd-quickadd', onSubmit: add }, h('input', { className: 'sd-input', 'aria-label': t('快捷命令名称'), placeholder: t('名称'), value: name, onChange: event => setName(event.target.value), maxLength: 40 }), h('input', { className: 'sd-input xd-quickadd-cmd', 'aria-label': t('快捷命令内容'), placeholder: t('要执行的命令，例如 uptime'), value: command, onChange: event => setCommand(event.target.value), maxLength: 2000, spellCheck: false }), h('button', { type: 'submit', className: 'sd-btn ghost', disabled: !name.trim() || !command.trim() }, t('添加快捷命令'))),
+    h('form', { className: 'xd-quickadd', onSubmit: add }, h('input', { className: 'sd-input', 'aria-label': t('快捷命令名称'), placeholder: t('名称'), value: name, onChange: event => setName(event.target.value), maxLength: 40 }), h('textarea', { rows:2, style:{ minHeight:'54px' }, className: 'sd-input xd-quickadd-cmd', 'aria-label': t('快捷命令内容'), placeholder: t('要执行的命令，例如 uptime'), value: command, onChange: event => setCommand(event.target.value), maxLength: 2000, spellCheck: false }), h('button', { type: 'submit', className: 'sd-btn ghost', disabled: !name.trim() || !command.trim() || commands.length >= 50 }, t('添加快捷命令'))),
     h('div', { className: 'xd-hint' }, paneCount > 1 ? t('仅填入不会发送。运行只作用于焦点分屏。批量执行前需确认目标会话。') : t('仅填入不会发送。运行只作用于当前会话。批量执行前需确认目标会话。')),
     preview ? h(CommandPreview, { h, R, ...preview, commandTargets, onCancel: () => setPreview(null), onConfirm: run }) : null,
     error ? h('div', { className: 'sd-banner error', role: 'status' }, t('命令执行失败：{0}', errorText(error))) : null,

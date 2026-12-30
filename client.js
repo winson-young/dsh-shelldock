@@ -793,6 +793,32 @@
 
   // src/client/en-connections.js
   var en_connections_default = {
+    "SSH Agent \u5730\u5740\uFF08\u53EF\u9009\uFF09": "SSH Agent address (optional)",
+    "\u7559\u7A7A\u4F7F\u7528\u672C\u673A\u9ED8\u8BA4 Agent": "Leave blank for the default local agent",
+    "\u4F7F\u7528\u8FD0\u884C DSH \u7684\u7535\u8111\u4E0A\u7684 SSH_AUTH_SOCK \u6216 Windows OpenSSH \u7BA1\u9053\u3002\u4E5F\u53EF\u586B\u5199\u672C\u673A socket \u7EDD\u5BF9\u8DEF\u5F84\u6216\u547D\u540D\u7BA1\u9053\u3002": "Uses SSH_AUTH_SOCK or the Windows OpenSSH pipe on the DSH host. You can specify an absolute local socket path or named pipe.",
+    "\u6B63\u5728\u68C0\u6D4B\u2026": "Checking\u2026",
+    "\u68C0\u6D4B\u5E76\u5217\u51FA\u516C\u94A5": "Check and list public keys",
+    "\u6309 Agent \u987A\u5E8F\u5C1D\u8BD5\u5BC6\u94A5\uFF0C\u4E0D\u8BFB\u53D6\u79C1\u94A5\u6587\u4EF6\uFF0C\u4E0D\u8F6C\u53D1 Agent\u3002\u68C0\u6D4B\u7ED3\u679C\u4E0D\u4FDD\u5B58\u3002": "Keys are tried in agent order. No private key files are read, no agent is forwarded and results are not saved.",
+    "\u4FDD\u5B58\u4E3A Agent \u8BA4\u8BC1\u5C06\u6E05\u9664\u539F\u5148\u4FDD\u5B58\u7684\u5BC6\u7801\u6216\u79C1\u94A5\u53E3\u4EE4\u3002": "Switching to agent authentication removes the saved password or passphrase.",
+    "Agent \u516C\u94A5": "Agent public keys",
+    "\u767B\u5F55\u547D\u4EE4": "Login command",
+    "\u4E0D\u81EA\u52A8\u53D1\u9001\uFF08\u9ED8\u8BA4\uFF09": "Do not send a command (default)",
+    "\u539F\u5FEB\u6377\u547D\u4EE4\u4E0D\u53EF\u7528": "Original quick command unavailable",
+    "\u5F15\u7528\u5DF2\u5931\u6548\uFF0C\u8FDE\u63A5\u65F6\u4F1A\u8DF3\u8FC7\u3002\u8BF7\u91CD\u65B0\u9009\u62E9\u6216\u5173\u95ED\u767B\u5F55\u547D\u4EE4\u3002": "This command will be skipped. Choose another command or turn it off.",
+    "\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF1A\u5F00": "Press Enter after each line: on",
+    "\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF1A\u5173\uFF0C\u672B\u884C\u505C\u7559\u5728\u7EC8\u7AEF": "Press Enter after each line: off. The last line stays at the prompt.",
+    "\u5728\u300C\u547D\u4EE4\u300D\u5DE5\u5177\u91CC\u7BA1\u7406\u672C\u673A\u5FEB\u6377\u547D\u4EE4\u548C\u56DE\u8F66\u9009\u9879\u3002\u65B0\u8FDE\u63A5\u548C\u91CD\u8FDE\u4EC5\u5728\u9996\u4E2A Shell \u5C31\u7EEA\u540E\u53D1\u9001\u4E00\u6B21\uFF0C\u65B0\u589E\u5206\u5C4F\u4E0D\u91CD\u590D\u53D1\u9001\u3002": "Manage local quick commands and the Enter option in Commands. Runs once when the first shell is ready on connect or reconnect, not in extra panes.",
+    "\u547D\u4EE4\u7531\u8FDC\u7AEF Shell \u6267\u884C\uFF0C\u4E0D\u9700\u8981\u989D\u5916\u7684 exec \u901A\u9053\u3002\u5FEB\u6377\u547D\u4EE4\u4EE5\u660E\u6587\u4FDD\u5B58\uFF0C\u8BF7\u52FF\u5199\u5165\u5BC6\u7801\u6216\u4EE4\u724C\u3002": "Runs in the remote shell without an extra exec channel. Quick commands are stored in plain text. Do not include passwords or tokens.",
+    "\u5168\u90E8\u6062\u590D\u5168\u5C40\u8BBE\u7F6E": "Reset all to global defaults",
+    "\u4EC5\u91CD\u7F6E\u4EE5\u4E0B\u4E94\u9879\u3002\u65B0\u5206\u5C4F\u6CBF\u7528\u5F53\u524D\u4F1A\u8BDD\uFF0C\u91CD\u65B0\u8FDE\u63A5\u540E\u624D\u4F7F\u7528\u65B0\u503C\u3002": "Resets only the five settings below. New panes keep the session profile until you reconnect.",
+    "\u68C0\u67E5 SSH Agent \u8BBE\u7F6E": "Check SSH Agent settings",
+    "\u65E0\u6CD5\u8BFB\u53D6\u672C\u673A\u5FEB\u6377\u547D\u4EE4\uFF0C\u767B\u5F55\u547D\u4EE4\u672A\u53D1\u9001\u3002": "Cannot read local quick commands. Login command not sent.",
+    "\u65E0\u6CD5\u4FDD\u5B58\u672C\u673A\u5FEB\u6377\u547D\u4EE4\u3002": "Could not save local quick commands.",
+    "\u5FEB\u6377\u547D\u4EE4\u6570\u636E\u65E0\u6548\u3002": "Invalid quick command data.",
+    "\u767B\u5F55\u547D\u4EE4\u5DF2\u5220\u9664\u6216\u4E0D\u5728\u672C\u673A\uFF0C\u672A\u81EA\u52A8\u53D1\u9001\u3002": "Login command was removed or is not on this device. Nothing was sent.",
+    "\u767B\u5F55\u547D\u4EE4\u4E3A\u7A7A\u6216\u5305\u542B\u4E0D\u652F\u6301\u7684\u5B57\u7B26\uFF0C\u672A\u81EA\u52A8\u53D1\u9001\u3002": "Login command is empty or contains unsupported characters. Nothing was sent.",
+    "\u767B\u5F55\u547D\u4EE4\u672A\u53D1\u9001\u6216\u7ED3\u679C\u672A\u77E5\uFF0C\u8BF7\u6838\u5BF9\u7EC8\u7AEF\u540E\u624B\u52A8\u6267\u884C\u3002": "Login command was not sent or delivery is uncertain. Check the terminal before running it manually.",
+    "\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF08\u5173\u95ED\u65F6\u672B\u884C\u4E0D\u6267\u884C\uFF09": "Press Enter after each line (off: leave the last line at the prompt)",
     "\u6062\u590D\u8FDE\u63A5": "Restore connection",
     "\u5F7B\u5E95\u5220\u9664\u8FDE\u63A5\uFF1F": "Permanently delete this connection?",
     "\u521B\u5EFA\u526F\u672C": "Create copy",
@@ -2310,6 +2336,20 @@
 
   // src/client/en-host.js
   var en_host_default = {
+    "SSH Agent \u5730\u5740\u65E0\u6548\uFF0C\u8BF7\u586B\u5199\u672C\u673A socket \u7EDD\u5BF9\u8DEF\u5F84\u6216\u672C\u5730\u547D\u540D\u7BA1\u9053": "Invalid SSH Agent address. Enter an absolute local socket path or a local named pipe.",
+    "SSH Agent \u672A\u8FD0\u884C\u6216\u9ED8\u8BA4\u5730\u5740\u4E0D\u53EF\u7528\uFF0C\u8BF7\u542F\u52A8 Agent \u5E76\u6838\u5BF9\u5730\u5740": "No SSH Agent at the default address. Start the agent and check its address.",
+    "\u6307\u5B9A\u7684 SSH Agent \u5730\u5740\u4E0D\u5B58\u5728\u6216\u672A\u76D1\u542C\uFF0C\u8BF7\u6838\u5BF9 socket \u6216\u547D\u540D\u7BA1\u9053\u8DEF\u5F84": "No SSH Agent is listening at that address. Check the socket or named pipe path.",
+    "\u65E0\u6CD5\u8BBF\u95EE SSH Agent\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740\u3001\u6743\u9650\u548C Agent \u72B6\u6001": "Cannot reach the SSH Agent. Check its address, permissions and status.",
+    "SSH Agent \u54CD\u5E94\u8D85\u65F6\uFF0C\u8BF7\u68C0\u67E5 Agent \u662F\u5426\u7B49\u5F85\u786E\u8BA4\u540E\u91CD\u8BD5": "SSH Agent timed out. Check whether it is waiting for confirmation and try again.",
+    "SSH Agent \u672A\u63D0\u4F9B\u53EF\u7528\u5BC6\u94A5\uFF0C\u8BF7\u5148\u5411 Agent \u6DFB\u52A0\u5BC6\u94A5": "No usable SSH Agent keys. Add a key to the agent first.",
+    "SSH Agent \u672A\u80FD\u5B8C\u6210\u7B7E\u540D\uFF0C\u8BF7\u68C0\u67E5\u5BC6\u94A5\u662F\u5426\u5DF2\u89E3\u9501\u6216\u9700\u8981\u786E\u8BA4": "SSH Agent signing failed. Unlock the key or check for a confirmation prompt.",
+    "\u767B\u5F55\u547D\u4EE4\u5F15\u7528\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u5FEB\u6377\u547D\u4EE4": "Invalid login command reference. Select a quick command again.",
+    "SSH Agent \u914D\u7F6E\u65E0\u6548\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740": "Invalid SSH Agent configuration. Check the address.",
+    "\u4EC5 SSH Agent \u8BA4\u8BC1\u53EF\u6307\u5B9A Agent \u5730\u5740": "Only agent authentication accepts an agent address.",
+    "\u8BA4\u8BC1\u65B9\u5F0F\u4EC5\u652F\u6301\u5BC6\u7801\u3001\u79C1\u94A5\u6587\u4EF6\u6216 SSH Agent": "Select password, private key file or SSH Agent.",
+    "SSH Agent \u8BA4\u8BC1\u4E0D\u63A5\u53D7\u5BC6\u7801\u3001\u79C1\u94A5\u6587\u4EF6\u6216\u53E3\u4EE4": "SSH Agent authentication does not accept passwords, key files or passphrases.",
+    "\u670D\u52A1\u5668\u672A\u63A5\u53D7 SSH Agent \u63D0\u4F9B\u7684\u5BC6\u94A5\uFF0C\u8BF7\u68C0\u67E5\u7528\u6237\u540D\u3001\u670D\u52A1\u5668\u6388\u6743\u548C Agent \u8BBE\u7F6E": "The server rejected all SSH Agent keys. Check the username, authorized keys and agent settings.",
+    "\u672B\u884C\u4E0D\u56DE\u8F66\u9700\u8981\u5C31\u7EEA\u7684\u4EA4\u4E92\u7EC8\u7AEF\uFF0C\u547D\u4EE4\u672A\u53D1\u9001": "Leaving the last line at the prompt requires a ready terminal. Nothing was sent.",
     "\u8DF3\u677F\u5DF2\u66F4\u6539\u6216\u5220\u9664\uFF0C\u8BF7\u5237\u65B0\u540E\u91CD\u65B0\u8FDE\u63A5": "A jump host changed or was deleted. Refresh and reconnect.",
     "\u8BF7\u5148\u5C06\u8FDE\u63A5\u79FB\u5165\u56DE\u6536\u7AD9": "Move the connection to trash first.",
     "\u8DF3\u677F\u4F9D\u8D56\u9700\u8981\u91CD\u65B0\u6838\u5BF9\uFF0C\u8BF7\u5237\u65B0\u540E\u518D\u6B21\u786E\u8BA4": "Jump host dependencies have changed. Refresh and review them again.",
@@ -6962,7 +7002,7 @@
     const ancestorLinks = /* @__PURE__ */ new Map();
     const listedLinks = /* @__PURE__ */ new Map();
     const session = directorySession(api, sessionId);
-    const pane = { changed: changed2, disconnect };
+    const pane = { changed: changed3, disconnect };
     session.panes.add(pane);
     let request, loadedAt, treeDirty = true;
     const indexes = /* @__PURE__ */ new Map();
@@ -7392,7 +7432,7 @@
       historyIndex = history.slice(0, historyIndex + 1).filter(keep).length - 1;
       history = history.filter(keep);
     }
-    async function changed2(change, matches, source) {
+    async function changed3(change, matches, source) {
       const { parents, removed, oldPath, newPath, names, editor } = change;
       const current = state.path;
       const reload = [...parents].filter((path) => loaded.has(path) && expanded.has(path) || loading.has(path));
@@ -9951,6 +9991,220 @@
     );
   }
 
+  // src/client/input-review.js
+  function sameInputTarget(a, b) {
+    return Boolean(a && b && a.writer && a.writer === b.writer && a.terminalId && a.terminalId === b.terminalId && a.sessionId === b.sessionId && a.hostId === b.hostId && a.paneId === b.paneId && a.destination === b.destination && a.role === b.role);
+  }
+  function inspectInput(value) {
+    if (typeof value !== "string" || !value) return null;
+    const text = value.replace(/\r\n?|[\u2028\u2029]/g, "\n");
+    if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(text)) return null;
+    return { text, multiline: text.includes("\n"), lines: text.split("\n").length };
+  }
+  function InputPreview({ h, R, request, close, stale }) {
+    const ref3 = R.useRef(null);
+    R.useLayoutEffect(() => {
+      const dialog = ref3.current;
+      dialog.showModal();
+      dialog.querySelector("button").focus();
+      return () => dialog.close();
+    }, []);
+    const { kind, target, input } = request;
+    const title = kind === "draft" ? t("\u9884\u89C8\u591A\u884C\u8349\u7A3F") : kind === "shell" ? t("\u9884\u89C8\u7EC8\u7AEF\u7C98\u8D34") : t("\u786E\u8BA4\u53D1\u9001\u591A\u884C\u547D\u4EE4");
+    return h(
+      "dialog",
+      {
+        ref: ref3,
+        className: "xd-input-preview",
+        "aria-label": title,
+        onCancel: (e) => {
+          e.preventDefault();
+          close(false);
+        }
+      },
+      h("h3", null, title),
+      h("p", null, target.destination),
+      h("pre", { tabIndex: 0, dir: "ltr" }, input.text),
+      h("p", { role: "status" }, stale ? t("\u76EE\u6807\u5DF2\u53D8\u5316\uFF0C\u5DF2\u505C\u6B62\u53D1\u9001\u3002") : t("{0} \u884C", input.lines) + " \xB7 " + (kind === "draft" ? t("\u53EA\u653E\u5165\u8349\u7A3F\uFF0C\u4E0D\u6267\u884C\u3002") : kind === "shell" && input.text.endsWith("\n") ? t("\u672B\u5C3E\u5305\u542B\u6362\u884C\uFF0C\u7C98\u8D34\u540E\u53EF\u80FD\u7ACB\u5373\u6267\u884C\u3002") : t("\u786E\u8BA4\u540E\u5185\u5BB9\u4F1A\u53D1\u5F80\u4E0A\u65B9 Shell\uFF0C\u53EF\u80FD\u7ACB\u5373\u6267\u884C\u3002"))),
+      h(
+        "footer",
+        null,
+        h("button", { type: "button", className: "sd-btn ghost", onClick: () => close(false) }, t("\u53D6\u6D88")),
+        h(
+          "button",
+          { type: "button", className: "sd-btn", disabled: stale, onClick: () => close(true) },
+          kind === "draft" ? t("\u653E\u5165\u8349\u7A3F") : kind === "shell" ? t("\u786E\u8BA4\u7C98\u8D34") : t("\u786E\u8BA4\u53D1\u9001")
+        )
+      )
+    );
+  }
+  function useInputReview({ h, R, target, writer, notify }) {
+    const current = R.useRef(null);
+    const [request, setRequest] = R.useState(null);
+    R.useLayoutEffect(() => {
+      current.current = target;
+      return () => {
+        current.current = null;
+      };
+    });
+    const valid = (snapshot) => Boolean(snapshot && snapshot.writer === writer.current && sameInputTarget(snapshot, current.current));
+    const review = (value, kind, accept, restore) => {
+      if (!value || !valid(target)) return;
+      const input = inspectInput(value);
+      if (!input) {
+        notify?.(t("\u8F93\u5165\u542B\u6709\u4E0D\u5B89\u5168\u7684\u63A7\u5236\u5B57\u7B26\uFF0C\u5DF2\u963B\u6B62\u3002"), "error");
+        return;
+      }
+      const guard = () => valid(target);
+      if (!input.multiline && !(kind === "shell" && input.text.includes("	"))) return accept(input.text, guard);
+      setRequest({ target, input, kind, accept, restore, guard });
+    };
+    const close = (confirm) => {
+      setRequest(null);
+      if (!request.guard()) return;
+      if (confirm) request.accept(request.input.text, request.guard);
+      else request.restore?.();
+    };
+    return { review, preview: request && h(InputPreview, { h, R, request, close, stale: !valid(request.target) }) };
+  }
+
+  // src/client/login-command.js
+  var COMMANDS_KEY = "shelldock.quickCommands.v1";
+  var RETURN_KEY = "shelldock.commandReturn.v1";
+  var CHANGED = "shelldock-command-library";
+  var ID = /^[a-zA-Z0-9_-]{1,80}$/;
+  var DEFAULT_COMMANDS = Object.freeze([
+    { id: "builtin-system", name: "\u7CFB\u7EDF\u4FE1\u606F", command: "uname -a", builtin: true },
+    { id: "builtin-disk", name: "\u78C1\u76D8\u4F7F\u7528", command: "df -h", builtin: true },
+    { id: "builtin-memory", name: "\u5185\u5B58\u6982\u89C8", command: "free -m", builtin: true },
+    { id: "builtin-user", name: "\u5F53\u524D\u7528\u6237", command: "whoami", builtin: true }
+  ]);
+  var browser = () => typeof window === "undefined" ? null : window;
+  var freshId = () => globalThis.crypto.randomUUID();
+  var changed = (win) => win?.dispatchEvent?.(new Event(CHANGED));
+  function loadCommands(win = browser(), strict = false) {
+    try {
+      if (!win?.localStorage) {
+        if (strict) throw new Error("storage unavailable");
+        return DEFAULT_COMMANDS.map((c) => ({ ...c }));
+      }
+      const text = win.localStorage.getItem(COMMANDS_KEY);
+      if (text === null) return DEFAULT_COMMANDS.map((c) => ({ ...c }));
+      const raw = JSON.parse(text);
+      if (!Array.isArray(raw)) throw new Error("invalid library");
+      const seen = /* @__PURE__ */ new Set();
+      let migrated = false;
+      const commands = raw.filter((c) => c && typeof c.name === "string" && typeof c.command === "string").slice(0, 50).map((c) => {
+        let id = c.id;
+        if (typeof id !== "string" || !ID.test(id) || seen.has(id)) {
+          id = freshId();
+          migrated = true;
+        }
+        seen.add(id);
+        return { id, name: c.name, command: c.command, ...c.builtin === true ? { builtin: true } : {} };
+      });
+      if (migrated) win.localStorage.setItem(COMMANDS_KEY, JSON.stringify(commands));
+      return commands;
+    } catch {
+      if (strict) throw new Error(t("\u65E0\u6CD5\u8BFB\u53D6\u672C\u673A\u5FEB\u6377\u547D\u4EE4\uFF0C\u767B\u5F55\u547D\u4EE4\u672A\u53D1\u9001\u3002"));
+      return [];
+    }
+  }
+  function saveCommands(commands, win = browser()) {
+    if (!win?.localStorage) throw new Error(t("\u65E0\u6CD5\u4FDD\u5B58\u672C\u673A\u5FEB\u6377\u547D\u4EE4\u3002"));
+    const ids = /* @__PURE__ */ new Set();
+    const next = commands.slice(0, 50).map((command) => {
+      const id = command.id || freshId();
+      if (typeof id !== "string" || !ID.test(id) || ids.has(id) || typeof command.name !== "string" || typeof command.command !== "string") throw new Error(t("\u5FEB\u6377\u547D\u4EE4\u6570\u636E\u65E0\u6548\u3002"));
+      ids.add(id);
+      return { id, name: command.name, command: command.command, ...command.builtin === true ? { builtin: true } : {} };
+    });
+    win.localStorage.setItem(COMMANDS_KEY, JSON.stringify(next));
+    changed(win);
+    return next;
+  }
+  function loginChoices(win = browser()) {
+    return loadCommands(win).map((command) => {
+      const preset = command.builtin && DEFAULT_COMMANDS.find((c) => c.id === command.id && c.name === command.name && c.command === command.command);
+      return { id: command.id, name: preset ? t(command.name) : command.name };
+    });
+  }
+  function readAppendReturn(win = browser()) {
+    try {
+      return win?.localStorage?.getItem(RETURN_KEY) !== "false";
+    } catch {
+      return true;
+    }
+  }
+  function saveAppendReturn(enabled, win = browser()) {
+    if (!win?.localStorage) throw new Error(t("\u65E0\u6CD5\u4FDD\u5B58\u672C\u673A\u5FEB\u6377\u547D\u4EE4\u3002"));
+    win.localStorage.setItem(RETURN_KEY, String(enabled === true));
+    changed(win);
+  }
+  function watchCommands(listener, win = browser()) {
+    if (!win?.addEventListener) return () => {
+    };
+    const onStorage = (event) => {
+      if (event.key === null || event.key === COMMANDS_KEY || event.key === RETURN_KEY) listener();
+    };
+    win.addEventListener("storage", onStorage);
+    win.addEventListener(CHANGED, listener);
+    return () => {
+      win.removeEventListener("storage", onStorage);
+      win.removeEventListener(CHANGED, listener);
+    };
+  }
+  function loginPayload(command, appendReturn) {
+    if (typeof command !== "string" || command.length > 2e3) return null;
+    const input = inspectInput(command);
+    if (!input || !input.text.trim()) return null;
+    const enter = String.fromCharCode(13);
+    const text = input.text.split(String.fromCharCode(10)).join(enter);
+    return appendReturn ? text + (text.endsWith(enter) ? "" : enter) : text.endsWith(enter) ? text.slice(0, -1) : text;
+  }
+  async function runLoginOnce({ state, sessionId, paneId, loginPaneId = "primary", commandId, write, isCurrent, notify, win = browser() }) {
+    if (!state || state.sessionId === sessionId || paneId !== loginPaneId || !isCurrent()) return false;
+    state.sessionId = sessionId;
+    state.status = "skipped";
+    if (!commandId) return false;
+    let source;
+    try {
+      source = loadCommands(win, true).find((c) => c.id === commandId);
+    } catch (error) {
+      notify?.(error.message, "error");
+      return false;
+    }
+    if (!source) {
+      notify?.(t("\u767B\u5F55\u547D\u4EE4\u5DF2\u5220\u9664\u6216\u4E0D\u5728\u672C\u673A\uFF0C\u672A\u81EA\u52A8\u53D1\u9001\u3002"), "warning");
+      return false;
+    }
+    const appendReturn = readAppendReturn(win);
+    const data = loginPayload(source.command, appendReturn);
+    if (!data) {
+      notify?.(t("\u767B\u5F55\u547D\u4EE4\u4E3A\u7A7A\u6216\u5305\u542B\u4E0D\u652F\u6301\u7684\u5B57\u7B26\uFF0C\u672A\u81EA\u52A8\u53D1\u9001\u3002"), "warning");
+      return false;
+    }
+    const guard = () => {
+      if (!isCurrent()) return false;
+      try {
+        return loadCommands(win, true).find((c) => c.id === commandId)?.command === source.command && readAppendReturn(win) === appendReturn;
+      } catch {
+        return false;
+      }
+    };
+    state.status = "queued";
+    try {
+      const sent = await write(data, guard);
+      state.status = sent ? "sent" : "stopped";
+      if (!sent && isCurrent()) notify?.(t("\u767B\u5F55\u547D\u4EE4\u672A\u53D1\u9001\u6216\u7ED3\u679C\u672A\u77E5\uFF0C\u8BF7\u6838\u5BF9\u7EC8\u7AEF\u540E\u624B\u52A8\u6267\u884C\u3002"), "warning");
+      return Boolean(sent);
+    } catch {
+      state.status = "stopped";
+      if (isCurrent()) notify?.(t("\u767B\u5F55\u547D\u4EE4\u672A\u53D1\u9001\u6216\u7ED3\u679C\u672A\u77E5\uFF0C\u8BF7\u6838\u5BF9\u7EC8\u7AEF\u540E\u624B\u52A8\u6267\u884C\u3002"), "warning");
+      return false;
+    }
+  }
+
   // src/client/tools.js
   function formatBytes(n) {
     const value = Number(n);
@@ -10349,21 +10603,6 @@
       h("div", { className: "xd-tablewrap" }, h("table", { className: "xd-table", "aria-label": t("\u8FDC\u7AEF\u7F51\u7EDC\u8FDE\u63A5") }, h("thead", null, h("tr", null, h("th", { scope: "col" }, t("\u534F\u8BAE")), h("th", { scope: "col" }, t("\u672C\u5730\u5730\u5740")), h("th", { scope: "col" }, t("\u8FDC\u7AEF\u5730\u5740")), h("th", { scope: "col" }, t("\u72B6\u6001")), h("th", { scope: "col" }, t("\u8FDB\u7A0B")))), h("tbody", null, entries.length === 0 ? h("tr", null, h("td", { colSpan: 5, className: "xd-dim" }, loading ? t("\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u7F51\u7EDC\u8FDE\u63A5\u2026") : entries.length ? "" : t("\u6682\u65E0\u8FDE\u63A5\u6458\u8981\uFF1B\u5DF2\u8FDE\u63A5\u540E\u53EF\u5237\u65B0\u3002"))) : entries.map((c, i) => h("tr", { key: String(i) }, h("td", null, c.proto || "\u2014"), h("td", { className: "xd-name" }, c.local || "\u2014"), h("td", { className: "xd-name" }, c.remote || "\u2014"), h("td", null, c.state || "\u2014"), h("td", null, c.process || "\u2014"))))))
     );
   }
-  var DEFAULT_COMMANDS = [
-    { name: "\u7CFB\u7EDF\u4FE1\u606F", command: "uname -a" },
-    { name: "\u78C1\u76D8\u4F7F\u7528", command: "df -h" },
-    { name: "\u5185\u5B58\u6982\u89C8", command: "free -m" },
-    { name: "\u5F53\u524D\u7528\u6237", command: "whoami" }
-  ];
-  var COMMANDS_KEY = "shelldock.quickCommands.v1";
-  function loadCommands() {
-    try {
-      const raw = JSON.parse(window.localStorage.getItem(COMMANDS_KEY) || "null");
-      if (Array.isArray(raw)) return raw.filter((x) => x && typeof x.name === "string" && typeof x.command === "string").slice(0, 50);
-    } catch {
-    }
-    return DEFAULT_COMMANDS.map((x) => ({ ...x, builtin: true }));
-  }
   function commandName(cmd) {
     const preset = cmd.builtin === true && DEFAULT_COMMANDS.find((item) => item.name === cmd.name && item.command === cmd.command);
     return preset ? t(preset.name) : cmd.name;
@@ -10480,22 +10719,31 @@
     const [busy, setBusy] = R.useState("");
     const [error, setError] = R.useState("");
     const [preview, setPreview] = R.useState(null);
+    const [appendReturn, setAppendReturn] = R.useState(readAppendReturn);
+    R.useEffect(() => watchCommands(() => {
+      setCommands(loadCommands());
+      setAppendReturn(readAppendReturn());
+    }), []);
     const runLock = R.useRef(false);
     const splitReady = paneCount <= 1 || terminalId && commandTargets.some((target) => !target.blocked && target.sessionId === sessionId && target.paneId === paneKey && target.terminalId === terminalId);
     const persist = (next) => {
-      setCommands(next);
       try {
-        window.localStorage.setItem(COMMANDS_KEY, JSON.stringify(next));
-      } catch {
+        setCommands(saveCommands(next));
+        setError("");
+        return true;
+      } catch (err) {
+        setError(errorState(err));
+        return false;
       }
     };
     const add = (event) => {
       event.preventDefault();
       const n = name.trim(), c = command.trim();
-      if (!n || !c) return;
-      persist([...commands, { name: n, command: c }]);
-      setName("");
-      setCommand("");
+      if (!n || !c || commands.length >= 50) return;
+      if (persist([...commands, { name: n, command: c }])) {
+        setName("");
+        setCommand("");
+      }
     };
     const run = async (cmd, chosen) => {
       if (runLock.current || (chosen ? !chosen.length || typeof onRunAll !== "function" : !sessionId)) return;
@@ -10506,13 +10754,13 @@
       setResult(null);
       try {
         if (chosen) {
-          const out = await onRunAll(cmd.command, chosen);
+          const out = await onRunAll(cmd.command, chosen, { appendReturn });
           if (!out?.results?.length) throw new Error(t("\u6CA1\u6709\u53EF\u7528\u7684\u76EE\u6807\u4F1A\u8BDD\uFF0C\u672A\u6267\u884C\u547D\u4EE4\u3002"));
           setResult({ cmd, sessions: out.results });
         } else {
-          const body = { sessionId, command: cmd.command };
-          if (!splitReady) throw new Error(t("\u5206\u5C4F\u5C1A\u672A\u5C31\u7EEA\uFF0C\u8BF7\u7A0D\u540E\u91CD\u65B0\u9884\u89C8"));
-          if (paneCount > 1) body.terminalId = terminalId;
+          const body = { sessionId, command: cmd.command, appendReturn };
+          if (!splitReady || !appendReturn && !terminalId) throw new Error(t("\u5206\u5C4F\u5C1A\u672A\u5C31\u7EEA\uFF0C\u8BF7\u7A0D\u540E\u91CD\u65B0\u9884\u89C8"));
+          if (paneCount > 1 || !appendReturn) body.terminalId = terminalId;
           const response = await api("/commands/run", { method: "POST", body });
           setResult({ cmd, response });
         }
@@ -10527,16 +10775,25 @@
     return h(
       "div",
       { className: "xd-tool xd-commands" },
+      h("label", { className: "xd-hint" }, h("input", { type: "checkbox", "data-command-return": true, checked: appendReturn, onChange: (event) => {
+        try {
+          saveAppendReturn(event.target.checked);
+          setAppendReturn(event.target.checked);
+          setError("");
+        } catch (err) {
+          setError(errorState(err));
+        }
+      } }), t("\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF08\u5173\u95ED\u65F6\u672B\u884C\u4E0D\u6267\u884C\uFF09")),
       h("div", { className: "xd-quicklist", role: "list", "aria-label": t("\u5FEB\u6377\u547D\u4EE4") }, commands.map((cmd, index) => h(
         "div",
-        { key: index, className: "xd-quickrow", role: "listitem" },
+        { key: cmd.id, className: "xd-quickrow", role: "listitem" },
         h("strong", null, commandName(cmd)),
         h("code", { className: "xd-quickcmd" }, cmd.command),
         h(
           "div",
           { className: "xd-quick-actions" },
           h("button", { type: "button", className: "sd-btn ghost xd-command-insert", "data-command-insert": cmd.name, disabled: typeof onInsert !== "function", title: t("\u653E\u5165\u547D\u4EE4\u8F93\u5165\u6846\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u53D1\u9001"), onClick: () => onInsert?.(cmd.command) }, t("\u4EC5\u586B\u5165")),
-          h("button", { type: "button", className: "sd-btn xd-command-run", disabled: !splitReady || !sessionId || Boolean(busy), onClick: () => run(cmd), title: cmd.command, "aria-label": t("\u8FD0\u884C {0}", commandName(cmd)) }, busy === cmd.command ? t("\u6267\u884C\u4E2D\u2026") : t("\u8FD0\u884C")),
+          h("button", { type: "button", className: "sd-btn xd-command-run", disabled: !splitReady || !sessionId || Boolean(busy) || !appendReturn && !terminalId, onClick: () => run(cmd), title: cmd.command, "aria-label": t("\u8FD0\u884C {0}", commandName(cmd)) }, busy === cmd.command ? t("\u6267\u884C\u4E2D\u2026") : t("\u8FD0\u884C")),
           h("button", {
             type: "button",
             className: "sd-btn ghost xd-command-all",
@@ -10548,7 +10805,7 @@
           h("button", { type: "button", className: "sd-iconbtn", "aria-label": t("\u5220\u9664\u5FEB\u6377\u547D\u4EE4 {0}", commandName(cmd)), onClick: () => persist(commands.filter((_, i) => i !== index)) }, "\xD7")
         )
       ))),
-      h("form", { className: "xd-quickadd", onSubmit: add }, h("input", { className: "sd-input", "aria-label": t("\u5FEB\u6377\u547D\u4EE4\u540D\u79F0"), placeholder: t("\u540D\u79F0"), value: name, onChange: (event) => setName(event.target.value), maxLength: 40 }), h("input", { className: "sd-input xd-quickadd-cmd", "aria-label": t("\u5FEB\u6377\u547D\u4EE4\u5185\u5BB9"), placeholder: t("\u8981\u6267\u884C\u7684\u547D\u4EE4\uFF0C\u4F8B\u5982 uptime"), value: command, onChange: (event) => setCommand(event.target.value), maxLength: 2e3, spellCheck: false }), h("button", { type: "submit", className: "sd-btn ghost", disabled: !name.trim() || !command.trim() }, t("\u6DFB\u52A0\u5FEB\u6377\u547D\u4EE4"))),
+      h("form", { className: "xd-quickadd", onSubmit: add }, h("input", { className: "sd-input", "aria-label": t("\u5FEB\u6377\u547D\u4EE4\u540D\u79F0"), placeholder: t("\u540D\u79F0"), value: name, onChange: (event) => setName(event.target.value), maxLength: 40 }), h("textarea", { rows: 2, style: { minHeight: "54px" }, className: "sd-input xd-quickadd-cmd", "aria-label": t("\u5FEB\u6377\u547D\u4EE4\u5185\u5BB9"), placeholder: t("\u8981\u6267\u884C\u7684\u547D\u4EE4\uFF0C\u4F8B\u5982 uptime"), value: command, onChange: (event) => setCommand(event.target.value), maxLength: 2e3, spellCheck: false }), h("button", { type: "submit", className: "sd-btn ghost", disabled: !name.trim() || !command.trim() || commands.length >= 50 }, t("\u6DFB\u52A0\u5FEB\u6377\u547D\u4EE4"))),
       h("div", { className: "xd-hint" }, paneCount > 1 ? t("\u4EC5\u586B\u5165\u4E0D\u4F1A\u53D1\u9001\u3002\u8FD0\u884C\u53EA\u4F5C\u7528\u4E8E\u7126\u70B9\u5206\u5C4F\u3002\u6279\u91CF\u6267\u884C\u524D\u9700\u786E\u8BA4\u76EE\u6807\u4F1A\u8BDD\u3002") : t("\u4EC5\u586B\u5165\u4E0D\u4F1A\u53D1\u9001\u3002\u8FD0\u884C\u53EA\u4F5C\u7528\u4E8E\u5F53\u524D\u4F1A\u8BDD\u3002\u6279\u91CF\u6267\u884C\u524D\u9700\u786E\u8BA4\u76EE\u6807\u4F1A\u8BDD\u3002")),
       preview ? h(CommandPreview, { h, R, ...preview, commandTargets, onCancel: () => setPreview(null), onConfirm: run }) : null,
       error ? h("div", { className: "sd-banner error", role: "status" }, t("\u547D\u4EE4\u6267\u884C\u5931\u8D25\uFF1A{0}", errorText3(error))) : null,
@@ -12288,83 +12545,6 @@
     );
   }
 
-  // src/client/input-review.js
-  function sameInputTarget(a, b) {
-    return Boolean(a && b && a.writer && a.writer === b.writer && a.terminalId && a.terminalId === b.terminalId && a.sessionId === b.sessionId && a.hostId === b.hostId && a.paneId === b.paneId && a.destination === b.destination && a.role === b.role);
-  }
-  function inspectInput(value) {
-    if (typeof value !== "string" || !value) return null;
-    const text = value.replace(/\r\n?|[\u2028\u2029]/g, "\n");
-    if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(text)) return null;
-    return { text, multiline: text.includes("\n"), lines: text.split("\n").length };
-  }
-  function InputPreview({ h, R, request, close, stale }) {
-    const ref3 = R.useRef(null);
-    R.useLayoutEffect(() => {
-      const dialog = ref3.current;
-      dialog.showModal();
-      dialog.querySelector("button").focus();
-      return () => dialog.close();
-    }, []);
-    const { kind, target, input } = request;
-    const title = kind === "draft" ? t("\u9884\u89C8\u591A\u884C\u8349\u7A3F") : kind === "shell" ? t("\u9884\u89C8\u7EC8\u7AEF\u7C98\u8D34") : t("\u786E\u8BA4\u53D1\u9001\u591A\u884C\u547D\u4EE4");
-    return h(
-      "dialog",
-      {
-        ref: ref3,
-        className: "xd-input-preview",
-        "aria-label": title,
-        onCancel: (e) => {
-          e.preventDefault();
-          close(false);
-        }
-      },
-      h("h3", null, title),
-      h("p", null, target.destination),
-      h("pre", { tabIndex: 0, dir: "ltr" }, input.text),
-      h("p", { role: "status" }, stale ? t("\u76EE\u6807\u5DF2\u53D8\u5316\uFF0C\u5DF2\u505C\u6B62\u53D1\u9001\u3002") : t("{0} \u884C", input.lines) + " \xB7 " + (kind === "draft" ? t("\u53EA\u653E\u5165\u8349\u7A3F\uFF0C\u4E0D\u6267\u884C\u3002") : kind === "shell" && input.text.endsWith("\n") ? t("\u672B\u5C3E\u5305\u542B\u6362\u884C\uFF0C\u7C98\u8D34\u540E\u53EF\u80FD\u7ACB\u5373\u6267\u884C\u3002") : t("\u786E\u8BA4\u540E\u5185\u5BB9\u4F1A\u53D1\u5F80\u4E0A\u65B9 Shell\uFF0C\u53EF\u80FD\u7ACB\u5373\u6267\u884C\u3002"))),
-      h(
-        "footer",
-        null,
-        h("button", { type: "button", className: "sd-btn ghost", onClick: () => close(false) }, t("\u53D6\u6D88")),
-        h(
-          "button",
-          { type: "button", className: "sd-btn", disabled: stale, onClick: () => close(true) },
-          kind === "draft" ? t("\u653E\u5165\u8349\u7A3F") : kind === "shell" ? t("\u786E\u8BA4\u7C98\u8D34") : t("\u786E\u8BA4\u53D1\u9001")
-        )
-      )
-    );
-  }
-  function useInputReview({ h, R, target, writer, notify }) {
-    const current = R.useRef(null);
-    const [request, setRequest] = R.useState(null);
-    R.useLayoutEffect(() => {
-      current.current = target;
-      return () => {
-        current.current = null;
-      };
-    });
-    const valid = (snapshot) => Boolean(snapshot && snapshot.writer === writer.current && sameInputTarget(snapshot, current.current));
-    const review = (value, kind, accept, restore) => {
-      if (!value || !valid(target)) return;
-      const input = inspectInput(value);
-      if (!input) {
-        notify?.(t("\u8F93\u5165\u542B\u6709\u4E0D\u5B89\u5168\u7684\u63A7\u5236\u5B57\u7B26\uFF0C\u5DF2\u963B\u6B62\u3002"), "error");
-        return;
-      }
-      const guard = () => valid(target);
-      if (!input.multiline && !(kind === "shell" && input.text.includes("	"))) return accept(input.text, guard);
-      setRequest({ target, input, kind, accept, restore, guard });
-    };
-    const close = (confirm) => {
-      setRequest(null);
-      if (!request.guard()) return;
-      if (confirm) request.accept(request.input.text, request.guard);
-      else request.restore?.();
-    };
-    return { review, preview: request && h(InputPreview, { h, R, request, close, stale: !valid(request.target) }) };
-  }
-
   // src/client/terminal-view.js
   var ANSI_COLORS = {
     black: "#1b222a",
@@ -12693,6 +12873,41 @@
             resizeObserver.observe(probeRef.current);
           }
           let exited = false;
+          const activateWriter = () => {
+            if (exited || writer.current || source.readyState !== EventSource.OPEN) return;
+            const send = terminalWriter(api, id, () => current() && writer.current === send && source.readyState === EventSource.OPEN, requestFailed);
+            writer.current = send;
+            setStatus("open");
+            setError("");
+            scheduleFit();
+          };
+          const startLogin = () => {
+            if (!channel.shellReady || !writer.current || exited || !current()) return;
+            const send = writer.current;
+            void runLoginOnce({
+              state: activeSession.loginState || (channel.loginState || (channel.loginState = {})),
+              sessionId,
+              paneId,
+              loginPaneId: activeSession.loginPaneId || "primary",
+              commandId: activeSession.loginCommandId,
+              write: send,
+              isCurrent: () => current() && writer.current === send && source.readyState === EventSource.OPEN,
+              notify
+            });
+          };
+          source.addEventListener("ready", (event) => {
+            if (!current()) return;
+            let detail;
+            try {
+              detail = JSON.parse(event.data);
+            } catch {
+              return;
+            }
+            if (detail.terminalId !== id) return;
+            channel.shellReady = true;
+            activateWriter();
+            startLogin();
+          });
           source.addEventListener("output", (event) => {
             if (!current()) return;
             try {
@@ -12700,14 +12915,9 @@
               if (output.terminalId !== id) return;
               const response = applyTerminalOutput(cache2, channel, output);
               paint();
-              if (!exited && !writer.current && source.readyState === EventSource.OPEN) {
-                const send = terminalWriter(api, id, () => current() && writer.current === send && source.readyState === EventSource.OPEN, requestFailed);
-                writer.current = send;
-                setStatus("open");
-                setError("");
-                scheduleFit();
-              }
+              activateWriter();
               if (response) writer.current?.(response);
+              startLogin();
             } catch (err) {
               finish({ kind: "render-failed", detail: err?.message || String(err) });
             }
@@ -15391,7 +15601,7 @@
       )
     );
   }
-  function changed(plan, index, visible) {
+  function changed2(plan, index, visible) {
     if (plan.selected.some((row) => !visible.has(key(row)) !== plan.hidden.has(row))) return true;
     if (plan.index === index) return false;
     if (plan.index.size !== index.size) return true;
@@ -15534,7 +15744,7 @@
     }
     const connectSelected = () => start("connect");
     async function submit(edit) {
-      if (pending.current || busy || changed(draft.plan, index, visible)) return;
+      if (pending.current || busy || changed2(draft.plan, index, visible)) return;
       const { plan, target, position } = draft;
       const { items, action } = plan;
       if (action === "connect") {
@@ -15605,7 +15815,7 @@
           e.preventDefault();
           const position = landing(e);
           finishDrag();
-          if (position !== "invalid" && !changed(plan, index, visible)) open(plan, plan.index.get(id), position, true);
+          if (position !== "invalid" && !changed2(plan, index, visible)) open(plan, plan.index.get(id), position, true);
         },
         onDragEnd: finishDrag
       };
@@ -15647,7 +15857,7 @@
       button(t("\u79FB\u52A8\u5230\u2026"), () => start("move"), !count || stale),
       button(t("\u6279\u91CF\u6807\u8BB0"), () => start("mark"), !hostCount || stale, t("\u53EA\u4FEE\u6539\u660E\u786E\u9009\u4E2D\u7684\u4E3B\u673A\u6807\u8BB0\u3002"))
     );
-    const dialog = draft && previewDialog(h, dialogRef, draft, changed(draft.plan, index, visible), busy, setDraft, submit);
+    const dialog = draft && previewDialog(h, dialogRef, draft, changed2(draft.plan, index, visible), busy, setDraft, submit);
     return { toolbar, dialog, rowProps, checkbox, selected, onKey, clear, connectSelected, count, hostCount };
   }
 
@@ -15789,6 +15999,83 @@
         null,
         h("button", { className: "sd-btn ghost", disabled: working, onClick: cancel }, t("\u53D6\u6D88")),
         h("button", { className: "sd-btn " + (destructive ? "danger" : "primary"), disabled: !!blocked, onClick: submit }, working ? t("\u5904\u7406\u4E2D\u2026") : label4)
+      )
+    );
+  }
+
+  // src/client/host-access.js
+  function AgentOptions({ R, api, errorText: errorText5, field, configured, busy, address }) {
+    const h = R.createElement;
+    const [probe, setProbe] = R.useState(null);
+    const pending = R.useRef(null);
+    R.useEffect(() => {
+      setProbe(null);
+      return () => pending.current?.abort();
+    }, [address]);
+    async function detect() {
+      const controller = new AbortController();
+      pending.current?.abort();
+      pending.current = controller;
+      setProbe({ loading: true });
+      try {
+        const { keys } = await api("/hosts/agent-keys", { method: "POST", body: { address }, signal: controller.signal });
+        if (!controller.signal.aborted) setProbe({ keys });
+      } catch (error) {
+        if (!controller.signal.aborted) setProbe({ error });
+      }
+    }
+    return h(
+      R.Fragment,
+      null,
+      field("agentAddress", t("SSH Agent \u5730\u5740\uFF08\u53EF\u9009\uFF09"), {
+        wide: true,
+        maxLength: 2048,
+        placeholder: t("\u7559\u7A7A\u4F7F\u7528\u672C\u673A\u9ED8\u8BA4 Agent"),
+        hint: t("\u4F7F\u7528\u8FD0\u884C DSH \u7684\u7535\u8111\u4E0A\u7684 SSH_AUTH_SOCK \u6216 Windows OpenSSH \u7BA1\u9053\u3002\u4E5F\u53EF\u586B\u5199\u672C\u673A socket \u7EDD\u5BF9\u8DEF\u5F84\u6216\u547D\u540D\u7BA1\u9053\u3002")
+      }),
+      h(
+        "div",
+        { className: "sd-field wide" },
+        h("button", { type: "button", className: "sd-btn ghost", disabled: busy || probe?.loading, onClick: detect }, probe?.loading ? t("\u6B63\u5728\u68C0\u6D4B\u2026") : t("\u68C0\u6D4B\u5E76\u5217\u51FA\u516C\u94A5")),
+        h("small", null, t("\u6309 Agent \u987A\u5E8F\u5C1D\u8BD5\u5BC6\u94A5\uFF0C\u4E0D\u8BFB\u53D6\u79C1\u94A5\u6587\u4EF6\uFF0C\u4E0D\u8F6C\u53D1 Agent\u3002\u68C0\u6D4B\u7ED3\u679C\u4E0D\u4FDD\u5B58\u3002")),
+        configured && h("small", { className: "sd-error-text" }, t("\u4FDD\u5B58\u4E3A Agent \u8BA4\u8BC1\u5C06\u6E05\u9664\u539F\u5148\u4FDD\u5B58\u7684\u5BC6\u7801\u6216\u79C1\u94A5\u53E3\u4EE4\u3002")),
+        probe?.error && h("span", { role: "alert", className: "sd-error-text" }, errorText5(probe.error)),
+        probe?.keys && h(
+          "ol",
+          { "aria-label": t("Agent \u516C\u94A5"), style: { maxHeight: "170px", overflow: "auto", overflowWrap: "anywhere", margin: 0 } },
+          probe.keys.map(({ type, fingerprint, comment }, index) => h("li", { key: index }, h("code", null, type + " \xB7 " + fingerprint), comment && h("bdi", null, " \xB7 " + comment)))
+        )
+      )
+    );
+  }
+  function LoginOptions({ R, value, update }) {
+    const h = R.createElement;
+    const [, refresh] = R.useReducer((n) => n + 1, 0);
+    R.useEffect(() => watchCommands(refresh), []);
+    const choices = loginChoices();
+    const missing = value && !choices.some((item) => item.id === value);
+    return h(
+      "div",
+      { className: "sd-form-grid" },
+      h(
+        "label",
+        { className: "sd-field wide" },
+        t("\u767B\u5F55\u547D\u4EE4"),
+        h(
+          "select",
+          { className: "sd-select", id: "sd-host-loginCommandId", value, onChange: (event) => update("loginCommandId", event.target.value) },
+          h("option", { value: "" }, t("\u4E0D\u81EA\u52A8\u53D1\u9001\uFF08\u9ED8\u8BA4\uFF09")),
+          missing && h("option", { value, disabled: true }, t("\u539F\u5FEB\u6377\u547D\u4EE4\u4E0D\u53EF\u7528")),
+          choices.map((item) => h("option", { key: item.id, value: item.id }, item.name))
+        ),
+        missing && h("small", { className: "sd-error-text" }, t("\u5F15\u7528\u5DF2\u5931\u6548\uFF0C\u8FDE\u63A5\u65F6\u4F1A\u8DF3\u8FC7\u3002\u8BF7\u91CD\u65B0\u9009\u62E9\u6216\u5173\u95ED\u767B\u5F55\u547D\u4EE4\u3002"))
+      ),
+      h(
+        "div",
+        { className: "sd-warn wide", role: "note" },
+        h("strong", null, readAppendReturn() ? t("\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF1A\u5F00") : t("\u6BCF\u884C\u53D1\u9001\u540E\u6309\u56DE\u8F66\uFF1A\u5173\uFF0C\u672B\u884C\u505C\u7559\u5728\u7EC8\u7AEF")),
+        h("p", null, t("\u5728\u300C\u547D\u4EE4\u300D\u5DE5\u5177\u91CC\u7BA1\u7406\u672C\u673A\u5FEB\u6377\u547D\u4EE4\u548C\u56DE\u8F66\u9009\u9879\u3002\u65B0\u8FDE\u63A5\u548C\u91CD\u8FDE\u4EC5\u5728\u9996\u4E2A Shell \u5C31\u7EEA\u540E\u53D1\u9001\u4E00\u6B21\uFF0C\u65B0\u589E\u5206\u5C4F\u4E0D\u91CD\u590D\u53D1\u9001\u3002")),
+        h("p", null, t("\u547D\u4EE4\u7531\u8FDC\u7AEF Shell \u6267\u884C\uFF0C\u4E0D\u9700\u8981\u989D\u5916\u7684 exec \u901A\u9053\u3002\u5FEB\u6377\u547D\u4EE4\u4EE5\u660E\u6587\u4FDD\u5B58\uFF0C\u8BF7\u52FF\u5199\u5165\u5BC6\u7801\u6216\u4EE4\u724C\u3002"))
       )
     );
   }
@@ -16304,6 +16591,8 @@
     useConnectionBatch,
     useCatalogBatch,
     HostActionDialog,
+    AgentOptions,
+    LoginOptions,
     MonitorPanel,
     TerminalPanel,
     ToolsPane: ToolsPane2,
@@ -16828,12 +17117,12 @@
       function hostMatches(host, query) { const tokens = searchTokens(query); if (!tokens.length) return true; const hay = normalizeSearchText([host.name, host.address, String(host.port), host.username, host.note].join(' ')); return tokens.every(token => hay.includes(token)); }
       function sessionSearchMatches(tabs, query) { const tokens = searchTokens(query); if (!tokens.length) return []; return (tabs || []).filter(tab => tab && tab.status !== 'empty' && tokens.every(token => normalizeSearchText(tabLabel(tab) + ' ' + String(tab.title || '')).includes(token))); }
       function quickEntries(hosts, query = '') { const active = hosts.filter(h => !h.deletedAt); const tokens = searchTokens(query); if (tokens.length) return { search: true, matches: active.filter(h => hostMatches(h, query)) }; const recent = active.filter(h => typeof h.lastConnectAt === 'string' && h.lastConnectAt).sort((a, b) => (b.lastConnectAt || '').localeCompare(a.lastConnectAt || '') || (a.sortOrder - b.sortOrder) || String(a.id).localeCompare(String(b.id))).slice(0, 30); const seen = new Set(recent.map(h => h.id)); const others = active.filter(h => !seen.has(h.id)).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || (a.sortOrder - b.sortOrder) || String(a.id).localeCompare(String(b.id))); return { search: false, recent, others }; }
-      function validateHostDraft(draft) { const errors = {}; if (!String(draft.name || '').trim()) errors.name = '请填写连接名称'; if (!String(draft.address || '').trim()) errors.address = '请填写主机地址'; else if (/[\s/\\]/.test(draft.address.trim())) errors.address = '地址只填主机名或 IP，不含空白和斜线'; if (!String(draft.username || '').trim()) errors.username = '请填写用户名'; else if (/\s/.test(draft.username.trim())) errors.username = '用户名不能包含空白'; const rawPort = String(draft.port ?? '').trim(); const port = rawPort === '' ? 22 : (/^[0-9]+$/.test(rawPort) ? Number(rawPort) : NaN); if (!Number.isInteger(port) || port < 1 || port > 65535) errors.port = '端口必须是 1–65535 的整数（可留空使用 22）'; if (!['password', 'privateKey'].includes(draft.authType)) errors.authType = '请选择认证方式'; if (draft.authType === 'privateKey' && !String(draft.privateKeyPath || '').trim()) errors.privateKeyPath = '请填写本机私钥文件路径'; if (!['direct','socks5','http'].includes(draft.proxyMode)) errors.proxyMode = '请选择直连、SOCKS5 或 HTTP 代理'; else if (draft.proxyMode !== 'direct') { const ph = String(draft.proxyHost || '').trim(); if (!ph) errors.proxyHost = '请填写代理主机'; else if (ph.length > 255 || /[\s/\\@]/.test(ph)) errors.proxyHost = '代理主机不含空白、斜线或 @，最多 255 字符'; const pp = String(draft.proxyPort ?? '').trim(); if (!/^[0-9]+$/.test(pp) || Number(pp) < 1 || Number(pp) > 65535) errors.proxyPort = '代理端口必须是 1–65535 的整数'; } const ka = String(draft.terminalKeepalive ?? '').trim(); if (ka !== 'inherit' && (!/^[0-9]+$/.test(ka) || Number(ka) < 0 || Number(ka) > 3600)) errors.terminalKeepalive = '保活间隔必须是继承、关闭（0）或 0–3600 之间的整数秒'; return { errors, port }; }
+      function validateHostDraft(draft) { const errors = {}; if (!String(draft.name || '').trim()) errors.name = '请填写连接名称'; if (!String(draft.address || '').trim()) errors.address = '请填写主机地址'; else if (/[\s/\\]/.test(draft.address.trim())) errors.address = '地址只填主机名或 IP，不含空白和斜线'; if (!String(draft.username || '').trim()) errors.username = '请填写用户名'; else if (/\s/.test(draft.username.trim())) errors.username = '用户名不能包含空白'; const rawPort = String(draft.port ?? '').trim(); const port = rawPort === '' ? 22 : (/^[0-9]+$/.test(rawPort) ? Number(rawPort) : NaN); if (!Number.isInteger(port) || port < 1 || port > 65535) errors.port = '端口必须是 1–65535 的整数（可留空使用 22）'; if (!['password', 'privateKey', 'agent'].includes(draft.authType)) errors.authType = '请选择认证方式'; if (draft.authType === 'privateKey' && !String(draft.privateKeyPath || '').trim()) errors.privateKeyPath = '请填写本机私钥文件路径'; if (!['direct','socks5','http'].includes(draft.proxyMode)) errors.proxyMode = '请选择直连、SOCKS5 或 HTTP 代理'; else if (draft.proxyMode !== 'direct') { const ph = String(draft.proxyHost || '').trim(); if (!ph) errors.proxyHost = '请填写代理主机'; else if (ph.length > 255 || /[\s/\\@]/.test(ph)) errors.proxyHost = '代理主机不含空白、斜线或 @，最多 255 字符'; const pp = String(draft.proxyPort ?? '').trim(); if (!/^[0-9]+$/.test(pp) || Number(pp) < 1 || Number(pp) > 65535) errors.proxyPort = '代理端口必须是 1–65535 的整数'; } const ka = String(draft.terminalKeepalive ?? '').trim(); if (ka !== 'inherit' && (!/^[0-9]+$/.test(ka) || Number(ka) < 0 || Number(ka) > 3600)) errors.terminalKeepalive = '保活间隔必须是继承、关闭（0）或 0–3600 之间的整数秒'; return { errors, port }; }
       function sortManagerHosts(hosts, sort) { if (!sort || !sort.key) return hosts; const dir = sort.dir === 'desc' ? -1 : 1; return [...hosts].sort((a, b) => { const av = a[sort.key], bv = b[sort.key]; const cmp = sort.key === 'port' ? Number(av) - Number(bv) : String(av == null ? '' : av).localeCompare(String(bv == null ? '' : bv), 'zh-CN', { numeric: true, sensitivity: 'base' }); return cmp * dir || (a.sortOrder - b.sortOrder) || String(a.id).localeCompare(String(b.id)); }); }
       function folderPathNames(folders, parentId) { const names = []; const byId = new Map(folders.map(f => [f.id, f])); const seen = new Set(); let cur = parentId; while (cur && byId.has(cur) && !seen.has(cur)) { seen.add(cur); const f = byId.get(cur); names.unshift(f.name); cur = f.parentId; } return names; }
       function MoveDialog({ request, folders, onCancel, onConfirm }) { const [target, setTarget] = useState(''); const [busy, setBusy] = useState(false); const ref = useRef(null); useEffect(() => { if (request) { setTarget(''); setBusy(false); setTimeout(() => ref.current?.querySelector('select')?.focus?.(), 0); } }, [request]); if (!request) return null; const blocked = new Set(); if (request.kind === 'folder') { let changed = true; blocked.add(request.node.id); while (changed) { changed = false; for (const f of folders) if (f.parentId && blocked.has(f.parentId) && !blocked.has(f.id)) { blocked.add(f.id); changed = true; } } } const options = folders.filter(f => !f.deletedAt && !blocked.has(f.id)); return h('div', { className:'sd-overlay2', onMouseDown: e => { if (e.target === e.currentTarget && !busy) onCancel(); } }, h('div', { className:'sd-dialog small', role:'dialog', 'aria-modal':true, 'aria-label':t('移动到文件夹'), ref, onKeyDown: e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, t('移动「') + request.node.name + t('」'), h('button', { className:'sd-iconbtn', onClick:onCancel, disabled:busy, 'aria-label':t('关闭移动对话框') }, actionIcon('close'))), h('div', { className:'sd-dialog-body' }, h('label', { className:'sd-field' }, t('目标文件夹'), h('select', { className:'sd-select', value:target, onChange:e => setTarget(e.target.value) }, h('option', { value:'' }, t('根目录（不放入文件夹）')), options.map(f => h('option', { key:f.id, value:f.id }, folderPathNames(folders, f.id).join(' / '))))), h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, t('移动只改变位置，不改名称、地址、凭据或其它文件夹的内容。'))), h('footer', { className:'sd-dialog-foot' }, h('button', { className:'sd-btn ghost', onClick:onCancel, disabled:busy }, t('取消')), h('button', { className:'sd-btn primary', disabled:busy, onClick:async () => { setBusy(true); try { await onConfirm(target || null); } finally { setBusy(false); } } }, busy ? t('移动中…') : t('移动到此处'))))); }
       function NameDialog({ request, onCancel, onConfirm }) { const [name, setName] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const ref = useRef(null); useEffect(() => { if (request) { setName(request.node?.name || ''); setError(''); setBusy(false); setTimeout(() => { const input = ref.current?.querySelector('input'); input?.focus?.(); input?.select?.(); }, 0); } }, [request]); if (!request) return null; const isTab = request.mode === 'session'; const title = isTab ? t('重命名会话') : request.mode === 'rename' ? t('重命名文件夹') : t('新建文件夹'); const submit = async () => { if (busy) return; if (!name.trim()) { setError(isTab ? '会话名称不能为空' : '文件夹名称不能为空'); return; } setBusy(true); setError(''); try { await onConfirm(name); } catch (err) { setError(err); } finally { setBusy(false); } }; return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget && !busy) onCancel(); } }, h('div', { className:'sd-dialog small', role:'dialog', 'aria-modal':true, 'aria-label':title, ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, title, h('button', { className:'sd-iconbtn', onClick:onCancel, disabled:busy, 'aria-label':isTab ? t('关闭会话重命名对话框') : t('关闭文件夹对话框') }, actionIcon('close'))), h('form', { className:'sd-dialog-body', onSubmit:e => { e.preventDefault(); submit(); } }, h('label', { className:'sd-field' }, isTab ? t('会话名称') : t('文件夹名称'), h('input', { className:'sd-input', value:name, autoComplete:'off', 'aria-invalid':Boolean(error), onChange:e => { setName(e.target.value); setError(''); } })), h('small', { style:{display:'block',marginTop:'6px',color:'var(--sd-muted)'} }, isTab ? t('仅修改当前标签，重新连接后仍保留。') : t('新文件夹的父级：') + (request.parentName || t('根目录')) + t('。同级名称不能重复（不区分大小写）。')), error ? h('div', { className:'sd-error-text', role:'alert', style:{marginTop:'8px'} }, errorText(error)) : null, h('footer', { className:'sd-dialog-foot', style:{padding:'12px 0 0',marginTop:'10px'} }, h('button', { type:'button', className:'sd-btn ghost', onClick:onCancel, disabled:busy }, t('取消')), h('button', { type:'submit', className:'sd-btn primary', disabled:busy }, busy ? t('保存中…') : request.mode !== 'create' ? t('保存名称') : t('创建文件夹')))))); }
-      const EDITOR_TABS = [['basic','基础信息'],['auth','SSH 认证'],['terminal','终端覆盖'],['jump','代理与跳板'],['tunnel','隧道'],['exec','exec 通道']];
+      const EDITOR_TABS = [['basic','基础信息'],['auth','SSH 认证'],['terminal','终端覆盖'],['login','登录命令'],['jump','代理与跳板'],['tunnel','隧道'],['exec','exec 通道']];
       function LocalFilePicker({ open, initialPath, onCancel, onSelect }) {
         const [directory, setDirectory] = useState(''); const [parent, setParent] = useState(null); const [entries, setEntries] = useState([]); const [selected, setSelected] = useState(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(false); const [go, setGo] = useState(''); const generation = useRef(0); const ref = useRef(null); const goDirty = useRef(false);
         const join = name => { const separator = directory.includes('\\') ? '\\' : '/'; return directory.replace(/[\\/]+$/, '') + separator + name };
@@ -16846,8 +17135,8 @@
       }
       function HostEditor({ editor, folders, hosts = [], credentialsAvailable, terminalSettings = {}, onClose, onSaved, notify, dialogRef }) {
         const initial = editor.initial || {};
-        const [tab, setTab] = useState('basic');
-        const [draft, setDraft] = useState({ name: initial.name || '', address: initial.address || '', port: initial.port == null ? '22' : String(initial.port), username: initial.username || '', note: initial.note || '', folderId: initial.folderId || '', authType: initial.authType || 'password', privateKeyPath: initial.privateKeyPath || '', password: '', passphrase: '', remember: true, clearCredential: false, terminalEncoding: initial.options?.terminal?.encoding || 'inherit', terminalTerm: initial.options?.terminal?.term || 'inherit', terminalBackspace: initial.options?.terminal?.backspace || 'inherit', terminalDelete: initial.options?.terminal?.deleteSend || 'inherit', terminalKeepalive: String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit'), terminalKeepaliveCustom: !['inherit','0','30','60'].includes(String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit')), jumpHostId: initial.options?.jump?.hostId || '', proxyMode: initial.options?.proxy?.mode || 'direct', proxyHost: initial.options?.proxy?.host || '', proxyPort: initial.options?.proxy?.port == null ? '1080' : String(initial.options.proxy.port), execEnabled: initial.options?.exec?.enabled ?? true });
+        const [tab, setTab] = useState(editor.tab || 'basic');
+        const [draft, setDraft] = useState({ name: initial.name || '', address: initial.address || '', port: initial.port == null ? '22' : String(initial.port), username: initial.username || '', note: initial.note || '', folderId: initial.folderId || '', authType: initial.authType || 'password', agentAddress:initial.options?.agent?.address || '', loginCommandId:initial.options?.loginCommandId || '', privateKeyPath: initial.privateKeyPath || '', password: '', passphrase: '', remember: true, clearCredential: false, terminalEncoding: initial.options?.terminal?.encoding || 'inherit', terminalTerm: initial.options?.terminal?.term || 'inherit', terminalBackspace: initial.options?.terminal?.backspace || 'inherit', terminalDelete: initial.options?.terminal?.deleteSend || 'inherit', terminalKeepalive: String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit'), terminalKeepaliveCustom: !['inherit','0','30','60'].includes(String(initial.options?.terminal?.keepaliveSeconds ?? 'inherit')), jumpHostId: initial.options?.jump?.hostId || '', proxyMode: initial.options?.proxy?.mode || 'direct', proxyHost: initial.options?.proxy?.host || '', proxyPort: initial.options?.proxy?.port == null ? '1080' : String(initial.options.proxy.port), execEnabled: initial.options?.exec?.enabled ?? true });
         const [errors, setErrors] = useState({}); const [message, setMessage] = useState({ kind:'', text:'' }); const [busy, setBusy] = useState(false); const [dirty, setDirty] = useState(false); const [deletedConflict, setDeletedConflict] = useState(false); const [revisionConflict, setRevisionConflict] = useState(false); const [pickerOpen, setPickerOpen] = useState(false);
         const editing = Boolean(editor.host); const original = editor.host || null; const source = original; const configured = Boolean(original?.credential?.configured); const sameAuth = !source || source.authType === draft.authType;
         useEffect(() => { dialogRef.current?.focus?.(); }, []);
@@ -16855,20 +17144,23 @@
         const focusField = (key, fallbackTab) => { if (fallbackTab) setTab(fallbackTab); setTimeout(() => { try { dialogRef.current?.querySelector('#sd-host-' + key)?.focus?.(); } catch {} }, 0); };
         const requestClose = () => { if (busy) return; if (dirty && !window.confirm(t('放弃尚未保存的连接草稿？'))) return; onClose(); };
         const save = async (saveAsNew = false) => { if (busy) return; const check = validateHostDraft(draft); if (Object.keys(check.errors).length) { setErrors(check.errors); const first = Object.keys(check.errors)[0]; const which = ['name','address','port','username'].includes(first) ? 'basic' : first === 'terminalKeepalive' ? 'terminal' : ['proxyMode','proxyHost','proxyPort'].includes(first) ? 'jump' : 'auth'; setTab(which); setMessage({ kind:'error', get text() { return t('请修正标出的字段：') + t(check.errors[first]) + t('。已输入内容仍然保留。'); } }); focusField(first, which); return; }
-          const enteredSecret = draft.authType === 'password' ? draft.password : draft.passphrase;
+          const enteredSecret = draft.authType === 'password' ? draft.password : draft.authType === 'privateKey' ? draft.passphrase : '';
           let credential = { mode:saveAsNew ? 'none' : 'keep' };
           if (enteredSecret) credential = draft.remember && credentialsAvailable ? { mode:'set', value:enteredSecret } : { mode:'clear' };
           else if (draft.clearCredential || (credentialsAvailable && configured && sameAuth && !draft.remember)) credential = { mode:saveAsNew ? 'none' : 'clear' };
-          const payload = { id: source?.id || null, ...(saveAsNew ? { saveAsNew:true } : {}), ...(original && !saveAsNew ? { baseRevision: original.revision } : {}), name:draft.name, address:draft.address, port:check.port, username:draft.username, note:draft.note, folderId:draft.folderId || null, authType:draft.authType, privateKeyPath:draft.authType === 'privateKey' ? draft.privateKeyPath : null, credential, options:{ terminal:{ encoding:draft.terminalEncoding, term:draft.terminalTerm, backspace:draft.terminalBackspace, deleteSend:draft.terminalDelete, keepaliveSeconds:draft.terminalKeepalive === 'inherit' ? 'inherit' : Number(draft.terminalKeepalive) }, jump:{ hostId:draft.jumpHostId || null }, proxy:draft.proxyMode === 'direct' ? { mode:'direct' } : { mode:draft.proxyMode, host:String(draft.proxyHost || '').trim(), port:Number(draft.proxyPort) }, exec:{ enabled:Boolean(draft.execEnabled) } } };
+          const payload = { id: source?.id || null, ...(saveAsNew ? { saveAsNew:true } : {}), ...(original && !saveAsNew ? { baseRevision: original.revision } : {}), name:draft.name, address:draft.address, port:check.port, username:draft.username, note:draft.note, folderId:draft.folderId || null, authType:draft.authType, privateKeyPath:draft.authType === 'privateKey' ? draft.privateKeyPath : null, credential, options:{ ...(draft.authType === 'agent' ? { agent:{ address:draft.agentAddress } } : {}), loginCommandId:draft.loginCommandId || null, terminal:{ encoding:draft.terminalEncoding, term:draft.terminalTerm, backspace:draft.terminalBackspace, deleteSend:draft.terminalDelete, keepaliveSeconds:draft.terminalKeepalive === 'inherit' ? 'inherit' : Number(draft.terminalKeepalive) }, jump:{ hostId:draft.jumpHostId || null }, proxy:draft.proxyMode === 'direct' ? { mode:'direct' } : { mode:draft.proxyMode, host:String(draft.proxyHost || '').trim(), port:Number(draft.proxyPort) }, exec:{ enabled:Boolean(draft.execEnabled) } } };
           const oneTimeSecret = enteredSecret && !(draft.remember && credentialsAvailable) ? enteredSecret : null;
           setBusy(true); setMessage({ kind:'', get text() { return t('正在保存…'); } });
           try { const result = await api('/hosts/save', { method:'POST', body:payload }); setBusy(false); setDirty(false); onSaved(result.host, Boolean(saveAsNew), false, oneTimeSecret); }
-          catch (error) { setBusy(false); const code = error.code || ''; if (code === 'HOST_DELETED') { setDeletedConflict(true); setMessage({ kind:'error', get text() { return t('该主机已在另一入口被删除，旧 ID 不会写回。另存为新连接不会复制原凭据，也可放弃草稿。'); } }); return; } if (code === 'REVISION_CONFLICT') { setRevisionConflict(true); setMessage({ kind:'error', get text() { return t('主机已被另一入口更新；本次未覆盖新值。请放弃草稿并重新载入，或保留草稿核对后重试。'); } }); return; } const fieldMap = { INVALID_PORT:'port', INVALID_FOLDER:'folderId', NAME_CONFLICT:'name', FOLDER_NOT_FOUND:'folderId' }; let field = fieldMap[code]; if (code === 'INVALID_HOST') { if (/名称/.test(error.rawMessage || error.message)) field = 'name'; else if (/地址/.test(error.rawMessage || error.message)) field = 'address'; else if (/用户名/.test(error.rawMessage || error.message)) field = 'username'; else if (/备注/.test(error.rawMessage || error.message)) field = 'note'; } if (code === 'INVALID_AUTH_TYPE' || /私钥文件路径/.test(error.rawMessage || error.message)) field = code === 'INVALID_AUTH_TYPE' ? 'authType' : 'privateKeyPath'; if (code === 'INVALID_CREDENTIAL') field = 'password'; const optionField = error.details?.field === 'keepaliveSeconds' ? 'terminalKeepalive' : error.details?.field; if (code === 'JUMP_HOST_UNAVAILABLE' || code === 'JUMP_CYCLE' || optionField === 'jumpHostId') field = 'jumpHostId'; else if (code === 'INVALID_PROXY_CONFIG' || (typeof optionField === 'string' && optionField.startsWith('proxy'))) field = optionField || 'proxyMode'; else if (code === 'INVALID_EXEC_OPTIONS' || optionField === 'execEnabled') field = 'execEnabled'; else if (code === 'INVALID_TERMINAL_OVERRIDE' && typeof optionField === 'string') field = optionField; if (field) { setErrors({ [field]: error }); const fieldTab = ['privateKeyPath','authType','password'].includes(field) ? 'auth' : ['jumpHostId','proxyMode','proxyHost','proxyPort'].includes(field) ? 'jump' : field.startsWith('terminal') ? 'terminal' : field === 'execEnabled' ? 'exec' : field === 'port' ? 'basic' : field === 'folderId' || field === 'name' || field === 'address' || field === 'username' || field === 'note' ? 'basic' : tab; focusField(field, fieldTab); } setMessage({ kind:'error', get text() { return t('未保存：') + errorText(error) + t('。输入内容保留在草稿中。'); } }); }
+          catch (error) { setBusy(false); const code = error.code || ''; if (code === 'HOST_DELETED') { setDeletedConflict(true); setMessage({ kind:'error', get text() { return t('该主机已在另一入口被删除，旧 ID 不会写回。另存为新连接不会复制原凭据，也可放弃草稿。'); } }); return; } if (code === 'REVISION_CONFLICT') { setRevisionConflict(true); setMessage({ kind:'error', get text() { return t('主机已被另一入口更新；本次未覆盖新值。请放弃草稿并重新载入，或保留草稿核对后重试。'); } }); return; } const fieldMap = { AGENT_ADDRESS_INVALID:'agentAddress', INVALID_AGENT_OPTIONS:'agentAddress', INVALID_PORT:'port', INVALID_FOLDER:'folderId', NAME_CONFLICT:'name', FOLDER_NOT_FOUND:'folderId' }; let field = fieldMap[code]; if (code === 'INVALID_HOST') { if (/名称/.test(error.rawMessage || error.message)) field = 'name'; else if (/地址/.test(error.rawMessage || error.message)) field = 'address'; else if (/用户名/.test(error.rawMessage || error.message)) field = 'username'; else if (/备注/.test(error.rawMessage || error.message)) field = 'note'; } if (code === 'INVALID_AUTH_TYPE' || /私钥文件路径/.test(error.rawMessage || error.message)) field = code === 'INVALID_AUTH_TYPE' ? 'authType' : 'privateKeyPath'; if (code === 'INVALID_CREDENTIAL') field = 'password'; const optionField = error.details?.field === 'keepaliveSeconds' ? 'terminalKeepalive' : error.details?.field; if (code === 'JUMP_HOST_UNAVAILABLE' || code === 'JUMP_CYCLE' || optionField === 'jumpHostId') field = 'jumpHostId'; else if (code === 'INVALID_PROXY_CONFIG' || (typeof optionField === 'string' && optionField.startsWith('proxy'))) field = optionField || 'proxyMode'; else if (code === 'INVALID_EXEC_OPTIONS' || optionField === 'execEnabled') field = 'execEnabled'; else if (code === 'INVALID_TERMINAL_OVERRIDE' && typeof optionField === 'string') field = optionField; if (field) { setErrors({ [field]: error }); const fieldTab = ['privateKeyPath','authType','password','agentAddress'].includes(field) ? 'auth' : ['jumpHostId','proxyMode','proxyHost','proxyPort'].includes(field) ? 'jump' : field.startsWith('terminal') ? 'terminal' : field === 'execEnabled' ? 'exec' : field === 'port' ? 'basic' : field === 'folderId' || field === 'name' || field === 'address' || field === 'username' || field === 'note' ? 'basic' : tab; focusField(field, fieldTab); } setMessage({ kind:'error', get text() { return t('未保存：') + errorText(error) + t('。输入内容保留在草稿中。'); } }); }
         };
         const field = (key, label, extra = {}) => h('label', { className:'sd-field' + (extra.wide ? ' wide' : ''), key }, label, extra.multiline ? h('textarea', { id:'sd-host-' + key, className:'sd-textarea', value:draft[key], rows:4, maxLength:4000, 'aria-invalid':Boolean(errors[key]), onChange:e => update(key,e.target.value), placeholder:extra.placeholder || '' }) : extra.options ? h('select', { id:'sd-host-' + key, className:'sd-select', value:draft[key], 'aria-invalid':Boolean(errors[key]), onChange:e => update(key,e.target.value) }, extra.options) : h('input', { id:'sd-host-' + key, className:'sd-input', type:extra.type || 'text', value:draft[key], 'aria-invalid':Boolean(errors[key]), autoComplete:extra.autoComplete || 'off', spellCheck:false, placeholder:extra.placeholder || '', maxLength:extra.maxLength, onChange:e => update(key,e.target.value) }), errors[key] ? h('span', { className:'sd-error-text', id:'sd-err-' + key }, errorText(errors[key])) : extra.hint ? h('small', null, extra.hint) : null);
         let body;
         if (tab === 'basic') body = h('div', { className:'sd-form-grid' }, field('name',t('名称 *'),{ placeholder:t('例如：生产应用服务器') }), field('folderId',t('所在文件夹'),{ options:[h('option',{key:'root',value:''},t('根目录')), ...folders.filter(f => !f.deletedAt).map(f => h('option',{key:f.id,value:f.id},folderPathNames(folders,f.id).join(' / ')))] }), field('address',t('主机地址 *'),{ wide:true, placeholder:t('主机名或 IP（IPv4 / IPv6）') }), field('port',t('端口（留空默认 22）'),{ placeholder:'22' }), field('username',t('用户名 *'),{}), field('note',t('备注'),{ wide:true, multiline:true, placeholder:t('可选。支持多行；Enter 换行，Esc 不提交。') }));
-        else if (tab === 'auth') { const pwd = draft.authType === 'password'; body = h('div', { className:'sd-form-grid' }, field('authType',t('认证方式 *'),{ wide:true, options:[h('option',{key:'password',value:'password'},t('密码认证')), h('option',{key:'privateKey',value:'privateKey'},t('私钥文件'))] }), pwd ? field('password', configured && sameAuth ? t('替换密码（已保存，不回显）') : t('密码'),{ wide:true, type:'password', autoComplete:'new-password', placeholder: configured && sameAuth ? t('已保存；留空表示保持不变') : t('输入密码') }) : field('privateKeyPath',t('本机私钥文件路径 *'),{ wide:true, placeholder:t('例如 C:\\Users\\you\\.ssh\\id_ed25519 或 ~/.ssh/id_ed25519') }), pwd ? null : h('div', { className:'sd-field wide' }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, 'aria-haspopup':'dialog', onClick:() => setPickerOpen(true) }, draft.privateKeyPath ? t('更换私钥文件…') : t('选择私钥文件…')), h('small', { 'aria-live':'polite' }, draft.privateKeyPath ? t('已选文件：') + draft.privateKeyPath : t('尚未选择私钥文件'))), pwd ? null : field('passphrase', configured && sameAuth ? t('替换私钥口令（已保存，不回显）') : t('私钥口令（无口令可留空）'),{ wide:true, type:'password', autoComplete:'new-password', placeholder: configured && sameAuth ? t('已保存；留空保留仅限仍勾选记住时，取消记住会清除') : t('仅加密私钥需要') }), h('div', { className:'sd-field wide' }, h('label', { style:{display:'flex',gap:'6px',alignItems:'center'} }, h('input', { type:'checkbox', checked:draft.remember && credentialsAvailable, disabled:!credentialsAvailable, onChange:e => update('remember', e.target.checked) }), t('在 DSH 凭据服务中记住本次输入的') + (pwd ? t('密码') : t('口令')) + t('（默认勾选）')), h('small', null, credentialsAvailable ? t('勾选时仅保存于 DSH 宿主凭据服务，SQLite 与主机存档只保留主机资料，界面不回显已保存值；取消勾选时：输入的密码或口令只用于保存后立即建立的本次会话，不写入凭据服务；若未输入新值，保存时会清除已保存的旧密码或私钥口令，下次需重新输入。') : t('DSH 凭据服务当前不可用，不能保存密码或口令；仍可用于本次连接，不会降级为明文或写入 SQLite。')), configured ? h('div', { style:{display:'flex',gap:'8px',alignItems:'center',marginTop:'4px'} }, h('span', { className:'sd-saved-pill' }, t('已保存凭据')), h('button', { type:'button', className:'sd-btn ghost', onClick:() => update('clearCredential', !draft.clearCredential) }, draft.clearCredential ? t('撤销清除（保留已保存凭据）') : t('清除已保存凭据'))) : null, draft.clearCredential ? h('small', { className:'sd-error-text' }, t('保存后将删除该连接在 DSH 凭据服务中的记录；下次连接需重新输入。')) : null), pwd ? null : h('div', { className:'sd-field wide' }, h('small', null, t('支持 OpenSSH 私钥；连接时校验文件存在、格式、Unix 权限与口令。文件缺失或口令错误会停止并提示，不会改用其他身份。')))); }
+        else if (tab === 'auth') { const pwd = draft.authType === 'password'; body = h('div', { className:'sd-form-grid' }, field('authType',t('认证方式 *'),{ wide:true, options:[h('option',{key:'password',value:'password'},t('密码认证')), h('option',{key:'privateKey',value:'privateKey'},t('私钥文件')), h('option',{key:'agent',value:'agent'},'SSH Agent')] }),
+          draft.authType === 'agent' ? h(window.__ShellDockExt.AgentOptions, { R:React, api, field, errorText, configured, busy, address:draft.agentAddress }) :
+          h(React.Fragment, null, pwd ? field('password', configured && sameAuth ? t('替换密码（已保存，不回显）') : t('密码'),{ wide:true, type:'password', autoComplete:'new-password', placeholder: configured && sameAuth ? t('已保存；留空表示保持不变') : t('输入密码') }) : field('privateKeyPath',t('本机私钥文件路径 *'),{ wide:true, placeholder:t('例如 C:\\Users\\you\\.ssh\\id_ed25519 或 ~/.ssh/id_ed25519') }), pwd ? null : h('div', { className:'sd-field wide' }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, 'aria-haspopup':'dialog', onClick:() => setPickerOpen(true) }, draft.privateKeyPath ? t('更换私钥文件…') : t('选择私钥文件…')), h('small', { 'aria-live':'polite' }, draft.privateKeyPath ? t('已选文件：') + draft.privateKeyPath : t('尚未选择私钥文件'))), pwd ? null : field('passphrase', configured && sameAuth ? t('替换私钥口令（已保存，不回显）') : t('私钥口令（无口令可留空）'),{ wide:true, type:'password', autoComplete:'new-password', placeholder: configured && sameAuth ? t('已保存；留空保留仅限仍勾选记住时，取消记住会清除') : t('仅加密私钥需要') }), h('div', { className:'sd-field wide' }, h('label', { style:{display:'flex',gap:'6px',alignItems:'center'} }, h('input', { type:'checkbox', checked:draft.remember && credentialsAvailable, disabled:!credentialsAvailable, onChange:e => update('remember', e.target.checked) }), t('在 DSH 凭据服务中记住本次输入的') + (pwd ? t('密码') : t('口令')) + t('（默认勾选）')), h('small', null, credentialsAvailable ? t('勾选时仅保存于 DSH 宿主凭据服务，SQLite 与主机存档只保留主机资料，界面不回显已保存值；取消勾选时：输入的密码或口令只用于保存后立即建立的本次会话，不写入凭据服务；若未输入新值，保存时会清除已保存的旧密码或私钥口令，下次需重新输入。') : t('DSH 凭据服务当前不可用，不能保存密码或口令；仍可用于本次连接，不会降级为明文或写入 SQLite。')), configured ? h('div', { style:{display:'flex',gap:'8px',alignItems:'center',marginTop:'4px'} }, h('span', { className:'sd-saved-pill' }, t('已保存凭据')), h('button', { type:'button', className:'sd-btn ghost', onClick:() => update('clearCredential', !draft.clearCredential) }, draft.clearCredential ? t('撤销清除（保留已保存凭据）') : t('清除已保存凭据'))) : null, draft.clearCredential ? h('small', { className:'sd-error-text' }, t('保存后将删除该连接在 DSH 凭据服务中的记录；下次连接需重新输入。')) : null), pwd ? null : h('div', { className:'sd-field wide' }, h('small', null, t('支持 OpenSSH 私钥；连接时校验文件存在、格式、Unix 权限与口令。文件缺失或口令错误会停止并提示，不会改用其他身份。'))))); }
+        else if (tab === 'login') body = h(window.__ShellDockExt.LoginOptions, { R:React, value:draft.loginCommandId, update });
         else if (tab === 'terminal') {
           const inheritedBackspace = terminalSettings['terminal.backspaceSend'] || 'del';
           const inheritedDelete = terminalSettings['terminal.deleteSend'] || 'sequence';
@@ -16876,6 +17168,10 @@
           const pick = (kind, label, choices, hint) => h('label', { className:'sd-field', key:'terminal-' + kind }, label, h('select', { id:'sd-host-terminal-' + kind, className:'sd-select', value:String(draft['terminal' + kind]), onChange:e => update('terminal' + kind, e.target.value) }, choices.map(([value,text]) => h('option', { key:String(value), value:String(value) }, text))), h('small', null, hint));
           const effectiveEncoding = draft.terminalEncoding === 'inherit' ? inheritedEncoding : draft.terminalEncoding; const effectiveTerm = draft.terminalTerm === 'inherit' ? 'xterm-256color' : draft.terminalTerm; const effectiveBackspace = draft.terminalBackspace === 'inherit' ? inheritedBackspace : draft.terminalBackspace; const effectiveDelete = draft.terminalDelete === 'inherit' ? inheritedDelete : draft.terminalDelete; const effectiveKeepalive = draft.terminalKeepalive === 'inherit' ? inheritedKeepalive : /^[0-9]+$/.test(String(draft.terminalKeepalive)) ? Number(draft.terminalKeepalive) : NaN;
           body = h('div', { className:'sd-form-grid' },
+            h('div', { className:'sd-field wide' }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, onClick:() => {
+              for (const key of ['Encoding','Term','Backspace','Delete','Keepalive']) update('terminal' + key, 'inherit');
+              update('terminalKeepaliveCustom', false);
+            } }, t('全部恢复全局设置')), h('small', null, t('仅重置以下五项。新分屏沿用当前会话，重新连接后才使用新值。'))),
             pick('Encoding', t('字符编码'), [['inherit',t('继承全局（当前：') + inheritedEncoding + t('）')],...ENCODINGS.map(value => [value,value.toUpperCase()])], t('选择“继承”时使用全局终端设置；全局设置改变只影响之后建立的新连接。')),
             pick('Term', t('TERM 类型'), [['inherit',t('继承默认（xterm-256color）')],['xterm-256color','xterm-256color'],['xterm','xterm'],['screen-256color','screen-256color'],['vt100','vt100']], t('只对该主机覆盖；复制连接会保留已选值。')),
             pick('Backspace', t('退格键'), [['inherit',t('继承全局（当前：') + settingChoice(inheritedBackspace) + t('）')],['ascii',t('ASCII 退格')],['del',t('DEL（0x7f）')]], t('按主机旧终端习惯选择退格字节，不影响密码或其他输入。')),
@@ -16902,7 +17198,7 @@
               h('p', null, t('默认开启。服务器监控、进程、网络和快捷命令会使用额外的 exec 通道。')),
               h('p', null, t('关闭后停止监控和额外查询，不影响终端、SFTP 和跳板转发。修改在新建连接或重连后生效。'))));
         } else { body = h('div', { className:'sd-warn', role:'note' }, h('strong', null, t('隧道尚未接入本阶段')), h('p', null, t('本编辑器保留该分区入口，但没有可提交的字段，也不会假装已保存。当前版本不读取或应用隧道覆盖设置；基础连接与上方跳板转发不受此项影响。'))); }
-        return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget) requestClose(); } }, h('div', { className:'sd-dialog', role:'dialog', 'aria-modal':true, 'aria-label': editing ? t('编辑连接：') + (original?.name || '') : t('新建连接'), tabIndex:-1, ref:dialogRef, style:{width:'min(760px,96vw)'}, onKeyDown:e => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'Escape' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); e.stopPropagation(); requestClose(); } else if (e.key === 'Enter' && ((e.target.tagName === 'INPUT' && !['checkbox','radio','button'].includes(e.target.type)) || (e.target.tagName === 'SELECT' && !e.target.disabled))) { e.preventDefault(); if (!busy) save(); } } }, h('header', { className:'sd-dialog-head' }, h('div', null, editing ? t('编辑连接 · ') + (original?.name || '') : t('新建连接'), h('div', { style:{fontSize:'10px',fontWeight:400,color:'var(--sd-muted)'} }, editing ? t('仅保存时递增版本；现有会话继续使用旧参数') : t('保存后立即出现在连接页与连接管理器'))), h('button', { className:'sd-iconbtn', onClick:requestClose, disabled:busy, 'aria-label':t('关闭连接编辑器') }, actionIcon('close'))), h('div', { className:'sd-dialog-body' }, h('div', { className:'sd-editor-tabs', role:'tablist', 'aria-label':t('连接编辑器分区') }, EDITOR_TABS.map(([id,source]) => h('button', { key:id, type:'button', role:'tab', 'aria-selected':tab === id, onClick:() => setTab(id) }, t(source)))), body, message.text ? h('div', { className:'sd-banner ' + (message.kind === 'error' ? 'error' : ''), role:message.kind === 'error' ? 'alert' : 'status', style:{marginTop:'12px'} }, message.text) : null, deletedConflict ? h('div', { style:{marginTop:'8px'} }, h('button', { type:'button', className:'sd-btn primary', disabled:busy, onClick:() => save(true) }, t('另存为新连接'))) : null, revisionConflict ? h('div', { style:{marginTop:'8px'} }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, onClick:async () => { try { const fresh = await api('/bootstrap'); const h2 = (fresh.hosts || []).find(x => x.id === original.id); if (!h2 || h2.deletedAt) { notify(() => t('该连接已不存在，可保留草稿另存为新连接。'),'error'); return; } onSaved(h2, false, true); } catch (e) { notify(() => errorText(e),'error'); } } }, t('放弃草稿并载入最新存档'))) : null), h('footer', { className:'sd-dialog-foot' }, h('span', { style:{marginRight:'auto',fontSize:'11px',color:'var(--sd-muted)'} }, t('Enter 保存 · Esc 取消 · 备注中 Enter 换行')), h('button', { type:'button', className:'sd-btn ghost', onClick:requestClose, disabled:busy }, t('取消')), h('button', { type:'button', className:'sd-btn primary', onClick:() => save(), disabled:busy }, busy ? t('保存中…') : (draft.authType === 'password' ? draft.password : draft.passphrase) && !(draft.remember && credentialsAvailable) ? (editing ? t('保存并连接') : t('创建并连接')) : editing ? t('保存连接') : t('创建连接')))), h(LocalFilePicker, { open:pickerOpen, initialPath:draft.privateKeyPath, onCancel:() => { setPickerOpen(false); setTimeout(() => dialogRef.current?.querySelector('#sd-host-privateKeyPath')?.focus?.(), 0); }, onSelect:value => { update('privateKeyPath', value); setPickerOpen(false); } }));
+        return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget) requestClose(); } }, h('div', { className:'sd-dialog', role:'dialog', 'aria-modal':true, 'aria-label': editing ? t('编辑连接：') + (original?.name || '') : t('新建连接'), tabIndex:-1, ref:dialogRef, style:{width:'min(760px,96vw)'}, onKeyDown:e => { if (e.nativeEvent?.isComposing || e.keyCode === 229) return; if (e.key === 'Escape' && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); e.stopPropagation(); requestClose(); } else if (e.key === 'Enter' && ((e.target.tagName === 'INPUT' && !['checkbox','radio','button'].includes(e.target.type)) || (e.target.tagName === 'SELECT' && !e.target.disabled))) { e.preventDefault(); if (!busy) save(); } } }, h('header', { className:'sd-dialog-head' }, h('div', null, editing ? t('编辑连接 · ') + (original?.name || '') : t('新建连接'), h('div', { style:{fontSize:'10px',fontWeight:400,color:'var(--sd-muted)'} }, editing ? t('仅保存时递增版本；现有会话继续使用旧参数') : t('保存后立即出现在连接页与连接管理器'))), h('button', { className:'sd-iconbtn', onClick:requestClose, disabled:busy, 'aria-label':t('关闭连接编辑器') }, actionIcon('close'))), h('div', { className:'sd-dialog-body' }, h('div', { className:'sd-editor-tabs', role:'tablist', 'aria-label':t('连接编辑器分区') }, EDITOR_TABS.map(([id,source]) => h('button', { key:id, type:'button', role:'tab', 'aria-selected':tab === id, onClick:() => setTab(id) }, t(source)))), body, message.text ? h('div', { className:'sd-banner ' + (message.kind === 'error' ? 'error' : ''), role:message.kind === 'error' ? 'alert' : 'status', style:{marginTop:'12px'} }, message.text) : null, deletedConflict ? h('div', { style:{marginTop:'8px'} }, h('button', { type:'button', className:'sd-btn primary', disabled:busy, onClick:() => save(true) }, t('另存为新连接'))) : null, revisionConflict ? h('div', { style:{marginTop:'8px'} }, h('button', { type:'button', className:'sd-btn ghost', disabled:busy, onClick:async () => { try { const fresh = await api('/bootstrap'); const h2 = (fresh.hosts || []).find(x => x.id === original.id); if (!h2 || h2.deletedAt) { notify(() => t('该连接已不存在，可保留草稿另存为新连接。'),'error'); return; } onSaved(h2, false, true); } catch (e) { notify(() => errorText(e),'error'); } } }, t('放弃草稿并载入最新存档'))) : null), h('footer', { className:'sd-dialog-foot' }, h('span', { style:{marginRight:'auto',fontSize:'11px',color:'var(--sd-muted)'} }, t('Enter 保存 · Esc 取消 · 备注中 Enter 换行')), h('button', { type:'button', className:'sd-btn ghost', onClick:requestClose, disabled:busy }, t('取消')), h('button', { type:'button', className:'sd-btn primary', onClick:() => save(), disabled:busy }, busy ? t('保存中…') : (draft.authType === 'password' ? draft.password : draft.authType === 'privateKey' && draft.passphrase) && !(draft.remember && credentialsAvailable) ? (editing ? t('保存并连接') : t('创建并连接')) : editing ? t('保存连接') : t('创建连接')))), h(LocalFilePicker, { open:pickerOpen, initialPath:draft.privateKeyPath, onCancel:() => { setPickerOpen(false); setTimeout(() => dialogRef.current?.querySelector('#sd-host-privateKeyPath')?.focus?.(), 0); }, onSelect:value => { update('privateKeyPath', value); setPickerOpen(false); } }));
       }
       function LoginPrompt({ request, marks, stopBatch, credentialsAvailable, onCancel, onSubmit }) { const [secret, setSecret] = useState(''); const [remember, setRemember] = useState(request?.remember !== false); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const ref = useRef(null); const password = request?.kind === 'password'; useEffect(() => { if (request) { setSecret(''); setRemember(request.remember !== false); setBusy(false); setError(''); setTimeout(() => ref.current?.querySelector('input[type=password]')?.focus?.(), 0); } }, [request]); if (!request) return null; const submit = async () => { if (busy) return; if (!secret.length) { setError(password ? '请输入本次登录密码' : '请输入私钥口令'); return; } setBusy(true); setError(''); try { const result = await onSubmit(secret, !request.host.quickTarget && remember && credentialsAvailable); if (result && result.keepOpen) { setError(result.message ? result : '认证未完成，请重试'); setSecret(''); setBusy(false); } } catch (err) { setError(err); setSecret(''); setBusy(false); } }; return h('div', { className:'sd-overlay2', onMouseDown:e => { if (e.target === e.currentTarget && !busy) onCancel(); } }, h('div', { className:'sd-dialog small', role:'dialog', 'aria-modal':true, 'aria-label':password ? t('输入 SSH 密码') : t('输入私钥口令'), ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, request.host.quickTarget ? t('临时连接') : password ? t('密码登录 · ') + request.host.name : t('私钥口令 · ') + request.host.name, h('button', { className:'sd-iconbtn', onClick:onCancel, disabled:busy, 'aria-label':t('取消登录') }, actionIcon('close'))), h('form', { className:'sd-dialog-body', onSubmit:e => { e.preventDefault(); submit(); } }, envBadge(marks[request.host.id]), h('div', { style:{fontSize:'12px',marginBottom:'9px',overflowWrap:'anywhere'} }, request.host.quickTarget || (request.host.username + '@' + request.host.address + ':' + request.host.port)), request.message ? h('div', { className:'sd-warn', role:'status' }, request.message) : null, h('label', { className:'sd-field' }, request.host.quickTarget ? t('密码') : password ? t('密码（不回显已保存值）') : t('私钥口令'), h('input', { className:'sd-input', type:'password', value:secret, autoComplete:'off', 'aria-invalid':Boolean(error), onChange:e => { setSecret(e.target.value); setError(''); } })), !stopBatch && !request.host.quickTarget && h('label', { style:{display:'flex',gap:'6px',alignItems:'center',fontSize:'12px',marginTop:'10px'} }, h('input', { type:'checkbox', checked:remember && credentialsAvailable, disabled:!credentialsAvailable, onChange:e => setRemember(e.target.checked) }), t('连接成功后记住本次') + (password ? t('密码') : t('口令'))), h('small', { style:{display:'block',marginTop:'5px',color:'var(--sd-muted)'} }, stopBatch ? t('只用于本次连接，不保存本次输入。') : request.host.quickTarget ? t('不保存主机、密码或本机命令历史。重连时需再次输入密码。') : credentialsAvailable ? t('凭据仅存入 DSH 凭据服务；取消或失败不会保存本次输入。') : t('DSH 凭据服务不可用，本次只用于当前连接，不会保存到任何本地文件。')), error ? h('div', { className:'sd-error-text', role:'alert', style:{marginTop:'8px'} }, errorText(error)) : null, h('footer', { className:'sd-dialog-foot', style:{padding:'12px 0 0',marginTop:'12px'} }, h('button', { type:'button', className:'sd-btn ghost', onClick:onCancel, disabled:busy }, stopBatch ? t('跳过此服务器') : t('取消')), stopBatch && h('button', { type:'button', className:'sd-btn ghost', onClick:stopBatch, disabled:busy }, t('停止剩余连接')), h('button', { type:'submit', className:'sd-btn primary', disabled:busy }, busy ? t('正在连接…') : t('登录')))))); }
       function HostKeyDialog({ request, marks, stopBatch, onCancel, onTrust }) { const [busy, setBusy] = useState(false); const ref = useRef(null); useEffect(() => { if (request) { setBusy(false); setTimeout(() => ref.current?.querySelector('button:not(:disabled)')?.focus?.(), 0); } }, [request]); if (!request) return null; const d = request.details || {}; const unknown = request.code === 'HOST_KEY_UNKNOWN'; const key = d.newKey || {}; const old = d.oldKey || {}; return h('div', { className:'sd-overlay2' }, h('div', { className:'sd-dialog small', role:'alertdialog', 'aria-modal':true, 'aria-label':unknown ? t('首次连接：核对主机指纹') : t('主机密钥发生变化'), ref, onKeyDown:e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } } }, h('header', { className:'sd-dialog-head' }, unknown ? t('首次连接 · 请核对主机指纹') : t('已拒绝登录 · 主机密钥发生变化')), h('div', { className:'sd-dialog-body' }, envBadge(marks[request.host.id]), stopBatch && h('strong', null, request.host.name), d.hopName ? h('div', { className:'sd-warn', role:'status' }, h('strong', null, t('正在校验跳板“') + d.hopName + t('”的主机密钥')), h('div', null, request.targetHost ? t('最终目标：') + (marks[request.targetHost.id]?.env === 'prod' ? '[' + t('生产环境') + '] ' : '') + request.targetHost.name + t('（') + request.targetHost.username + '@' + request.targetHost.address + ':' + request.targetHost.port + t('）。当前核对的是这一台跳板自己的身份，不是目标主机的指纹。') : t('当前核对的是这一台跳板自己的身份。'))) : null, h('div', { style:{fontSize:'12px',overflowWrap:'anywhere'} }, request.host.quickTarget || (request.host.username + '@' + request.host.address + ':' + request.host.port)), unknown ? h('p', { style:{fontSize:'12px'} }, (d.hopName ? t('该跳板地址与端口首次用于此连接。') : t('这是首次连接该地址与端口。')) + t('确认信任前不会发送密码或私钥凭据。')) : h('div', { className:'sd-warn', role:'alert' }, h('strong', null, t('主机密钥与已信任记录不同。已停止连接，未发送用户凭据。')), h('div', null, t('旧指纹：')), h('div', { className:'sd-fp' }, (old.algorithm || t('未知算法')) + ' · ' + (old.fingerprint || t('无记录'))), h('div', null, t('新指纹：')), h('div', { className:'sd-fp' }, (key.algorithm || t('未知算法')) + ' · ' + (key.fingerprint || t('无记录')))), unknown ? h('div', null, h('div', { style:{fontSize:'12px',marginTop:'8px'} }, t('算法：') + (key.algorithm || t('未知'))), h('div', { className:'sd-fp', 'data-testid':'hostkey-fingerprint' }, key.fingerprint || t('未知指纹'))) : null, d.guidance && !unknown ? h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, hostMessage(d.guidance)) : null, unknown ? h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, request.host.quickTarget ? t('请通过可信渠道核对服务器指纹。本次信任不写入 known_hosts，重连时需重新核对。') : t('请通过可信渠道核对服务器指纹。信任后保存到 known_hosts，后续连接不再询问。取消不保存，也不会建立会话。')) : h('p', { style:{fontSize:'12px',color:'var(--sd-muted)'} }, t('此对话框不提供静默覆盖。请先核实服务器是否重装或密钥轮换；在可信处理前不要重试发送凭据。'))), h('footer', { className:'sd-dialog-foot' }, h('button', { className:'sd-btn ghost', onClick:onCancel, disabled:busy }, unknown ? stopBatch ? t('跳过此服务器') : t('取消，不连接') : t('关闭')), stopBatch && h('button', { type:'button', className:'sd-btn ghost', disabled:busy, onClick:stopBatch }, t('停止剩余连接')), unknown ? h('button', { className:'sd-btn primary', disabled:busy, onClick:async () => { setBusy(true); try { await onTrust(); } finally { setBusy(false); } } }, busy ? t('正在信任并连接…') : request.host.quickTarget ? t('核对无误，仅本次连接') : t('核对无误，信任并连接')) : null))); }
@@ -17824,7 +18120,8 @@
               await api('/hosts/disconnect', { method:'POST', body:{ sessionId:result.session.sessionId } }); return { cancelled:true };
             }
             const foreground = activeTabRef.current === key;
-            updateTab(key, { status:'connected', sessionId:result.session.sessionId, terminalProfile:terminalProfileFor(result.session.terminal), execEnabled:result.session.execEnabled === true, title:result.session.title, attemptId:null, error:'', rawError:null, errorCode:null, reason:null, done:false, ...(foreground ? { unread:false, background:false } : { unread:true, background:true, done:true }) });
+            const loginPaneId = paneNodeIds(normalizePaneLayout(tabsRef.current.find(tab => tab.key === key)?.paneLayout))[0];
+            updateTab(key, { status:'connected', sessionId:result.session.sessionId, loginCommandId:result.session.loginCommandId || null, loginPaneId, loginState:{}, terminalProfile:terminalProfileFor(result.session.terminal), execEnabled:result.session.execEnabled === true, title:result.session.title, attemptId:null, error:'', rawError:null, errorCode:null, reason:null, done:false, ...(foreground ? { unread:false, background:false } : { unread:true, background:true, done:true }) });
             setLogin(null); pendingAttempt.current = null; notify(() => (foreground ? t('已连接 ') : t('后台已连接（未读） ')) + (host.quickTarget ? t('临时 · {0}', host.quickTarget) : host.name + ' · ' + host.username + '@' + host.address + ':' + host.port), '');
             if (!host.quickTarget) {
               await reloadCatalog();
@@ -17836,11 +18133,11 @@
             const code = error.code || '';
             if (code === 'CONNECT_CANCELLED') { removeTab(key); pendingAttempt.current = null; setLogin(null); return { keepOpen:false, cancelled:true }; }
             const keyHost = error.details?.hopId ? (catalogRef.current.hosts.find(candidate => candidate.id === error.details.hopId) || host) : host;
-            const failedPatch = { status:'failed', error:error.message || String(error), rawError:error.rawMessage, errorCode:code, attemptId:null, background:false, unread:false, done:false };
+            const failedPatch = { status:'failed', error:error.message || String(error), rawError:error.rawMessage, errorCode:code, agentHostId:code.startsWith('AGENT_') || code === 'INVALID_AGENT_OPTIONS' ? keyHost.id : null, attemptId:null, background:false, unread:false, done:false };
             if (code === 'HOST_KEY_UNKNOWN') { setLogin(null); pendingAttempt.current = { host, secret, remember, tabKey:key }; setHostKey({ code, details:error.details || {}, host:keyHost, targetHost:host }); return { keepOpen:true, message:t('等待核对主机指纹') }; }
             if (code === 'HOST_KEY_CHANGED') { updateTab(key, failedPatch); pendingAttempt.current = null; setLogin(null); setHostKey({ code, details:error.details || {}, host:keyHost, targetHost:host }); return { keepOpen:true, message:t('主机密钥已变化') }; }
             updateTab(key, failedPatch);
-            if (error.details?.retryable === true || ['PASSWORD_REQUIRED','PASSPHRASE_REQUIRED','PASSPHRASE_INVALID'].includes(code)) { setLogin({ host, kind:host.authType === 'password' ? 'password' : 'passphrase', get message() { return errorText(error) + t('。请重新输入后重试；不会改用其他身份。'); }, retry:true, remember, existingKey:key }); return { keepOpen:true, message:error.message, rawMessage:error.rawMessage }; }
+            if (host.authType !== 'agent' && !error.details?.hopId && (error.details?.retryable === true || ['PASSWORD_REQUIRED','PASSPHRASE_REQUIRED','PASSPHRASE_INVALID'].includes(code))) { setLogin({ host, kind:host.authType === 'password' ? 'password' : 'passphrase', get message() { return errorText(error) + t('。请重新输入后重试；不会改用其他身份。'); }, retry:true, remember, existingKey:key }); return { keepOpen:true, message:error.message, rawMessage:error.rawMessage }; }
             managerClose.current = false; setLogin(null); notify(() => t('连接失败：') + errorText(error), 'error'); return { keepOpen:false, message:error.message };
           }
         }, [notify, reloadCatalog, removeTab, requestShellFocus, saveRemembered, updateTab]);
@@ -17881,7 +18178,7 @@
             const blank = tabsRef.current.find(tab => tab.key === activeTabRef.current && tab.status === 'empty');
             const activate = !!blank || shouldActivateNewTab(settingsRef.current.values, tabsRef.current);
             const tab = { key, hostId:host.id, title:session.title, address:session.address, username:session.username, port:session.port,
-              status:'connected', sessionId:session.sessionId, execEnabled:session.execEnabled === true, terminalProfile:terminalProfileFor(session.terminal),
+              status:'connected', sessionId:session.sessionId, loginCommandId:session.loginCommandId || null, loginPaneId:'primary', loginState:{}, execEnabled:session.execEnabled === true, terminalProfile:terminalProfileFor(session.terminal),
               screenCache:{}, paneLayout:paneLeaf('primary'), activePaneId:'primary', paneCaches:{}, background:!activate, unread:!activate, done:!activate };
             setTabs(prev => blank ? prev.map(item => item.key === blank.key ? tab : item) : [...prev, tab]);
             if (activate) setActiveTab(key);
@@ -17983,11 +18280,11 @@
         const handlePaneShellExit = useCallback((tabKey, paneId) => { const tab = tabsRef.current.find(item => item.key === tabKey); if (!tab) return; const layout = normalizePaneLayout(tab.paneLayout, 'primary'); const ids = paneNodeIds(layout); if (ids.length <= 1) return; closePane(tabKey, paneId, { alreadyClosed:true, silent:true }); notify(() => t('一个分屏的 Shell 已退出，已关闭该分屏；其余分屏继续运行。'), 'info'); }, [closePane, notify]);
         const handlePaneCwd = useCallback(tabKey => { if (tabKey === activeTabRef.current) setPaneCwdTick(value => value + 1); }, []);
         const handlePaneReady = useCallback(tabKey => { if (tabKey === activeTabRef.current) setPaneCwdTick(value => value + 1); }, []);
-        const onRunAllCommands = useCallback(async (command, chosenTargets) => {
+        const onRunAllCommands = useCallback(async (command, chosenTargets, { appendReturn = true } = {}) => {
           const targets = checkedCommandTargets(tabsRef.current.map(tab => ({ ...tab, environment:envName(marks[tab.hostId]) })), chosenTargets);
           if (!targets.length) return { results:[] };
           const results = await Promise.all(targets.map(async ({ sessionId, label, detail, terminalId }) => {
-            const body = { sessionId, command };
+            const body = { sessionId, command, appendReturn };
             if (terminalId) body.terminalId = terminalId;
             try {
               const res = await api('/commands/run', { method:'POST', body });
@@ -18002,7 +18299,7 @@
           const paneCount = live?.status === 'connected' ? countPaneLeaves(normalizePaneLayout(live.paneLayout, 'primary')) : 1;
           if ((!settingsRef.current.values['layout.confirmCloseSession'] && paneCount === 1) || !isActiveSession(live)) { void finishClose(live); return; }
           void (async () => { let pendingTransfers = 0; if (tab.sessionId) { try { const listing = await api('/transfers/list'); pendingTransfers = (listing.transfers || []).filter(item => item.sessionId === tab.sessionId && (item.state === 'queued' || item.state === 'running')).length; } catch { /* The disconnect still cancels transfers on the host; this is a best-effort count for the dialog. */ } } const connected = tab.status === 'connected'; setConfirmRequest({ kind:'close-session', tab, get title() { return connected ? t('关闭活动会话？') : t('取消正在进行的连接？'); }, get message() { return (paneCount > 1 ? t('这将关闭此会话的全部 {0} 个分屏。', paneCount) : '') + (connected ? t('确认后断开「') + tabLabel(tab) + t('」并关闭此标签；') : t('确认后停止连接「') + tabLabel(tab) + t('」并关闭此标签；')) + (pendingTransfers > 0 ? t('将停止该会话的 ') + pendingTransfers + t(' 个排队或进行中的传输并清理句柄；') : t('该会话的传输与句柄会被停止并清理；')) + t('其它会话、标签和已保存连接不受影响。取消不会改动该会话。'); }, get confirmLabel() { return connected ? t('断开并关闭') : t('取消连接'); }, danger:true }); })(); };
-        const openEditor = (host = null, options = {}) => { if (editorRef.current) { try { editorDialogRef.current?.focus?.(); } catch {} notify(() => t('已有连接编辑器打开；请先完成或取消当前草稿。'), ''); return; } const next = host ? { host, initial:host } : { host:null, initial:{ folderId:options.folderId || null, authType:'password' } }; editorRef.current = next; setEditor(next); };
+        const openEditor = (host = null, options = {}) => { if (editorRef.current) { try { editorDialogRef.current?.focus?.(); } catch {} notify(() => t('已有连接编辑器打开；请先完成或取消当前草稿。'), ''); return; } const next = host ? { host, initial:host, tab:options.tab } : { host:null, initial:{ folderId:options.folderId || null, authType:'password' } }; editorRef.current = next; setEditor(next); };
         const closeEditor = () => { editorRef.current = null; setEditor(null); };
         const onHostSaved = async (host, savedAsNew, justReload = false, oneTimeSecret = null) => { await reloadCatalog(); closeEditor(); if (welcome && !justReload) showLanding(false); if (justReload) return; if (oneTimeSecret) { notify(() => (savedAsNew ? t('已另存为新连接「') : t('已保存连接「')) + host.name + t('」。本次凭据未写入凭据服务，正在用于建立当前会话。'), ''); await runConnect(host, oneTimeSecret, false); } else notify(() => (savedAsNew ? t('已另存为新连接「') : t('已保存连接「')) + host.name + t('」。连接页与管理器已同步更新。'), ''); };
         const openNameDialog = (mode, parentId, node = null) => { setNameDialog({ mode, parentId:parentId || null, node, parentName: parentId ? folderPathNames(catalogRef.current.folders, parentId).join(' / ') : '' }); };
@@ -18092,7 +18389,9 @@
           h(QuickConnect, { hosts:catalog.hosts, folders:catalog.folders, tabs, marks, markHost, activeId:activeSession?.hostId, onSelectTab:selectTab, onConnect:startConnect, onNew:() => openEditor(null, {}), onManager:() => setManagerOpen(true), onImport:openImportNotice, onClearRecent:clearRecent }));
         const mark = marks[activeSession?.hostId];
         const splitReady = target && !splitSession && countPaneLeaves(normalizePaneLayout(activeSession.paneLayout, 'primary')) === 1;
+        const agentHost = activeSession?.status === 'failed' && activeSession.agentHostId && catalog.hosts.find(item => item.id === activeSession.agentHostId && !item.deletedAt);
         const terminalActions = h(React.Fragment, null,
+          agentHost && h('button', { className:'sd-btn ghost', type:'button', onClick:() => openEditor(agentHost, { tab:'auth' }) }, t('检查 SSH Agent 设置')),
           envBadge(mark),
           activeSession && activeSession.status !== 'empty' && iconButton('search', t('查找终端输出') + shortcutHint('find'), () => focusedScreen()?.controls?.openFind(), { 'data-action':'find-terminal', onMouseDown:event => event.preventDefault() }),
           splitReady && iconButton('splitRight', t('向右拆分分屏'), () => splitPane(activeKey, activePane, 'row'), { 'data-pane-action':'split-right' }),
