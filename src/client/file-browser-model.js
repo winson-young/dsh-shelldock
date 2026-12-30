@@ -387,8 +387,12 @@ function fileCollator(locale) {
   if (!fileCollators.has(key)) fileCollators.set(key, new Intl.Collator(key === 'en' ? 'en' : 'zh-CN', { sensitivity: 'base', usage: 'sort' }));
   return fileCollators.get(key);
 }
+// Presentation/navigation only. Never promote a link to a real folder for mutations.
+export function isDirectoryLike(entry) {
+  return entry?.type === 'directory' || (entry?.type === 'symlink' && !entry.broken && entry.targetType === 'directory');
+}
 export function fileTypeLabel(entry, locale = getLanguage()) {
-  const kind = entry && entry.type === 'directory' ? 'directory' : entry && entry.broken === true ? 'broken' : entry && entry.type === 'symlink' ? 'symlink' : 'file';
+  const kind = isDirectoryLike(entry) ? 'directory' : entry && entry.broken === true ? 'broken' : entry && entry.type === 'symlink' ? 'symlink' : 'file';
   return FILE_TYPE_LABELS[normalizeFileLocale(locale)][kind];
 }
 function compareNames(a, b, locale) {
@@ -413,7 +417,7 @@ function compareOptionalNumbers(a, b, direction) {
 /** Directories stay first for every column; only the size column pins broken links after regular files. Ties use case-insensitive names. */
 export function compareRemoteEntries(a, b, sort = { key: 'name', dir: 'asc' }, locale = getLanguage()) {
   const key = FILE_SORT_KEYS.has(sort && sort.key) ? sort.key : 'name'; const direction = sort && sort.dir === 'desc' ? -1 : 1;
-  const aDirectory = Boolean(a && a.type === 'directory'), bDirectory = Boolean(b && b.type === 'directory');
+  const aDirectory = isDirectoryLike(a), bDirectory = isDirectoryLike(b);
   if (aDirectory !== bDirectory) return aDirectory ? -1 : 1;
   if (key === 'name') return compareNames(a && a.name, b && b.name, locale) * direction;
   if (key === 'size') {
@@ -437,8 +441,10 @@ export function sortRemoteEntries(entries, sort = { key: 'name', dir: 'asc' }, l
 export function remoteNameMatches(name, query) {
   const needle = String(query ?? '').toLowerCase(); return needle === '' || String(name ?? '').toLowerCase().includes(needle);
 }
-export function filterRemoteEntries(entries, query) {
-  const needle = String(query ?? ''); return (Array.isArray(entries) ? entries : []).filter(entry => remoteNameMatches(entry && entry.name, needle));
+export function filterRemoteEntries(entries, query, showHidden = true) {
+  const needle = String(query ?? '');
+  return (Array.isArray(entries) ? entries : []).filter(entry =>
+    (showHidden || !entry?.name?.startsWith('.')) && (!needle || remoteNameMatches(entry?.name, needle)));
 }
 /** First click on a different column is ascending; clicking the active column flips it. */
 export function nextFileSort(sort, key) {
@@ -475,6 +481,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
   session.panes.add(pane);
   let request, safeRequest, loadedAt, treeDirty = true;
   state.recentPaths = [];
+  state.showHidden = true;
   const indexes = new Map();
   // Only committed SFTP listings enter this pane’s history, never a stale response or a refresh.
   let history = [], historyIndex = -1;
@@ -482,9 +489,13 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     if (!history[index] || state.status === 'loading') return Promise.resolve(false);
     return navigate(history[index], { historyIndex: index });
   }
-  const visibleEntriesOf = snapshot => sortRemoteEntries(filterRemoteEntries((snapshot.data && snapshot.data.entries) || [], snapshot.filter), snapshot.sort, snapshot.locale);
+  const visibleEntriesOf = snapshot => sortRemoteEntries(filterRemoteEntries(snapshot.data?.entries, snapshot.filter, snapshot.showHidden), snapshot.sort, snapshot.locale);
   const cancelFilterTimer = () => { if (filterTimer !== null) { timerApi.clearTimeout(filterTimer); filterTimer = null; } };
-  const childrenOf = parent => { const set = new Set([...(ancestorLinks.get(parent) || []), ...(listedLinks.get(parent) || [])]); return Array.from(set).sort((a, b) => a.localeCompare(b)); };
+  const childrenOf = parent => {
+    const children = new Set([...(ancestorLinks.get(parent) || []), ...(listedLinks.get(parent) || [])]);
+    if (!state.showHidden) for (const child of children) if (child.includes('/.')) children.delete(child);
+    return Array.from(children).sort((a, b) => a.localeCompare(b));
+  };
   function addLink(map, parent, child) { if (!map.has(parent)) map.set(parent, new Set()); map.get(parent).add(child); }
   function addAncestorChain(path) { if (!path || path === '/') return; const parent = remoteParent(path); addLink(ancestorLinks, parent, path); expanded.add(parent); addAncestorChain(parent); }
   function expandAncestors(path) { let cursor = path; while (cursor && cursor !== '/') { expanded.add(remoteParent(cursor)); cursor = remoteParent(cursor); } expanded.add('/'); }
@@ -502,15 +513,20 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     state = { ...state, ...patch };
     state.canBack = historyIndex > 0 || (historyIndex >= 0 && state.status === 'error');
     state.canForward = historyIndex + 1 < history.length;
-    if (treeDirty || previous.path !== state.path) {
+    const visibilityChanged = state.showHidden !== previous.showHidden;
+    if (treeDirty || previous.path !== state.path || visibilityChanged) {
       state.treeItems = buildTreeItems(); state.treeLoading = Array.from(loading.keys());
       treeDirty = false;
     }
     // Selection and draft input do not change the ordered rows. A new listing always does.
-    if (state.data !== previous.data || state.sort !== previous.sort || state.locale !== previous.locale || state.filter !== previous.filter) {
+    if (state.data !== previous.data || state.sort !== previous.sort || state.locale !== previous.locale || state.filter !== previous.filter || visibilityChanged) {
       state.visibleEntries = visibleEntriesOf(state);
       indexes.clear();
       state.visibleEntries.forEach((entry, index) => indexes.set(entry.name, index));
+      if (visibilityChanged || state.filter !== previous.filter) {
+        state.selectedNames = state.selectedNames.filter(name => indexes.has(name));
+        if (!indexes.has(state.activeName)) state.activeName = null;
+      }
     }
     state.activeIndex = indexes.get(state.activeName) ?? -1;
     notify();
@@ -530,10 +546,10 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     listedLinks.set(canonical, childLinks);
   };
   function commitFilter(query, extra = {}) {
-    const matching = new Set(filterRemoteEntries((state.data && state.data.entries) || [], query).map(entry => entry.name));
-    const selectedNames = state.selectedNames.filter(name => matching.has(name));
-    const activeName = state.activeName && matching.has(state.activeName) ? state.activeName : null;
-    publish({ ...extra, filter: query, selectedNames, activeName });
+    publish({ ...extra, filter: query });
+  }
+  function setShowHidden(showHidden) {
+    if (active && typeof showHidden === 'boolean' && showHidden !== state.showHidden) publish({ showHidden });
   }
   function recordVisit(data, options) {
     const { path: canonical, entries } = data;
@@ -589,6 +605,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
       const recentPaths = recordVisit(data, {});
       publish({ status: 'ready', visit: state.visit + 1, path: data.path, inputPath: data.path, data, recentPaths,
         error: null, refreshing: false, partial: false, searchOpen: false, searchText: '', filter: '',
+        showHidden: state.showHidden || Boolean(revealName?.startsWith('.')),
         selectedNames: revealName == null ? [] : [revealName], activeName: revealName ?? null });
       if (token === generation) scheduleParent();
       return true;
@@ -651,14 +668,15 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
       if (token !== generation || !data) return false;
       const { path: canonical, entries } = data;
       const recentPaths = recordVisit(data, options);
+      const showHidden = state.showHidden || Boolean(revealName?.startsWith('.') && entries.some(entry => entry.name === revealName));
       let selectedNames = []; let activeName = null;
       if (revealName != null || preserveSelection || state.activeName || state.selectedNames.length) {
-        const visibleNames = new Set(filterRemoteEntries(entries, state.filter).map(entry => entry.name));
+        const visibleNames = new Set(filterRemoteEntries(entries, state.filter, showHidden).map(entry => entry.name));
         if (revealName != null) { if (visibleNames.has(revealName)) { selectedNames = [revealName]; activeName = revealName; } }
         else { selectedNames = state.selectedNames.filter(name => visibleNames.has(name)); activeName = state.activeName && visibleNames.has(state.activeName) ? state.activeName : (selectedNames[0] || null); }
       }
       const inputPath = background || state.inputPath !== patch.inputPath ? state.inputPath : canonical;
-      publish({ status: 'ready', path: canonical, inputPath, data, recentPaths, error: null, selectedNames, activeName, refreshing: false, partial: false });
+      publish({ status: 'ready', path: canonical, inputPath, data, recentPaths, error: null, showHidden, selectedNames, activeName, refreshing: false, partial: false });
       if (token === generation) scheduleParent();
       return true;
     } catch (error) {
@@ -672,24 +690,42 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
       if (token === generation) request = null;
     }
   }
-  async function loadTreeDirectory(path) {
+  async function loadTreeDirectory(path, batch = false) {
     if (!active || loading.has(path)) return false;
     const hit = session.peek(path, LISTING_TTL);
-    if (hit) { applyListing(path, hit.entries); publish({}); return true; }
+    if (hit) { applyListing(path, hit.entries, batch); if (!batch) publish({}); return true; }
     const task = session.read(path);
-    loading.set(path, task); treeDirty = true; publish({});
+    loading.set(path, task); treeDirty = true;
+    if (!batch) publish({});
     try {
       const data = await task.promise;
       if (!data || loading.get(path) !== task) return false;
-      applyListing(path, data.entries);
+      applyListing(path, data.entries, batch);
       return true;
     } catch { return false; } // Tree expansion is retryable, navigation reports the error.
     finally {
-      if (loading.get(path) === task) { loading.delete(path); treeDirty = true; publish({}); }
+      if (loading.get(path) === task) {
+        loading.delete(path); treeDirty = true;
+        if (!batch) publish({});
+      }
     }
   }
+  // A merge may touch many expanded directories. Bound additional reads and
+  // rebuild the tree once, without reopening branches collapsed in the meantime.
+  async function reloadTree(paths) {
+    if (!paths.size) return;
+    const queue = paths.values();
+    async function worker() {
+      for (const path of queue) {
+        if (!active) return;
+        if (expanded.has(path) && (state.showHidden || !path.includes('/.'))) await loadTreeDirectory(path, true);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, paths.size) }, worker));
+    if (active && treeDirty) publish({});
+  }
   function toggleTree(path) {
-    if (!active) return;
+    if (!active || (!state.showHidden && path.includes('/.'))) return;
     treeDirty = true;
     if (expanded.delete(path)) { publish({}); return; }
     expanded.add(path);
@@ -798,22 +834,14 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     if (visible.length > 1 || visible[0] !== target) selectNames(visible, visible[0]);
     return visible.length > 0;
   }
-  function rewriteTreePaths(oldPath, newPath) {
-    const rewrite = value => value === oldPath ? newPath : value.startsWith(oldPath + '/') ? newPath + value.slice(oldPath.length) : value;
+  function rewriteTreePaths(rewrite) {
+    // Rewrite once against the original paths, even for a -> b, b -> c.
+    // Listings under both names are invalidated below, never copied across.
     history = history.map(rewrite);
     state = { ...state, recentPaths: [...new Set(state.recentPaths.map(rewrite))] };
-    if (!listedLinks.get(remoteParent(oldPath))?.has(oldPath) && !ancestorLinks.get(remoteParent(oldPath))?.has(oldPath)) return;
-    const rewriteSet = set => { const next = new Set(); for (const value of set) next.add(rewrite(value)); set.clear(); for (const value of next) set.add(value); };
-    const rewriteLinks = map => {
-      const next = new Map();
-      for (const [key, children] of map) {
-        const nextKey = rewrite(key); if (!next.has(nextKey)) next.set(nextKey, new Set());
-        const target = next.get(nextKey); for (const child of children) target.add(rewrite(child));
-      }
-      map.clear(); for (const [key, children] of next) map.set(key, children);
-    };
-    rewriteSet(expanded);
-    rewriteLinks(ancestorLinks); rewriteLinks(listedLinks); addAncestorChain(newPath);
+    const paths = Array.from(expanded, rewrite);
+    expanded.clear();
+    for (const path of paths) expanded.add(path);
   }
   function pruneHistory(removed) {
     const keep = path => {
@@ -827,14 +855,22 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
   // Invalidate tree tasks by identity (a replacement may already be loading when
   // the old task settles). Only reload the current table or a visible tree parent.
   async function changed(change, matches, source) {
-    const { parents, removed, oldPath, newPath, names, editor } = change;
+    const { parents, removed, relocations, names, editor, operation } = change;
+    const rewrite = path => {
+      if (relocations?.size) for (let root = path; root && root !== '/'; root = remoteParent(root)) {
+        if (relocations.has(root)) return relocations.get(root) + path.slice(root.length);
+      }
+      return path;
+    };
     if (safeRequest && matches(safeRequest.path)) cancelSafe();
     const current = state.path;
-    const reload = [...parents].filter(path => (loaded.has(path) && expanded.has(path)) || loading.has(path));
+    const reload = operation
+      ? state.treeItems.filter(row => row.expanded && matches(row.path) && (loaded.has(row.path) || loading.has(row.path))).map(row => rewrite(row.path))
+      : [...parents].filter(path => (loaded.has(path) && expanded.has(path)) || loading.has(path));
     for (const [path, task] of loading) if (matches(path)) { task.release(); loading.delete(path); }
     if (editor && parents.has(current) && state.status === 'ready' && (!state.refreshing || editorBaseline)) return refreshEditor();
     for (const path of loaded) if (matches(path)) loaded.delete(path);
-    if (oldPath) rewriteTreePaths(oldPath, newPath);
+    if (relocations?.size) rewriteTreePaths(rewrite);
     if (removed) pruneHistory(removed);
     for (const path of expanded) if (removed?.has(path)) expanded.delete(path);
     for (const links of [ancestorLinks, listedLinks]) {
@@ -844,9 +880,22 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
       }
     }
     treeDirty = true;
-    if (oldPath && (current === oldPath || current.startsWith(oldPath + '/'))) {
-      return navigate(newPath + current.slice(oldPath.length), { preserveSearch: true, preserveSelection: true });
+    const nextPath = rewrite(current);
+    if (operation) {
+      // A move may change several expanded branches in the same pane as the
+      // table. The table supplies its own listing; other panes share reads.
+      const updateTable = state.status !== 'idle' && (matches(current) || matches(request?.path));
+      const paths = new Set(reload);
+      if (updateTable) paths.delete(nextPath);
+      else if (current) addAncestorChain(current);
+      let table = true;
+      if (current !== nextPath) table = navigate(nextPath, { preserveSearch: true, preserveSelection: true });
+      else if (updateTable) table = source && names?.length && parents.has(current) ? reveal(names) : refresh();
+      else publish({});
+      const [success] = await Promise.all([table, reloadTree(paths)]);
+      return success;
     }
+    if (current !== nextPath) return navigate(nextPath, { preserveSearch: true, preserveSelection: true });
     if (removed) {
       let next = current;
       for (let path = current; path && path !== '/'; path = remoteParent(path)) if (removed.has(path)) next = remoteParent(path);
@@ -879,7 +928,35 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     if (!active || disposed || !dir || !oldName || !newName) return false;
     const parent = String(dir); const fromName = String(oldName); const toName = String(newName);
     const oldPath = joinRemotePath(parent, fromName); const newPath = joinRemotePath(parent, toName);
-    return session.change(pane, { parents: new Set([parent]), roots: new Set([oldPath, newPath]), oldPath, newPath, names: [toName] });
+    return session.change(pane, { parents: new Set([parent]), roots: new Set([oldPath, newPath]), relocations: new Map([[oldPath, newPath]]), names: [toName] });
+  }
+  async function afterFileOperation(job, result) {
+    if (!active || disposed || !job?.dir || !['move', 'rename', 'chmod'].includes(job.kind)) return false;
+    const dir = resolveRemotePath(job.dir);
+    const parents = new Set([dir]), roots = new Set(), relocations = new Map(), names = [];
+    const move = job.kind === 'move', rename = job.kind === 'rename';
+    // The drop target may be a symlink. Invalidate both the requested alias
+    // and the canonical destination returned by the host.
+    if (move && job.destination) parents.add(resolveRemotePath(job.destination));
+    const destination = move && (result?.destination || job.destination);
+    const target = destination ? resolveRemotePath(destination) : dir;
+    parents.add(target);
+    const validName = name => typeof name === 'string' && name && name !== '.' && name !== '..' && !name.includes('/') && !name.includes('\0');
+    const invalidateName = name => {
+      if (validName(name)) for (const parent of parents) roots.add(joinRemotePath(parent, name));
+    };
+    if (Array.isArray(job.names)) job.names.forEach(invalidateName);
+    for (const item of Array.isArray(result?.items) ? result.items : []) {
+      const oldName = item?.oldName ?? item?.name;
+      const newName = rename ? item?.newName : oldName;
+      invalidateName(oldName);
+      if (rename) invalidateName(newName);
+      const committed = (rename && item?.status === 'renamed') || (move && destination && item?.status === 'moved');
+      if (!committed || !validName(oldName) || !validName(newName)) continue;
+      relocations.set(joinRemotePath(dir, oldName), joinRemotePath(target, newName));
+      if (rename) names.push(newName);
+    }
+    return session.change(pane, { parents, roots, relocations, names, operation: true });
   }
   async function afterDelete({ targets = [], result } = {}) {
     if (!active || disposed) return false;
@@ -926,7 +1003,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     getSnapshot: () => state, subscribe(listener) { listeners.add(listener); listener(state); return () => listeners.delete(listener); },
     back: () => visitHistory(state.status === 'error' ? historyIndex : historyIndex - 1),
     forward: () => visitHistory(historyIndex + 1),
-    navigateSafe,
+    navigateSafe, setShowHidden, afterFileOperation,
     ensureLoaded, navigate, refresh, revalidate, prefetch, setPrefetchEnabled, afterEditorSync, up, toggleTree, toggleSort, setLocale, openSearch, closeSearch, submitSearch, setSearchText, blurSearch, applyMutationResult, afterCreate, afterUpload, afterRename, afterDelete, clickEntry, keyboardMove, selectNames, setInput(value) { if (active) publish({ inputPath: String(value ?? '') }); }, invalidate, dispose,
     visibleEntries() { return state.visibleEntries.slice(); },
     selectedEntries() {

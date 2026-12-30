@@ -1,0 +1,15 @@
+.xd-files .xd-file-dialog.xd-scan { width:min(600px, 100%); max-height:100%; }
+.xd-files .xd-scan .sd-dialog-body { font-size:13px; line-height:1.55; overflow-wrap:anywhere; }
+.xd-files .xd-scan-path { display:block; font-weight:600; white-space:pre-wrap; }
+.xd-files .xd-scan .xd-dialog-hint { margin:5px 0 0; }
+.xd-files .xd-scan-form { display:flex; gap:8px; margin-top:14px; }
+.xd-files .xd-scan-form input { flex:auto; min-width:0; }
+.xd-files .xd-scan-form button { flex:none; }
+.xd-files .xd-scan-status:not(:empty) { margin-top:14px; font-variant-numeric:tabular-nums; }
+.xd-files .xd-scan-status strong { font-size:17px; }
+.xd-files .xd-scan-warning { margin:0 0 8px; padding:6px 10px; border-inline-start:3px solid var(--sd-warn); background:var(--sd-panel2); }
+.xd-files .xd-scan-results { display:grid; grid-template-columns:minmax(0,1fr); margin-top:8px; }
+.xd-files .xd-scan-results button { display:flex; align-items:baseline; gap:12px; padding:8px; border:0; border-top:1px solid var(--sd-border); color:inherit; background:none; text-align:start; }
+.xd-files .xd-scan-results button:hover:not(:disabled) { background:var(--sd-selected); }
+.xd-files .xd-scan-results span { flex:0 0 6em; color:var(--sd-muted); font-size:12px; }
+.xd-files .xd-scan-results bdi { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; }

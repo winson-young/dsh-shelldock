@@ -8,7 +8,7 @@ export function quotePath(path) {
   return "'" + path.replace(/'/g, "'\"'\"'") + "'";
 }
 
-export function beginPathDrag(event, sessionId, paneId, paths) {
+export function beginPathDrag(event, sessionId, paneId, paths, source = null) {
   drag = null;
   if (!event?.dataTransfer || !sessionId || !paneId || !Array.isArray(paths) || !paths.length || paths.length > 128) return false;
   let text; try { text = paths.map(quotePath).join(' '); } catch { event.preventDefault?.(); return false; }
@@ -19,9 +19,9 @@ export function beginPathDrag(event, sessionId, paneId, paths) {
     dragType ||= 'application/x-shelldock-path-' + globalThis.crypto.randomUUID();
     event.dataTransfer.clearData();
     event.dataTransfer.setData(dragType, token);
-    event.dataTransfer.effectAllowed = 'copy';
+    event.dataTransfer.effectAllowed = source ? 'copyMove' : 'copy';
   } catch { return false; }
-  drag = { token, sessionId, paneId, text, expires: Date.now() + 60000 };
+  drag = { token, sessionId, paneId, text, source, expires: Date.now() + 60000 };
   const end = () => { if (drag?.token === token) drag = null; };
   event.currentTarget?.addEventListener?.('dragend', end, { once: true });
   return true;
@@ -32,13 +32,21 @@ export function acceptsPathDrag(event, sessionId, paneId) {
     Array.from(event?.dataTransfer?.types || []).includes(dragType));
 }
 
-export function takePathDrop(event, sessionId, paneId) {
+function consumeDrop(event, sessionId, paneId) {
   // Always cancel the browser's default text insertion, including foreign drops.
   event.preventDefault(); event.stopPropagation();
   if (!acceptsPathDrag(event, sessionId, paneId)) return null;
   let token; try { token = event.dataTransfer.getData(dragType); } catch { return null; }
   if (token !== drag.token) return null;
-  const text = drag.text; drag = null; return text;
+  const data = drag; drag = null; return data;
+}
+
+export function takePathDrop(event, sessionId, paneId) {
+  return consumeDrop(event, sessionId, paneId)?.text ?? null;
+}
+
+export function takeMoveDrop(event, sessionId, paneId) {
+  return consumeDrop(event, sessionId, paneId)?.source ?? null;
 }
 
 // Keep both sides of a selection: path insertion must not destroy an existing draft.

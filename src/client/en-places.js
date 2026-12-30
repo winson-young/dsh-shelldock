@@ -1,4 +1,11 @@
 export default {
+  "隐藏点文件": "Hide dotfiles",
+  "显示点文件": "Show dotfiles",
+  "仅有隐藏项，点此显示": "Only hidden entries. Show dotfiles",
+  "拖动期间文件列表已变化，请重新选择。": "The listing changed while dragging. Select the items again.",
+  "文件列表刷新失败，请重新载入核对。": "Refresh failed. Reload to check the remote files.",
+  "一次最多处理 128 项": "Select up to 128 items at a time",
+  "拖到目录、上一级或面包屑可预览移动；更多操作中可搜索子目录或切换点文件。": "Drop on a folder, Up or a breadcrumb to preview a move. Use More to search subfolders or toggle dotfiles.",
   "无法打开目录：{0}": "Cannot open folder: {0}",
   "无法保存收藏，请检查浏览器存储权限或可用空间。": "Cannot save favorites. Check browser storage permissions or free space.",
   "取消收藏": "Remove from favorites",

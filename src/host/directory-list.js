@@ -11,6 +11,7 @@ function entryType(mode) {
 // unreadable (EACCES etc.) is not a broken link; only a missing or looping target is.
 function isMissingSymlinkTarget(error) {
   const code = error?.code
+  if (code === 3 || code === 'EACCES' || code === 'EPERM') return false
   if (code === 2 || code === 40 || code === 'ENOENT' || code === 'ELOOP') return true
   return /no such file|not exist|does not exist|too many levels|symbolic link loop|ELOOP|ENOENT/i.test(String(error?.message || ''))
 }
@@ -34,12 +35,14 @@ function call(sftp, signal, method, ...args) {
 
 function itemFor({ filename, attrs }) {
   attrs ??= {}
+  const type = entryType(attrs.mode)
   return {
     name: filename,
-    type: entryType(attrs.mode),
-    size: Number.isFinite(attrs.size) ? attrs.size : 0,
+    type,
+    // A link’s lstat size is the length of its target string, not a file size.
+    size: type === 'symlink' ? null : Number.isFinite(attrs.size) ? attrs.size : 0,
     mtime: Number.isFinite(attrs.mtime) ? new Date(attrs.mtime * 1000).toISOString() : null,
-    permissions: (Number(attrs.mode) & 0o777).toString(8).padStart(3, '0'),
+    permissions: (Number(attrs.mode) & 0o7777).toString(8).padStart(3, '0'),
   }
 }
 
@@ -57,8 +60,10 @@ function linkProbes(run, path, signal) {
         run('readlink', targetPath), run('stat', targetPath),
       ])
       if (link.status === 'fulfilled') item.linkTarget = link.value
-      if (target.status === 'fulfilled') item.targetType = entryType(target.value?.mode)
-      else if (isMissingSymlinkTarget(target.reason)) item.broken = true
+      if (target.status === 'fulfilled') {
+        item.targetType = entryType(target.value?.mode)
+        if (item.targetType === 'file' && Number.isFinite(target.value?.size)) item.size = target.value.size
+      } else if (isMissingSymlinkTarget(target.reason)) item.broken = true
     }
     workers[slot] = null
   }
@@ -133,6 +138,7 @@ export async function readDirectory(sftp, requested, onBatch, signal) {
   if (handle != null) await run('close', handle)
   await probes.finish()
   signal.throwIfAborted()
-  entries.sort((a, b) => (a.type === 'directory' ? 0 : 1) - (b.type === 'directory' ? 0 : 1) || a.name.localeCompare(b.name))
+  const folder = entry => entry.type === 'directory' || entry.targetType === 'directory'
+  entries.sort((a, b) => folder(b) - folder(a) || a.name.localeCompare(b.name))
   return { path, entries }
 }

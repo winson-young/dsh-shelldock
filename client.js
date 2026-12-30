@@ -1887,6 +1887,13 @@
 
   // src/client/en-places.js
   var en_places_default = {
+    "\u9690\u85CF\u70B9\u6587\u4EF6": "Hide dotfiles",
+    "\u663E\u793A\u70B9\u6587\u4EF6": "Show dotfiles",
+    "\u4EC5\u6709\u9690\u85CF\u9879\uFF0C\u70B9\u6B64\u663E\u793A": "Only hidden entries. Show dotfiles",
+    "\u62D6\u52A8\u671F\u95F4\u6587\u4EF6\u5217\u8868\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002": "The listing changed while dragging. Select the items again.",
+    "\u6587\u4EF6\u5217\u8868\u5237\u65B0\u5931\u8D25\uFF0C\u8BF7\u91CD\u65B0\u8F7D\u5165\u6838\u5BF9\u3002": "Refresh failed. Reload to check the remote files.",
+    "\u4E00\u6B21\u6700\u591A\u5904\u7406 128 \u9879": "Select up to 128 items at a time",
+    "\u62D6\u5230\u76EE\u5F55\u3001\u4E0A\u4E00\u7EA7\u6216\u9762\u5305\u5C51\u53EF\u9884\u89C8\u79FB\u52A8\uFF1B\u66F4\u591A\u64CD\u4F5C\u4E2D\u53EF\u641C\u7D22\u5B50\u76EE\u5F55\u6216\u5207\u6362\u70B9\u6587\u4EF6\u3002": "Drop on a folder, Up or a breadcrumb to preview a move. Use More to search subfolders or toggle dotfiles.",
     "\u65E0\u6CD5\u6253\u5F00\u76EE\u5F55\uFF1A{0}": "Cannot open folder: {0}",
     "\u65E0\u6CD5\u4FDD\u5B58\u6536\u85CF\uFF0C\u8BF7\u68C0\u67E5\u6D4F\u89C8\u5668\u5B58\u50A8\u6743\u9650\u6216\u53EF\u7528\u7A7A\u95F4\u3002": "Cannot save favorites. Check browser storage permissions or free space.",
     "\u53D6\u6D88\u6536\u85CF": "Remove from favorites",
@@ -1902,6 +1909,95 @@
     "\u6536\u85CF\u5F53\u524D\u76EE\u5F55": "Add current folder to favorites",
     "\u6700\u8FD1\u76EE\u5F55": "Recent folders",
     "\u6682\u65E0\u8BBF\u95EE\u8BB0\u5F55": "No recent folders"
+  };
+
+  // src/client/en-scan.js
+  var en_scan_default = {
+    "\u641C\u7D22\u540D\u79F0\u6216\u8DEF\u5F84": "Search by name or path",
+    "\u7EDF\u8BA1\u76EE\u5F55\u5927\u5C0F": "Calculate folder size",
+    "\u65E0\u6CD5\u8BFB\u53D6\u6216\u5DF2\u53D8\u66F4\u7684\u76EE\u5F55\uFF1A{0}": "Unreadable or changed folders: {0}",
+    "\u6761\u76EE\u6216\u5143\u6570\u636E\u5F02\u5E38\uFF1A{0}": "Invalid entries or metadata: {0}",
+    "\u5927\u5C0F\u672A\u77E5\u6216\u8D85\u51FA\u7CBE\u5EA6\u7684\u6587\u4EF6\uFF1A{0}": "Unknown sizes or numeric overflows: {0}",
+    "\u5DF2\u8FBE\u5230\u6761\u76EE\u6570\u91CF\u6216\u540D\u79F0\u957F\u5EA6\u4E0A\u9650": "Entry count or name length limit reached",
+    "\u5DF2\u8FBE\u5230 32 \u5C42\u5B50\u76EE\u5F55\u4E0A\u9650": "Reached the 32-level depth limit",
+    "\u5DF2\u8FBE\u5230 512 \u4E2A\u76EE\u5F55\u4E0A\u9650": "Reached the 512-folder limit",
+    "\u53EA\u663E\u793A\u524D 300 \u4E2A\u5339\u914D\u9879": "Only the first 300 matches are shown",
+    "\u7ED3\u679C\u4E0D\u5B8C\u6574\uFF1A{0}": "Partial results: {0}",
+    "\u626B\u63CF\u8D85\u65F6\uFF0C\u8BF7\u7F29\u5C0F\u8303\u56F4\u540E\u91CD\u8BD5\u3002": "Scan timed out. Try a smaller folder.",
+    "\u4EC5\u53EF\u626B\u63CF\u771F\u5B9E\u76EE\u5F55\uFF0C\u4E0D\u80FD\u626B\u63CF\u94FE\u63A5\u8DEF\u5F84\u3002": "Choose a folder whose path does not contain symbolic links.",
+    "\u626B\u63CF\u53C2\u6570\u65E0\u6548\uFF0C\u8BF7\u68C0\u67E5\u641C\u7D22\u5185\u5BB9\u3002": "Invalid scan request. Check the search term.",
+    "\u65E0\u6CD5\u5B9A\u4F4D\u8BE5\u9879\u76EE\uFF0C\u8BF7\u68C0\u67E5\u8DEF\u5F84\u548C\u8BFB\u53D6\u6743\u9650\u3002": "Cannot locate this item. Check its path and read permissions.",
+    "\u542B\u9690\u85CF\u9879\uFF1B\u6309\u8DEF\u5F84\u7D2F\u52A0\u666E\u901A\u6587\u4EF6\u7684\u903B\u8F91\u5927\u5C0F\uFF0C\u786C\u94FE\u63A5\u5206\u522B\u8BA1\u6570\uFF0C\u4E0D\u4EE3\u8868\u78C1\u76D8\u5360\u7528\u3002": "Includes hidden items. Counts logical bytes of regular files per path, including each hard link separately. This is not disk usage.",
+    "\u5305\u542B\u9690\u85CF\u9879\u3002": "Includes hidden items.",
+    "\u8DF3\u8FC7\u9690\u85CF\u6587\u4EF6\u548C\u9690\u85CF\u76EE\u5F55\u3002": "Skips hidden files and folders.",
+    "\u6B63\u5728\u5B9A\u4F4D\u2026": "Locating\u2026",
+    "\u6B63\u5728\u626B\u63CF\u76EE\u5F55\u2026": "Scanning folders\u2026",
+    "\u9012\u5F52\u8BFB\u53D6\u76EE\u5F55\uFF0C\u4E0D\u8DDF\u968F\u7B26\u53F7\u94FE\u63A5\u3002": "Scans subfolders without following symbolic links.",
+    "\u540D\u79F0\u6216\u8DEF\u5F84\uFF0C\u5982 src/index": "Name or path, e.g. src/index",
+    "\u542B / \u65F6\u5339\u914D\u5B8C\u6574\u8DEF\u5F84\uFF0C\u5426\u5219\u5339\u914D\u540D\u79F0\u3002\u4E0D\u533A\u5206\u5927\u5C0F\u5199\u3002": "Include / to search full paths; otherwise only names are matched. Case-insensitive.",
+    "\u68C0\u67E5\u4E86 {0} \u9879\uFF0C\u627E\u5230 {1} \u9879": "Checked {0} items \xB7 {1} matches",
+    "\u603B\u8BA1 {0} \u5B57\u8282": "Total: {0} bytes",
+    "\u5DF2\u7EDF\u8BA1 {0} \u5B57\u8282\uFF08\u90E8\u5206\uFF09": "Partial total: {0} bytes",
+    "\u666E\u901A\u6587\u4EF6 {0} \xB7 \u5B50\u76EE\u5F55 {1} \xB7 \u8DF3\u8FC7\u94FE\u63A5 {2}\u3001\u7279\u6B8A\u6587\u4EF6 {3}": "Files: {0} \xB7 Subfolders: {1} \xB7 Skipped: {2} links and {3} special files",
+    "\u5B9A\u4F4D\uFF1A{0}": "Locate: {0}",
+    "\u7279\u6B8A\u6587\u4EF6": "Special file"
+  };
+
+  // src/client/en-operations.js
+  var en_operations_default = {
+    "\u65B0\u540D\u79F0\u91CD\u590D": "Duplicate new name",
+    "\u524D\u7F00": "Prefix",
+    "\u540E\u7F00": "Suffix",
+    "\u67E5\u627E\u6587\u5B57": "Find text",
+    "\u66FF\u6362\u4E3A": "Replace with",
+    "\u8FFD\u52A0\u5E8F\u53F7\uFF08\u4ECE 1 \u5F00\u59CB\uFF09": "Append numbers (starting at 1)",
+    "\u5148\u66FF\u6362\u540D\u79F0\u4E2D\u7684\u5168\u90E8\u5339\u914D\u6587\u5B57\uFF0C\u518D\u5728\u6700\u540E\u4E00\u4E2A\u6269\u5C55\u540D\u524D\u63D2\u5165\u540E\u7F00\u548C\u5E8F\u53F7\u3002\u53EF\u9010\u9879\u4FEE\u6539\uFF0C\u624B\u52A8\u8F93\u5165\u4F18\u5148\u3002": "All literal matches are replaced first. Suffixes and numbers go before the last extension. Manual edits override these rules.",
+    "\u91CD\u7F6E\u624B\u52A8\u4FEE\u6539": "Reset manual edits",
+    "\u6539\u540D\u9884\u89C8": "Rename preview",
+    "\u4E0D\u53EF\u6539\u540D": "Cannot rename",
+    "\u300C{0}\u300D\u7684\u65B0\u540D\u79F0": "New name for \u201C{0}\u201D",
+    "\u540D\u79F0\u672A\u53D8": "Unchanged",
+    "\u53EF\u6539\u540D": "Ready to rename",
+    "\u6240\u6709\u8005": "Owner",
+    "\u7528\u6237\u7EC4": "Group",
+    "\u5176\u4ED6\u7528\u6237": "Others",
+    "\u8BFB\u53D6": "Read",
+    "\u5199\u5165": "Write",
+    "\u6267\u884C": "Execute",
+    "\u5F53\u524D\u6743\u9650\uFF1A{0} \u2192 \u65B0\u6743\u9650\uFF1A{1}": "Current mode: {0} \u2192 New mode: {1}",
+    "\u4EC5\u4FEE\u6539\u6B64\u9879\uFF0C\u4FDD\u7559 setuid\u3001setgid \u548C sticky \u4F4D\u3002\u4E0D\u4F1A\u9012\u5F52\u66F4\u6539\u76EE\u5F55\u5185\u5BB9\uFF0C\u4E5F\u4E0D\u4F1A\u8DDF\u968F\u7B26\u53F7\u94FE\u63A5\u3002": "Only this item will change. The setuid, setgid and sticky bits are preserved. Folder contents and symbolic link targets are not changed.",
+    "\u53EF\u79FB\u52A8": "Ready to move",
+    "\u5C06\u5408\u5E76": "Will merge",
+    "\u6587\u4EF6\u540C\u540D": "Matching file",
+    "\u65E0\u6CD5\u64CD\u4F5C": "Blocked",
+    "\u5DF2\u6539\u540D": "Renamed",
+    "\u90E8\u5206\u5B8C\u6210": "Partially completed",
+    "\u9010\u9879\u660E\u7EC6": "Item details",
+    "\u5DF2\u79FB\u52A8 {0} \xB7 \u8DF3\u8FC7 {1} \xB7 \u5931\u8D25 {2}": "Moved: {0} \xB7 Skipped: {1} \xB7 Failed: {2}",
+    "\u4FEE\u6539\u6743\u9650": "Change permissions",
+    "\u79FB\u52A8\u9879\u76EE": "Move items",
+    "\u6279\u91CF\u6539\u540D": "Batch rename",
+    "\u4E0D\u53EF\u4FEE\u6539\u7B26\u53F7\u94FE\u63A5\u7684\u6743\u9650\u3002": "Permissions cannot be changed on symbolic links.",
+    "\u9884\u89C8\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002": "Incomplete preview. Read the remote state again.",
+    "\u670D\u52A1\u5668\u672A\u8FD4\u56DE\u5B8C\u6574\u7ED3\u679C\u3002": "The server returned an incomplete result.",
+    "\u91CD\u65B0\u8BFB\u53D6\u6743\u9650": "Reload permissions",
+    "\u68C0\u67E5\u5E76\u9884\u89C8": "Check and preview",
+    "\u4FDD\u5B58\u6743\u9650": "Save permissions",
+    "\u786E\u8BA4\u6539\u540D": "Confirm rename",
+    "\u76EE\u6807\u76EE\u5F55\uFF08\u7EDD\u5BF9\u8DEF\u5F84\uFF09": "Destination folder (absolute path)",
+    "\u6E90\u76EE\u5F55\uFF1A{0} \xB7 \u5DF2\u9009 {1} \u9879": "Source: {0} \xB7 Selected: {1}",
+    "\u6BCF\u6B21\u53EA\u80FD\u4FEE\u6539\u4E00\u9879\u6743\u9650\u3002": "Change permissions for one item at a time.",
+    "\u4E00\u6B21\u6700\u591A\u5904\u7406 128 \u9879\uFF0C\u8BF7\u5206\u6279\u9009\u62E9\u3002": "Select up to 128 items per batch.",
+    "\u540C\u540D\u6587\u4EF6\u5939\u90FD\u4F1A\u5408\u5E76\u3002\u8DF3\u8FC7\u4FDD\u7559\u53CC\u65B9\u7684\u540C\u540D\u6587\u4EF6\uFF0C\u8986\u76D6\u7528\u6E90\u6587\u4EF6\u66FF\u6362\u76EE\u6807\u6587\u4EF6\u3002\u4EC5\u5220\u9664\u642C\u7A7A\u7684\u6E90\u76EE\u5F55\uFF0C\u4E0D\u66FF\u6362\u540C\u540D\u94FE\u63A5\u6216\u7C7B\u578B\u4E0D\u7B26\u7684\u9879\u76EE\u3002": "Both choices merge matching folders. Skip keeps both matching files; overwrite replaces the destination file. Only emptied source folders are removed. Matching links and items with different types are never replaced.",
+    "\u65E0\u6CD5\u64CD\u4F5C\u7684\u9879\u76EE\u4F1A\u7559\u5728\u539F\u5904\uFF0C\u5176\u4F59\u9879\u76EE\u53EF\u7EE7\u7EED\u79FB\u52A8\u3002": "Blocked items stay in place. Other items can still be moved.",
+    "\u8BF7\u4FEE\u6B63\u6807\u51FA\u7684\u540D\u79F0\uFF0C\u518D\u91CD\u65B0\u68C0\u67E5\u3002\u4E0D\u4F1A\u8986\u76D6\u5DF2\u6709\u9879\u76EE\u3002": "Fix the marked names and check again. Existing items will not be overwritten.",
+    "\u5DF2\u4FDD\u5B58\u6743\u9650\uFF1A{0}": "Saved mode: {0}",
+    "\u64CD\u4F5C\u5B8C\u6210\uFF0C\u5171 {0} \u9879\u3002": "Completed: {0} items.",
+    "\u90E8\u5206\u9879\u76EE\u672A\u5B8C\u6210\u6216\u5DF2\u8DF3\u8FC7\u3002\u8BF7\u6838\u5BF9\u9010\u9879\u660E\u7EC6\uFF0C\u5DF2\u5B8C\u6210\u7684\u64CD\u4F5C\u4E0D\u4F1A\u56DE\u6EDA\u3002": "Some items were skipped or not completed. Review the details. Completed changes are not rolled back.",
+    "\u672A\u80FD\u786E\u8BA4\u64CD\u4F5C\u7ED3\u679C\uFF1A{0}\u3002\u8BF7\u6838\u5BF9\u8FDC\u7AEF\u72B6\u6001\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002": "Result unconfirmed: {0}. Check the remote state. No automatic retry.",
+    "\u76EE\u5F55\u5237\u65B0\u5931\u8D25\uFF1A{0}": "Could not refresh the folder: {0}",
+    "\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u72B6\u6001\u2026": "Reading remote state\u2026",
+    "\u6B63\u5728\u6267\u884C\uFF0C\u8BF7\u7B49\u5F85\u76EE\u5F55\u5237\u65B0\u2026": "Working\u2026 Please wait for the folder refresh."
   };
 
   // src/client/en-tools.js
@@ -2430,6 +2526,42 @@
 
   // src/client/en-host.js
   var en_host_default = {
+    "\u540D\u79F0\u7F16\u7801\u65E0\u6548": "Invalid filename encoding",
+    "\u5F53\u524D\u4F1A\u8BDD\u6B63\u5728\u4FEE\u6539\u8FDC\u7AEF\u6587\u4EF6\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5": "Another file operation is in progress in this session. Try again later.",
+    "\u8BF7\u6C42\u5DF2\u4E2D\u6B62\uFF0C\u8BF7\u5237\u65B0\u6838\u5BF9\u8FDC\u7AEF\u72B6\u6001": "Request cancelled. Refresh to check the remote state.",
+    "\u8FDC\u7AEF\u6587\u4EF6\u64CD\u4F5C\u8D85\u65F6\uFF0C\u8BF7\u5237\u65B0\u6838\u5BF9\u8FDC\u7AEF\u72B6\u6001": "Remote file operation timed out. Refresh to check the remote state.",
+    "\u9879\u76EE\u6216\u76EE\u6807\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u9884\u89C8\u540E\u518D\u64CD\u4F5C": "The source or destination changed. Preview again.",
+    "\u53EA\u80FD\u4FEE\u6539\u666E\u901A\u6587\u4EF6\u6216\u771F\u5B9E\u76EE\u5F55\u7684\u6743\u9650\uFF0C\u4E0D\u80FD\u4FEE\u6539\u94FE\u63A5\u76EE\u6807": "Permissions can be changed only on regular files or real folders, not link targets.",
+    "\u6743\u9650\u53EA\u80FD\u4FEE\u6539\u8BFB\u3001\u5199\u3001\u6267\u884C\u4F4D": "Only read, write and execute bits may be changed.",
+    "\u670D\u52A1\u5668\u56DE\u8BFB\u7684\u6743\u9650\u4E0E\u8BF7\u6C42\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u5237\u65B0\u6838\u5BF9\u7279\u6B8A\u4F4D": "The server returned a different mode. Refresh and check the special bits.",
+    "\u6279\u91CF\u6539\u540D\u4E00\u6B21\u53EF\u5904\u7406 1\u2013128 \u9879": "Select 1\u2013128 items to rename.",
+    "\u6279\u91CF\u6539\u540D\u4E0D\u80FD\u91CD\u590D\u9009\u62E9\u540C\u4E00\u9879\u76EE": "Each source must appear only once.",
+    "\u76EE\u6807\u5DF2\u5B58\u5728\uFF0C\u4E0D\u8986\u76D6": "Destination exists; no overwrite.",
+    "\u591A\u4E2A\u9879\u76EE\u4F7F\u7528\u540C\u4E00\u76EE\u6807\u540D": "Several items have the same destination name.",
+    "\u76EE\u6807\u540D\u5DF2\u88AB\u6240\u9009\u9879\u76EE\u5360\u7528": "Destination name is occupied by a selected item.",
+    "\u8FDC\u7AEF\u9879\u76EE\u6216\u76EE\u5F55\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u9884\u89C8\uFF1A{raw}": "Remote item or folder changed. Preview again: {0}",
+    "\u79FB\u52A8\u5DF2\u53D6\u6D88": "Move cancelled.",
+    "\u79FB\u52A8\u8DEF\u5F84\u5FC5\u987B\u662F\u89C4\u8303\u7684\u8FDC\u7AEF\u7EDD\u5BF9\u8DEF\u5F84": "Enter an absolute remote path without dot segments or trailing slashes.",
+    "\u65E0\u6743\u9650\u79FB\u52A8\uFF1A{raw}": "Permission denied: {0}",
+    "\u8FDC\u7AEF\u9879\u76EE\u4E0D\u5B58\u5728\uFF1A{raw}": "Remote item not found: {0}",
+    "\u65E0\u6CD5\u8DE8\u6587\u4EF6\u7CFB\u7EDF\u91CD\u547D\u540D\uFF0C\u8BF7\u4FDD\u7559\u539F\u6587\u4EF6\uFF1A{raw}": "Cannot rename across file systems. Keep the source: {0}",
+    "\u79FB\u52A8\u5931\u8D25\uFF08\u6743\u9650\u3001\u8DE8\u6587\u4EF6\u7CFB\u7EDF\u6216\u8FDE\u63A5\u5F02\u5E38\uFF09\uFF0C\u8BF7\u68C0\u67E5\u6E90\u4E0E\u76EE\u6807\uFF1A{raw}": "Move failed (permissions, file system boundary or connection). Check both paths: {0}",
+    "\u79FB\u52A8\u9879\u76EE\u5FC5\u987B\u662F\u4E92\u4E0D\u91CD\u590D\u7684\u6709\u6548\u6587\u4EF6\u540D\uFF0C\u6700\u591A 128 \u9879": "Select up to 128 distinct valid names.",
+    "\u76EE\u5F55\u8D85\u8FC7\u5B89\u5168\u626B\u63CF\u4E0A\u9650\uFF1A{raw}": "Folder exceeds the scan limit: {0}",
+    "\u670D\u52A1\u5668\u65E0\u6CD5\u8FDB\u884C\u6709\u754C\u76EE\u5F55\u9884\u89C8\uFF1A{raw}": "Server cannot provide a bounded directory preview: {0}",
+    "\u76EE\u5F55\u5305\u542B\u4E0D\u5B89\u5168\u6216\u91CD\u590D\u7684\u9879\u76EE\u540D\uFF1A{raw}": "Unsafe or duplicate names in folder: {0}",
+    "\u79FB\u52A8\u8D85\u8FC7\u5B89\u5168\u626B\u63CF\u6570\u91CF\u3001\u6DF1\u5EA6\u6216\u8DEF\u5F84\u4E0A\u9650\uFF1A{raw}": "Move exceeds the item, depth or path limit: {0}",
+    "\u6E90\u9879\u76EE\u4E0D\u5B58\u5728\uFF1A{raw}": "Missing source: {0}",
+    "\u4E0D\u652F\u6301\u79FB\u52A8\u6216\u66FF\u6362\u7279\u6B8A\u6587\u4EF6\uFF1A{raw}": "Cannot move or replace special files: {0}",
+    "\u6E90\u548C\u76EE\u6807\u7C7B\u578B\u4E0D\u5339\u914D\uFF0C\u4FDD\u7559\u53CC\u65B9\uFF1A{raw}": "Different item types. Both retained: {0}",
+    "\u76EE\u6807\u5DF2\u6709\u540C\u540D\u9879\u76EE\uFF1A{raw}": "Destination already exists: {0}",
+    "\u4E0D\u80FD\u79FB\u5230\u539F\u76EE\u5F55\u3001\u81EA\u8EAB\u3001\u540E\u4EE3\u6216\u91CD\u53E0\u7684\u9009\u4E2D\u8DEF\u5F84\uFF1A{raw}": "Cannot move to the same folder, itself, a descendant or an overlapping selection: {0}",
+    "\u8FDC\u7AEF\u76EE\u5F55\u4E0D\u53EF\u518D\u9A8C\u8BC1\uFF0C\u8BF7\u91CD\u65B0\u9884\u89C8\uFF1A{raw}": "Cannot verify the remote directory. Preview again: {0}",
+    "\u5C06\u5408\u5E76\uFF1B\u5D4C\u5957\u540C\u540D {n} \u9879\uFF0C\u53D7\u963B {n} \u9879\uFF1B{message}": "Merge: {0} nested conflicts, {1} blocked. {2}",
+    "\u540C\u540D\u7B26\u53F7\u94FE\u63A5\u4E0D\u8986\u76D6\uFF0C\u5DF2\u4FDD\u7559\u53CC\u65B9\uFF1A{raw}": "Cannot overwrite a symbolic link. Both retained: {0}",
+    "\u670D\u52A1\u5668\u4E0D\u652F\u6301\u5B89\u5168\u539F\u5B50\u8986\u76D6\uFF0C\u5DF2\u4FDD\u7559\u53CC\u65B9\uFF1A{raw}": "Atomic replacement is unavailable. Both retained: {0}",
+    "\u5DF2\u53D6\u6D88\uFF0C\u672A\u7EE7\u7EED\u79FB\u52A8\uFF1A{raw}": "Cancelled; not moved: {0}",
+    "\u5DF2\u79FB\u52A8\u4E0D\u51B2\u7A81\u9879\uFF1B\u540C\u540D\u9879\u4ECD\u4FDD\u7559\u5728\u6E90\u76EE\u5F55\uFF1A{raw}": "Moved non-conflicting items. Conflicts remain at source: {0}",
     "\u8FDC\u7AEF\u6587\u4EF6\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u9884\u89C8": "The remote file changed. Reopen the preview.",
     "\u6B64\u6587\u4EF6\u4E0D\u662F\u53EF\u9884\u89C8\u7684 UTF-8 \u6587\u672C": "This file cannot be previewed as UTF-8 text.",
     "\u56FE\u7247\u5934\u65E0\u6548\u6216\u4E0D\u652F\u6301\u6B64\u56FE\u7247\u683C\u5F0F": "Invalid image header or unsupported format.",
@@ -3357,7 +3489,7 @@
   };
 
   // src/client/host-messages.js
-  var actions = { \u521B\u5EFA\u6587\u4EF6\u5939: "create folder", \u521B\u5EFA\u6587\u4EF6: "create file", \u91CD\u547D\u540D: "rename", \u5220\u9664: "delete", \u8BFB\u53D6: "read", \u8BFB\u53D6\u76EE\u5F55: "read directory", \u5220\u9664\u76EE\u5F55: "delete directory" };
+  var actions = { \u4FEE\u6539\u6743\u9650: "change permissions on", \u68C0\u67E5: "inspect", \u64CD\u4F5C: "modify", \u626B\u63CF: "scan", \u521B\u5EFA\u6587\u4EF6\u5939: "create folder", \u521B\u5EFA\u6587\u4EF6: "create file", \u91CD\u547D\u540D: "rename", \u5220\u9664: "delete", \u8BFB\u53D6: "read", \u8BFB\u53D6\u76EE\u5F55: "read directory", \u5220\u9664\u76EE\u5F55: "delete directory" };
   var kinds = { \u6587\u4EF6\u5939: "folder", \u6587\u4EF6: "file", \u7B26\u53F7\u94FE\u63A5: "symbolic link", \u7279\u6B8A\u9879: "special item" };
   var fields = {
     n: /[0-9]{1,16}/,
@@ -3426,7 +3558,7 @@
   }
 
   // src/client/i18n.js
-  var english = Object.freeze({ ...en_files_default, ...en_places_default, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_shortcuts_default, ...en_completion_default, ...en_mouse_default, ...en_performance_default, ...en_connections_default, ...en_batch_default, ...en_workbench_default, ...EN_HARBOR });
+  var english = Object.freeze({ ...en_files_default, ...en_places_default, ...en_scan_default, ...en_operations_default, ...en_tools_default, ...en_terminal_default, ...en_display_default, ...en_shortcuts_default, ...en_completion_default, ...en_mouse_default, ...en_performance_default, ...en_connections_default, ...en_batch_default, ...en_workbench_default, ...EN_HARBOR });
   function resolveLanguage(mode, systemLanguage) {
     if (mode === "en" || mode === "zh-CN") return mode;
     return /^zh(?:[-_]|$)/i.test(systemLanguage || "") ? "zh-CN" : "en";
@@ -6433,11 +6565,13 @@
       };
       this.invalidate(matches2);
       let result;
+      const reloads = [];
       for (const pane of this.panes) {
         const work = pane.changed(change, matches2, pane === source);
+        if (change.operation) reloads.push(work);
         if (pane === source) result = work;
       }
-      return result;
+      return change.operation ? Promise.all(reloads).then(() => result) : result;
     }
     // No queue: hover/keyboard intent goes stale very quickly. Foreground reads
     // always win, either by adopting the speculative read or aborting it.
@@ -6578,14 +6712,14 @@
     return { visible: [root, ...all.slice(first)], overflow: all.slice(1, first) };
   }
   function fileBrowserErrorMessage(error) {
-    const code = error && error.code, message = error && error.message || String(error || t("\u672A\u77E5\u9519\u8BEF"));
-    if (code === "NOT_CONNECTED") return { title: t("SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00"), detail: t("\u65E0\u6CD5\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55\uFF1B\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u8BD5\u3002"), message };
-    if (code === "SFTP_PERMISSION_DENIED") return { title: t("\u65E0\u6743\u9650\u8BFB\u53D6\u6B64\u8FDC\u7AEF\u76EE\u5F55"), detail: t("\u8BF7\u4F7F\u7528\u5730\u5740\u680F\u6216\u201C\u4E0A\u4E00\u7EA7\u201D\u524D\u5F80\u5176\u4ED6\u76EE\u5F55\u3002"), message };
-    if (code === "SFTP_NOT_FOUND") return { title: t("\u8FDC\u7AEF\u76EE\u5F55\u4E0D\u5B58\u5728"), detail: t("\u8BF7\u68C0\u67E5\u8DEF\u5F84\u540E\u91CD\u8BD5\u3002"), message };
-    if (code === "SFTP_NOT_DIRECTORY") return { title: t("\u6B64\u8DEF\u5F84\u4E0D\u662F\u53EF\u8BFB\u53D6\u7684\u76EE\u5F55"), detail: t("\u8BF7\u68C0\u67E5\u8DEF\u5F84\u540E\u91CD\u8BD5\u3002"), message };
-    if (code === "INVALID_PATH") return { title: t("\u8FDC\u7AEF\u8DEF\u5F84\u65E0\u6548"), detail: t("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u7EDD\u5BF9\u8DEF\u5F84\u6216\u4EE5\u5F53\u524D\u76EE\u5F55\u4E3A\u57FA\u51C6\u7684\u76F8\u5BF9\u8DEF\u5F84\u3002"), message };
-    if (code === "SFTP_UNAVAILABLE") return { title: t("\u8FDC\u7AEF SFTP \u4E0D\u53EF\u7528"), detail: t("\u8BE5 SSH \u4F1A\u8BDD\u65E0\u6CD5\u63D0\u4F9B SFTP \u6587\u4EF6\u670D\u52A1\uFF1B\u7EC8\u7AEF\u4ECD\u53EF\u4F7F\u7528\u3002"), message };
-    return { title: t("\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25"), detail: "", message };
+    const code = error && error.code, message2 = error && error.message || String(error || t("\u672A\u77E5\u9519\u8BEF"));
+    if (code === "NOT_CONNECTED") return { title: t("SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00"), detail: t("\u65E0\u6CD5\u8BFB\u53D6\u8FDC\u7AEF\u76EE\u5F55\uFF1B\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u8BD5\u3002"), message: message2 };
+    if (code === "SFTP_PERMISSION_DENIED") return { title: t("\u65E0\u6743\u9650\u8BFB\u53D6\u6B64\u8FDC\u7AEF\u76EE\u5F55"), detail: t("\u8BF7\u4F7F\u7528\u5730\u5740\u680F\u6216\u201C\u4E0A\u4E00\u7EA7\u201D\u524D\u5F80\u5176\u4ED6\u76EE\u5F55\u3002"), message: message2 };
+    if (code === "SFTP_NOT_FOUND") return { title: t("\u8FDC\u7AEF\u76EE\u5F55\u4E0D\u5B58\u5728"), detail: t("\u8BF7\u68C0\u67E5\u8DEF\u5F84\u540E\u91CD\u8BD5\u3002"), message: message2 };
+    if (code === "SFTP_NOT_DIRECTORY") return { title: t("\u6B64\u8DEF\u5F84\u4E0D\u662F\u53EF\u8BFB\u53D6\u7684\u76EE\u5F55"), detail: t("\u8BF7\u68C0\u67E5\u8DEF\u5F84\u540E\u91CD\u8BD5\u3002"), message: message2 };
+    if (code === "INVALID_PATH") return { title: t("\u8FDC\u7AEF\u8DEF\u5F84\u65E0\u6548"), detail: t("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u7EDD\u5BF9\u8DEF\u5F84\u6216\u4EE5\u5F53\u524D\u76EE\u5F55\u4E3A\u57FA\u51C6\u7684\u76F8\u5BF9\u8DEF\u5F84\u3002"), message: message2 };
+    if (code === "SFTP_UNAVAILABLE") return { title: t("\u8FDC\u7AEF SFTP \u4E0D\u53EF\u7528"), detail: t("\u8BE5 SSH \u4F1A\u8BDD\u65E0\u6CD5\u63D0\u4F9B SFTP \u6587\u4EF6\u670D\u52A1\uFF1B\u7EC8\u7AEF\u4ECD\u53EF\u4F7F\u7528\u3002"), message: message2 };
+    return { title: t("\u8FDC\u7AEF\u6587\u4EF6\u8BFB\u53D6\u5931\u8D25"), detail: "", message: message2 };
   }
   function remoteEntryNameError(name) {
     if (typeof name !== "string" || !name.trim()) return t("\u540D\u79F0\u4E0D\u80FD\u4E3A\u7A7A\u3002");
@@ -6895,8 +7029,11 @@
     if (!fileCollators.has(key2)) fileCollators.set(key2, new Intl.Collator(key2 === "en" ? "en" : "zh-CN", { sensitivity: "base", usage: "sort" }));
     return fileCollators.get(key2);
   }
+  function isDirectoryLike(entry) {
+    return entry?.type === "directory" || entry?.type === "symlink" && !entry.broken && entry.targetType === "directory";
+  }
   function fileTypeLabel(entry, locale = getLanguage()) {
-    const kind = entry && entry.type === "directory" ? "directory" : entry && entry.broken === true ? "broken" : entry && entry.type === "symlink" ? "symlink" : "file";
+    const kind = isDirectoryLike(entry) ? "directory" : entry && entry.broken === true ? "broken" : entry && entry.type === "symlink" ? "symlink" : "file";
     return FILE_TYPE_LABELS[normalizeFileLocale(locale)][kind];
   }
   function compareNames(a, b, locale) {
@@ -6931,7 +7068,7 @@
   function compareRemoteEntries(a, b, sort = { key: "name", dir: "asc" }, locale = getLanguage()) {
     const key2 = FILE_SORT_KEYS.has(sort && sort.key) ? sort.key : "name";
     const direction = sort && sort.dir === "desc" ? -1 : 1;
-    const aDirectory = Boolean(a && a.type === "directory"), bDirectory = Boolean(b && b.type === "directory");
+    const aDirectory = isDirectoryLike(a), bDirectory = isDirectoryLike(b);
     if (aDirectory !== bDirectory) return aDirectory ? -1 : 1;
     if (key2 === "name") return compareNames(a && a.name, b && b.name, locale) * direction;
     if (key2 === "size") {
@@ -6956,9 +7093,9 @@
     const needle = String(query ?? "").toLowerCase();
     return needle === "" || String(name ?? "").toLowerCase().includes(needle);
   }
-  function filterRemoteEntries(entries, query) {
+  function filterRemoteEntries(entries, query, showHidden = true) {
     const needle = String(query ?? "");
-    return (Array.isArray(entries) ? entries : []).filter((entry) => remoteNameMatches(entry && entry.name, needle));
+    return (Array.isArray(entries) ? entries : []).filter((entry) => (showHidden || !entry?.name?.startsWith(".")) && (!needle || remoteNameMatches(entry?.name, needle)));
   }
   function nextFileSort(sort, key2) {
     if (!FILE_SORT_KEYS.has(key2)) return sort;
@@ -7009,13 +7146,14 @@
     session.panes.add(pane);
     let request, safeRequest, loadedAt, treeDirty = true;
     state.recentPaths = [];
+    state.showHidden = true;
     const indexes = /* @__PURE__ */ new Map();
     let history = [], historyIndex = -1;
     function visitHistory(index) {
       if (!history[index] || state.status === "loading") return Promise.resolve(false);
       return navigate(history[index], { historyIndex: index });
     }
-    const visibleEntriesOf = (snapshot) => sortRemoteEntries(filterRemoteEntries(snapshot.data && snapshot.data.entries || [], snapshot.filter), snapshot.sort, snapshot.locale);
+    const visibleEntriesOf = (snapshot) => sortRemoteEntries(filterRemoteEntries(snapshot.data?.entries, snapshot.filter, snapshot.showHidden), snapshot.sort, snapshot.locale);
     const cancelFilterTimer = () => {
       if (filterTimer !== null) {
         timerApi.clearTimeout(filterTimer);
@@ -7023,8 +7161,11 @@
       }
     };
     const childrenOf = (parent2) => {
-      const set = /* @__PURE__ */ new Set([...ancestorLinks.get(parent2) || [], ...listedLinks.get(parent2) || []]);
-      return Array.from(set).sort((a, b) => a.localeCompare(b));
+      const children = /* @__PURE__ */ new Set([...ancestorLinks.get(parent2) || [], ...listedLinks.get(parent2) || []]);
+      if (!state.showHidden) {
+        for (const child of children) if (child.includes("/.")) children.delete(child);
+      }
+      return Array.from(children).sort((a, b) => a.localeCompare(b));
     };
     function addLink(map, parent2, child) {
       if (!map.has(parent2)) map.set(parent2, /* @__PURE__ */ new Set());
@@ -7072,15 +7213,20 @@
       state = { ...state, ...patch };
       state.canBack = historyIndex > 0 || historyIndex >= 0 && state.status === "error";
       state.canForward = historyIndex + 1 < history.length;
-      if (treeDirty || previous.path !== state.path) {
+      const visibilityChanged = state.showHidden !== previous.showHidden;
+      if (treeDirty || previous.path !== state.path || visibilityChanged) {
         state.treeItems = buildTreeItems();
         state.treeLoading = Array.from(loading.keys());
         treeDirty = false;
       }
-      if (state.data !== previous.data || state.sort !== previous.sort || state.locale !== previous.locale || state.filter !== previous.filter) {
+      if (state.data !== previous.data || state.sort !== previous.sort || state.locale !== previous.locale || state.filter !== previous.filter || visibilityChanged) {
         state.visibleEntries = visibleEntriesOf(state);
         indexes.clear();
         state.visibleEntries.forEach((entry, index) => indexes.set(entry.name, index));
+        if (visibilityChanged || state.filter !== previous.filter) {
+          state.selectedNames = state.selectedNames.filter((name) => indexes.has(name));
+          if (!indexes.has(state.activeName)) state.activeName = null;
+        }
       }
       state.activeIndex = indexes.get(state.activeName) ?? -1;
       notify();
@@ -7102,10 +7248,10 @@
       listedLinks.set(canonical, childLinks);
     };
     function commitFilter(query, extra = {}) {
-      const matching = new Set(filterRemoteEntries(state.data && state.data.entries || [], query).map((entry) => entry.name));
-      const selectedNames = state.selectedNames.filter((name) => matching.has(name));
-      const activeName = state.activeName && matching.has(state.activeName) ? state.activeName : null;
-      publish({ ...extra, filter: query, selectedNames, activeName });
+      publish({ ...extra, filter: query });
+    }
+    function setShowHidden(showHidden) {
+      if (active && typeof showHidden === "boolean" && showHidden !== state.showHidden) publish({ showHidden });
     }
     function recordVisit(data, options) {
       const { path: canonical, entries } = data;
@@ -7171,6 +7317,7 @@
           searchOpen: false,
           searchText: "",
           filter: "",
+          showHidden: state.showHidden || Boolean(revealName?.startsWith(".")),
           selectedNames: revealName == null ? [] : [revealName],
           activeName: revealName ?? null
         });
@@ -7254,10 +7401,11 @@
         if (token !== generation || !data) return false;
         const { path: canonical, entries } = data;
         const recentPaths = recordVisit(data, options);
+        const showHidden = state.showHidden || Boolean(revealName?.startsWith(".") && entries.some((entry) => entry.name === revealName));
         let selectedNames = [];
         let activeName = null;
         if (revealName != null || preserveSelection || state.activeName || state.selectedNames.length) {
-          const visibleNames = new Set(filterRemoteEntries(entries, state.filter).map((entry) => entry.name));
+          const visibleNames = new Set(filterRemoteEntries(entries, state.filter, showHidden).map((entry) => entry.name));
           if (revealName != null) {
             if (visibleNames.has(revealName)) {
               selectedNames = [revealName];
@@ -7269,7 +7417,7 @@
           }
         }
         const inputPath = background || state.inputPath !== patch.inputPath ? state.inputPath : canonical;
-        publish({ status: "ready", path: canonical, inputPath, data, recentPaths, error: null, selectedNames, activeName, refreshing: false, partial: false });
+        publish({ status: "ready", path: canonical, inputPath, data, recentPaths, error: null, showHidden, selectedNames, activeName, refreshing: false, partial: false });
         if (token === generation) scheduleParent();
         return true;
       } catch (error) {
@@ -7295,22 +7443,22 @@
         if (token === generation) request = null;
       }
     }
-    async function loadTreeDirectory(path) {
+    async function loadTreeDirectory(path, batch = false) {
       if (!active || loading.has(path)) return false;
       const hit2 = session.peek(path, LISTING_TTL);
       if (hit2) {
-        applyListing(path, hit2.entries);
-        publish({});
+        applyListing(path, hit2.entries, batch);
+        if (!batch) publish({});
         return true;
       }
       const task = session.read(path);
       loading.set(path, task);
       treeDirty = true;
-      publish({});
+      if (!batch) publish({});
       try {
         const data = await task.promise;
         if (!data || loading.get(path) !== task) return false;
-        applyListing(path, data.entries);
+        applyListing(path, data.entries, batch);
         return true;
       } catch {
         return false;
@@ -7318,12 +7466,24 @@
         if (loading.get(path) === task) {
           loading.delete(path);
           treeDirty = true;
-          publish({});
+          if (!batch) publish({});
         }
       }
     }
+    async function reloadTree(paths) {
+      if (!paths.size) return;
+      const queue = paths.values();
+      async function worker() {
+        for (const path of queue) {
+          if (!active) return;
+          if (expanded.has(path) && (state.showHidden || !path.includes("/."))) await loadTreeDirectory(path, true);
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(4, paths.size) }, worker));
+      if (active && treeDirty) publish({});
+    }
     function toggleTree(path) {
-      if (!active) return;
+      if (!active || !state.showHidden && path.includes("/.")) return;
       treeDirty = true;
       if (expanded.delete(path)) {
         publish({});
@@ -7473,32 +7633,12 @@
       if (visible.length > 1 || visible[0] !== target) selectNames(visible, visible[0]);
       return visible.length > 0;
     }
-    function rewriteTreePaths(oldPath, newPath) {
-      const rewrite = (value) => value === oldPath ? newPath : value.startsWith(oldPath + "/") ? newPath + value.slice(oldPath.length) : value;
+    function rewriteTreePaths(rewrite) {
       history = history.map(rewrite);
       state = { ...state, recentPaths: [...new Set(state.recentPaths.map(rewrite))] };
-      if (!listedLinks.get(remoteParent(oldPath))?.has(oldPath) && !ancestorLinks.get(remoteParent(oldPath))?.has(oldPath)) return;
-      const rewriteSet = (set) => {
-        const next = /* @__PURE__ */ new Set();
-        for (const value of set) next.add(rewrite(value));
-        set.clear();
-        for (const value of next) set.add(value);
-      };
-      const rewriteLinks = (map) => {
-        const next = /* @__PURE__ */ new Map();
-        for (const [key2, children] of map) {
-          const nextKey = rewrite(key2);
-          if (!next.has(nextKey)) next.set(nextKey, /* @__PURE__ */ new Set());
-          const target = next.get(nextKey);
-          for (const child of children) target.add(rewrite(child));
-        }
-        map.clear();
-        for (const [key2, children] of next) map.set(key2, children);
-      };
-      rewriteSet(expanded);
-      rewriteLinks(ancestorLinks);
-      rewriteLinks(listedLinks);
-      addAncestorChain(newPath);
+      const paths = Array.from(expanded, rewrite);
+      expanded.clear();
+      for (const path of paths) expanded.add(path);
     }
     function pruneHistory(removed) {
       const keep = (path) => {
@@ -7510,17 +7650,23 @@
       state = { ...state, recentPaths: state.recentPaths.filter(keep) };
     }
     async function changed3(change, matches2, source) {
-      const { parents, removed, oldPath, newPath, names, editor } = change;
+      const { parents, removed, relocations, names, editor, operation } = change;
+      const rewrite = (path) => {
+        if (relocations?.size) for (let root = path; root && root !== "/"; root = remoteParent(root)) {
+          if (relocations.has(root)) return relocations.get(root) + path.slice(root.length);
+        }
+        return path;
+      };
       if (safeRequest && matches2(safeRequest.path)) cancelSafe();
       const current = state.path;
-      const reload = [...parents].filter((path) => loaded.has(path) && expanded.has(path) || loading.has(path));
+      const reload = operation ? state.treeItems.filter((row) => row.expanded && matches2(row.path) && (loaded.has(row.path) || loading.has(row.path))).map((row) => rewrite(row.path)) : [...parents].filter((path) => loaded.has(path) && expanded.has(path) || loading.has(path));
       for (const [path, task] of loading) if (matches2(path)) {
         task.release();
         loading.delete(path);
       }
       if (editor && parents.has(current) && state.status === "ready" && (!state.refreshing || editorBaseline)) return refreshEditor();
       for (const path of loaded) if (matches2(path)) loaded.delete(path);
-      if (oldPath) rewriteTreePaths(oldPath, newPath);
+      if (relocations?.size) rewriteTreePaths(rewrite);
       if (removed) pruneHistory(removed);
       for (const path of expanded) if (removed?.has(path)) expanded.delete(path);
       for (const links of [ancestorLinks, listedLinks]) {
@@ -7532,9 +7678,20 @@
         }
       }
       treeDirty = true;
-      if (oldPath && (current === oldPath || current.startsWith(oldPath + "/"))) {
-        return navigate(newPath + current.slice(oldPath.length), { preserveSearch: true, preserveSelection: true });
+      const nextPath = rewrite(current);
+      if (operation) {
+        const updateTable = state.status !== "idle" && (matches2(current) || matches2(request?.path));
+        const paths = new Set(reload);
+        if (updateTable) paths.delete(nextPath);
+        else if (current) addAncestorChain(current);
+        let table = true;
+        if (current !== nextPath) table = navigate(nextPath, { preserveSearch: true, preserveSelection: true });
+        else if (updateTable) table = source && names?.length && parents.has(current) ? reveal(names) : refresh();
+        else publish({});
+        const [success] = await Promise.all([table, reloadTree(paths)]);
+        return success;
       }
+      if (current !== nextPath) return navigate(nextPath, { preserveSearch: true, preserveSelection: true });
       if (removed) {
         let next = current;
         for (let path = current; path && path !== "/"; path = remoteParent(path)) if (removed.has(path)) next = remoteParent(path);
@@ -7570,7 +7727,33 @@
       const toName = String(newName);
       const oldPath = joinRemotePath(parent2, fromName);
       const newPath = joinRemotePath(parent2, toName);
-      return session.change(pane, { parents: /* @__PURE__ */ new Set([parent2]), roots: /* @__PURE__ */ new Set([oldPath, newPath]), oldPath, newPath, names: [toName] });
+      return session.change(pane, { parents: /* @__PURE__ */ new Set([parent2]), roots: /* @__PURE__ */ new Set([oldPath, newPath]), relocations: /* @__PURE__ */ new Map([[oldPath, newPath]]), names: [toName] });
+    }
+    async function afterFileOperation(job, result) {
+      if (!active || disposed || !job?.dir || !["move", "rename", "chmod"].includes(job.kind)) return false;
+      const dir = resolveRemotePath(job.dir);
+      const parents = /* @__PURE__ */ new Set([dir]), roots = /* @__PURE__ */ new Set(), relocations = /* @__PURE__ */ new Map(), names = [];
+      const move = job.kind === "move", rename = job.kind === "rename";
+      if (move && job.destination) parents.add(resolveRemotePath(job.destination));
+      const destination2 = move && (result?.destination || job.destination);
+      const target = destination2 ? resolveRemotePath(destination2) : dir;
+      parents.add(target);
+      const validName = (name) => typeof name === "string" && name && name !== "." && name !== ".." && !name.includes("/") && !name.includes("\0");
+      const invalidateName = (name) => {
+        if (validName(name)) for (const parent2 of parents) roots.add(joinRemotePath(parent2, name));
+      };
+      if (Array.isArray(job.names)) job.names.forEach(invalidateName);
+      for (const item of Array.isArray(result?.items) ? result.items : []) {
+        const oldName = item?.oldName ?? item?.name;
+        const newName = rename ? item?.newName : oldName;
+        invalidateName(oldName);
+        if (rename) invalidateName(newName);
+        const committed = rename && item?.status === "renamed" || move && destination2 && item?.status === "moved";
+        if (!committed || !validName(oldName) || !validName(newName)) continue;
+        relocations.set(joinRemotePath(dir, oldName), joinRemotePath(target, newName));
+        if (rename) names.push(newName);
+      }
+      return session.change(pane, { parents, roots, relocations, names, operation: true });
     }
     async function afterDelete({ targets = [], result } = {}) {
       if (!active || disposed) return false;
@@ -7671,6 +7854,8 @@
       back: () => visitHistory(state.status === "error" ? historyIndex : historyIndex - 1),
       forward: () => visitHistory(historyIndex + 1),
       navigateSafe,
+      setShowHidden,
+      afterFileOperation,
       ensureLoaded,
       navigate,
       refresh,
@@ -8080,7 +8265,7 @@
     if (typeof path !== "string" || !path || path.length > 4096 || unsafe.test(path)) throw new TypeError("Invalid path");
     return "'" + path.replace(/'/g, `'"'"'`) + "'";
   }
-  function beginPathDrag(event, sessionId, paneId, paths) {
+  function beginPathDrag(event, sessionId, paneId, paths, source = null) {
     drag = null;
     if (!event?.dataTransfer || !sessionId || !paneId || !Array.isArray(paths) || !paths.length || paths.length > 128) return false;
     let text;
@@ -8097,11 +8282,11 @@
       dragType || (dragType = "application/x-shelldock-path-" + globalThis.crypto.randomUUID());
       event.dataTransfer.clearData();
       event.dataTransfer.setData(dragType, token);
-      event.dataTransfer.effectAllowed = "copy";
+      event.dataTransfer.effectAllowed = source ? "copyMove" : "copy";
     } catch {
       return false;
     }
-    drag = { token, sessionId, paneId, text, expires: Date.now() + 6e4 };
+    drag = { token, sessionId, paneId, text, source, expires: Date.now() + 6e4 };
     const end = () => {
       if (drag?.token === token) drag = null;
     };
@@ -8111,7 +8296,7 @@
   function acceptsPathDrag(event, sessionId, paneId) {
     return Boolean(drag && drag.sessionId === sessionId && drag.paneId === paneId && Date.now() <= drag.expires && Array.from(event?.dataTransfer?.types || []).includes(dragType));
   }
-  function takePathDrop(event, sessionId, paneId) {
+  function consumeDrop(event, sessionId, paneId) {
     event.preventDefault();
     event.stopPropagation();
     if (!acceptsPathDrag(event, sessionId, paneId)) return null;
@@ -8122,9 +8307,15 @@
       return null;
     }
     if (token !== drag.token) return null;
-    const text = drag.text;
+    const data = drag;
     drag = null;
-    return text;
+    return data;
+  }
+  function takePathDrop(event, sessionId, paneId) {
+    return consumeDrop(event, sessionId, paneId)?.text ?? null;
+  }
+  function takeMoveDrop(event, sessionId, paneId) {
+    return consumeDrop(event, sessionId, paneId)?.source ?? null;
   }
   function insertDraftText(text, insertion, start = text.length, end = start) {
     start = Number.isInteger(start) ? Math.max(0, Math.min(start, text.length)) : text.length;
@@ -8163,6 +8354,555 @@
   function pathDraft(paths, enterDirectory) {
     if (!paths?.length || enterDirectory && paths.length !== 1 || !paths.every((path) => path.startsWith("/"))) throw new TypeError();
     return (enterDirectory ? "cd " : "") + paths.map(quotePath).join(" ");
+  }
+
+  // src/client/file-scan.js
+  function incomplete(issues) {
+    const messages = [];
+    if (issues.unreadable) messages.push(t("\u65E0\u6CD5\u8BFB\u53D6\u6216\u5DF2\u53D8\u66F4\u7684\u76EE\u5F55\uFF1A{0}", issues.unreadable));
+    if (issues.invalid) messages.push(t("\u6761\u76EE\u6216\u5143\u6570\u636E\u5F02\u5E38\uFF1A{0}", issues.invalid));
+    if (issues.size) messages.push(t("\u5927\u5C0F\u672A\u77E5\u6216\u8D85\u51FA\u7CBE\u5EA6\u7684\u6587\u4EF6\uFF1A{0}", issues.size));
+    if (issues.entries) messages.push(t("\u5DF2\u8FBE\u5230\u6761\u76EE\u6570\u91CF\u6216\u540D\u79F0\u957F\u5EA6\u4E0A\u9650"));
+    if (issues.depth) messages.push(t("\u5DF2\u8FBE\u5230 32 \u5C42\u5B50\u76EE\u5F55\u4E0A\u9650"));
+    if (issues.directories) messages.push(t("\u5DF2\u8FBE\u5230 512 \u4E2A\u76EE\u5F55\u4E0A\u9650"));
+    if (issues.matches) messages.push(t("\u53EA\u663E\u793A\u524D 300 \u4E2A\u5339\u914D\u9879"));
+    return t("\u7ED3\u679C\u4E0D\u5B8C\u6574\uFF1A{0}", messages.join(" \xB7 "));
+  }
+  function scanError(error) {
+    if (error?.status === 504 || error?.code === "SCAN_TIMEOUT") return t("\u626B\u63CF\u8D85\u65F6\uFF0C\u8BF7\u7F29\u5C0F\u8303\u56F4\u540E\u91CD\u8BD5\u3002");
+    if (error?.code === "SFTP_NOT_DIRECTORY") return t("\u4EC5\u53EF\u626B\u63CF\u771F\u5B9E\u76EE\u5F55\uFF0C\u4E0D\u80FD\u626B\u63CF\u94FE\u63A5\u8DEF\u5F84\u3002");
+    if (error?.code === "INVALID_SCAN") return t("\u626B\u63CF\u53C2\u6570\u65E0\u6548\uFF0C\u8BF7\u68C0\u67E5\u641C\u7D22\u5185\u5BB9\u3002");
+    return fileBrowserErrorMessage(error).title;
+  }
+  function FileScan({ h, R, api, sessionId, controller, job, onClose, notify }) {
+    const { kind, path, showHidden } = job;
+    const search = kind === "search";
+    const title = search ? t("\u641C\u7D22\u540D\u79F0\u6216\u8DEF\u5F84") : t("\u7EDF\u8BA1\u76EE\u5F55\u5927\u5C0F");
+    const [query, setQuery] = R.useState("");
+    const [busy, setBusy] = R.useState("");
+    const [result, setResult] = R.useState(null);
+    const [error, setError] = R.useState(null);
+    const active = R.useRef(null);
+    const input = R.useRef(null), dismiss = R.useRef(null);
+    const close = () => {
+      active.current?.abort();
+      onClose();
+    };
+    async function run(target) {
+      if (active.current) return;
+      const task = new AbortController();
+      active.current = task;
+      const { signal } = task;
+      setBusy(target ? "locate" : "scan");
+      setError(null);
+      dismiss.current?.focus();
+      try {
+        if (target) {
+          const link = target.type === "symlink";
+          const located = await controller.navigateSafe(link ? remoteParent(target.path) : target.path, {
+            signal,
+            locate: true,
+            ...link ? { revealName: target.path.slice(target.path.lastIndexOf("/") + 1) } : {}
+          });
+          if (signal.aborted) return;
+          if (located) onClose();
+          else notify?.(t("\u65E0\u6CD5\u5B9A\u4F4D\u8BE5\u9879\u76EE\uFF0C\u8BF7\u68C0\u67E5\u8DEF\u5F84\u548C\u8BFB\u53D6\u6743\u9650\u3002"), "error");
+        } else {
+          setResult(null);
+          const data = await api("/files/scan", {
+            method: "POST",
+            signal,
+            body: { sessionId, path, kind, showHidden, ...search ? { query: query.trim() } : {} }
+          });
+          if (!signal.aborted) setResult(data);
+        }
+      } catch (cause) {
+        if (!signal.aborted) setError(cause);
+      } finally {
+        if (active.current === task) active.current = null;
+        if (!signal.aborted) setBusy("");
+      }
+    }
+    R.useLayoutEffect(() => {
+      setBusy("");
+      setResult(null);
+      setError(null);
+      setQuery("");
+      if (search) input.current?.focus();
+      else void run();
+      return () => {
+        active.current?.abort();
+        active.current = null;
+      };
+    }, [sessionId, controller, kind, path, showHidden]);
+    function keyDown(event) {
+      event.stopPropagation();
+      if (event.nativeEvent?.isComposing) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+      }
+      if (event.key !== "Tab") return;
+      const controls = event.currentTarget.querySelectorAll("button:enabled,input:enabled");
+      const first = controls[0], last = controls[controls.length - 1];
+      if (event.target === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    }
+    const scope2 = !search ? t("\u542B\u9690\u85CF\u9879\uFF1B\u6309\u8DEF\u5F84\u7D2F\u52A0\u666E\u901A\u6587\u4EF6\u7684\u903B\u8F91\u5927\u5C0F\uFF0C\u786C\u94FE\u63A5\u5206\u522B\u8BA1\u6570\uFF0C\u4E0D\u4EE3\u8868\u78C1\u76D8\u5360\u7528\u3002") : showHidden ? t("\u5305\u542B\u9690\u85CF\u9879\u3002") : t("\u8DF3\u8FC7\u9690\u85CF\u6587\u4EF6\u548C\u9690\u85CF\u76EE\u5F55\u3002");
+    const pending = busy === "locate" ? t("\u6B63\u5728\u5B9A\u4F4D\u2026") : t("\u6B63\u5728\u626B\u63CF\u76EE\u5F55\u2026");
+    return h(
+      "div",
+      {
+        className: "sd-overlay2 xd-dialog-overlay",
+        "data-scan-kind": kind,
+        onMouseDown: (event) => {
+          if (event.target === event.currentTarget) close();
+        }
+      },
+      h(
+        "div",
+        { className: "sd-dialog xd-file-dialog xd-scan", role: "dialog", "aria-modal": true, "aria-label": title, onKeyDown: keyDown },
+        h(
+          "header",
+          { className: "sd-dialog-head" },
+          title,
+          h("button", { type: "button", className: "sd-iconbtn", onClick: close, "aria-label": t("\u5173\u95ED") }, "\u2715")
+        ),
+        h(
+          "div",
+          { className: "sd-dialog-body" },
+          h("bdi", { className: "xd-scan-path", dir: "ltr" }, path),
+          h("p", { className: "xd-dialog-hint" }, scope2, " ", t("\u9012\u5F52\u8BFB\u53D6\u76EE\u5F55\uFF0C\u4E0D\u8DDF\u968F\u7B26\u53F7\u94FE\u63A5\u3002")),
+          search ? h(
+            "form",
+            { className: "xd-scan-form", onSubmit: (event) => {
+              event.preventDefault();
+              if (query.trim()) void run();
+            } },
+            h("input", {
+              ref: input,
+              type: "text",
+              className: "sd-input",
+              autoComplete: "off",
+              spellCheck: false,
+              maxLength: 256,
+              value: query,
+              readOnly: !!busy,
+              "aria-label": title,
+              placeholder: t("\u540D\u79F0\u6216\u8DEF\u5F84\uFF0C\u5982 src/index"),
+              onChange: (event) => {
+                setQuery(event.target.value);
+                setResult(null);
+                setError(null);
+              }
+            }),
+            h("button", { type: "submit", className: "sd-btn primary", disabled: !!busy || !query.trim() }, t("\u641C\u7D22"))
+          ) : null,
+          search ? h("p", { className: "xd-dialog-hint" }, t("\u542B / \u65F6\u5339\u914D\u5B8C\u6574\u8DEF\u5F84\uFF0C\u5426\u5219\u5339\u914D\u540D\u79F0\u3002\u4E0D\u533A\u5206\u5927\u5C0F\u5199\u3002")) : null,
+          h(
+            "div",
+            { role: "status", className: "xd-scan-status" },
+            busy ? pending : null,
+            result && !result.complete ? h("p", { className: "xd-scan-warning" }, incomplete(result.issues)) : null,
+            result && !busy ? search ? t("\u68C0\u67E5\u4E86 {0} \u9879\uFF0C\u627E\u5230 {1} \u9879", result.scanned, result.items.length) : h(
+              "div",
+              null,
+              h("strong", null, result.complete ? t("\u603B\u8BA1 {0} \u5B57\u8282", result.bytes.toLocaleString()) : t("\u5DF2\u7EDF\u8BA1 {0} \u5B57\u8282\uFF08\u90E8\u5206\uFF09", result.bytes.toLocaleString())),
+              h("p", { className: "xd-dialog-hint" }, t(
+                "\u666E\u901A\u6587\u4EF6 {0} \xB7 \u5B50\u76EE\u5F55 {1} \xB7 \u8DF3\u8FC7\u94FE\u63A5 {2}\u3001\u7279\u6B8A\u6587\u4EF6 {3}",
+                result.files,
+                result.directories,
+                result.links,
+                result.special
+              ))
+            ) : null
+          ),
+          error ? h("p", { className: "xd-dialog-error", role: "alert" }, scanError(error)) : null,
+          search && result?.items.length ? h("div", { className: "xd-scan-results" }, result.items.map((item) => h(
+            "button",
+            {
+              key: item.path,
+              type: "button",
+              onClick: () => run(item),
+              disabled: !!busy,
+              title: t("\u5B9A\u4F4D\uFF1A{0}", item.path)
+            },
+            h("span", null, item.type === "special" ? t("\u7279\u6B8A\u6587\u4EF6") : transferKindLabel(item.type === "unknown" ? null : item.type)),
+            h("bdi", { dir: "ltr" }, item.path)
+          ))) : null
+        ),
+        h(
+          "footer",
+          { className: "sd-dialog-foot" },
+          !search && error ? h("button", { type: "button", className: "sd-btn primary", onClick: () => run() }, t("\u91CD\u8BD5")) : null,
+          h("button", { ref: dismiss, type: "button", className: "sd-btn ghost", onClick: close }, busy ? t("\u53D6\u6D88") : t("\u5173\u95ED"))
+        )
+      )
+    );
+  }
+
+  // src/client/file-operations.js
+  var routes = { move: "/files/move", chmod: "/files/chmod", rename: "/files/rename-many" };
+  var defaults4 = { prefix: "", suffix: "", find: "", replace: "", numbered: false };
+  var octal = (mode) => (mode & 4095).toString(8).padStart(4, "0");
+  var message = (error) => hostMessage(error.rawMessage || error.message || String(error));
+  function matchesRequest(data, kind, request) {
+    if (!data?.ok) return false;
+    if (kind === "chmod") return Number.isInteger(data.mode) && data.mode >= 0 && ["file", "directory"].includes(data.type);
+    const move = kind === "move";
+    if (move && !data.destination?.startsWith("/")) return false;
+    const expected = move ? request.names : request.changes;
+    return Array.isArray(data.items) && data.items.length === expected.length && data.items.every((item, index) => move ? item?.name === expected[index] : item?.oldName === expected[index].oldName && item.newName === expected[index].newName);
+  }
+  function renameRows(names, rules, edits) {
+    const counts = /* @__PURE__ */ new Map();
+    const rows2 = names.map((oldName, i) => {
+      const name = rules.find ? oldName.split(rules.find).join(rules.replace) : oldName;
+      const dot = name.lastIndexOf(".");
+      const end = dot > 0 ? dot : name.length;
+      const number = rules.numbered ? "-" + String(i + 1).padStart(String(names.length).length, "0") : "";
+      const generated = rules.prefix + name.slice(0, end) + rules.suffix + number + name.slice(end);
+      const newName = edits.get(oldName) ?? generated;
+      counts.set(newName, (counts.get(newName) || 0) + 1);
+      return { oldName, newName };
+    });
+    return rows2.map((row) => ({ ...row, error: remoteEntryNameError(row.newName) || (counts.get(row.newName) > 1 ? t("\u65B0\u540D\u79F0\u91CD\u590D") : "") }));
+  }
+  function renameEditor(h, rows2, rules, edits, change, items) {
+    const reviewed = new Map(items?.map((item) => [item.oldName, item]));
+    const field = (key2, label4) => h(
+      "label",
+      { className: "xd-dialog-field" },
+      label4,
+      h("input", {
+        className: "sd-input",
+        "aria-label": label4,
+        spellCheck: false,
+        maxLength: 255,
+        value: rules[key2],
+        onChange: (e) => change({ ...rules, [key2]: e.target.value }, edits)
+      })
+    );
+    return h(
+      "div",
+      { className: "xd-op-rename" },
+      h(
+        "div",
+        { className: "xd-op-fields" },
+        field("prefix", t("\u524D\u7F00")),
+        field("suffix", t("\u540E\u7F00")),
+        field("find", t("\u67E5\u627E\u6587\u5B57")),
+        field("replace", t("\u66FF\u6362\u4E3A"))
+      ),
+      h("label", { className: "xd-op-sequence" }, h("input", {
+        type: "checkbox",
+        checked: rules.numbered,
+        onChange: (e) => change({ ...rules, numbered: e.target.checked }, edits)
+      }), t("\u8FFD\u52A0\u5E8F\u53F7\uFF08\u4ECE 1 \u5F00\u59CB\uFF09")),
+      h("p", { className: "xd-dialog-hint" }, t("\u5148\u66FF\u6362\u540D\u79F0\u4E2D\u7684\u5168\u90E8\u5339\u914D\u6587\u5B57\uFF0C\u518D\u5728\u6700\u540E\u4E00\u4E2A\u6269\u5C55\u540D\u524D\u63D2\u5165\u540E\u7F00\u548C\u5E8F\u53F7\u3002\u53EF\u9010\u9879\u4FEE\u6539\uFF0C\u624B\u52A8\u8F93\u5165\u4F18\u5148\u3002")),
+      edits.size > 0 && h("button", { type: "button", className: "sd-btn ghost", onClick: () => change(rules, /* @__PURE__ */ new Map()) }, t("\u91CD\u7F6E\u624B\u52A8\u4FEE\u6539")),
+      h("ul", { className: "xd-op-list", "aria-label": t("\u6539\u540D\u9884\u89C8") }, rows2.map(({ oldName, newName, error }) => {
+        const item = reviewed.get(oldName);
+        const issue = error || item?.status === "blocked" && (hostMessage(item.reason) || t("\u4E0D\u53EF\u6539\u540D"));
+        return h(
+          "li",
+          { key: oldName, "data-status": item?.status },
+          h("code", null, oldName),
+          h("input", {
+            className: "sd-input",
+            value: newName,
+            maxLength: 255,
+            spellCheck: false,
+            "aria-label": t("\u300C{0}\u300D\u7684\u65B0\u540D\u79F0", oldName),
+            "aria-invalid": !!issue,
+            onChange: (e) => change(rules, new Map(edits).set(oldName, e.target.value))
+          }),
+          issue ? h("span", { className: "xd-op-reason" }, issue) : oldName === newName ? h("small", null, t("\u540D\u79F0\u672A\u53D8")) : item?.status === "ready" && h("small", null, t("\u53EF\u6539\u540D"))
+        );
+      }))
+    );
+  }
+  function permissions(h, current, mode, update) {
+    const groups = [t("\u6240\u6709\u8005"), t("\u7528\u6237\u7EC4"), t("\u5176\u4ED6\u7528\u6237")];
+    const rights = [t("\u8BFB\u53D6"), t("\u5199\u5165"), t("\u6267\u884C")];
+    return h(
+      "div",
+      null,
+      h("p", { className: "xd-op-mode" }, t("\u5F53\u524D\u6743\u9650\uFF1A{0} \u2192 \u65B0\u6743\u9650\uFF1A{1}", octal(current.mode), octal(current.mode & 3584 | mode))),
+      h(
+        "table",
+        { className: "xd-op-bits", "aria-label": t("\u6743\u9650") },
+        h("thead", null, h("tr", null, h("th", null, transferKindLabel(current.type)), ...rights.map((right) => h("th", { key: right, scope: "col" }, right)))),
+        h("tbody", null, groups.map((group, i) => h(
+          "tr",
+          { key: group },
+          h("th", { scope: "row" }, group),
+          ...rights.map((right, j) => {
+            const bit = 256 >> 3 * i + j;
+            return h("td", { key: right }, h("input", {
+              type: "checkbox",
+              "aria-label": group + " \xB7 " + right,
+              checked: !!(mode & bit),
+              onChange: () => update(mode ^ bit)
+            }));
+          })
+        )))
+      ),
+      h("p", { className: "xd-dialog-hint" }, t("\u4EC5\u4FEE\u6539\u6B64\u9879\uFF0C\u4FDD\u7559 setuid\u3001setgid \u548C sticky \u4F4D\u3002\u4E0D\u4F1A\u9012\u5F52\u66F4\u6539\u76EE\u5F55\u5185\u5BB9\uFF0C\u4E5F\u4E0D\u4F1A\u8DDF\u968F\u7B26\u53F7\u94FE\u63A5\u3002"))
+    );
+  }
+  function itemList(h, items) {
+    const labels2 = {
+      ready: t("\u53EF\u79FB\u52A8"),
+      merge: t("\u5C06\u5408\u5E76"),
+      conflict: t("\u6587\u4EF6\u540C\u540D"),
+      blocked: t("\u65E0\u6CD5\u64CD\u4F5C"),
+      moved: t("\u5DF2\u79FB\u52A8"),
+      renamed: t("\u5DF2\u6539\u540D"),
+      skipped: t("\u5DF2\u8DF3\u8FC7"),
+      partial: t("\u90E8\u5206\u5B8C\u6210"),
+      failed: t("\u5931\u8D25")
+    };
+    return h("ul", { className: "xd-op-list", "aria-label": t("\u9010\u9879\u660E\u7EC6") }, items.map((item) => {
+      const { name, type, targetType, status, reason, moved, skipped, failed } = item;
+      return h(
+        "li",
+        { key: name ?? item.oldName, "data-status": status },
+        h("code", null, name ?? item.oldName + " \u2192 " + item.newName),
+        status && h("strong", null, labels2[status]),
+        type && h("small", null, transferKindLabel(type), targetType && " \u2192 " + transferKindLabel(targetType)),
+        [moved, skipped, failed].some(Number.isInteger) && h("small", null, t("\u5DF2\u79FB\u52A8 {0} \xB7 \u8DF3\u8FC7 {1} \xB7 \u5931\u8D25 {2}", moved || 0, skipped || 0, failed || 0)),
+        reason && h("span", { className: "xd-op-reason" }, hostMessage(reason))
+      );
+    }));
+  }
+  function useDialogFocus(R, dismiss, phase) {
+    const dialog = R.useRef(null);
+    const cancel = R.useRef(dismiss);
+    cancel.current = dismiss;
+    R.useEffect(() => {
+      const root = dialog.current, doc = root?.ownerDocument;
+      if (!doc) return;
+      const previous = doc.activeElement;
+      function onKey(event) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancel.current();
+          return;
+        }
+        if (event.key !== "Tab") return;
+        const controls = root.querySelectorAll("button:enabled,input:enabled");
+        const first = controls[0], last = controls[controls.length - 1];
+        if (!first || !root.contains(doc.activeElement) || doc.activeElement === root || doc.activeElement === (event.shiftKey ? first : last)) {
+          event.preventDefault();
+          ((event.shiftKey ? last : first) || root).focus();
+        }
+      }
+      doc.addEventListener("keydown", onKey, true);
+      return () => {
+        doc.removeEventListener("keydown", onKey, true);
+        if (previous?.isConnected && !previous.disabled) previous.focus?.({ preventScroll: true });
+      };
+    }, []);
+    R.useEffect(() => {
+      const root = dialog.current;
+      if (root && (root === root.ownerDocument.activeElement || !root.contains(root.ownerDocument.activeElement))) {
+        (root.querySelector("input.sd-input:enabled, .xd-op-cancel:enabled") || root).focus({ preventScroll: true });
+      }
+    }, [phase]);
+    return dialog;
+  }
+  function FileOperations({ h, R, api, sessionId, job, environmentKey, environment, sessionName, onClose, onFinish }) {
+    const { kind, names, dir } = job;
+    const chmod = kind === "chmod", move = kind === "move", rename = kind === "rename";
+    const title = chmod ? t("\u4FEE\u6539\u6743\u9650") : move ? t("\u79FB\u52A8\u9879\u76EE") : t("\u6279\u91CF\u6539\u540D");
+    const [destination2, setDestination] = R.useState(job.destination || "");
+    const [rules, setRules] = R.useState(defaults4), [edits, setEdits] = R.useState(/* @__PURE__ */ new Map());
+    const [phase, setPhase] = R.useState("edit"), [plan, setPlan] = R.useState(null);
+    const [result, setResult] = R.useState(null), [errors, setErrors] = R.useState({});
+    const guard = R.useRef({ closed: false, busy: "", plan: null }).current;
+    const reading = phase === "reading", writing = phase === "writing", busy = reading || writing;
+    const tooMany = names.length > (chmod ? 1 : 128);
+    const rows2 = rename && !tooMany ? renameRows(names, rules, edits) : [];
+    const changes = rows2.filter((row) => row.newName !== row.oldName).map(({ oldName, newName }) => ({ oldName, newName }));
+    const canRead = !tooMany && names.length > 0 && (move ? destination2.startsWith("/") : chmod || changes.length > 0 && !rows2.some((row) => row.error));
+    const items = plan?.data.items || [];
+    const conflicts = move && items.some((item) => item.status === "merge" || item.status === "conflict");
+    const canWrite = plan && plan.request.sessionId === sessionId && plan.job === job && (chmod ? plan.mode !== (plan.data.mode & 511) : move ? items.some((item) => ["ready", "merge", "conflict"].includes(item.status)) : items.every((item) => item.status === "ready"));
+    const production2 = environmentKey === "prod";
+    const check = useProductionCheck(R, h, production2 && canWrite ? plan : null);
+    const target = chmod ? joinRemotePath(dir, names[0]) : move ? result?.destination || plan?.data.destination || destination2 : dir;
+    const dismiss = () => {
+      if (guard.closed || guard.busy === "writing") return;
+      guard.closed = true;
+      guard.reader?.abort();
+      onClose();
+    };
+    const dialog = useDialogFocus(R, dismiss, phase);
+    function review(next) {
+      guard.plan = next;
+      setPlan(next);
+    }
+    function edit(change) {
+      if (guard.closed || guard.busy || result) return;
+      review(null);
+      setErrors({});
+      change();
+    }
+    async function preview(keepErrors = false) {
+      if (guard.closed || guard.busy || !canRead || result) return;
+      const reader = guard.reader = new AbortController();
+      guard.busy = "reading";
+      setPhase("reading");
+      review(null);
+      if (!keepErrors) setErrors({});
+      const request = { sessionId, dir, ...chmod ? { name: names[0] } : move ? { names, destination: destination2 } : { changes } };
+      try {
+        const data = await api(routes[kind], { method: "POST", signal: reader.signal, body: move ? { ...request, policy: "preview" } : request });
+        if (guard.closed || reader.signal.aborted) return;
+        if (chmod && data?.type === "symlink") throw Error(t("\u4E0D\u53EF\u4FEE\u6539\u7B26\u53F7\u94FE\u63A5\u7684\u6743\u9650\u3002"));
+        if (!matchesRequest(data, kind, request) || !data.revision) {
+          throw Error(t("\u9884\u89C8\u4E0D\u5B8C\u6574\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002"));
+        }
+        review({ job, request, data, mode: chmod ? data.mode & 511 : void 0 });
+      } catch (read) {
+        if (!guard.closed && !reader.signal.aborted) setErrors((previous) => ({ ...previous, read }));
+      } finally {
+        if (guard.reader === reader) {
+          guard.reader = null;
+          guard.busy = "";
+          if (!guard.closed) setPhase("edit");
+        }
+      }
+    }
+    R.useEffect(() => {
+      guard.closed = false;
+      if (chmod || move && job.destination) void preview();
+      return () => {
+        guard.closed = true;
+        if (guard.reader) {
+          guard.reader.abort();
+          guard.reader = null;
+          guard.busy = "";
+        }
+      };
+    }, []);
+    async function apply(policy) {
+      if (guard.closed || guard.busy || !canWrite || plan !== guard.plan || check.blocked) return;
+      guard.busy = "writing";
+      setPhase("writing");
+      setErrors({});
+      const body = { ...plan.request, revision: plan.data.revision, ...move ? { policy } : chmod ? { mode: plan.mode } : {} };
+      let response = null;
+      const issues = {};
+      try {
+        const data = await api(routes[kind], { method: "POST", body });
+        if (!matchesRequest(data, kind, body)) {
+          throw Error(t("\u670D\u52A1\u5668\u672A\u8FD4\u56DE\u5B8C\u6574\u7ED3\u679C\u3002"));
+        }
+        response = data;
+      } catch (write) {
+        issues.write = write;
+      }
+      try {
+        await onFinish(move ? { ...job, destination: body.destination } : job, response);
+      } catch (refresh) {
+        issues.refresh = refresh;
+      }
+      if (guard.closed) return;
+      guard.busy = "";
+      review(null);
+      setErrors(issues);
+      setResult(response);
+      setPhase(response ? "done" : "edit");
+      if (!response && chmod) await preview(true);
+    }
+    const button = (label4, action, className, disabled = false) => h("button", { type: "button", className: "sd-btn " + className, disabled, onClick: action }, label4);
+    const actions2 = [button(result ? t("\u5173\u95ED") : t("\u53D6\u6D88"), dismiss, "ghost xd-op-cancel", writing)];
+    if (!result && !tooMany) {
+      if (!plan || !chmod && !canWrite) actions2.push(button(chmod ? t("\u91CD\u65B0\u8BFB\u53D6\u6743\u9650") : t("\u68C0\u67E5\u5E76\u9884\u89C8"), () => preview(), "primary xd-op-preview", busy || !canRead));
+      if (plan && (chmod || canWrite)) {
+        const disabled = busy || !canWrite || check.blocked;
+        actions2.push(button(
+          chmod ? t("\u4FDD\u5B58\u6743\u9650") : rename ? t("\u786E\u8BA4\u6539\u540D") : conflicts ? t("\u8DF3\u8FC7\u540C\u540D\u6587\u4EF6\u5E76\u7EE7\u7EED") : t("\u786E\u8BA4\u79FB\u52A8"),
+          () => apply("skip"),
+          "primary xd-op-apply",
+          disabled
+        ));
+        if (conflicts) actions2.push(button(t("\u8986\u76D6\u5E76\u7EE7\u7EED"), () => apply("overwrite"), "danger xd-op-overwrite", disabled));
+      }
+    }
+    const details = result ? result.items : plan?.data.items;
+    const editor = chmod ? plan && permissions(h, plan.data, plan.mode, (mode) => review({ ...plan, mode })) : move ? h(
+      "label",
+      { className: "xd-dialog-field" },
+      t("\u76EE\u6807\u76EE\u5F55\uFF08\u7EDD\u5BF9\u8DEF\u5F84\uFF09"),
+      h("input", {
+        className: "sd-input xd-op-destination",
+        spellCheck: false,
+        maxLength: 4096,
+        value: destination2,
+        placeholder: "/srv/data",
+        onChange: (e) => edit(() => setDestination(e.target.value))
+      })
+    ) : renameEditor(h, rows2, rules, edits, (rules2, edits2) => edit(() => {
+      setRules(rules2);
+      setEdits(edits2);
+    }), details);
+    return h(
+      "div",
+      { className: "sd-overlay2 xd-dialog-overlay", onMouseDown: (e) => {
+        if (e.target === e.currentTarget) dismiss();
+      } },
+      h(
+        "div",
+        {
+          ref: dialog,
+          className: "sd-dialog xd-file-dialog xd-op-dialog",
+          role: "dialog",
+          tabIndex: -1,
+          "aria-modal": true,
+          "aria-labelledby": "xd-op-title",
+          "aria-describedby": "xd-op-summary",
+          "data-kind": kind,
+          "data-phase": phase,
+          onKeyDown: (e) => e.stopPropagation()
+        },
+        h(
+          "header",
+          { className: "sd-dialog-head" },
+          h("div", { id: "xd-op-title" }, title),
+          h("button", { className: "sd-iconbtn", type: "button", disabled: writing, "aria-label": t("\u5173\u95ED{0}\u5BF9\u8BDD\u6846", title), onClick: dismiss }, "\u2715")
+        ),
+        h(
+          "div",
+          { className: "sd-dialog-body", "aria-busy": busy },
+          production2 && h(
+            "p",
+            { className: "xd-production-notice", "data-environment": "prod", title: t("\u73AF\u5883\uFF1A{0}", environment || t("\u751F\u4EA7\u73AF\u5883")) },
+            h("strong", null, t("\u751F\u4EA7\u73AF\u5883")),
+            sessionName && " \xB7 " + t("\u8FDE\u63A5\uFF1A{0}", sessionName),
+            target && h("span", null, t("\u8FDC\u7AEF\u76EE\u6807\uFF1A{0}", target))
+          ),
+          h("p", { id: "xd-op-summary", className: "xd-dialog-desc" }, chmod ? target : t("\u6E90\u76EE\u5F55\uFF1A{0} \xB7 \u5DF2\u9009 {1} \u9879", dir, names.length)),
+          tooMany ? h("p", { className: "xd-dialog-error", role: "alert" }, chmod ? t("\u6BCF\u6B21\u53EA\u80FD\u4FEE\u6539\u4E00\u9879\u6743\u9650\u3002") : t("\u4E00\u6B21\u6700\u591A\u5904\u7406 128 \u9879\uFF0C\u8BF7\u5206\u6279\u9009\u62E9\u3002")) : !result && h("fieldset", { className: "xd-op-editor", disabled: busy }, editor),
+          move && target && (result || plan && target !== destination2) && h("p", { className: "xd-dialog-desc" }, t("\u8FDC\u7AEF\u76EE\u6807\uFF1A{0}", target)),
+          !tooMany && (move || result && rename) && itemList(h, details || names.map((name) => ({ name }))),
+          conflicts && h("p", { className: "xd-dialog-hint" }, t("\u540C\u540D\u6587\u4EF6\u5939\u90FD\u4F1A\u5408\u5E76\u3002\u8DF3\u8FC7\u4FDD\u7559\u53CC\u65B9\u7684\u540C\u540D\u6587\u4EF6\uFF0C\u8986\u76D6\u7528\u6E90\u6587\u4EF6\u66FF\u6362\u76EE\u6807\u6587\u4EF6\u3002\u4EC5\u5220\u9664\u642C\u7A7A\u7684\u6E90\u76EE\u5F55\uFF0C\u4E0D\u66FF\u6362\u540C\u540D\u94FE\u63A5\u6216\u7C7B\u578B\u4E0D\u7B26\u7684\u9879\u76EE\u3002")),
+          move && plan && items.some((item) => item.status === "blocked") && h("p", { className: "xd-dialog-danger" }, t("\u65E0\u6CD5\u64CD\u4F5C\u7684\u9879\u76EE\u4F1A\u7559\u5728\u539F\u5904\uFF0C\u5176\u4F59\u9879\u76EE\u53EF\u7EE7\u7EED\u79FB\u52A8\u3002")),
+          rename && plan && !canWrite && h("p", { className: "xd-dialog-danger" }, t("\u8BF7\u4FEE\u6B63\u6807\u51FA\u7684\u540D\u79F0\uFF0C\u518D\u91CD\u65B0\u68C0\u67E5\u3002\u4E0D\u4F1A\u8986\u76D6\u5DF2\u6709\u9879\u76EE\u3002")),
+          result && h("p", { role: "status", className: "xd-op-result" }, chmod ? t("\u5DF2\u4FDD\u5B58\u6743\u9650\uFF1A{0}", octal(result.mode)) : result.items.every((item) => ["renamed", "moved"].includes(item.status)) ? t("\u64CD\u4F5C\u5B8C\u6210\uFF0C\u5171 {0} \u9879\u3002", result.items.length) : t("\u90E8\u5206\u9879\u76EE\u672A\u5B8C\u6210\u6216\u5DF2\u8DF3\u8FC7\u3002\u8BF7\u6838\u5BF9\u9010\u9879\u660E\u7EC6\uFF0C\u5DF2\u5B8C\u6210\u7684\u64CD\u4F5C\u4E0D\u4F1A\u56DE\u6EDA\u3002")),
+          errors.write && h("p", { role: "alert", className: "xd-dialog-error" }, t("\u672A\u80FD\u786E\u8BA4\u64CD\u4F5C\u7ED3\u679C\uFF1A{0}\u3002\u8BF7\u6838\u5BF9\u8FDC\u7AEF\u72B6\u6001\uFF0C\u4E0D\u4F1A\u81EA\u52A8\u91CD\u8BD5\u3002", message(errors.write))),
+          errors.refresh && h("p", { role: "alert", className: "xd-dialog-error" }, t("\u76EE\u5F55\u5237\u65B0\u5931\u8D25\uFF1A{0}", message(errors.refresh))),
+          errors.read && h("p", { role: "alert", className: "xd-dialog-error" }, message(errors.read)),
+          busy ? h("p", { role: "status" }, reading ? t("\u6B63\u5728\u8BFB\u53D6\u8FDC\u7AEF\u72B6\u6001\u2026") : t("\u6B63\u5728\u6267\u884C\uFF0C\u8BF7\u7B49\u5F85\u76EE\u5F55\u5237\u65B0\u2026")) : check.control
+        ),
+        h("footer", { className: "sd-dialog-foot xd-dialog-actions" }, ...actions2)
+      )
+    );
   }
 
   // src/client/file-icons.js
@@ -8539,7 +9279,7 @@
       h("path", { d: FILE_GLYPHS[name] })
     );
   }
-  function AddressBar({ h, R, controller, snapshot, breadcrumb }) {
+  function AddressBar({ h, R, controller, snapshot, breadcrumb, moveTarget }) {
     const [editing, setEditing] = R.useState(false);
     const [editValue, setEditValue] = R.useState(snapshot.path || "/");
     const [menuOpen, setMenuOpen] = R.useState(false);
@@ -8655,6 +9395,7 @@
             type: "button",
             className: "sd-crumb" + (segment.path === snapshot.path ? " current" : ""),
             title: segment.path,
+            ...moveTarget(segment.path),
             "aria-current": segment.path === snapshot.path ? "page" : void 0,
             onClick: () => go(segment.path)
           }, segment.label) : h("button", {
@@ -8669,7 +9410,7 @@
         menuOpen && compact.overflow.length > 0 ? h(
           "div",
           { className: "sd-crumb-menu", role: "menu", "aria-label": t("\u5DF2\u6298\u53E0\u7684\u4E0A\u7EA7\u76EE\u5F55") },
-          compact.overflow.map((segment) => h("button", { key: segment.path, type: "button", role: "menuitem", title: segment.path, onClick: () => go(segment.path) }, segment.label))
+          compact.overflow.map((segment) => h("button", { key: segment.path, type: "button", role: "menuitem", title: segment.path, ...moveTarget(segment.path), onClick: () => go(segment.path) }, segment.label))
         ) : null
       ),
       h("button", { type: "button", className: "sd-address-edit", "aria-label": t("\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84"), title: t("\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84"), onClick: beginEdit }, fileGlyph(h, "edit"))
@@ -9648,7 +10389,7 @@
       )
     );
   }
-  function FileRow({ h, entry, index, tabIndex, selected, editorSession, highlighted, sessionId, locale, handlers, intent, directory }) {
+  function FileRow({ h, entry, index, tabIndex, selected, editorSession, highlighted, sessionId, locale, handlers, intent, directory, dropActive }) {
     const broken = entry.broken === true;
     return h(
       "tr",
@@ -9664,6 +10405,10 @@
         "data-editor-sync-state": editorSyncState(editorSession),
         "aria-selected": selected,
         className: (selected ? "xd-selected" : "") + (broken ? " xd-broken" : "") + (editorSession ? " xd-editing" : ""),
+        "data-move-target": dropActive || void 0,
+        onDragOver: directory ? (event) => handlers.current.over(event, directory) : void 0,
+        onDragLeave: directory ? (event) => handlers.current.leave(event, directory) : void 0,
+        onDrop: directory ? (event) => handlers.current.drop(event, directory) : void 0,
         draggable: !entry.pending,
         onDragStart: (event) => handlers.current.drag(event, entry),
         onMouseEnter: (event) => intent.schedule(event, directory),
@@ -9684,7 +10429,7 @@
           "data-file-icon": fileIconKind(entry.name, entry.type, broken),
           tabIndex: -1,
           title: entry.name + (broken ? t("\uFF08\u5931\u6548\u94FE\u63A5\uFF09") : entry.linkTarget ? " \u2192 " + entry.linkTarget : "")
-        }, entry.name, entry.linkTarget ? " \u2192 " + entry.linkTarget : ""),
+        }, entry.name, entry.type === "symlink" ? h("span", { className: "xd-link-target" }, " \u2192 " + (entry.linkTarget || "?")) : null),
         editorSession ? h(
           "span",
           {
@@ -9700,7 +10445,7 @@
           editorSession.hostId ? h("span", { className: "sd-sr-only" }, t("\uFF0C\u8FDE\u63A5 {0}\uFF0C\u8FDC\u7AEF\u8DEF\u5F84 {1}", editorSession.hostId, editorSession.remotePath)) : null
         ) : null
       ),
-      h("td", { className: "xd-file-size" }, entry.type === "directory" || broken || entry.pending ? "\u2014" : fmtBytes(entry.size)),
+      h("td", { className: "xd-file-size" }, isDirectoryLike(entry) || entry.size == null || broken || entry.pending ? "\u2014" : fmtBytes(entry.size)),
       h("td", { className: "xd-file-type" }, entry.pending ? t("\u6B63\u5728\u8BFB\u53D6\u2026") : fileTypeLabel(entry, locale)),
       h("td", {
         className: "xd-file-mtime" + (highlighted ? " xd-mtime-updated" : ""),
@@ -9710,7 +10455,7 @@
       h("td", { className: "xd-file-perms" }, entry.permissions || "\u2014")
     );
   }
-  function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, startPathDrag, openTableMenu, openView }) {
+  function DirectoryTable({ h, R, controller, snapshot, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, startPathDrag, openTableMenu, openView, remoteOver, remoteDrop, leaveDrag, dragTarget }) {
     const { visibleEntries, selectedNames, activeName, path, visit, filter, sort } = snapshot;
     const active = snapshot.activeIndex ?? (activeName ? visibleEntries.findIndex((item) => item.name === activeName) : -1);
     const names = R.useMemo(() => new Set(selectedNames), [selectedNames]);
@@ -9727,8 +10472,12 @@
     const focusIndex = active < 0 ? rows2.first : active;
     const current = () => !frozen && currentListing(snapshot, controller.getSnapshot());
     const enter = (entry) => {
-      if (!entry.pending && entry.type === "directory" && current()) controller.navigate(joinRemotePath(path, entry.name));
-      else if (current()) openView(entry);
+      if (!current() || entry.pending || entry.broken) return;
+      if (isDirectoryLike(entry)) controller.navigate(joinRemotePath(path, entry.name));
+      else if (entry.type === "symlink" && entry.targetType === "file" && entry.linkTarget && !entry.linkTarget.includes("\0")) {
+        const target = resolveRemotePath(entry.linkTarget, path);
+        void controller.navigateSafe(remoteParent(target), { revealName: target.slice(target.lastIndexOf("/") + 1) });
+      } else openView(entry);
     };
     const onRowKeyDown = (event, entry, index) => {
       if (!current()) return;
@@ -9756,7 +10505,7 @@
       }
       if (event.key === "Enter") {
         event.preventDefault();
-        if (entry.type === "directory" || entry.type === "file") enter(entry);
+        if (isDirectoryLike(entry) || entry.type === "file" || entry.targetType === "file") enter(entry);
         else controller.clickEntry(entry);
       }
     };
@@ -9768,11 +10517,14 @@
         drag(event, entry) {
           if (!current() || entry.pending) return event.preventDefault();
           const entries = names.has(entry.name) ? controller.selectedEntries() : [entry];
-          startPathDrag(event, entries.map((item) => joinRemotePath(path, item.name)));
+          startPathDrag(event, entries.map((item) => joinRemotePath(path, item.name)), entries.map((item) => item.name));
         },
         enter,
         menu: openTableMenu,
-        key: onRowKeyDown
+        key: onRowKeyDown,
+        over: remoteOver,
+        drop: remoteDrop,
+        leave: leaveDrag
       };
     });
     R.useLayoutEffect(() => {
@@ -9820,7 +10572,8 @@
             entry,
             index,
             intent,
-            directory: !frozen && !entry.pending && entry.type === "directory" ? absolute2 : null,
+            directory: !frozen && !entry.pending && isDirectoryLike(entry) ? absolute2 : null,
+            dropActive: dragTarget === absolute2,
             tabIndex: index === focusIndex ? 0 : -1,
             selected: names.has(entry.name),
             editorSession,
@@ -9836,6 +10589,12 @@
         )))
       )
     );
+  }
+  function planDrop(source, snapshot, destination2) {
+    if (!canAct(snapshot) || source.dir !== snapshot.path || source.visit !== snapshot.visit || source.data !== snapshot.data || !source.names.length || source.names.length > 128) return null;
+    const visible = new Set(snapshot.visibleEntries.filter((entry) => !entry.pending).map((entry) => entry.name));
+    if (!source.names.every((name) => visible.has(name))) return null;
+    return { kind: "move", dir: source.dir, names: source.names, destination: destination2 };
   }
   function FilesTool({ h, R, api, sessionId, activeSession, settings, notify, followCwd, onFollowChange, onInsert, locateRequest, onLocated, sessionName = "", environmentKey = "", environment = "", paneKey = "primary", paneCwd = "" }) {
     const editRestriction = activeSession?.quickTarget ? t("\u5916\u90E8\u7F16\u8F91\u9700\u8981\u5DF2\u4FDD\u5B58\u7684\u8FDE\u63A5\uFF0C\u4E34\u65F6\u8FDE\u63A5\u53EF\u4F7F\u7528\u4E0B\u8F7D\u3002") : "";
@@ -9874,7 +10633,11 @@
     const [cancelBusy, setCancelBusy] = R.useState(false);
     const [uploadCancelError, setUploadCancelError] = useLocalizedValue(R);
     const [view, setView] = R.useState(null);
-    R.useLayoutEffect(() => setView(null), [controller]);
+    const [operation, setOperation] = R.useState(null);
+    R.useLayoutEffect(() => {
+      setView(null);
+      setOperation(null);
+    }, [controller]);
     const [menu, setMenu] = R.useState(null);
     const [entryDialog, setEntryDialog] = R.useState(null);
     const [deleteJob, setDeleteJob] = R.useState(null);
@@ -9918,7 +10681,7 @@
     R.useLayoutEffect(() => {
       setMenu(null);
       setDragTarget(null);
-    }, [snapshot.visit, snapshot.data, pending]);
+    }, [snapshot.visit, snapshot.data, snapshot.filter, snapshot.showHidden, pending]);
     const intent = useDirectoryIntent(R, controller, settings?.["transfer.prefetch"] !== false);
     const searchBoxRef = R.useRef(null);
     const searchInputRef = R.useRef(null);
@@ -9965,7 +10728,7 @@
     const visibleEntries = snapshot.visibleEntries || [];
     const selectedEntries = controller.selectedEntries();
     const selectedEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
-    const ready = canAct(snapshot) && !selectedEntries.some((entry) => entry.pending);
+    const ready = !operation && canAct(snapshot) && !selectedEntries.some((entry) => entry.pending);
     const actionable = () => ready && canAct(snapshot, controller.getSnapshot());
     const canDownload = canDownloadSelection(selectedEntries);
     const clearSelection = () => {
@@ -10377,7 +11140,33 @@
       const dt = event && event.dataTransfer;
       return Boolean(dt && Array.from(dt.types || []).includes("Files"));
     };
+    const remoteDrop = (event, destination2) => {
+      if (!acceptsPathDrag(event, sessionId, paneKey)) return false;
+      setDragTarget(null);
+      const source = takeMoveDrop(event, sessionId, paneKey);
+      if (!source || !destination2 || destination2 === source.dir || uploadUnavailable()) return true;
+      const job = planDrop(source, controller.getSnapshot(), destination2);
+      if (job) setOperation(job);
+      else notify?.(t("\u62D6\u52A8\u671F\u95F4\u6587\u4EF6\u5217\u8868\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002"), "error");
+      return true;
+    };
+    const remoteOver = (event, destination2) => {
+      if (!acceptsPathDrag(event, sessionId, paneKey)) return false;
+      event.preventDefault();
+      event.stopPropagation();
+      const active = !uploadUnavailable() && destination2 && destination2 !== currentDir();
+      event.dataTransfer.dropEffect = active ? "move" : "none";
+      setDragTarget(active ? destination2 : null);
+      return true;
+    };
+    const moveTarget = (path) => ({
+      onDragOver: (event) => remoteOver(event, path),
+      onDragLeave: (event) => leaveDrag(event, path),
+      onDrop: (event) => remoteDrop(event, path),
+      "data-move-target": path && dragTarget === path || void 0
+    });
     const acceptDrag = (event, path) => {
+      if (remoteOver(event, path)) return;
       if (!hasFilePayload(event)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -10394,6 +11183,7 @@
       setDragTarget((previous) => path === void 0 || previous === path ? null : previous);
     };
     const dropUpload = (event, targetDir) => {
+      if (remoteDrop(event, targetDir)) return;
       if (!hasFilePayload(event)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -10435,8 +11225,15 @@
       const rect = trigger.getBoundingClientRect();
       setMenu({ key: ++menuSeqRef.current, kind: "table", items: createActions(), x: rect.left, y: rect.bottom, trigger });
     };
-    const startPathDrag = (event, paths) => {
-      if (actionable() && beginPathDrag(event, sessionId, paneKey, paths)) return;
+    const startPathDrag = (event, paths, names) => {
+      if (!actionable()) return event.preventDefault();
+      if (names?.length > 128) {
+        event.preventDefault();
+        notify?.(t("\u4E00\u6B21\u6700\u591A\u5904\u7406 128 \u9879"), "error");
+        return;
+      }
+      const source = names ? { names, visit: snapshot.visit, dir: currentDir(), data: snapshot.data } : null;
+      if (beginPathDrag(event, sessionId, paneKey, paths, source)) return;
       event.preventDefault();
       notify?.(t("\u8DEF\u5F84\u542B\u63A7\u5236\u5B57\u7B26\u6216\u8FC7\u957F\uFF0C\u65E0\u6CD5\u5B89\u5168\u63D2\u5165\u3002"), "error");
     };
@@ -10460,6 +11257,19 @@
       }
       onInsert(text, { sessionId, paneId: paneKey, enterDirectory });
     };
+    const exploreActions = (folder = true) => [
+      { id: "scan", label: t("\u641C\u7D22\u540D\u79F0\u6216\u8DEF\u5F84") },
+      { id: "hidden", label: snapshot.showHidden ? t("\u9690\u85CF\u70B9\u6587\u4EF6") : t("\u663E\u793A\u70B9\u6587\u4EF6") },
+      ...folder ? [{ id: "size", label: t("\u7EDF\u8BA1\u76EE\u5F55\u5927\u5C0F") }] : []
+    ];
+    const operationActions = (selected) => {
+      const items = [];
+      if (selected.length === 1 && ["file", "directory"].includes(selected[0].type)) items.push({ id: "chmod", label: t("\u4FEE\u6539\u6743\u9650") });
+      const limit = selected.length > 128 ? { disabled: true, reason: t("\u4E00\u6B21\u6700\u591A\u5904\u7406 128 \u9879") } : {};
+      if (selected.length > 1) items.push({ id: "rename-many", label: t("\u6279\u91CF\u6539\u540D"), ...limit });
+      if (selected.length) items.push({ id: "move", label: t("\u79FB\u52A8\u5230\u2026"), ...limit });
+      return items;
+    };
     const openTableMenu = (event, entry) => {
       event.preventDefault();
       event.stopPropagation();
@@ -10471,6 +11281,7 @@
       const uploadReason = uploadBlocked ? uploadUnavailableReason() : "";
       const link = externalEditorLinkSelection(selected, currentDir());
       const items = createActions();
+      items.push(...exploreActions(!selected.length || selected.length === 1 && selected[0].type === "directory"), ...operationActions(selected));
       if (!entry && selected.length) items.push(
         { id: "upload-files", label: t("\u4E0A\u4F20\u6587\u4EF6\u2026"), disabled: uploadBlocked, reason: uploadReason },
         { id: "upload-folder", label: t("\u4E0A\u4F20\u6587\u4EF6\u5939\u2026"), disabled: uploadBlocked, reason: uploadReason }
@@ -10493,7 +11304,7 @@
         items.push({ id: "download", label: t("\u4E0B\u8F7D"), ...downloadBlocked }, { id: "download-to", label: t("\u4E0B\u8F7D\u5230\u2026"), ...downloadBlocked }, { id: "delete", label: t("\u5220\u9664"), danger: true });
       }
       const rect = !entry && event.currentTarget.getBoundingClientRect();
-      setMenu({ key: ++menuSeqRef.current, kind: "table", x: rect ? rect.left : event.clientX, y: rect ? rect.bottom : event.clientY, items, paths: paths.paths, link, trigger: event.currentTarget });
+      setMenu({ key: ++menuSeqRef.current, kind: "table", selection: true, x: rect ? rect.left : event.clientX, y: rect ? rect.bottom : event.clientY, items, paths: paths.paths, link, trigger: event.currentTarget });
     };
     const openTreeMenu = (event, item) => {
       event.preventDefault();
@@ -10505,6 +11316,8 @@
       const items = [...createActions(), { id: "paste", label: t("\u7C98\u8D34"), disabled: uploadBlocked, ...uploadBlocked ? { reason: uploadReason, title: t("\u7C98\u8D34\uFF08\u4E0D\u53EF\u7528\uFF1A{0}\uFF09", uploadReason) } : {} }];
       const paths = pathActions(path, []);
       items.push(...paths.items);
+      items.push(...exploreActions());
+      if (path !== "/") items.push(...operationActions([{ type: "directory" }]));
       if (path !== "/") items.push({ id: "download", label: t("\u4E0B\u8F7D\u6587\u4EF6\u5939") }, { id: "download-to", label: t("\u4E0B\u8F7D\u6587\u4EF6\u5939\u5230\u2026") }, { id: "rename", label: t("\u91CD\u547D\u540D") }, { id: "delete", label: t("\u5220\u9664"), danger: true });
       setMenu({ key: ++menuSeqRef.current, kind: "tree", targetPath: path, x: event.clientX, y: event.clientY, items, paths: paths.paths, trigger: event.currentTarget });
     };
@@ -10518,7 +11331,7 @@
       const uploadBlocked = uploadUnavailable();
       const uploadReason = uploadBlocked ? uploadUnavailableReason() : "";
       const paths = pathActions(currentDir(), []);
-      setMenu({ key: ++menuSeqRef.current, kind: "table", paths: paths.paths, items: [...createActions(), ...paths.items, { id: "paste", label: t("\u7C98\u8D34"), disabled: uploadBlocked, ...uploadBlocked ? { reason: uploadReason, title: t("\u7C98\u8D34\uFF08\u4E0D\u53EF\u7528\uFF1A{0}\uFF09", uploadReason) } : {} }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
+      setMenu({ key: ++menuSeqRef.current, kind: "table", paths: paths.paths, items: [...createActions(), ...exploreActions(), ...paths.items, { id: "paste", label: t("\u7C98\u8D34"), disabled: uploadBlocked, ...uploadBlocked ? { reason: uploadReason, title: t("\u7C98\u8D34\uFF08\u4E0D\u53EF\u7528\uFF1A{0}\uFF09", uploadReason) } : {} }], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
     };
     const openUploadMenu = (event) => {
       event.preventDefault();
@@ -10543,6 +11356,24 @@
       if (!activeMenu || !actionable()) return;
       setMenu(null);
       const dir = currentDir();
+      if (id === "hidden") {
+        controller.setShowHidden(!snapshot.showHidden);
+        return;
+      }
+      if (id === "scan" || id === "size") {
+        const selected = controller.selectedEntries();
+        const folder = id === "size" && activeMenu.selection && selected.length === 1 && selected[0].type === "directory";
+        const path = activeMenu.targetPath || (folder ? joinRemotePath(dir, selected[0].name) : dir);
+        setOperation({ kind: id === "size" ? "size" : "search", path, showHidden: snapshot.showHidden });
+        return;
+      }
+      if (["chmod", "move", "rename-many"].includes(id)) {
+        const path = activeMenu.targetPath;
+        const names = path ? [path.slice(path.lastIndexOf("/") + 1)] : controller.selectedEntries().map((item) => item.name);
+        if (!names.length || names.length > 128 || path === "/") return;
+        setOperation({ kind: id === "rename-many" ? "rename" : id, dir: path ? remoteParent(path) : dir, names });
+        return;
+      }
       if (["copy-path", "insert-path", "cd-path"].includes(id)) {
         void runPathAction(id, activeMenu.paths);
         return;
@@ -10632,6 +11463,9 @@
         if (selectedEntries.length === 1) {
           event.preventDefault();
           openRenameForEntry(selectedEntries[0]);
+        } else if (selectedEntries.length > 1 && selectedEntries.length <= 128) {
+          event.preventDefault();
+          setOperation({ kind: "rename", dir: currentDir(), names: selectedEntries.map((item) => item.name) });
         }
         return;
       }
@@ -10642,9 +11476,9 @@
         }
       }
     };
-    const onEntryDone = (message) => {
+    const onEntryDone = (message2) => {
       setEntryDialog(null);
-      if (message) notify(message, "");
+      if (message2) notify(message2, "");
     };
     const onDeleteClose = (notice) => {
       setDeleteJob(null);
@@ -10654,7 +11488,7 @@
       setDeleteJob(null);
       setDeleteNotice(notice);
     };
-    const countText = snapshot.status === "ready" ? snapshot.filter ? t("\u5171 {0} \u9879 \xB7 \u5339\u914D {1} \u9879", entries.length, visibleEntries.length) : t("\u5171 {0} \u9879", entries.length) : "";
+    const countText = snapshot.status === "ready" ? snapshot.filter || !snapshot.showHidden ? t("\u5171 {0} \u9879 \xB7 \u5339\u914D {1} \u9879", entries.length, visibleEntries.length) : t("\u5171 {0} \u9879", entries.length) : "";
     const localActivity = uploadActivity && uploadActivity.phase !== "accepted" ? uploadActivity : null;
     const taskActive = busy === "uploading" && uploadProgress && ["queued", "running"].includes(uploadProgress.state) ? uploadProgress : null;
     const taskItems = taskActive ? Array.isArray(taskActive.items) ? taskActive.items : [] : [];
@@ -10674,6 +11508,10 @@
       ...options
     }, fileGlyph(h, name));
     const progress = !loading && showProgress ? snapshot.partial ? t("\u6B63\u5728\u8BFB\u53D6\u76EE\u5F55\u2026\u5DF2\u663E\u793A {0} \u9879", visibleEntries.length) : t("\u6B63\u5728\u5237\u65B0\u76EE\u5F55\u2026") : "";
+    const closeOperation = () => {
+      setOperation(null);
+      setTimeout(() => moreButtonRef.current?.focus?.(), 0);
+    };
     return h(
       "div",
       { ref: filesRef, className: "xd-tool xd-files" + (dragTarget !== null ? " xd-upload-dragging" : ""), "data-upload-state": busy || "idle", onDragOver: (event) => acceptDrag(event, currentDir()), onDragLeave: (event) => leaveDrag(event), onDrop: (event) => dropUpload(event, null) },
@@ -10686,10 +11524,10 @@
           iconButton("tree", treeVisible ? t("\u6536\u8D77\u76EE\u5F55\u6811") : t("\u5C55\u5F00\u76EE\u5F55\u6811"), () => setTreeOverride(!treeVisible), { "aria-expanded": treeVisible }),
           iconButton("back", t("\u540E\u9000"), controller.back, { disabled: !snapshot.canBack || loading }),
           iconButton("forward", t("\u524D\u8FDB"), controller.forward, { disabled: !snapshot.canForward || loading }),
-          iconButton("up", t("\u4E0A\u4E00\u7EA7"), () => controller.up(), { disabled: !snapshot.path || loading, title: t("\u8FD4\u56DE\u4E0A\u7EA7\u76EE\u5F55") }),
+          iconButton("up", t("\u4E0A\u4E00\u7EA7"), () => controller.up(), { ...moveTarget(remoteParent(snapshot.path)), disabled: !snapshot.path || loading, title: t("\u8FD4\u56DE\u4E0A\u7EA7\u76EE\u5F55") }),
           iconButton("home", t("\u8FD4\u56DE\u8FDC\u7AEF\u4E3B\u76EE\u5F55"), () => controller.navigateSafe(".", { onError: () => notify?.(t("\u65E0\u6CD5\u6253\u5F00\u8FDC\u7AEF\u4E3B\u76EE\u5F55\u3002"), "error") }), { disabled: loading }),
           h(Places, { h, R, controller, snapshot, activeSession, followCwd, onFollowChange, paneCwd, notify, locating: Boolean(locateRequest) }),
-          h(AddressBar, { h, R, controller, snapshot, breadcrumb }),
+          h(AddressBar, { h, R, controller, snapshot, breadcrumb, moveTarget }),
           iconButton(breadcrumb ? "path" : "crumbs", breadcrumb ? t("\u5207\u6362\u5230\u8DEF\u5F84\u8F93\u5165") : t("\u5207\u6362\u5230\u9762\u5305\u5C51"), () => setBreadcrumb(!breadcrumb)),
           iconButton("refresh", loading && showProgress ? t("\u8F7D\u5165\u4E2D\u2026") : t("\u5237\u65B0"), () => controller.refresh(), { ref: refreshRef, disabled: loading }),
           snapshot.searchOpen ? h(
@@ -10843,7 +11681,7 @@
             "div",
             { className: "xd-files-state xd-files-nomatch", role: "status", "data-filter": snapshot.filter },
             h("strong", null, t("\u6CA1\u6709\u5339\u914D\u7684\u6587\u4EF6\u6216\u6587\u4EF6\u5939")),
-            h("span", null, t("\u5F53\u524D\u7B5B\u9009\uFF1A"), h("code", null, snapshot.filter), t("\u3002\u6309 Esc \u6216\u70B9 \xD7 \u6E05\u7A7A\u641C\u7D22\u5E76\u6536\u8D77\u3002"))
+            !snapshot.filter && !snapshot.showHidden ? h("button", { className: "sd-btn ghost", onClick: () => controller.setShowHidden(true) }, t("\u4EC5\u6709\u9690\u85CF\u9879\uFF0C\u70B9\u6B64\u663E\u793A")) : h("span", null, t("\u5F53\u524D\u7B5B\u9009\uFF1A"), h("code", null, snapshot.filter), t("\u3002\u6309 Esc \u6216\u70B9 \xD7 \u6E05\u7A7A\u641C\u7D22\u5E76\u6536\u8D77\u3002"))
           ) : null,
           !errorInfo && listing?.visibleEntries?.length ? h(DirectoryTable, {
             h,
@@ -10859,7 +11697,11 @@
             onTableKeyDown,
             startPathDrag,
             openTableMenu,
-            openView
+            openView,
+            remoteOver,
+            remoteDrop,
+            leaveDrag,
+            dragTarget
           }) : null,
           pending && !listing?.visibleEntries?.length && !(loading && showProgress) ? h("div", { className: "xd-files-placeholder", "aria-hidden": true }) : null,
           h(
@@ -10875,11 +11717,26 @@
             h("summary", null, t("\u6587\u4EF6\u64CD\u4F5C\u4E0E\u5FEB\u6377\u952E")),
             h("div", null, t("\u53CC\u51FB\u6216\u6309 Enter \u8FDB\u5165\u76EE\u5F55\u3002\u70B9\u5217\u5934\u6392\u5E8F\uFF0C\u641C\u7D22\u53EA\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u3002")),
             h("div", null, t("Ctrl/\u2318 \u591A\u9009\uFF0CShift \u8FDE\u9009\uFF0CEsc \u6E05\u9664\u9009\u62E9\u3002\u53F3\u952E\u6587\u4EF6\u6216\u76EE\u5F55\u6811\u53EF\u65B0\u5EFA\u3001\u91CD\u547D\u540D\u3001\u5220\u9664\u3002")),
+            h("div", null, t("\u62D6\u5230\u76EE\u5F55\u3001\u4E0A\u4E00\u7EA7\u6216\u9762\u5305\u5C51\u53EF\u9884\u89C8\u79FB\u52A8\uFF1B\u66F4\u591A\u64CD\u4F5C\u4E2D\u53EF\u641C\u7D22\u5B50\u76EE\u5F55\u6216\u5207\u6362\u70B9\u6587\u4EF6\u3002")),
             h("div", null, t("F2 \u91CD\u547D\u540D\uFF0CDelete\uFF08macOS \u2318\u232B\uFF09\u5220\u9664\u3002\u6839\u76EE\u5F55\u4E0D\u53EF\u6539\u540D\u6216\u5220\u9664\u3002")),
             h("div", null, t("\u5916\u90E8\u7F16\u8F91\u540C\u6B65\u540E\uFF0C\u4FEE\u6539\u65F6\u95F4\u4F1A\u53D8\u8272\uFF0C\u5237\u65B0\u6216\u79BB\u5F00\u76EE\u5F55\u540E\u6062\u590D\u3002\u5230\u300C\u4F20\u8F93\u300D\u67E5\u770B\u8BB0\u5F55\u3001\u7ED3\u675F\u7F16\u8F91\u6216\u7BA1\u7406\u526F\u672C\u3002"))
           )
         )
       ),
+      operation && (operation.kind === "search" || operation.kind === "size" ? h(FileScan, { h, R, api, sessionId, controller, job: operation, onClose: closeOperation, notify }) : h(FileOperations, {
+        h,
+        R,
+        api,
+        sessionId,
+        job: operation,
+        environmentKey,
+        environment,
+        sessionName,
+        onClose: closeOperation,
+        onFinish: async (job, result) => {
+          if (await controller.afterFileOperation(job, result) === false) notify?.(t("\u6587\u4EF6\u5217\u8868\u5237\u65B0\u5931\u8D25\uFF0C\u8BF7\u91CD\u65B0\u8F7D\u5165\u6838\u5BF9\u3002"), "error");
+        }
+      })),
       view && view.controller === controller ? h(FileView, { R, api, sessionId, sessionName, path: view.path, onClose: () => setView(null) }) : null,
       menu ? h(FileContextMenu, { h, R, menu, onClose: closeMenu, onAction: handleMenuAction }) : null,
       entryDialog ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: snapshot.data && snapshot.data.path || snapshot.path || "/", api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
@@ -11177,8 +12034,8 @@
         return transfer.name || transfer.filename || (transfer.remotePath ? String(transfer.remotePath).split("/").pop() : t("\u672A\u547D\u540D"));
       },
       get error() {
-        const message = transfer.error && typeof transfer.error === "object" ? transfer.error.message : transfer.error;
-        return (transfer.error?.code ? transfer.error.code + " \xB7 " : "") + hostMessage(message || transfer.errorMessage || "");
+        const message2 = transfer.error && typeof transfer.error === "object" ? transfer.error.message : transfer.error;
+        return (transfer.error?.code ? transfer.error.code + " \xB7 " : "") + hostMessage(message2 || transfer.errorMessage || "");
       },
       sessionId: transfer.sessionId,
       remotePath: transfer.remotePath,
@@ -13840,12 +14697,12 @@
         resizeObserver?.disconnect();
         source?.close();
       };
-      const finish = (message2) => {
+      const finish = (message3) => {
         if (!current()) return;
         stop();
-        channel.ended = message2;
+        channel.ended = message3;
         setStatus("closed");
-        setError(message2);
+        setError(message3);
         paint();
       };
       const closeWithReason = (reason, data) => {
@@ -14360,7 +15217,7 @@
       );
     }
     const retry = connected ? openFailed ? false : status === "closed" || status === "reconnecting" : ["failed", "disconnected"].includes(sessionStatus);
-    const message = connected ? terminalMessage(error) : sessionStatus === "failed" ? t("\u8FDE\u63A5\u5931\u8D25\uFF1A{0}", hostMessage(activeSession.rawError) || activeSession.error || t("\u8BF7\u68C0\u67E5\u4E3B\u673A\u8BBE\u7F6E\u3002")) : sessionStatus === "disconnected" ? t("SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00\u3002") : t("\u6B63\u5728\u9A8C\u8BC1\u4E3B\u673A\u5E76\u5EFA\u7ACB SSH \u4F1A\u8BDD\u2026");
+    const message2 = connected ? terminalMessage(error) : sessionStatus === "failed" ? t("\u8FDE\u63A5\u5931\u8D25\uFF1A{0}", hostMessage(activeSession.rawError) || activeSession.error || t("\u8BF7\u68C0\u67E5\u4E3B\u673A\u8BBE\u7F6E\u3002")) : sessionStatus === "disconnected" ? t("SSH \u8FDE\u63A5\u5DF2\u65AD\u5F00\u3002") : t("\u6B63\u5728\u9A8C\u8BC1\u4E3B\u673A\u5E76\u5EFA\u7ACB SSH \u4F1A\u8BDD\u2026");
     const cursorShape = mouse.cursorShape || cache2.channel?.cursorShape || "block";
     const visible = active && cache2.screen !== cache2.channel?.emulator ? null : frame;
     const cursor = visible?.cursor;
@@ -14413,15 +15270,15 @@
           "div",
           { className: "xd-term-placeholder", style: sessionStatus === "connecting" ? { font: "inherit", color: "inherit" } : void 0 },
           h("div", { className: "xd-term-title" }, activeSession.title),
-          !retry && message
+          !retry && message2
         )
       ),
       mouse.menu,
       selection && onLocatePath && h("button", { type: "button", className: "sd-btn", style: { position: "absolute", right: 8, top: 8, zIndex: 4 }, onMouseDown: (event) => event.preventDefault(), onClick: () => locateSelection(selection) }, t("\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D")),
-      message && (hasScreen || retry || openFailed) ? h(
+      message2 && (hasScreen || retry || openFailed) ? h(
         "div",
         { className: "xd-term-status", role: "status" },
-        h("span", null, message),
+        h("span", null, message2),
         retry && onReconnect && (activeSession.hostId || activeSession.quickTarget) ? h("button", { type: "button", className: "sd-btn", onClick: () => onReconnect(activeSession) }, t("\u91CD\u65B0\u8FDE\u63A5")) : null,
         openFailed && connected ? h("button", { type: "button", className: "sd-btn", "data-action": "retry-pane", onClick: () => {
           setOpenFailed(false);
@@ -14499,9 +15356,9 @@
     } catch {
     }
   }
-  async function confirmAction(confirmed, title, message) {
+  async function confirmAction(confirmed, title, message2) {
     try {
-      const answer = typeof confirmed === "function" ? confirmed(title, message) : typeof window !== "undefined" && typeof window.confirm === "function" ? window.confirm(message || title) : false;
+      const answer = typeof confirmed === "function" ? confirmed(title, message2) : typeof window !== "undefined" && typeof window.confirm === "function" ? window.confirm(message2 || title) : false;
       return Boolean(await answer);
     } catch {
       return false;
@@ -14556,9 +15413,9 @@
         await fn();
         if (okMessage) notifyUser(notify, okMessage, "");
       } catch (err) {
-        const message = errorText4(err);
+        const message2 = errorText4(err);
         setError(errorState2(err));
-        notifyUser(notify, message, "error");
+        notifyUser(notify, message2, "error");
       } finally {
         setBusy("");
       }
@@ -16235,7 +17092,7 @@
     const { tags, error } = parseTags(draft);
     const suggestions = R.useMemo(() => collectTags(hosts, marks), [hosts, marks]);
     const selected = new Set(tags.map((tag) => tag.toLowerCase()));
-    const message = error === "count" ? t("\u6BCF\u53F0\u670D\u52A1\u5668\u6700\u591A 12 \u4E2A\u6807\u7B7E\u3002") : error === "length" ? t("\u6BCF\u4E2A\u6807\u7B7E\u6700\u591A 24 \u4E2A\u5B57\u7B26\u3002") : error ? t("\u6807\u7B7E\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\u3002") : "";
+    const message2 = error === "count" ? t("\u6BCF\u53F0\u670D\u52A1\u5668\u6700\u591A 12 \u4E2A\u6807\u7B7E\u3002") : error === "length" ? t("\u6BCF\u4E2A\u6807\u7B7E\u6700\u591A 24 \u4E2A\u5B57\u7B26\u3002") : error ? t("\u6807\u7B7E\u4E0D\u80FD\u5305\u542B\u63A7\u5236\u5B57\u7B26\u3002") : "";
     R.useLayoutEffect(() => {
       const node = dialog.current;
       node.showModal();
@@ -16279,7 +17136,7 @@
           }
         })
       ),
-      message && h("div", { className: "sd-error-text", role: "alert" }, message),
+      message2 && h("div", { className: "sd-error-text", role: "alert" }, message2),
       !!suggestions.length && h("div", { className: "sd-tag-choices" }, suggestions.map((tag) => {
         const active = selected.has(tag.toLowerCase());
         return h("button", {
@@ -16353,7 +17210,7 @@
     async function connect(host2, prompt) {
       const state = (status) => progress(host2.id, status);
       const transferKey = "tab-" + uuid();
-      let secret, message, needSecret = host2.authType === "password" && !host2.credential?.configured;
+      let secret, message2, needSecret = host2.authType === "password" && !host2.credential?.configured;
       while (!signal.aborted) {
         validate(host2);
         if (needSecret) {
@@ -16361,7 +17218,7 @@
           const response = await prompt({
             host: host2,
             kind: host2.authType === "password" ? "password" : "passphrase",
-            message: message || t("\u6279\u91CF\u8FDE\u63A5\u4EC5\u4F7F\u7528\u672C\u6B21\u8F93\u5165\uFF0C\u4E0D\u4FDD\u5B58\u51ED\u636E\u3002\u53EF\u8DF3\u8FC7\u5F53\u524D\u670D\u52A1\u5668\u3002")
+            message: message2 || t("\u6279\u91CF\u8FDE\u63A5\u4EC5\u4F7F\u7528\u672C\u6B21\u8F93\u5165\uFF0C\u4E0D\u4FDD\u5B58\u51ED\u636E\u3002\u53EF\u8DF3\u8FC7\u5F53\u524D\u670D\u52A1\u5668\u3002")
           });
           if (!response || signal.aborted) return state("skipped");
           secret = response.secret;
@@ -16406,7 +17263,7 @@
           await post("/known-hosts/trust", { challengeId: details.challengeId });
         } else if (!details?.hopId && (details?.retryable || retryCodes.has(code))) {
           secret = void 0;
-          message = failure.message;
+          message2 = failure.message;
           needSecret = true;
         } else throw failure || new Error(t("\u672A\u6536\u5230\u6709\u6548\u7684\u4F1A\u8BDD\u4FE1\u606F\u3002"));
       }
@@ -17767,6 +18624,8 @@
 .xd-files .xd-files-table td.xd-mtime-updated { color:var(--sd-accent); }
 .xd-files .xd-file-type { color:var(--sd-muted); }
 .xd-files .xd-files-table tr[data-broken=true] .xd-filename[data-file-icon], .xd-files .xd-files-table tr[data-broken=true] .xd-file-type { color:var(--sd-danger); }
+.xd-files .xd-link-target { opacity:.72; font-weight:400; unicode-bidi:isolate; }
+.xd-files [data-move-target=true] { outline:2px solid var(--sd-accent); outline-offset:-2px; background:var(--sd-accent-soft); }
 .xd-files .xd-files-nomatch { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; color:var(--sd-muted); }
 .xd-files .xd-files-nomatch strong { color:var(--sd-text); font-size:13px; }
 .xd-files .xd-files-nomatch code { max-width:100%; padding:1px 5px; border-radius:4px; color:var(--sd-accent); background:var(--sd-panel2); white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -18009,6 +18868,12 @@
   // src/client/file-places.css
   var file_places_default = "/* Keep the disclosure in the toolbar flow, including when the files pane is narrow. */\n.xd-files .xd-places { display:flex; align-items:center; gap:2px; }\n.xd-files .xd-files-toolbar .xd-follow-cwd { gap:5px; padding-inline:5px; color:var(--sd-muted); }\n.xd-files .xd-places :is([aria-checked=true], [aria-expanded=true]).sd-btn { color:var(--sd-accent); }\n.xd-files .xd-follow-track { display:block; width:25px; height:15px; padding:2px; border-radius:10px; background:var(--sd-muted); box-sizing:border-box; }\n.xd-files .xd-follow-track::after { content:''; display:block; width:11px; height:11px; background:var(--sd-panel); border-radius:50%; }\n.xd-files [aria-checked=true] .xd-follow-track { background:var(--sd-accent); }\n.xd-files [aria-checked=true] .xd-follow-track::after { margin-inline-start:auto; }\n.xd-files .xd-places-panel { order:3; flex:1 0 100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; max-height:min(36vh,260px); overflow:auto; box-sizing:border-box; min-width:0; padding:8px; border:1px solid var(--sd-border); border-radius:7px; background:var(--sd-panel2); font-size:12px; }\n.xd-files .xd-places-panel section { min-width:0; }\n.xd-files .xd-places-panel strong { display:block; margin:2px 6px 4px; }\n.xd-files .xd-places-panel p { margin:5px 6px; color:var(--sd-muted); overflow-wrap:anywhere; }\n.xd-files .xd-place-row { display:flex; align-items:center; min-width:0; }\n.xd-files .xd-places-panel button { color:inherit; background:transparent; border:0; border-radius:5px; font:inherit; min-height:28px; padding:4px 6px; text-align:start; cursor:pointer; overflow-wrap:anywhere; }\n.xd-files .xd-places-panel button:hover:not(:disabled) { background:var(--sd-selected); }\n.xd-files .xd-places-panel button:disabled { opacity:.6; cursor:default; }\n.xd-files .xd-places-panel :is(.xd-place-save,[aria-current]) { color:var(--sd-accent); }\n.xd-files .xd-places-panel .xd-place-remove { flex:none; min-width:28px; text-align:center; font-size:16px; }\n.xd-files .xd-place-path { flex:auto; min-width:0; white-space:pre-wrap; }\n@container files (max-width:520px) {\n  .xd-files .xd-files-navigation :is(.sd-address,.xd-pathform) { order:1; flex-basis:100%; }\n  .xd-files .xd-files-navigation .xd-file-search { order:2; }\n  .xd-files .xd-places-panel { grid-template-columns:minmax(0,1fr); }\n}\n@container files (max-width:420px) {\n  .xd-files .xd-files-toolbar .xd-follow-cwd .xd-follow-label { display:none; }\n  .xd-files .xd-files-toolbar .sd-btn.xd-follow-cwd { padding-inline:2px; }\n}\n";
 
+  // src/client/file-scan.css
+  var file_scan_default = ".xd-files .xd-file-dialog.xd-scan { width:min(600px, 100%); max-height:100%; }\n.xd-files .xd-scan .sd-dialog-body { font-size:13px; line-height:1.55; overflow-wrap:anywhere; }\n.xd-files .xd-scan-path { display:block; font-weight:600; white-space:pre-wrap; }\n.xd-files .xd-scan .xd-dialog-hint { margin:5px 0 0; }\n.xd-files .xd-scan-form { display:flex; gap:8px; margin-top:14px; }\n.xd-files .xd-scan-form input { flex:auto; min-width:0; }\n.xd-files .xd-scan-form button { flex:none; }\n.xd-files .xd-scan-status:not(:empty) { margin-top:14px; font-variant-numeric:tabular-nums; }\n.xd-files .xd-scan-status strong { font-size:17px; }\n.xd-files .xd-scan-warning { margin:0 0 8px; padding:6px 10px; border-inline-start:3px solid var(--sd-warn); background:var(--sd-panel2); }\n.xd-files .xd-scan-results { display:grid; grid-template-columns:minmax(0,1fr); margin-top:8px; }\n.xd-files .xd-scan-results button { display:flex; align-items:baseline; gap:12px; padding:8px; border:0; border-top:1px solid var(--sd-border); color:inherit; background:none; text-align:start; }\n.xd-files .xd-scan-results button:hover:not(:disabled) { background:var(--sd-selected); }\n.xd-files .xd-scan-results span { flex:0 0 6em; color:var(--sd-muted); font-size:12px; }\n.xd-files .xd-scan-results bdi { white-space:pre-wrap; overflow-wrap:anywhere; min-width:0; }\n";
+
+  // src/client/file-operations.css
+  var file_operations_default = "/* File Operations shares the file pane overlay and respects the active theme. */\n.xd-files .xd-file-dialog.xd-op-dialog { width:min(570px,100%); max-width:100%; min-width:0; max-height:min(92vh,100%); color:var(--sd-text); }\n.xd-files .xd-op-dialog[data-kind=chmod] { width:min(440px,100%); }\n.xd-op-dialog .sd-dialog-body { overflow-wrap:anywhere; font-size:12px; line-height:1.55; }\n.xd-op-dialog .sd-dialog-head, .xd-op-dialog .sd-dialog-foot { flex:none; }\n.xd-op-dialog .sd-dialog-foot .sd-btn { max-width:100%; height:auto; min-height:30px; white-space:normal; overflow-wrap:anywhere; }\n.xd-op-dialog input[type=checkbox] { width:16px; height:16px; margin:0; accent-color:var(--sd-accent); cursor:pointer; }\n.xd-op-dialog .sd-input { box-sizing:border-box; width:100%; min-width:0; }\n.xd-op-editor { min-width:0; margin:0; border:0; padding:0; }\n.xd-op-editor:disabled { opacity:.75; }\n.xd-op-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; }\n.xd-op-sequence { display:flex; align-items:center; gap:7px; margin-top:10px; }\n.xd-op-mode { margin:0 0 10px; font-variant-numeric:tabular-nums; font-weight:600; }\n.xd-op-bits { width:100%; border-collapse:collapse; table-layout:fixed; }\n.xd-op-bits th, .xd-op-bits td { text-align:center; padding:7px 2px; border-bottom:1px solid var(--sd-border); }\n.xd-op-bits th:first-child { text-align:start; width:31%; }\n.xd-op-bits th { font-weight:500; }\n.xd-op-bits thead { color:var(--sd-muted); }\n.xd-op-list { list-style:none; margin:10px 0; padding:0; max-height:min(34vh,290px); overflow:auto; border:1px solid var(--sd-border); border-radius:7px; background:var(--sd-panel2); }\n.xd-op-list li { display:grid; align-items:center; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:4px 10px; padding:8px 10px; }\n.xd-op-list li + li { border-top:1px solid var(--sd-border); }\n.xd-op-list code { white-space:pre-wrap; unicode-bidi:isolate; overflow-wrap:anywhere; }\n.xd-op-list small, .xd-op-reason { grid-column:1/-1; font-size:11px; color:var(--sd-muted); }\n.xd-op-list strong { justify-self:end; font-weight:600; color:var(--sd-accent); }\n.xd-op-list [data-status=conflict] strong, .xd-op-list [data-status=partial] strong { color:var(--sd-warn); }\n.xd-op-list .xd-op-reason, .xd-op-list [data-status=failed] strong, .xd-op-list [data-status=blocked] strong { color:var(--sd-danger); }\n.xd-op-list .sd-input[aria-invalid=true] { border-color:var(--sd-danger); }\n.xd-op-result { margin:10px 0 0; font-weight:600; }\n@media (max-width:450px) {\n  .xd-files .xd-file-dialog.xd-op-dialog .sd-dialog-foot { gap:5px; padding:8px 10px; }\n  .xd-op-list li { grid-template-columns:minmax(0,1fr); }\n  .xd-op-list strong { justify-self:start; }\n  .xd-op-dialog .sd-dialog-foot .sd-btn { padding-inline:8px; }\n}\n";
+
   // src/client/ext.js
   var ToolsPane2 = ToolsPane;
   window.__ShellDockExt = Object.freeze({
@@ -18038,7 +18903,7 @@
     TerminalPanel,
     ToolsPane: ToolsPane2,
     StoragePanel,
-    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default, host_directory_default, connection_batch_default, catalog_batch_default, file_view_default, file_places_default].join("\n"),
+    STYLE: [ext_style_default, polish_default, file_browser_default, FILE_ICON_STYLE, appearance_default, terminal_theme_default, quiet_default, quiet_instruments_default, quiet_tools_default, welcome_default, palette_default, command_bar_default, command_history_default, terminal_grid_default, terminal_preferences_default, shortcut_preferences_default, completion_default, terminal_mouse_default, host_directory_default, connection_batch_default, catalog_batch_default, file_view_default, file_places_default, file_scan_default, file_operations_default].join("\n"),
     selectedRemotePath,
     disposeFilePane,
     invalidateFileBrowser,

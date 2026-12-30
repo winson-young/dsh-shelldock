@@ -1,7 +1,7 @@
 import english from './en-host.js'
 
 // Only these two fields are host-generated labels, never file names or server text.
-const actions = { 创建文件夹: 'create folder', 创建文件: 'create file', 重命名: 'rename', 删除: 'delete', 读取: 'read', 读取目录: 'read directory', 删除目录: 'delete directory' }
+const actions = { 修改权限: 'change permissions on', 检查: 'inspect', 操作: 'modify', 扫描: 'scan', 创建文件夹: 'create folder', 创建文件: 'create file', 重命名: 'rename', 删除: 'delete', 读取: 'read', 读取目录: 'read directory', 删除目录: 'delete directory' }
 const kinds = { 文件夹: 'folder', 文件: 'file', 符号链接: 'symbolic link', 特殊项: 'special item' }
 
 // Compile only trusted dictionary templates. Each has at most one free-form tail;

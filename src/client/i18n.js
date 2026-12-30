@@ -4,6 +4,8 @@ import connections from './en-connections.js'
 import batch from './en-batch.js'
 import files from './en-files.js'
 import places from './en-places.js'
+import scan from './en-scan.js'
+import operations from './en-operations.js'
 import tools from './en-tools.js'
 import terminal from './en-terminal.js'
 import display from './en-display.js'
@@ -14,7 +16,7 @@ import performanceStrings from './en-performance.js'
 import { localizeHostMessage } from './host-messages.js'
 
 // One locale per ShellDock window. Never walk the DOM or translate arbitrary values.
-const english = Object.freeze({ ...files, ...places, ...tools, ...terminal, ...display, ...shortcuts, ...completion, ...mouse, ...performanceStrings, ...connections, ...batch, ...workbench, ...EN_HARBOR })
+const english = Object.freeze({ ...files, ...places, ...scan, ...operations, ...tools, ...terminal, ...display, ...shortcuts, ...completion, ...mouse, ...performanceStrings, ...connections, ...batch, ...workbench, ...EN_HARBOR })
 export function resolveLanguage(mode, systemLanguage) {
   if (mode === 'en' || mode === 'zh-CN') return mode
   return /^zh(?:[-_]|$)/i.test(systemLanguage || '') ? 'zh-CN' : 'en'

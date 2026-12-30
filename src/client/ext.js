@@ -43,6 +43,8 @@ import { Welcome } from './welcome.js'
 import FILE_BROWSER from './file-browser.css'
 import FILE_VIEW from './file-view.css'
 import FILE_PLACES from './file-places.css'
+import FILE_SCAN from './file-scan.css'
+import FILE_OPERATIONS from './file-operations.css'
 import { selectedRemotePath } from './file-link.js'
 import { FILE_ICON_STYLE } from './file-icons.js'
 import { disposeFilePane, invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs } from './file-browser.js'
@@ -52,7 +54,7 @@ window.__ShellDockExt = Object.freeze({
   readDirectoryStream, brandIcon, SETTINGS, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, ENCODINGS, shortcutFor, matchesShortcut, ShortcutPreferences, TerminalPreferences, i18n, Welcome, CommandPalette,
   EditorProgramPicker, Directory, useConnectionBatch, useCatalogBatch, HostActionDialog, AgentOptions, LoginOptions, ImportDialog,
   MonitorPanel, TerminalPanel, ToolsPane, StoragePanel,
-  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE, COMPOSER, HISTORY, TERMINAL_GRID, TERMINAL_PREFERENCES, SHORTCUTS, COMPLETION, MOUSE, DIRECTORY, CONNECTION_BATCH, CATALOG_BATCH, FILE_VIEW, FILE_PLACES].join('\n'),
+  STYLE: [STYLE, POLISH, FILE_BROWSER, FILE_ICON_STYLE, APPEARANCE, TERMINAL_THEME, QUIET, INSTRUMENTS, QUIET_TOOLS, WELCOME_STYLE, PALETTE_STYLE, COMPOSER, HISTORY, TERMINAL_GRID, TERMINAL_PREFERENCES, SHORTCUTS, COMPLETION, MOUSE, DIRECTORY, CONNECTION_BATCH, CATALOG_BATCH, FILE_VIEW, FILE_PLACES, FILE_SCAN, FILE_OPERATIONS].join('\n'),
   selectedRemotePath, disposeFilePane, invalidateFileBrowser, resolveRemotePath, breadcrumbSegments, compactBreadcrumbs, createEmulator, encodeKey,
   formatBytes: Tools.formatBytes, formatRate: Tools.formatRate, normalizeTransfer: Tools.normalizeTransfer,
   joinRemote: Tools.joinRemote, parentRemote: Tools.parentRemote, arrayBufferToBase64: Tools.arrayBufferToBase64,

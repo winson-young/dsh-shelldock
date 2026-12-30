@@ -7,13 +7,15 @@ import { readDirectory } from './directory-list.js'
 import { openLocalTarget } from './local-open.js'
 import { openFreshSftp, releaseIdleDirectory, withDirectorySftp } from './directory-channel.js'
 import { readRemoteFileView, validateFileViewRequest } from './file-view.js'
+import { scanRemote } from './file-scan.js'
+import { moveRemote } from './file-move.js'
+import { normalizeMutationDir, validateMutationName, joinMutationPath, sftpCall, remoteEntryExists, mutationError, chmodRemote, renameMany } from './file-mutations.js'
 
 export const MAX_TRANSFER_BYTES = 32 * 1024 * 1024
 export const SFTP_DELETE_CONCURRENCY = 16
 const MAX_TRANSFER_BODY = Math.ceil(MAX_TRANSFER_BYTES * 4 / 3) + 65536
 const MAX_JSON_TRANSFER = 2 * 1024 * 1024
 const MAX_COMMAND = 16 * 1024
-const MAX_REMOTE_NAME_BYTES = 255
 const MAX_DELETE_NAMES = 1000
 const DELETE_CANCELLED = Symbol('delete-cancelled')
 const DELETE_JOBS = new WeakMap()
@@ -59,24 +61,38 @@ function normalizeRemotePath(input, fallback = '.') {
   return input
 }
 
-function withSftp(client, fn) {
-  return new Promise((resolve, reject) => {
-    let settled = false
-    const finish = (error, value) => {
-      if (settled) return
-      settled = true
-      if (error) reject(error); else resolve(value)
-    }
-    try {
-      openFreshSftp(client, (err, sftp) => {
-        if (err) { finish(err); return }
-        Promise.resolve().then(() => fn(sftp)).then(
-          value => { try { sftp.end() } catch {}; finish(null, value) },
-          error => { try { sftp.end() } catch {}; finish(error) },
-        )
-      })
-    } catch (error) { finish(error) }
-  })
+// A fresh channel per mutation: never retry a write on the directory pool.
+const writers = new WeakSet()
+async function withSftp(client, fn, { signal, write = true } = {}) {
+  if (write && writers.has(client)) throw fail(409, 'FILES_BUSY', '当前会话正在修改远端文件，请稍后再试')
+  if (write) writers.add(client)
+  try {
+    return await new Promise((resolve, reject) => {
+      let settled = false, channel
+      const finish = (error, value) => {
+        if (settled) return
+        settled = true
+        signal?.removeEventListener('abort', cancel)
+        try { channel?.end() } catch {}
+        if (error) reject(error); else resolve(value)
+      }
+      const cancel = () => finish(signal.reason)
+      if (signal?.aborted) return cancel()
+      signal?.addEventListener('abort', cancel, { once: true })
+      try {
+        openFreshSftp(client, (err, sftp) => {
+          if (err) return finish(err)
+          if (settled) { try { sftp.end() } catch {}; return }
+          channel = sftp
+          sftp.once?.('error', finish)
+          sftp.once?.('close', () => finish(new Error('SFTP session closed')))
+          Promise.resolve().then(() => fn(sftp)).then(value => finish(null, value), finish)
+        })
+      } catch (error) { finish(error) }
+    })
+  } finally {
+    if (write) writers.delete(client)
+  }
 }
 
 function fileListError(error, requested) {
@@ -92,73 +108,6 @@ function fileListError(error, requested) {
   }
   if (code === 4 || code === 'ENOTDIR') return fail(400, 'SFTP_NOT_DIRECTORY', `无法打开远端目录「${requested}」：路径不是可读取的目录，或远端 SFTP 操作被拒绝`)
   return fail(502, 'SFTP_UNAVAILABLE', `远端 SFTP 不可用或目录读取失败${message ? '：' + message : ''}`)
-}
-
-function sftpCall(sftp, method, ...args) {
-  return new Promise((resolve, reject) => {
-    try {
-      sftp[method](...args, (err, value) => err ? reject(err) : resolve(value))
-    } catch (error) { reject(error) }
-  })
-}
-
-function normalizeMutationDir(input) {
-  if (typeof input !== 'string' || !input || input.length > 4096 || input.includes('\0') || !input.startsWith('/')) {
-    throw fail(400, 'INVALID_PATH', '远端目录必须是以 / 开头的有效绝对路径')
-  }
-  const parts = []
-  for (const part of input.split('/')) {
-    if (!part || part === '.') continue
-    if (part === '..') {
-      if (!parts.length) throw fail(400, 'INVALID_PATH', '远端目录不能越过根目录')
-      parts.pop()
-      continue
-    }
-    parts.push(part)
-  }
-  return '/' + parts.join('/')
-}
-
-function validateMutationName(raw) {
-  if (typeof raw !== 'string') throw fail(400, 'INVALID_NAME', '名称必须是字符串')
-  if (!raw.trim()) throw fail(400, 'INVALID_NAME', '名称不能为空')
-  if (raw === '.' || raw === '..') throw fail(400, 'INVALID_NAME', '名称不能是 . 或 ..')
-  if (raw.includes('/') || raw.includes('\\')) throw fail(400, 'INVALID_NAME', '名称不能包含斜线')
-  if (/[\u0000-\u001f\u007f]/.test(raw)) throw fail(400, 'INVALID_NAME', '名称不能包含控制字符')
-  if (Buffer.byteLength(raw, 'utf8') > MAX_REMOTE_NAME_BYTES) throw fail(400, 'INVALID_NAME', '名称超过 255 字节上限')
-  return raw
-}
-
-function joinMutationPath(dir, name) {
-  return dir === '/' ? '/' + name : dir + '/' + name
-}
-
-function mutationError(error, action, targetPath) {
-  if (error?.status) return error
-  const code = error?.code
-  const message = String(error?.message || '')
-  if (code === 3 || code === 'EACCES' || /permission denied/i.test(message)) {
-    return fail(403, 'SFTP_PERMISSION_DENIED', `服务器拒绝${action}：无权限操作远端项目「${targetPath}」`)
-  }
-  if (code === 2 || code === 'ENOENT' || code === 'NO_SUCH_FILE') return fail(404, 'SFTP_NOT_FOUND', `远端目标或其所在目录不存在：「${targetPath}」`)
-  if ([6, 7, 8].includes(code) || /not connected|no connection|connection (?:lost|closed)|sftp session (?:closed|termination)/i.test(message)) {
-    return fail(409, 'NOT_CONNECTED', 'SSH 连接已断开，无法操作远端文件；请重新连接后再试')
-  }
-  return fail(502, 'SFTP_FILE_OPERATION_FAILED', `${action}远端项目「${targetPath}」失败${message ? '：' + message : ''}`)
-}
-
-function isNoEntryError(error) {
-  return error?.code === 2 || error?.code === 'ENOENT' || error?.code === 'NO_SUCH_FILE'
-}
-
-async function remoteEntryExists(sftp, targetPath) {
-  try {
-    await sftpCall(sftp, 'lstat', targetPath)
-    return true
-  } catch (error) {
-    if (isNoEntryError(error)) return false
-    throw error
-  }
 }
 
 async function cleanupCreatedFile(sftp, full, name) {
@@ -557,6 +506,33 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
     if (!terminal?.cwd) throw fail(503, 'TERMINAL_UNAVAILABLE', '终端服务不可用')
     requireClient(connections, body.sessionId)
     return send(res, 200, { ok: true, cwd: await terminal.cwd(body.sessionId, body.terminalId) }), true
+  }
+  if (['/files/scan', '/files/chmod', '/files/rename-many', '/files/move'].includes(route)) {
+    if (method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 POST')
+    const body = await readJson(req, 256 * 1024)
+    const client = requireClient(connections, body.sessionId)
+    const scan = route === '/files/scan'
+    const write = !scan && (route === '/files/chmod' ? body.mode !== undefined
+      : route === '/files/move' ? body.policy !== 'preview' : body.revision !== undefined)
+    const action = scan ? scanRemote : route === '/files/chmod' ? chmodRemote
+      : route === '/files/move' ? moveRemote : renameMany
+    const controller = new AbortController()
+    const cancel = () => controller.abort(fail(499, 'REQUEST_ABORTED', '请求已中止，请刷新核对远端状态'))
+    const timer = setTimeout(() => controller.abort(fail(504, 'SFTP_TIMEOUT', '远端文件操作超时，请刷新核对远端状态')), scan ? 60000 : 180000)
+    req.once?.('aborted', cancel)
+    res.once?.('close', cancel)
+    if (req.aborted || res.destroyed) cancel()
+    const { signal } = controller
+    try {
+      const result = await withSftp(client, sftp => action(sftp, body, signal), { signal, write })
+      return send(res, 200, { ok: true, ...result }), true
+    } catch (error) {
+      throw mutationError(error, scan ? '扫描' : '操作', body.dir || body.path || '/')
+    } finally {
+      clearTimeout(timer)
+      req.off?.('aborted', cancel)
+      res.off?.('close', cancel)
+    }
   }
   if (route === '/files/view') {
     if (method !== 'POST') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 POST')

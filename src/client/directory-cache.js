@@ -85,11 +85,14 @@ class DirectorySession {
     };
     this.invalidate(matches);
     let result;
+    const reloads = [];
     for (const pane of this.panes) {
       const work = pane.changed(change, matches, pane === source);
+      if (change.operation) reloads.push(work);
       if (pane === source) result = work;
     }
-    return result;
+    // A batch dialog stays busy until every affected pane has settled.
+    return change.operation ? Promise.all(reloads).then(() => result) : result;
   }
 
   // No queue: hover/keyboard intent goes stale very quickly. Foreground reads
