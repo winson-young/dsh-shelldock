@@ -2,6 +2,7 @@
 
 import { getLanguage, hostMessage, t } from './i18n.js';
 import { ProcessesTool } from './processes.js';
+import { NetworkTool } from './network-view.js';
 import { FilesTool as FileBrowser, invalidateFileBrowser, EditorSessionsPane, productionFileNotice } from './file-browser.js';
 import { ConflictDialog } from './transfer-dialog.js';
 import { useCommandLibrary } from './command-store.js';
@@ -200,15 +201,6 @@ function TunnelsTool({ h }) {
   return h('div', { className: 'xd-tool xd-placeholder', role: 'note' }, h('strong', null, t('端口转发 · 能力边界')), h('p', null, t('隧道页保留在六页工具中，查看入口始终可用。本地端口转发、远程转发、动态代理及其生命周期管理属于后续阶段范围，当前版本不建立任何转发规则，也不展示虚假隧道。')), h('p', { className: 'xd-dim' }, t('现有 SSH 会话的终端、文件、传输、监控与进程网络视图不受影响。')));
 }
 
-function NetworkTool({ h, R, api, sessionId }) {
-  const [entries, setEntries] = R.useState([]); const [error, setError] = R.useState(''); const [loading, setLoading] = R.useState(false); const [at, setAt] = R.useState(null);
-  const load = R.useCallback(async () => { if (!sessionId) return; setLoading(true); try { const res = await api('/network?sessionId=' + encodeURIComponent(sessionId)); setEntries(res.entries || []); setAt(res.sampledAt || Date.now()); setError(''); } catch (err) { setError(errorState(err)); } finally { setLoading(false); } }, [api, sessionId]);
-  R.useEffect(() => { setEntries([]); if (sessionId) load(); }, [sessionId, load]);
-  return h('div', { className: 'xd-tool xd-network' }, h('div', { className: 'xd-toolbar' }, h('span', { className: 'xd-dim' }, t('{0} 条远端网络连接摘要', entries.length) + (at ? t(' · 采样于 {0}', new Date(at).toLocaleTimeString(getLanguage())) : '')), h('button', { type: 'button', className: 'sd-btn ghost', onClick: load, disabled: loading }, loading ? t('采样中…') : t('刷新网络连接'))),
-    error ? h('div', { className: 'sd-banner error', role: 'status' }, t('网络连接读取失败：{0}', errorText(error))) : null,
-    h('div', { className: 'xd-tablewrap' }, h('table', { className: 'xd-table', 'aria-label': t('远端网络连接') }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('协议')), h('th', { scope: 'col' }, t('本地地址')), h('th', { scope: 'col' }, t('远端地址')), h('th', { scope: 'col' }, t('状态')), h('th', { scope: 'col' }, t('进程')))), h('tbody', null, entries.length === 0 ? h('tr', null, h('td', { colSpan: 5, className: 'xd-dim' }, loading ? t('正在读取远端网络连接…') : entries.length ? '' : t('暂无连接摘要；已连接后可刷新。'))) : entries.map((c, i) => h('tr', { key: String(i) }, h('td', null, c.proto || '—'), h('td', { className: 'xd-name' }, c.local || '—'), h('td', { className: 'xd-name' }, c.remote || '—'), h('td', null, c.state || '—'), h('td', null, c.process || '—')))))));
-}
-
 function CommandsTool(props) {
   const { h, R, api, draftRequest, onDraftConsumed, onEscape } = props;
   const { library, error, save, refresh } = useCommandLibrary(R, api);
@@ -261,8 +253,8 @@ export function ToolsPane(props) {
     const execDisabled = connected && sid && activeSession.execEnabled !== true;
     return h('div', { className: 'xd-tool xd-commands-wrap' }, execDisabled ? execDisabledNotice(h, t(tool.label)) : null, h(CommandsTool, { ...props, key: execDisabled ? 'commands-disabled' : 'commands-offline', sessionId: undefined }));
   }
-  if (tool.id === 'processes' && sid && activeSession.status === 'disconnected') {
-    return h(ProcessesTool, { ...props, key:sid, sessionId:sid });
+  if (sid && activeSession.status === 'disconnected' && ['processes', 'network'].includes(tool.id)) {
+    return h(tool.id === 'network' ? NetworkTool : ProcessesTool, { ...props, key:sid, sessionId:sid });
   }
   if (!connected || !sid) {
     if (sid) return h(SessionUnavailable, props);

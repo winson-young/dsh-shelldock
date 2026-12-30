@@ -26,46 +26,4 @@ export function processPage(entries, { query, sort, selection, page }) {
   return { count, pages, current, selected: rows[index], rows: rows.slice(start, start + PAGE_SIZE) }
 }
 
-// One request per visible mount. Invalidating its token also protects against
-// fetch shims which resolve successfully after abort or a quick tab switch.
-export function createPoller(read, publish) {
-  let active = false, pending, timer
-  async function refresh() {
-    if (!active || pending) return
-    clearTimeout(timer)
-    const token = pending = new AbortController()
-    const began = Date.now()
-    publish({ loading: true })
-    const timeout = setTimeout(() => {
-      if (pending !== token) return
-      pending = null
-      token.abort()
-      publish({ loading: false, stale: true, error: 'MONITOR_TIMEOUT' })
-      timer = setTimeout(refresh, 2000)
-    }, 15000)
-    token.signal.addEventListener('abort', () => clearTimeout(timeout), { once:true })
-    try {
-      const data = await read(token.signal)
-      if (token.signal.aborted) return
-      if (!Array.isArray(data?.entries) || !Number.isFinite(Date.parse(data.sampledAt))) throw Object.assign(new Error(), { code: 'PROCESS_INVALID_OUTPUT' })
-      publish({ data, stale: false, loading: false, error: null })
-    } catch (error) {
-      if (!token.signal.aborted) publish({ stale: true, loading: false, error: error?.code || 'FAILED' })
-    } finally {
-      clearTimeout(timeout)
-      if (token === pending) {
-        pending = null
-        timer = setTimeout(refresh, Math.max(500, 2000 - (Date.now() - began)))
-      }
-    }
-  }
-  function visible(next) {
-    if (next === active) return
-    active = next
-    if (active) return refresh()
-    clearTimeout(timer)
-    pending?.abort()
-    pending = null
-  }
-  return { refresh, visible }
-}
+export { createPoller } from './tool-poll.js'

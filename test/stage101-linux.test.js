@@ -10,6 +10,8 @@ import { createMonitorService, MONITOR_DEFAULTS } from '../src/host/monitor.js'
 import { readSystemInfo } from '../src/host/monitor-system.js'
 import { readProcessList } from '../src/host/process-list.js'
 import { readProcessDetail } from '../src/host/process-detail.js'
+import { readNetworkSockets } from '../src/host/network-sockets.js'
+import { networkSnapshot } from '../src/host/network-aggregate.js'
 
 // Opt in: SHELLDOCK_LINUX_MONITOR_TEST=1 node --test test/stage101-linux.test.js
 // Fixture-only preflight: add --test-name-pattern=preflight before the file path.
@@ -143,7 +145,7 @@ async function fixture(t) {
   const originalExec = client.exec.bind(client)
   client.exec = (command, callback) => {
     execs++
-    const actual = fault === 'timeout' ? 'exec sleep 12' : fault === 'exit' ? 'exit 23' : command
+    const actual = fault === 'timeout' ? 'exec sleep 12' : fault === 'exit' ? 'exit 23' : fault === 'proc' ? command.replace('command -v ss', 'false') : command
     fault = null
     return originalExec(actual, (error, stream) => callback(error, stream && track(stream, true)))
   }
@@ -347,4 +349,71 @@ test('10.1 Linux monitor: two samples, shared exec, PTY coexistence, timeout and
   assert.equal(stats.startedSessions, 7, 'one PTY plus six sampling exec channels')
   assert.equal(stats.closedSessions, 6, 'every sampling channel has closed server-side')
   t.diagnostic(JSON.stringify({ realOpenSSH: true, ordinaryUser: true, samples: 2, timeoutMs: elapsed, timeoutRecovery: true, failureRecovery: true, acceptedLogins: stats.acceptedLogins, startedSessions: stats.startedSessions, closedSessions: stats.closedSessions, liveChannels: f.active.size, ...f.counts() }))
+})
+
+test('10.5 Linux sockets: controlled loopback sends, receives, UDP and forced proc fallback', { skip: !enabled, timeout: 45000 }, async t => {
+  const f = await fixture(t)
+  // A separate unprivileged fixture channel owns both ends. No data leaves loopback.
+  const script = [
+    "import socket, os, sys, json",
+    "tcp=socket.socket(); tcp.bind((\"127.0.0.1\",0)); tcp.listen()",
+    "udp=socket.socket(type=socket.SOCK_DGRAM); udp.bind((\"127.0.0.1\",0))",
+    "peer=socket.create_connection(tcp.getsockname()); server,_=tcp.accept()",
+    "for s in (peer,server): s.settimeout(10)",
+    "def exchange(sender,receiver,n):",
+    "    for _ in range(n):",
+    "        sender.sendall(b\"s\"*16384)",
+    "        assert len(receiver.recv(16384,socket.MSG_WAITALL))==16384",
+    "exchange(server,peer,1); exchange(peer,server,1)",
+    "print(json.dumps([os.getpid(),tcp.getsockname()[1],udp.getsockname()[1]]),flush=True)",
+    "for cmd in sys.stdin:",
+    "    if cmd.strip()==\"send\": exchange(server,peer,128)",
+    "    elif cmd.strip()==\"receive\": exchange(peer,server,64)",
+    "    else: break",
+    "    print(\"ok\",flush=True)",
+  ].join('\n')
+  const stream = await new Promise((resolve, reject) => f.client.exec(`exec python3 -I -B -c '${script}'`, (err, ch) => err ? reject(err) : resolve(ch)))
+  stream.on('error', () => {}); stream.stderr.resume()
+  const reader = createInterface({ input:stream })
+  const lines = reader[Symbol.asyncIterator]()
+  const [pid, port, udp] = JSON.parse((await lines.next()).value)
+  async function sample(source, reset = false) {
+    if (source === 'proc') f.inject('proc')
+    const frame = await readNetworkSockets(f.client)
+    assert.equal(frame.source, source)
+    const { entries } = networkSnapshot(f.client, frame, { reset })
+    const tcp = entries.find(r => r.proto === 'tcp' && r.localPort === port)
+    const datagram = entries.find(r => r.proto === 'udp' && r.localPort === udp)
+    assert.equal(tcp?.pid, pid, source + ': TCP listener owner')
+    assert.equal(tcp.connectionCount, 1); assert.equal(tcp.remoteCount, 1)
+    assert.equal(tcp.connections[0].remoteIp, '127.0.0.1')
+    assert.equal(datagram?.pid, pid, source + ': UDP owner')
+    assert.equal(datagram.connectionCount, null); assert.equal(datagram.upBytes, null)
+    return tcp
+  }
+  async function send(cmd) {
+    stream.write(cmd + '\n')
+    assert.equal((await lines.next()).value, 'ok')
+    await delay(120) // delayed ACKs
+    return sample('ss')
+  }
+  try {
+    await delay(120)
+    const a = await sample('ss')
+    assert.equal(a.upBps, 0); assert.equal(a.downBps, 0)
+    const b = await send('send')
+    assert.equal(b.upBytes - a.upBytes, 2097152); assert.equal(b.downBytes, a.downBytes)
+    assert.ok(b.upBps > 0); assert.equal(b.downBps, 0)
+    const c = await send('receive')
+    assert.equal(c.downBytes - b.downBytes, 1048576); assert.equal(c.upBytes, b.upBytes)
+    assert.ok(c.downBps > 0); assert.equal(c.upBps, 0)
+    const reset = await sample('ss', true)
+    assert.equal(reset.upBps, 0); assert.equal(reset.downBps, 0)
+    const d = await sample('proc')
+    assert.equal(d.upBps, null); assert.equal(d.downBytes, null)
+    await f.terminalPing('SOCKETS')
+    t.diagnostic(JSON.stringify({ sent:b.upBytes-a.upBytes, received:c.downBytes-b.downBytes, procOwner:d.pid === pid, udpChecked:true }))
+  } finally { stream.end('stop\n'); reader.close(); stream.resume() }
+  await f.idle()
+  assert.equal(f.counts().connects, 1)
 })

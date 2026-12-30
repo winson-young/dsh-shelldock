@@ -1,0 +1,20 @@
+/* Reuse the process detail tab strip, splitter and popover styles. */
+.sd-root .xd-pd.xd-nd { min-height: min(124px, 42%); }
+.sd-root .xd-nd .xd-pd-tabs [role=tab] { max-width: 28ch; }
+.sd-root .xd-nd-pane {
+  grid-column: 1 / -1; min-height: 0; display: flex; flex-direction: column; overflow: auto;
+  border-top: 1px solid var(--sd-border);
+}
+.sd-root .xd-nd-warning { padding: 2px 6px; color: var(--sd-warn, var(--sd-text)); white-space: normal; }
+.sd-root .xd-nd-scroll { min-height: 54px; overflow: auto; scrollbar-width: thin; }
+.sd-root .xd-nd table {
+  width: 100%; font: inherit; color: inherit; font-variant-numeric: tabular-nums; border-spacing: 0; white-space: nowrap;
+}
+.sd-root .xd-nd :is(th,td) { padding: 3px 7px; border-bottom: 1px solid var(--sd-border); text-align: right; }
+.sd-root .xd-nd :is(th,td):is(:first-child,:nth-child(3),:last-child) { text-align: start; }
+.sd-root .xd-nd th { position: sticky; top: 0; z-index: 1; background: var(--sd-panel); color: var(--sd-muted); }
+.sd-root .xd-nd tbody tr { cursor: context-menu; scroll-margin-top: 28px; user-select: text; }
+.sd-root .xd-nd tbody tr:hover { background: var(--sd-hover); }
+.sd-root .xd-nd tbody tr:focus-visible { outline: 2px solid var(--sd-focus); outline-offset: -2px; }
+.sd-root .xd-nd tbody tr[aria-selected=true] td { background: color-mix(in srgb, var(--sd-accent) 22%, transparent); }
+.sd-root .xd-nd[data-stale=true] tbody { color: var(--sd-muted); }

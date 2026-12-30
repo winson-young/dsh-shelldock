@@ -1,8 +1,33 @@
 # ShellDock · 实现细节与验证记录
 
-[返回首页](../README.md) · [10.4 只读进程管理器](#process-manager) · [10.3 多网卡与系统信息](#monitor-interfaces) · [10.2 服务器监控仪表盘](#monitor-dashboard) · [10.1 监控采集与可靠性](#monitor-sampling) · [09.6 多目标发送与传输实测](#command-delivery) · [09.5 快捷命令与共享草稿](#command-workspace) · [09.4 外部编辑安全增强](#editor-safety) · [09.3 文件管理增强](#file-operations) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
+[返回首页](../README.md) · [10.5 网络连接](#network-connections) · [10.4 只读进程管理器](#process-manager) · [10.3 多网卡与系统信息](#monitor-interfaces) · [10.2 服务器监控仪表盘](#monitor-dashboard) · [10.1 监控采集与可靠性](#monitor-sampling) · [09.6 多目标发送与传输实测](#command-delivery) · [09.5 快捷命令与共享草稿](#command-workspace) · [09.4 外部编辑安全增强](#editor-safety) · [09.3 文件管理增强](#file-operations) · [09.2 终端与文件联动](#file-link) · [09.1 只读查看](#file-view) · [第八站交付对照](stage08-status.md) · [功能与实现](#已实现并验证的能力) · [外置编辑的覆盖边界](#外置编辑的覆盖边界) · [运行验证](#运行验证)
 
 以下按交付批次保留原有开发记录。各批的测试数量对应当时的版本，不等于当前版本的桌面验收结果。
+
+<a id="network-connections"></a>
+
+## 2026-12-30 · Stage 10.5 · 只读网络连接
+
+对应 [NET-01 至 NET-03](requirements/acceptance.md#net-01) 的会话内只读范围。网络页回答「这个远程地址连到了哪个端口、由哪个进程处理、服务器实际收发了多少」。它不使用整张网卡的速率估算单连接，也不探测对端。
+
+### 读数与归属
+
+- [采集器](../src/host/network-sockets.js) 仅在允许 exec 的现有 SSH 连接上读取 Linux 本机套接字。`GET /network?sessionId=…` 每次最多一个采集通道，同一客户端并发读取返回 `NETWORK_BUSY`。10 秒超时，输出上限 6 MiB，最多 12,000 个套接字；超过行数提示截断，帧不完整则拒绝。中断请求或断开连接会取消采集，不影响交互终端。
+- 优先 `ss -tunapiHe`，远端 awk 只返回端点、协议、状态、所有者、套接字标识和计数。没有可用的 `ss` 时读取 `/proc/net/{tcp,tcp6,udp,udp6}`，尽可能按 inode 匹配 `/proc/<pid>/fd` 和 `comm`。不回传文件描述符目标路径或 cgroup，不安装依赖、不提权。权限不足时仍保留可见地址；缺少 PID 的未归属连接按协议汇总为未知。
+- [归属](../src/host/network-aggregate.js)：共享同一套接字时取可见最小 PID。TCP 连入按本地端口、地址和作用域优先匹配明确监听，其次匹配通配监听；由 worker 接手的连接仍计入监听行。同端点多个独立监听无法唯一判定时不猜 PID。其余有主进程的外连按进程与协议汇总；`TIME_WAIT` 不计入。UDP 展示监听或已知对端，不填 TCP 连接数、速度、总量。
+- **上传 = 服务器发出并获确认**（`bytes_acked`），**下载 = 服务器收到**（`bytes_received`）。对同时可识别的 TCP 连接逐条用整数计数相减，除以实际采样间隔，再汇总为 B/s。累计值是当前所列连接的计数之和，连接结束后可减少，并非永久账本。缺计数的方向不补零，无法可靠识别套接字时不推算速度。
+- 新连接及计数回退时从 0 开始。基线只留在当前 SSH 客户端内存；手动刷新、恢复可见、重连、失败重试或相隔超过 30 秒重新起算。`/proc` 回退没有字节和速度，统一显示 `—`。
+
+### 列表与详情
+
+[网络页](../src/client/network-view.js) 可见时约每 2 秒采样，不重叠。按名称、PID、协议、监听端点或对端筛选，11 列可排序，缺项靠后。双击、Enter 或右键「查看连接」打开[独立详情标签](../src/client/network-details.js)。详情复用同一帧，按身份跟随当前行，支持复制远程 IP 或带端口地址。每页 100 条，每组最多展示前 5,000 条详情，超出的对端仍参与汇总和检索。刷新失败或断线明确标为旧快照，重连不沿用旧标签。NET-04 归属地和 NET-05 路由追踪仍暂缓，不向外部服务发送地址。
+
+### 独立验证（不计入真实桌面签收）
+
+- `SHELLDOCK_LINUX_MONITOR_TEST=1 node --test test/monitor.test.js test/monitor-view.test.js test/stage03-exec.test.js test/stage101-*.test.js test/stage102-*.test.js test/stage103-*.test.js test/stage104-*.test.js test/stage105-*.test.js`：183/183。覆盖多进程共享、双栈与作用域、监听歧义、PID 与 socket 变化、截断、无权限、回退和取消。
+- [真实 Linux OpenSSH](../test/stage101-linux.test.js)：同一普通用户登录中保留 PTY，另由隔离回环测试程序持有 TCP 两端和 UDP 端口。服务器发出 2,097,152 字节、收到 1,048,576 字节；对应方向差值精确相等，另一方向不变。强制回退后仍识别监听与 UDP 所属进程且无吞吐。测试通道关闭后仅保留 PTY。另在无外网、只读 Alpine 3.22 容器核对 BusyBox 回退能匹配回环监听 PID。
+- 隔离浏览器与 SSH2 合成帧：按对端筛出监听、排序、键盘和右键开标签、IPv6 复制菜单、单独关闭标签。5,002 条连接计入汇总，详情提示上限 5,000、共 50 页。坏帧保留旧快照，监听消失显示找不到目标。切到文件页时采样次数保持 69，返回即到 70；断开后停在 106，重连后第 107 帧速率归零，无旧标签。
+- `npm run build:client` 两次 SHA-256 相同（`223b768b…`）；`node test/browser/build.mjs`、`npm run check` 通过。`npm test` 共 1,110 项，1,103 通过、0 失败、7 跳过（Windows POSIX 执行位、可选 Linux 工作目录和五项 Linux 监控；五项监控已在专项中运行）。多会话开销与真实桌面仍待验。
 
 <a id="process-manager"></a>
 

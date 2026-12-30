@@ -49,7 +49,7 @@ test('SES-08: exec 默认开启，显式关闭后重连无 exec 且 shell 和 SF
         const stream = yes()
         const reply = command.includes(M.statA) ? [M.statA, 'cpu 1 0 0 1', M.end].join('\n')
           : command.includes('__SHELLDOCK_PROCESS_LIST_BEGIN__') ? "__SHELLDOCK_PROCESS_LIST_BEGIN__\nM\t120.00\t100\tps\nP\t42\t300\t50\t7\tuser\t2048\t1\tdemo\t/bin/demo\tdemo\n__SHELLDOCK_PROCESS_LIST_END__\n"
-          : command.includes('ss -tunap') ? 'tcp ESTAB 0 0 a:1 b:2 demo' : 'ok'
+          : command.includes('__SHELLDOCK_NETWORK_BEGIN__') ? '__SHELLDOCK_NETWORK_BEGIN__\nss\ntcp\tESTAB\t127.0.0.1:1\t127.0.0.1:2\t42\tdemo\t12\t12\t10\t20\n__SHELLDOCK_NETWORK_END__\n' : 'ok'
         stream.write(reply); stream.exit(0); stream.end()
       })
     })

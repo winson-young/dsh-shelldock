@@ -11,6 +11,8 @@ import { scanRemote } from './file-scan.js'
 import { readSystemInfo } from './monitor-system.js'
 import { readProcessList } from './process-list.js'
 import { readProcessDetail } from './process-detail.js'
+import { readNetworkSockets } from './network-sockets.js'
+import { networkSnapshot, clearNetworkBaseline } from './network-aggregate.js'
 import { moveRemote } from './file-move.js'
 import { normalizeMutationDir, validateMutationName, joinMutationPath, sftpCall, remoteEntryExists, mutationError, chmodRemote, renameMany } from './file-mutations.js'
 
@@ -436,33 +438,7 @@ export function execRemote(client, command, { sessionId, pendingExec, timeoutMs 
 }
 
 const listing = new WeakSet()
-const NETWORK_COMMAND = 'ss -tunapH 2>/dev/null || ss -tunap 2>/dev/null || netstat -tunap 2>/dev/null || netstat -an 2>/dev/null || true'
-
-export function parseNetworkList(text) {
-  const entries = []
-  for (const line of String(text || '').split(/\r?\n/)) {
-    const trimmed = line.trim()
-    if (!trimmed) continue
-    const tokens = trimmed.split(/\s+/)
-    if (/^(netid|proto|active|prot)/i.test(tokens[0])) continue
-    const proto = tokens[0].toLowerCase()
-    if (!/^(tcp|udp|raw|icmp)\d*$/.test(proto)) continue
-    let local, remote, state, proc
-    if (/^\d+$/.test(tokens[1] || '')) {
-      // netstat: Proto Recv-Q Send-Q Local Foreign [State] [PID/Program]
-      if (tokens.length < 6) continue
-      local = tokens[3]; remote = tokens[4]
-      if (tokens.length >= 7) { state = tokens[5]; proc = tokens.slice(6).join(' ') } else { state = ''; proc = tokens[5] }
-    } else {
-      // ss: Netid State Recv-Q Send-Q Local Peer [Process]
-      if (tokens.length < 6) continue
-      state = tokens[1]; local = tokens[4]; remote = tokens[5]; proc = tokens.slice(6).join(' ')
-    }
-    entries.push({ proto, local, remote, state: state || '', process: proc && proc !== '-' ? proc : '' })
-    if (entries.length >= 200) break
-  }
-  return entries
-}
+const samplingNetwork = new WeakSet()
 
 async function readDownload(transfers, id, res) {
   if (typeof id !== 'string' || !id) throw fail(400, 'INVALID_TRANSFER_ID', '缺少传输 id')
@@ -489,12 +465,14 @@ async function readDownload(transfers, id, res) {
 
 export async function handleRemoteApi({ req, res, route, url, method, send, readJson, logger, connections, terminal, transfers, monitor, pendingExec, editor = null, openLocal = openLocalTarget }) {
   const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
-  if (route === '/monitor/system' || route === '/processes' || route === '/processes/detail') {
+  if (route === '/network' || route === '/monitor/system' || route === '/processes' || route === '/processes/detail') {
     if (method !== 'GET') throw fail(405, 'METHOD_NOT_ALLOWED', '请使用 GET')
     const sessionId = url.searchParams.get('sessionId')
     const client = requireExecClient(connections, sessionId)
     const list = route === '/processes'
     if (list && listing.has(client)) throw fail(409, 'PROCESS_BUSY', '正在读取进程列表，请稍后重试')
+    const network = route === '/network'
+    if (network && samplingNetwork.has(client)) throw fail(409, 'NETWORK_BUSY', '正在读取网络连接，请稍后重试')
     const controller = new AbortController()
     const cancel = () => controller.abort(fail(499, 'REQUEST_ABORTED', '请求已中断'))
     const job = { sessionId, cancel: () => controller.abort(fail(409, 'NOT_CONNECTED', '会话已断开，远端执行已取消')) }
@@ -505,7 +483,17 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
     try {
       controller.signal.throwIfAborted()
       let payload
-      if (list) {
+      if (network) {
+        samplingNetwork.add(client)
+        try {
+          const frame = await readNetworkSockets(client, controller.signal)
+          controller.signal.throwIfAborted()
+          payload = networkSnapshot(client, frame, { reset: url.searchParams.get('reset') === '1' })
+        } catch (error) {
+          clearNetworkBaseline(client)
+          throw error
+        }
+      } else if (list) {
         listing.add(client)
         payload = await readProcessList(client, controller.signal)
       } else if (route === '/processes/detail') {
@@ -521,6 +509,7 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       return send(res, 200, { ok: true, ...payload }), true
     } finally {
       if (list) listing.delete(client)
+      if (network) samplingNetwork.delete(client)
       pendingExec?.delete(job)
       req.off?.('aborted', cancel)
       res.off?.('close', cancel)
@@ -700,14 +689,6 @@ export async function handleRemoteApi({ req, res, route, url, method, send, read
       if (!monitor) throw fail(503, 'MONITOR_UNAVAILABLE', '监控服务不可用')
       const sample = await monitor.sample(sessionId)
       return send(res, 200, { ok: true, sample }), true
-    }
-    if (route === '/network') {
-      const sessionId = url.searchParams.get('sessionId')
-      const client = requireExecClient(connections, sessionId)
-      const result = await execRemote(client, NETWORK_COMMAND, { sessionId, pendingExec, timeoutMs: 15000 })
-      if (result.timedOut) throw fail(504, 'REMOTE_EXEC_TIMEOUT', '远端命令执行超时')
-      const entries = parseNetworkList(result.stdout)
-      return send(res, 200, { ok: true, entries, sampledAt: new Date().toISOString() }), true
     }
     return false
   }

@@ -1,6 +1,7 @@
 import { getLanguage, t } from './i18n.js'
 import { ProcessDetails } from './process-details.js'
-import { createPoller, DEFAULT_SORT, identity, sortBy, processPage } from './process-model.js'
+import { DEFAULT_SORT, identity, sortBy, processPage } from './process-model.js'
+import { createPoller, watch, RowMenu } from './tool-poll.js'
 
 const sessions = new WeakMap() // keyed by tab screen cache, replaced on reconnect
 const columns = ['pid', 'name', 'cpu', 'rssBytes', 'user', 'command', 'exe']
@@ -28,39 +29,7 @@ function cell(row, key) {
   return row[key]
 }
 
-function watch(root, poll, onPause) {
-  let exposed = !globalThis.IntersectionObserver
-  const sync = () => {
-    const visible = exposed && !document.hidden
-    if (!visible) onPause()
-    poll.visible(visible)
-  }
-  const observer = globalThis.IntersectionObserver && new IntersectionObserver(entries => {
-    exposed = entries.at(-1).isIntersecting
-    sync()
-  })
-  observer?.observe(root)
-  document.addEventListener('visibilitychange', sync)
-  sync()
-  return () => {
-    document.removeEventListener('visibilitychange', sync)
-    observer?.disconnect()
-    poll.visible(false)
-  }
-}
-
 function ProcessMenu({ h, R, menu, open, close, notify }) {
-  const ref = R.useRef(null)
-  R.useLayoutEffect(() => {
-    const panel = ref.current
-    panel.showPopover?.()
-    panel.style.left = Math.max(0, Math.min(menu.x, window.innerWidth - panel.offsetWidth)) + "px"
-    panel.style.top = Math.max(0, Math.min(menu.y, window.innerHeight - panel.offsetHeight)) + "px"
-    panel.querySelector('button:not(:disabled)')?.focus()
-    function dismiss(e) { if (!panel.contains(e.target)) close() }
-    document.addEventListener('pointerdown', dismiss, true)
-    return () => document.removeEventListener('pointerdown', dismiss, true)
-  }, [menu])
   const row = menu.row
   async function copy(text) {
     close()
@@ -68,9 +37,7 @@ function ProcessMenu({ h, R, menu, open, close, notify }) {
     catch { notify?.(t('复制失败，请检查剪贴板权限。'), 'error') }
   }
   const item = (label, onClick, disabled) => h('button', { type:'button', role:'menuitem', className:'sd-btn ghost', onClick, disabled }, label)
-  return h('div', { ref, className:'xd-proc-menu', role:'menu', popover:'manual',
-    onKeyDown:e => { if (e.key === 'Escape') { e.stopPropagation(); close(); menu.trigger.focus() } },
-    onBlur:e => { if (!e.currentTarget.contains(e.relatedTarget)) close() } },
+  return h(RowMenu, { h, R, menu, close },
     item(t('打开详情'), () => open(row), !identity(row)),
     item(t('复制 PID'), () => copy(String(row.pid))),
     item(t('复制命令行'), () => copy(row.command), !row.command))

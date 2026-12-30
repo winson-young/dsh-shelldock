@@ -3,6 +3,7 @@
 // Covered: keyboard-driven interactive terminal + command bar + persisted snapshot seq, SFTP listing/upload/download
 // through transfer records and browser download bytes, monitor cards from repeated remote exec sampling, and the
 // processes/network/commands tools rendering genuine remote responses. Nothing here touches the network beyond 127.0.0.1.
+import { NETWORK_FRAME } from './network-fixture.mjs'
 import assert from "node:assert/strict"
 import http from "node:http"
 import { readFile, writeFile, mkdtemp, rm } from "node:fs/promises"
@@ -128,7 +129,7 @@ function startSshFixture() {
     state.execCommands.push(command)
     if (command.includes("__SHELLDOCK_MON_STAT_A__")) return { code: 0, stdout: monitorOutput(), stderr: "" }
     if (command.includes("__SHELLDOCK_PROCESS_LIST_BEGIN__")) return { code: 0, stdout: "__SHELLDOCK_PROCESS_LIST_BEGIN__\nM\t120.00\t100\tps\nP\t1\t1\t2\t0\troot\t700\t0.5\tinit\t/sbin/init\t/sbin/init\nP\t4242\t20\t1\t0\ttester\t3482\t7.5\tnode\t/usr/bin/node\tnode /home/tester/server.js\nP\t5151\t10\t1\t0\ttester\t210\t1\tbash\t/bin/bash\t-bash\n__SHELLDOCK_PROCESS_LIST_END__\n", stderr: "" }
-    if (command.includes("ss -tunap")) return { code: 0, stdout: "Netid State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process\ntcp   ESTAB  0      0      10.20.30.40:22    10.20.30.1:51234 users:((\"sshd\",pid=111,fd=3))\ntcp   ESTAB  0      0      10.20.30.40:443   10.20.30.9:60001 users:((\"nginx\",pid=222,fd=4))\n", stderr: "" }
+    if (command.includes("__SHELLDOCK_NETWORK_BEGIN__")) return { code: 0, stdout: NETWORK_FRAME, stderr: "" }
     const cmd = command.trim()
     if (/^whoami\b/.test(cmd)) return { code: 0, stdout: USERNAME + "\n", stderr: "" }
     if (/^uname -a\b/.test(cmd)) return { code: 0, stdout: "Linux tester-box 6.8.0-mock #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux\n", stderr: "" }
@@ -519,10 +520,14 @@ try {
   await page.locator("#sd-tool-tab-network").click()
   const networkPane = page.locator("#sd-tool-pane .xd-tool.xd-network")
   await networkPane.waitFor({ timeout: 10000 })
-  const networkRow = networkPane.locator('table[aria-label="远端网络连接"] tbody tr', { hasText: "10.20.30.40:22" })
+  const networkRow = networkPane.locator('table[aria-label="远端网络连接"] tbody tr', { hasText: "sshd" })
   await networkRow.waitFor({ timeout: 15000 })
   const networkText = await networkRow.innerText()
-  for (const token of ["tcp", "10.20.30.40:22", "10.20.30.1:51234", "ESTAB", "sshd"]) assert.ok(networkText.includes(token), "network row shows remote " + token + ": " + JSON.stringify(networkText))
+  for (const token of ["TCP", "10.20.30.40", "22", "111"]) assert.ok(networkText.includes(token), "network row shows " + token)
+  await networkRow.dblclick()
+  const peer = networkPane.locator(".xd-nd tbody tr", { hasText: "10.20.30.1" })
+  await peer.waitFor({ timeout: 5000 })
+  for (const token of ["51234", "ESTAB", "10.20.30.40:22"]) assert.ok((await peer.innerText()).includes(token))
   await until(async () => (await networkPane.innerText()).includes("2 条远端网络连接摘要"), "network toolbar reports two remote connections")
   assert.equal(await networkPane.locator(".sd-banner.error").count(), 0)
   assert.ok(fixture.state.execCommands.some(command => command.includes("ss -tunap")), "network snapshot came from remote exec")

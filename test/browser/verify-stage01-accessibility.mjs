@@ -1,3 +1,4 @@
+import { NETWORK_FRAME } from './network-fixture.mjs'
 import assert from "node:assert/strict"
 import http from "node:http"
 import { readFile, writeFile, mkdtemp, rm } from "node:fs/promises"
@@ -59,7 +60,7 @@ function startSshFixture() {
     state.execCommands.push(command)
     if (command.includes("__SHELLDOCK_MON_STAT_A__")) return { code: 0, stdout: monitorOutput(), stderr: "" }
     if (command.includes("ps -eo pid=")) return { code: 0, stdout: "  PID USER     %CPU %MEM COMMAND\n    1 root      0.5  1.2 /sbin/init\n 4242 tester    7.5  3.4 node /home/tester/server.js\n 5151 tester    1.0  0.5 -bash\n", stderr: "" }
-    if (command.includes("ss -tunap")) return { code: 0, stdout: "Netid State  Recv-Q Send-Q Local Address:Port Peer Address:Port Process\ntcp   ESTAB  0      0      10.20.30.40:22    10.20.30.1:51234 users:((\"sshd\",pid=111,fd=3))\ntcp   ESTAB  0      0      10.20.30.40:443   10.20.30.9:60001 users:((\"nginx\",pid=222,fd=4))\n", stderr: "" }
+    if (command.includes("__SHELLDOCK_NETWORK_BEGIN__")) return { code: 0, stdout: NETWORK_FRAME, stderr: "" }
     const cmd = command.trim()
     if (/^whoami\b/.test(cmd)) return { code: 0, stdout: USERNAME + "\n", stderr: "" }
     if (/^uname -a\b/.test(cmd)) return { code: 0, stdout: "Linux tester-box 6.8.0-mock #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux\n", stderr: "" }
