@@ -40,9 +40,14 @@ jobs:
           registry-url: "https://registry.npmjs.org"
           package-manager-cache: false
 
+      # prepublishOnly runs the test suite; give it the real long-form temp path.
+      - name: Use real long-form temp path
+        shell: pwsh
+        run: |
+          $temp = (Get-Item -LiteralPath (Join-Path $env:USERPROFILE 'AppData\Local\Temp')).FullName
+          if ($temp -match '~') { throw "Temp path is still a short path: $temp" }
+          "TEMP=$temp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TMP=$temp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - run: npm ci
       - run: npm publish
-        env:
-          # prepublishOnly runs the test suite; avoid the runner's 8.3 short temp path.
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}

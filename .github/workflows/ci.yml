@@ -24,10 +24,17 @@ jobs:
           node-version: "24"
           cache: npm
 
+      # The runner's TEMP is an 8.3 short path (C:\Users\RUNNER~1\...), which
+      # ShellDock's managed-workspace path checks reject. Resolve the long form
+      # of the normal user temp directory and pass it to later steps.
+      - name: Use real long-form temp path
+        shell: pwsh
+        run: |
+          $temp = (Get-Item -LiteralPath (Join-Path $env:USERPROFILE 'AppData\Local\Temp')).FullName
+          if ($temp -match '~') { throw "Temp path is still a short path: $temp" }
+          "TEMP=$temp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TMP=$temp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - run: npm ci
       - run: npm run check
       - run: npm test
-        env:
-          # runner.temp is a real path on Windows; os.tmpdir() may return an 8.3 short path.
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}

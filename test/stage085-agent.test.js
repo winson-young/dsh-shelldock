@@ -12,11 +12,16 @@ const { AgentProtocol, Client, Server, utils } = ssh2
 const slash = String.fromCharCode(92)
 const pipe = name => slash + slash + '.' + slash + 'pipe' + slash + name
 const key = comment => {
-  const pair = utils.generateKeyPairSync('ed25519')
-  const privateKey = utils.parseKey(pair.private)
-  const publicKey = utils.parseKey(privateKey.getPublicSSH())
-  publicKey.comment = comment
-  return { pair, privateKey, publicKey }
+  // ssh2 1.17 occasionally emits an ed25519 key that parseKey() rejects as malformed; retry instead of flaking the suite.
+  for (let attempt = 0; attempt < 32; attempt++) {
+    const pair = utils.generateKeyPairSync('ed25519')
+    const privateKey = utils.parseKey(pair.private)
+    if (typeof privateKey?.getPublicSSH !== 'function') continue
+    const publicKey = utils.parseKey(privateKey.getPublicSSH())
+    publicKey.comment = comment
+    return { pair, privateKey, publicKey }
+  }
+  throw new Error('unable to generate a parsable ed25519 key pair')
 }
 async function fixture(t, entries = [key('test-public')], mode = 'normal') {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'shelldock-agent-'))
