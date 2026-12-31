@@ -83,12 +83,12 @@
 
 | 想做什么 | 默认操作 |
 | :--- | :--- |
-| 复制输出 | 拖选后 `Ctrl+Shift+C` 或右键复制。`Ctrl+C` 留给中断 |
+| 复制输出 | 拖选后点 **复制**，或 `Ctrl+Shift+C` / 右键菜单复制。有选区时右键不会直接粘贴；`Ctrl+C` 留给中断 |
 | 粘贴前先看一眼 | `F6` 切到命令栏，再 `Ctrl+Shift+V`。直接粘到 Shell 可能立即执行 |
 | 查找之前的输出 | `Ctrl+Shift+F`，`Enter` 找更早的匹配，`Esc` 返回 |
 | 专心看终端 | `Ctrl+Shift+Enter` 切换全屏；`Ctrl` 配合 `+`、`-`、`0` 调整当前分屏字号 |
 
-Vim 或 tmux 接管鼠标时，按住 `Shift` 拖选。想松手就复制？打开 **选项中心 → 终端 → 选中即复制**。[更多键鼠操作 →](docs/guide.md#复制和粘贴)
+选区会固定当前画面，后台继续接收输出；复制后点 **继续显示** 或按 `Esc`。Vim 或 tmux 接管鼠标时，按住 `Shift` 拖选。想松手就复制？打开 **选项中心 → 终端 → 选中即复制**。[更多键鼠操作 →](docs/guide.md#复制和粘贴)
 
 <a id="快捷命令与共享草稿"></a>
 
@@ -203,7 +203,7 @@ grep -n -- 'title' '/srv/harbor/public/index.html'
 
 远港是 **DeepSeek Harness（DSH）的插件**。如果侧栏已经有 **远港 ShellDock**，直接[开始连接](#连接服务器)。
 
-**DSH 版本支持（1.1.1）**：按实际运行时版本判断，Desktop 安装包版本号可能不同。
+**DSH 版本支持（1.1.2）**：按实际运行时版本判断，Desktop 安装包版本号可能不同。
 
 | DSH 运行时系列 | 已核查并声明支持的版本 |
 | :--- | :--- |
@@ -218,13 +218,13 @@ grep -n -- 'title' '/srv/harbor/public/index.html'
 
 将下面这句话发给 DSH 助手，由插件管理器安装并启用：
 
-> 请从 npm 官方仓库安装并启用 `dsh-shelldock@1.1.1`。
+> 请从 npm 官方仓库安装并启用 `dsh-shelldock@1.1.2`。
 
 无需克隆仓库或在本机编译。包内已包含客户端构建产物；它是 DSH 插件，普通项目中的 `npm install` 不会自动把入口加入 DSH。
 
 从旧的 `@local/shelldock` 本地包升级时，先[备份数据](#数据与备份)，再让插件管理器替换旧包，避免同时启用两个版本。保留原有本机存档、凭据和私钥；本次版本不做数据格式迁移。
 
-[npm 包](https://www.npmjs.com/package/dsh-shelldock) · [版本说明与下载](https://github.com/winson-young/dsh-shelldock/releases/tag/v1.1.1)
+[npm 包](https://www.npmjs.com/package/dsh-shelldock) · [版本说明与下载](https://github.com/winson-young/dsh-shelldock/releases/tag/v1.1.2)
 
 ### 从源码构建
 

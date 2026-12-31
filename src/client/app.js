@@ -257,7 +257,7 @@
       function settingChoice(value) {
         const labels = { system: t("跟随系统"), light: t("浅色"), dark: t("深色"), en: "English", "zh-CN": t("简体中文"),
           path: t("完整路径"), breadcrumb: t("面包屑"), block: t("方块"), bar: t("竖线"), underline: t("下划线"),
-          menu: t('操作菜单'), paste: t('粘贴'), copy: t('复制'), smart: t('有选区时复制，否则粘贴'), ignore: t('忽略'),
+          menu: t('操作菜单'), paste: t('粘贴（有选区时打开菜单）'), copy: t('复制'), smart: t('有选区时复制，否则粘贴'), ignore: t('忽略'),
           del: 'DEL (^?)', ascii: 'BS (^H)', sequence: 'ESC [ 3 ~' };
         return labels[value] || String(value);
       }

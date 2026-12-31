@@ -720,7 +720,11 @@ try {
     assert.equal((await openTerminals())[0].terminalId, t1.terminalId)
   }
 
-  const selectTerminalText = async needle => page.evaluate(text => {
+  const selectTerminalText = async needle => {
+    const box = await screen.boundingBox()
+    await page.mouse.move(box.x + Math.min(120, box.width - 10), box.y + Math.min(30, box.height - 10))
+    await page.mouse.down()
+    return page.evaluate(text => {
     const screen = document.querySelector('.xd-term-screen')
     const walker = document.createTreeWalker(screen, NodeFilter.SHOW_TEXT)
     let node
@@ -734,7 +738,8 @@ try {
       }
     }
     throw new Error('selection text not found: ' + text)
-  }, needle)
+    }, needle)
+  }
   const mouseUpOnScreen = async () => {
     const box = await screen.boundingBox()
     await page.mouse.move(box.x + Math.min(120, box.width - 10), box.y + Math.min(30, box.height - 10))

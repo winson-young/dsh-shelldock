@@ -1,4 +1,6 @@
 .sd-root .xd-term-screen[data-link] { cursor: pointer !important; }
+.sd-root .xd-selection-tools { position:absolute; right:8px; top:8px; z-index:4; display:flex; flex-wrap:wrap; align-items:center; max-width:95%; gap:4px; padding:4px; border-radius:6px; background:var(--sd-panel); box-shadow:0 2px 10px #0003; user-select:none; }
+.sd-root .xd-selection-hint { color:var(--sd-muted); font-size:11px; padding:0 4px; }
 .sd-root .xd-mouse-menu {
   position: absolute; z-index: 30; top: 0; left: 0; box-sizing: border-box;
   display: grid; width: 180px; max-width: 100%; max-height: 100%; overflow: auto;

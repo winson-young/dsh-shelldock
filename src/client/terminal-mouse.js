@@ -63,6 +63,23 @@ function selectVisible(grid) {
   selection.removeAllRanges(); selection.addRange(range);
 }
 
+
+// Clip an outside release to the pane where selection started.
+export function terminalSelectionText(root, selection = globalThis.window?.getSelection?.()) {
+  if (!root || !selection?.rangeCount || selection.isCollapsed || !root.contains(selection.anchorNode)) return '';
+  if (root.contains(selection.focusNode)) return selection.toString();
+  const source = selection.getRangeAt(0), parts = [];
+  for (const line of root.querySelectorAll('.xd-term-line')) {
+    if (!source.intersectsNode(line)) continue;
+    const range = source.cloneRange(), bounds = line.ownerDocument.createRange();
+    bounds.selectNodeContents(line);
+    if (range.compareBoundaryPoints(0, bounds) < 0) range.setStart(bounds.startContainer, bounds.startOffset);
+    if (range.compareBoundaryPoints(2, bounds) > 0) range.setEnd(bounds.endContainer, bounds.endOffset);
+    parts.push(range.toString());
+  }
+  return parts.join('\n');
+}
+
 function MouseMenu({ h, R, state, close, items }) {
   const ref = R.useRef(null);
   R.useLayoutEffect(() => {
@@ -100,7 +117,7 @@ function MouseMenu({ h, R, state, close, items }) {
 }
 
 export function useTerminalMouse({ h, R, cache, settings = {}, screenRef, gridRef, probeRef, writer, paint,
-  sendInput, copySelection, pasteClipboard, selectedText, focusInput, active, hasScreen, notify, openFind, onLocatePath, onSaveSelection }) {
+  sendInput, copySelection, pasteClipboard, selectedText, focusInput, active, hasScreen, notify, openFind, onLocatePath, onSaveSelection, onSelectionDrag, canHitTest = () => true, onBeforeScroll }) {
   const [popup, setPopup] = R.useState(null);
   const gesture = R.useRef({});
   const clearLink = () => {
@@ -114,6 +131,7 @@ export function useTerminalMouse({ h, R, cache, settings = {}, screenRef, gridRe
   const tracking = event => active && writer.current && !event.shiftKey && cache.channel === channel &&
     channel?.emulator === cache.screen && channel?.emulator?.mouseMode;
   const targetAt = event => {
+    if (!canHitTest()) return null;
     const em = cache.screen;
     const cell = cellAt(event, em, gridRef.current, probeRef.current, false);
     const hit = cell && em.textAtCell(cell.x, cell.y);
@@ -136,12 +154,22 @@ export function useTerminalMouse({ h, R, cache, settings = {}, screenRef, gridRe
     else sendInput(packet.data, false, guard);
   };
 
+  const endLocal = () => {
+    if (!gesture.current.local) return;
+    gesture.current.local = false;
+    onSelectionDrag?.(false);
+  };
   const mouseUp = event => {
     const drag = gesture.current;
     if (drag.owner) {
       if (drag.owner === writer.current && tracking(event)) report(event, 'up', event.button);
       drag.owner = null;
-    } else if (event.button === 0 && copyOnSelect && !tracking(event) && selectedText()) copySelection();
+    } else if (event.button === 0 && drag.local) {
+      drag.local = false;
+      const selection = selectedText();
+      if (copyOnSelect && selection) copySelection(selection);
+      onSelectionDrag?.(false);
+    }
   };
   const wheel = event => {
     const em = cache.screen, grid = gridRef.current;
@@ -150,21 +178,26 @@ export function useTerminalMouse({ h, R, cache, settings = {}, screenRef, gridRe
     if (!writer.current && grid && (up ? grid.scrollTop > 0 : grid.scrollTop + grid.clientHeight < grid.scrollHeight - 1)) return;
     event.preventDefault();
     if (tracking(event)) { report(event, 'wheel', up ? 64 : 65); return; }
+    endLocal(); onBeforeScroll?.();
     const before = em.scrollOffset;
     if (em.scroll(up ? lines : -lines) !== before) paint();
   };
   // Wheel must be non-passive. Listen for releases outside this pane only for
   // a drag we started, without redirecting another pane’s click or selection.
   const handlers = R.useRef(null);
-  handlers.current = { wheel, mouseUp };
+  handlers.current = { wheel, mouseUp, endLocal };
   R.useLayoutEffect(() => {
     const root = screenRef.current;
     if (!root) return;
     const scroll = e => handlers.current.wheel(e);
-    const release = e => { if (gesture.current.owner && !root.contains(e.target)) handlers.current.mouseUp(e); };
+    const release = e => { if ((gesture.current.owner || gesture.current.local) && !root.contains(e.target)) handlers.current.mouseUp(e); };
+    const cancel = () => { handlers.current.endLocal(); gesture.current = {}; };
+    window.addEventListener('blur', cancel);
     root.addEventListener('wheel', scroll, { passive: false });
     document.addEventListener('mouseup', release, true);
     return () => {
+      window.removeEventListener('blur', cancel);
+      handlers.current.endLocal();
       root.removeEventListener('wheel', scroll);
       document.removeEventListener('mouseup', release, true);
       gesture.current = {};
@@ -173,8 +206,24 @@ export function useTerminalMouse({ h, R, cache, settings = {}, screenRef, gridRe
 
   const screenProps = {
     onMouseDown(event) {
+      endLocal();
       const app = Boolean(tracking(event));
-      gesture.current = { app, owner: app ? writer.current : null };
+      const local = !app && event.button === 0;
+      gesture.current = { app, local, owner: app ? writer.current : null,
+        context: !app && event.button === 2 ? { selection: selectedText(), channel, owner: writer.current } : null };
+      if (local) {
+        onSelectionDrag?.(true);
+        // Shift-click otherwise extends the textarea caret instead of starting
+        // a selection in the terminal output. Seed the browser drag at its hit.
+        if (event.shiftKey) {
+          const grid = gridRef.current, doc = grid?.ownerDocument;
+          const range = doc?.caretRangeFromPoint?.(event.clientX, event.clientY);
+          const selection = doc?.getSelection?.();
+          if (range && selection && grid.contains(range.startContainer)) {
+            range.collapse(true); selection.removeAllRanges(); selection.addRange(range);
+          }
+        }
+      }
       if (app || event.button === 2) event.preventDefault();
       if (!app || event.button > 2) return;
       if (selectedText()) window.getSelection()?.removeAllRanges();
@@ -183,6 +232,7 @@ export function useTerminalMouse({ h, R, cache, settings = {}, screenRef, gridRe
     },
     onMouseMove(event) {
       const drag = gesture.current;
+      if (drag.local) { if (!event.buttons) endLocal(); else return; }
       const app = tracking(event);
       const root = screenRef.current;
       const target = !app && !event.buttons && (event.metaKey || event.ctrlKey) && links && targetAt(event);
@@ -210,11 +260,15 @@ export function useTerminalMouse({ h, R, cache, settings = {}, screenRef, gridRe
     onContextMenu(event) {
       event.preventDefault();
       if (tracking(event) || (gesture.current.app && !event.shiftKey)) return;
+      const captured = gesture.current.context;
+      gesture.current.context = null;
+      if (captured && (captured.channel !== cache.channel || captured.owner !== writer.current)) return;
       const action = settings['terminal.rightClickAction'];
       if (action === 'ignore') return;
-      const selection = selectedText();
-      if (action === 'copy' || (action === 'smart' && selection)) { if (selection) copySelection(); return; }
-      if (action === 'paste' || action === 'smart') { if (active && writer.current) pasteClipboard(); return; }
+      const selection = captured?.selection || selectedText();
+      if (action === 'copy' || (action === 'smart' && selection)) { if (selection) copySelection(selection); return; }
+      // A saved paste policy must not turn a copy gesture into terminal input.
+      if ((action === 'paste' && !selection) || action === 'smart') { if (active && writer.current) pasteClipboard(); return; }
       setPopup({ x: event.clientX, y: event.clientY, channel, owner: writer.current, selection, target: targetAt(event) });
     },
   };

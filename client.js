@@ -360,7 +360,12 @@
     "\u5149\u6807\u5F62\u72B6": "Cursor shape",
     "\u7F16\u7801": "Encoding",
     "\u9009\u4E2D\u5373\u590D\u5236": "Copy on selection",
+    "\u7EC8\u7AEF\u9009\u533A": "Terminal selection",
+    "\u9009\u533A\u5DF2\u56FA\u5B9A\uFF0C\u540E\u53F0\u7EE7\u7EED\u63A5\u6536\u8F93\u51FA": "Selection held; output is still being received",
+    "\u6E05\u9664\u9009\u533A\u5E76\u7EE7\u7EED\u663E\u793A\uFF08Esc\uFF09": "Clear selection and resume display (Esc)",
+    "\u7EE7\u7EED\u663E\u793A": "Resume display",
     "\u53F3\u952E\u7C98\u8D34": "Right-click to paste",
+    "\u7C98\u8D34\uFF08\u6709\u9009\u533A\u65F6\u6253\u5F00\u83DC\u5355\uFF09": "Paste (show menu when text is selected)",
     "\u663E\u793A\u547D\u4EE4\u8F93\u5165\u6846": "Show command input",
     "\u663E\u793A\u547D\u4EE4\u5386\u53F2\u5165\u53E3": "Show command history controls",
     "\u3002\u4EC5\u63A7\u5236\u5165\u53E3\u663E\u793A\uFF0C\u4E0D\u6539\u53D8\u5386\u53F2\u8BB0\u5F55\u8BBE\u7F6E\u3002": " \xB7 Hiding these controls does not change whether commands are recorded.",
@@ -4356,7 +4361,7 @@
   var completion_default = ".sd-root .xd-term-command.xd-composer { position:relative; }\n.sd-root .xd-completion {\n  position:absolute; bottom:calc(100% + 4px); left:0; right:0; z-index:8; min-width:0;\n  padding:4px; background:var(--sd-panel); color:var(--sd-text); border:1px solid var(--sd-border);\n  border-radius:7px; box-shadow:0 6px 20px #0003; font-size:12px;\n}\n.sd-root .xd-completion-status { padding:3px 5px; color:var(--sd-muted); overflow-wrap:anywhere; }\n.sd-root .xd-completion-list {\n  display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));\n  gap:2px; max-height:min(26vh,212px); overflow:auto; overscroll-behavior:contain;\n}\n.sd-root .xd-completion-list button {\n  display:block; min-width:0; padding:3px 6px; border:none; border-radius:4px; background:transparent;\n  font:inherit; line-height:20px; color:inherit; cursor:pointer; text-align:start;\n  white-space:pre; overflow:hidden; text-overflow:ellipsis;\n}\n.sd-root .xd-completion-list [data-file-icon]::before { margin-inline-end:5px; }\n.sd-root .xd-completion-list button:is(:hover,[aria-selected=true]):enabled { background:var(--sd-panel2); color:var(--sd-accent); }\n.sd-root .xd-completion-list button:disabled { color:var(--sd-muted); opacity:.6; cursor:not-allowed; }\n";
 
   // src/client/terminal-mouse.css
-  var terminal_mouse_default = ".sd-root .xd-term-screen[data-link] { cursor: pointer !important; }\n.sd-root .xd-mouse-menu {\n  position: absolute; z-index: 30; top: 0; left: 0; box-sizing: border-box;\n  display: grid; width: 180px; max-width: 100%; max-height: 100%; overflow: auto;\n  padding: 4px; border: 1px solid var(--sd-border); border-radius: 8px;\n  background: var(--sd-panel); color: var(--sd-text); box-shadow: 0 6px 24px #0003;\n}\n.sd-root .xd-mouse-menu button {\n  text-align: left; background: transparent; color: inherit; font: inherit; min-width: 0;\n  padding: 6px 10px; border: 0; border-radius: 4px; overflow-wrap: anywhere;\n}\n.sd-root .xd-mouse-menu button:disabled { color: var(--sd-muted); opacity: .65; }\n.sd-root .xd-mouse-menu button:is(:hover, :focus-visible):enabled { background: var(--sd-hover); }\n";
+  var terminal_mouse_default = ".sd-root .xd-term-screen[data-link] { cursor: pointer !important; }\n.sd-root .xd-selection-tools { position:absolute; right:8px; top:8px; z-index:4; display:flex; flex-wrap:wrap; align-items:center; max-width:95%; gap:4px; padding:4px; border-radius:6px; background:var(--sd-panel); box-shadow:0 2px 10px #0003; user-select:none; }\n.sd-root .xd-selection-hint { color:var(--sd-muted); font-size:11px; padding:0 4px; }\n.sd-root .xd-mouse-menu {\n  position: absolute; z-index: 30; top: 0; left: 0; box-sizing: border-box;\n  display: grid; width: 180px; max-width: 100%; max-height: 100%; overflow: auto;\n  padding: 4px; border: 1px solid var(--sd-border); border-radius: 8px;\n  background: var(--sd-panel); color: var(--sd-text); box-shadow: 0 6px 24px #0003;\n}\n.sd-root .xd-mouse-menu button {\n  text-align: left; background: transparent; color: inherit; font: inherit; min-width: 0;\n  padding: 6px 10px; border: 0; border-radius: 4px; overflow-wrap: anywhere;\n}\n.sd-root .xd-mouse-menu button:disabled { color: var(--sd-muted); opacity: .65; }\n.sd-root .xd-mouse-menu button:is(:hover, :focus-visible):enabled { background: var(--sd-hover); }\n";
 
   // src/client/terminal-display.js
   var tones = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
@@ -17618,6 +17623,20 @@
     selection.removeAllRanges();
     selection.addRange(range);
   }
+  function terminalSelectionText(root, selection = globalThis.window?.getSelection?.()) {
+    if (!root || !selection?.rangeCount || selection.isCollapsed || !root.contains(selection.anchorNode)) return "";
+    if (root.contains(selection.focusNode)) return selection.toString();
+    const source = selection.getRangeAt(0), parts = [];
+    for (const line of root.querySelectorAll(".xd-term-line")) {
+      if (!source.intersectsNode(line)) continue;
+      const range = source.cloneRange(), bounds = line.ownerDocument.createRange();
+      bounds.selectNodeContents(line);
+      if (range.compareBoundaryPoints(0, bounds) < 0) range.setStart(bounds.startContainer, bounds.startOffset);
+      if (range.compareBoundaryPoints(2, bounds) > 0) range.setEnd(bounds.endContainer, bounds.endOffset);
+      parts.push(range.toString());
+    }
+    return parts.join("\n");
+  }
   function MouseMenu({ h, R, state, close, items }) {
     const ref3 = R.useRef(null);
     R.useLayoutEffect(() => {
@@ -17701,7 +17720,10 @@
     notify,
     openFind,
     onLocatePath,
-    onSaveSelection
+    onSaveSelection,
+    onSelectionDrag,
+    canHitTest = () => true,
+    onBeforeScroll
   }) {
     const [popup, setPopup] = R.useState(null);
     const gesture = R.useRef({});
@@ -17718,6 +17740,7 @@
     const lines = Math.max(1, Math.min(20, Math.trunc(Number(settings["terminal.wheelLines"] ?? 3)) || 3));
     const tracking = (event) => active && writer.current && !event.shiftKey && cache2.channel === channel && channel?.emulator === cache2.screen && channel?.emulator?.mouseMode;
     const targetAt = (event) => {
+      if (!canHitTest()) return null;
       const em = cache2.screen;
       const cell3 = cellAt(event, em, gridRef.current, probeRef.current, false);
       const hit2 = cell3 && em.textAtCell(cell3.x, cell3.y);
@@ -17747,12 +17770,22 @@
       if (packet.raw) writer.current(packet.data, guard, true);
       else sendInput(packet.data, false, guard);
     };
+    const endLocal = () => {
+      if (!gesture.current.local) return;
+      gesture.current.local = false;
+      onSelectionDrag?.(false);
+    };
     const mouseUp = (event) => {
       const drag2 = gesture.current;
       if (drag2.owner) {
         if (drag2.owner === writer.current && tracking(event)) report(event, "up", event.button);
         drag2.owner = null;
-      } else if (event.button === 0 && copyOnSelect && !tracking(event) && selectedText()) copySelection();
+      } else if (event.button === 0 && drag2.local) {
+        drag2.local = false;
+        const selection = selectedText();
+        if (copyOnSelect && selection) copySelection(selection);
+        onSelectionDrag?.(false);
+      }
     };
     const wheel = (event) => {
       const em = cache2.screen, grid = gridRef.current;
@@ -17764,21 +17797,30 @@
         report(event, "wheel", up ? 64 : 65);
         return;
       }
+      endLocal();
+      onBeforeScroll?.();
       const before = em.scrollOffset;
       if (em.scroll(up ? lines : -lines) !== before) paint();
     };
     const handlers = R.useRef(null);
-    handlers.current = { wheel, mouseUp };
+    handlers.current = { wheel, mouseUp, endLocal };
     R.useLayoutEffect(() => {
       const root = screenRef.current;
       if (!root) return;
       const scroll = (e) => handlers.current.wheel(e);
       const release = (e) => {
-        if (gesture.current.owner && !root.contains(e.target)) handlers.current.mouseUp(e);
+        if ((gesture.current.owner || gesture.current.local) && !root.contains(e.target)) handlers.current.mouseUp(e);
       };
+      const cancel = () => {
+        handlers.current.endLocal();
+        gesture.current = {};
+      };
+      window.addEventListener("blur", cancel);
       root.addEventListener("wheel", scroll, { passive: false });
       document.addEventListener("mouseup", release, true);
       return () => {
+        window.removeEventListener("blur", cancel);
+        handlers.current.endLocal();
         root.removeEventListener("wheel", scroll);
         document.removeEventListener("mouseup", release, true);
         gesture.current = {};
@@ -17786,8 +17828,28 @@
     }, [channel, hasScreen, active]);
     const screenProps = {
       onMouseDown(event) {
+        endLocal();
         const app = Boolean(tracking(event));
-        gesture.current = { app, owner: app ? writer.current : null };
+        const local2 = !app && event.button === 0;
+        gesture.current = {
+          app,
+          local: local2,
+          owner: app ? writer.current : null,
+          context: !app && event.button === 2 ? { selection: selectedText(), channel, owner: writer.current } : null
+        };
+        if (local2) {
+          onSelectionDrag?.(true);
+          if (event.shiftKey) {
+            const grid = gridRef.current, doc = grid?.ownerDocument;
+            const range = doc?.caretRangeFromPoint?.(event.clientX, event.clientY);
+            const selection = doc?.getSelection?.();
+            if (range && selection && grid.contains(range.startContainer)) {
+              range.collapse(true);
+              selection.removeAllRanges();
+              selection.addRange(range);
+            }
+          }
+        }
         if (app || event.button === 2) event.preventDefault();
         if (!app || event.button > 2) return;
         if (selectedText()) window.getSelection()?.removeAllRanges();
@@ -17796,6 +17858,10 @@
       },
       onMouseMove(event) {
         const drag2 = gesture.current;
+        if (drag2.local) {
+          if (!event.buttons) endLocal();
+          else return;
+        }
         const app = tracking(event);
         const root = screenRef.current;
         const target = !app && !event.buttons && (event.metaKey || event.ctrlKey) && links && targetAt(event);
@@ -17827,14 +17893,17 @@
       onContextMenu(event) {
         event.preventDefault();
         if (tracking(event) || gesture.current.app && !event.shiftKey) return;
+        const captured = gesture.current.context;
+        gesture.current.context = null;
+        if (captured && (captured.channel !== cache2.channel || captured.owner !== writer.current)) return;
         const action = settings["terminal.rightClickAction"];
         if (action === "ignore") return;
-        const selection = selectedText();
+        const selection = captured?.selection || selectedText();
         if (action === "copy" || action === "smart" && selection) {
-          if (selection) copySelection();
+          if (selection) copySelection(selection);
           return;
         }
-        if (action === "paste" || action === "smart") {
+        if (action === "paste" && !selection || action === "smart") {
           if (active && writer.current) pasteClipboard();
           return;
         }
@@ -18972,12 +19041,19 @@
     const findRef = R.useRef(null);
     const focusFind = R.useRef(false);
     const search = R.useMemo(createTerminalSearch, [cache2]);
+    const selectionHold = R.useRef({ screen: cache2.screen, dragging: false, dirty: false });
     const paint = R.useCallback((direction = null) => {
       const em = cache2.screen;
       if (!em) {
         setFrame(null);
         return;
       }
+      const hold = selectionHold.current;
+      if (hold.screen === em && direction === null && (hold.dragging || terminalSelectionText(gridRef.current))) {
+        hold.dirty = true;
+        return;
+      }
+      selectionHold.current = { screen: em, dragging: false, dirty: false };
       const find2 = cache2.find || (cache2.find = { open: false, query: "", matchCase: false, whole: false });
       const results3 = search(em, find2, direction);
       find2.hit = results3.hit;
@@ -19232,13 +19308,14 @@
       }
       return writer.current(paste && em.bracketedPasteMode ? "\x1B[200~" + data + "\x1B[201~" : data, guard);
     }, [cache2, paint]);
-    const selectedText = () => {
-      const sel = window.getSelection?.();
-      const root = screenRef.current;
-      return root?.contains(sel?.anchorNode) && root.contains(sel?.focusNode) ? sel.toString() : "";
+    const selectedText = () => terminalSelectionText(gridRef.current);
+    const clearSelection = () => {
+      if (selectedText()) window.getSelection()?.removeAllRanges();
+      selectionHold.current.dragging = false;
+      paint();
+      focusTerminal();
     };
-    const copySelection = async () => {
-      const selection2 = selectedText();
+    const copySelection = async (selection2 = selectedText()) => {
       if (!selection2) return;
       try {
         await navigator.clipboard.writeText(selection2);
@@ -19283,6 +19360,11 @@
         if (writer.current) pasteClipboard();
         return;
       }
+      if (key2 === "Escape" && selectedText()) {
+        event.preventDefault();
+        clearSelection();
+        return;
+      }
       if (zoom.change(event)) return;
       if (!writer.current) return;
       if (event.target === screenRef.current && key2 === "Tab") return;
@@ -19304,6 +19386,7 @@
       const sequence = mapped ?? encodeKey(stroke, { applicationCursor: cache2.channel.emulator.applicationCursor });
       if (sequence) {
         event.preventDefault();
+        if (selectedText()) clearSelection();
         sendInput(sequence);
       }
     };
@@ -19464,10 +19547,18 @@
     const [selection, setSelection] = R.useState("");
     R.useEffect(() => {
       setSelection("");
-      const change = () => setSelection(selectedText());
+      const change = () => {
+        const text = selectedText();
+        setSelection(text);
+        if (!text && !selectionHold.current.dragging && selectionHold.current.dirty) paint();
+      };
       document.addEventListener("selectionchange", change);
       return () => document.removeEventListener("selectionchange", change);
-    }, [cache2, sessionId]);
+    }, [cache2, sessionId, paint]);
+    const onSelectionDrag = (dragging) => {
+      selectionHold.current.dragging = dragging;
+      if (!dragging && !selectedText() && selectionHold.current.dirty) paint();
+    };
     const locateSelection = (text) => {
       if (text && onLocatePath) onLocatePath(text);
     };
@@ -19491,7 +19582,12 @@
       notify,
       openFind,
       onLocatePath,
-      onSaveSelection
+      onSaveSelection,
+      onSelectionDrag,
+      canHitTest: () => !selectionHold.current.dirty,
+      onBeforeScroll: () => {
+        if (selectedText()) clearSelection();
+      }
     });
     const sessionStatus = activeSession?.status;
     const commandId = "sd-command-input" + (secondary ? "-secondary" : "") + (commandIdSuffix ? "-" + commandIdSuffix : "");
@@ -19515,6 +19611,7 @@
     } : null;
     const { preview, review } = useInputReview({ h, R, target, writer, notify });
     const pasteToShell = (text) => review(text, "shell", (value, guard) => {
+      if (selectedText()) clearSelection();
       sendInput(cache2.channel.emulator.bracketedPasteMode ? value : value.replace(/\n/g, "\r"), true, guard);
       focusTerminal();
     }, focusTerminal);
@@ -19613,12 +19710,17 @@
         )
       ),
       mouse.menu,
-      selection && (onLocatePath || onSaveSelection) && h(
+      selection && h(
         "div",
         {
-          style: { position: "absolute", right: 8, top: 8, zIndex: 4, display: "flex", flexWrap: "wrap", maxWidth: "95%", gap: 4 },
+          className: "xd-selection-tools",
+          role: "group",
+          "aria-label": t("\u7EC8\u7AEF\u9009\u533A"),
           onMouseDown: (event) => event.preventDefault()
         },
+        h("span", { className: "xd-selection-hint" }, t("\u9009\u533A\u5DF2\u56FA\u5B9A\uFF0C\u540E\u53F0\u7EE7\u7EED\u63A5\u6536\u8F93\u51FA")),
+        h("button", { type: "button", className: "sd-btn", onClick: () => copySelection(selection) }, t("\u590D\u5236")),
+        h("button", { type: "button", className: "sd-btn", onClick: clearSelection, title: t("\u6E05\u9664\u9009\u533A\u5E76\u7EE7\u7EED\u663E\u793A\uFF08Esc\uFF09") }, t("\u7EE7\u7EED\u663E\u793A")),
         onLocatePath && h("button", { type: "button", className: "sd-btn", onClick: () => locateSelection(selection) }, t("\u5728\u6587\u4EF6\u4E2D\u5B9A\u4F4D")),
         onSaveSelection && h("button", { type: "button", className: "sd-btn", title: t("\u8FFD\u52A0\u5230\u672C\u673A\u5171\u4EAB\u8349\u7A3F\uFF0C\u4E0D\u53D1\u9001\u3002\u8BF7\u52FF\u8F6C\u5B58\u51ED\u636E\u3002"), onClick: () => onSaveSelection(selection) }, t("\u8F6C\u5B58\u5230\u547D\u4EE4\u8349\u7A3F"))
       ),
@@ -23574,7 +23676,7 @@
       function settingChoice(value) {
         const labels = { system: t("跟随系统"), light: t("浅色"), dark: t("深色"), en: "English", "zh-CN": t("简体中文"),
           path: t("完整路径"), breadcrumb: t("面包屑"), block: t("方块"), bar: t("竖线"), underline: t("下划线"),
-          menu: t('操作菜单'), paste: t('粘贴'), copy: t('复制'), smart: t('有选区时复制，否则粘贴'), ignore: t('忽略'),
+          menu: t('操作菜单'), paste: t('粘贴（有选区时打开菜单）'), copy: t('复制'), smart: t('有选区时复制，否则粘贴'), ignore: t('忽略'),
           del: 'DEL (^?)', ascii: 'BS (^H)', sequence: 'ESC [ 3 ~' };
         return labels[value] || String(value);
       }

@@ -68,18 +68,20 @@ test('TERM-11: recognize copy-only paths, reject unsafe schemes and misleading c
   }
 });
 
-// A tiny hook host exercises both React handlers and the native wheel listener,
+// A tiny hook host exercises both React handlers and native wheel/mouseup/blur listeners,
 // without browser globals escaping their test.
 function pane(t, settings = {}) {
   const em = createEmulator({ cols: 160, rows: 4 });
   const channel = { emulator: em };
   const calls = [], listeners = {}, refs = [];
-  const root = { dataset: {}, addEventListener: (key, fn) => { listeners[key] = fn; }, removeEventListener() {}, contains: () => true };
+  const listen = (key, fn) => { listeners[key] = fn; };
+  const root = { dataset: {}, addEventListener: listen, removeEventListener() {}, contains: target => target === root };
   const grid = { getBoundingClientRect: () => ({ left: 10, top: 20 }), scrollLeft: 0, scrollTop: 0, querySelectorAll: () => [1, 2] };
   const probe = { getBoundingClientRect: () => ({ width: 1000, height: 20 }) };
-  const doc = { addEventListener() {}, removeEventListener() {}, createRange: () => ({ setStartBefore() {}, setEndAfter() {} }) };
+  const doc = { addEventListener: listen, removeEventListener() {}, createRange: () => ({ setStartBefore() {}, setEndAfter() {} }) };
   let popup, index, selection = '';
-  const win = { open: (...args) => calls.push(args), getSelection: () => ({ removeAllRanges() {}, addRange: () => { selection = 'all'; } }) };
+  const win = { addEventListener: listen, removeEventListener(key, fn) { if (listeners[key] === fn) delete listeners[key]; },
+    open: (...args) => calls.push(args), getSelection: () => ({ removeAllRanges() {}, addRange: () => { selection = 'all'; } }) };
   globalThis.document = doc; globalThis.window = win;
   t.after(() => { delete globalThis.document; delete globalThis.window; });
   const R = { useRef: current => refs[index++] ??= { current }, useState: () => [popup, v => { popup = v; }], useLayoutEffect: fn => fn() };
@@ -87,13 +89,131 @@ function pane(t, settings = {}) {
   const args = { h: (component, props) => props, R, cache: { screen: em, channel }, settings, writer,
     screenRef: { current: root }, gridRef: { current: grid }, probeRef: { current: probe },
     active: true, hasScreen: true, paint: () => calls.push('paint'), sendInput: (data, paste, guard) => calls.push({ data, guard }),
-    copySelection: () => calls.push('copy:' + selection), pasteClipboard: () => calls.push('paste'),
+    copySelection: (value = selection) => calls.push('copy:' + value), pasteClipboard: () => calls.push('paste'),
     selectedText: () => selection, focusInput() {}, openFind() {} };
   const render = () => { index = 0; return useTerminalMouse(args); };
   const props = render().screenProps;
-  const event = patch => ({ button: 0, clientX: 31, clientY: 21, preventDefault() {}, ...patch });
+  const event = patch => ({ target: root, button: 0, clientX: 31, clientY: 21, preventDefault() {}, ...patch });
   return { args, em, props, render, calls, listeners, event, select: text => { selection = text; } };
 }
+
+test('TERM-11: paste opens a menu for selected output and reads the clipboard only on explicit paste', t => {
+  const { props, render, calls, event, select } = pane(t, { 'terminal.rightClickAction': 'paste' });
+  const right = event({ button: 2 });
+  select('selected output');
+  props.onMouseDown(right); props.onContextMenu(right); props.onMouseUp(right);
+  assert.deepEqual(calls, []);
+  const { items } = render().menu;
+  assert.equal(items.find(([label]) => label === '复制')[2], false);
+  items.find(([label]) => label === '粘贴')[1]();
+  assert.deepEqual(calls, ['paste']);
+});
+
+test('TERM-11: paste keeps the selection across mouseup and a DOM collapse before contextmenu', t => {
+  const { args, render, calls, event, select } = pane(t, { 'terminal.rightClickAction': 'paste' });
+  args.onLocatePath = text => calls.push('locate:' + text);
+  const { screenProps: props } = render();
+  const right = event({ button: 2 });
+  select('/tmp/日志'); props.onMouseDown(right); select('');
+  props.onMouseUp(right); props.onContextMenu(right);
+  assert.deepEqual(calls, []);
+  const { items, close } = render().menu;
+  items.find(([label]) => label === '在文件中定位')[1]();
+  assert.deepEqual(calls, ['locate:/tmp/日志']);
+  close();
+  // The next unselected right click must not reuse a stale snapshot.
+  props.onMouseDown(right); props.onMouseUp(right); props.onContextMenu(right);
+  assert.deepEqual(calls, ['locate:/tmp/日志', 'paste']);
+  assert.equal(render().menu, null);
+});
+
+test('TERM-11: a selection appearing after right-button down prevents automatic paste', t => {
+  const { props, render, calls, event, select } = pane(t, { 'terminal.rightClickAction': 'paste' });
+  const right = event({ button: 2 });
+  props.onMouseDown(right); select('late selection'); props.onContextMenu(right);
+  assert.deepEqual(calls, []);
+  assert.equal(render().menu.items.find(([label]) => label === '复制')[2], false);
+});
+
+test('TERM-11: right-button paste cannot cross a writer replacement on the same channel', t => {
+  const { props, args, render, calls, event } = pane(t, { 'terminal.rightClickAction': 'paste' });
+  const right = event({ button: 2 });
+  props.onMouseDown(right);
+  args.writer.current = () => calls.push('new writer');
+  props.onContextMenu(right);
+  assert.deepEqual(calls, []);
+  assert.equal(render().menu, null);
+});
+
+for (const action of ['smart', 'copy']) {
+  test(`TERM-11: ${action} mode copies the right-button selection even after the DOM selection collapses`, t => {
+    const { props, render, calls, event, select } = pane(t, { 'terminal.rightClickAction': action });
+    const right = event({ button: 2 });
+    select('原始 output'); props.onMouseDown(right); select('');
+    props.onContextMenu(right); props.onMouseUp(right);
+    assert.deepEqual(calls, ['copy:原始 output']);
+    assert.equal(render().menu, null);
+  });
+}
+
+test('TERM-11: Shift starts a native selection at the hit text, never the input caret or another pane', t => {
+  const { args, props, event } = pane(t);
+  const text = {}, outside = {}, trace = [];
+  const range = { startContainer: text, collapse: value => trace.push(['collapse', value]) };
+  const grid = args.gridRef.current;
+  grid.contains = node => node === text;
+  grid.ownerDocument = {
+    caretRangeFromPoint: (x, y) => { trace.push([x, y]); return range; },
+    getSelection: () => ({ removeAllRanges: () => trace.push('clear'), addRange: value => trace.push(value === range ? 'hit' : 'wrong') }),
+  };
+  props.onMouseDown(event());
+  assert.deepEqual(trace, [], 'ordinary drags keep their native default');
+  props.onMouseDown(event({ shiftKey: true }));
+  assert.deepEqual(trace, [[31, 21], ['collapse', true], 'clear', 'hit']);
+  trace.length = 0; range.startContainer = outside;
+  props.onMouseDown(event({ shiftKey: true }));
+  assert.deepEqual(trace, [[31, 21]], 'do not create a selection in another pane');
+});
+
+test('TERM-11: releasing Shift before the mouse keeps a Vim drag local through mouseup', t => {
+  const { em, props, calls, event, select, listeners } = pane(t, { 'terminal.copyOnSelect': true });
+  em.write(csi + '?1003;1006h');
+  props.onMouseDown(event({ shiftKey: true }));
+  select('local text');
+  props.onMouseMove(event({ buttons: 1, clientX: 41 }));
+  const up = event();
+  listeners.mouseup(up); props.onMouseUp(up);
+  assert.deepEqual(calls, ['copy:local text']);
+  props.onMouseMove(event({ buttons: 0, clientX: 51 }));
+  assert.equal(calls[1].data, csi + '<35;5;1M');
+});
+
+for (const interruption of ['right-button down', 'window blur', 'move without buttons']) {
+  test(`TERM-11: ${interruption} releases the local selection hold without another mouseup`, t => {
+    const { args, render, listeners, event } = pane(t);
+    const transitions = [];
+    args.onSelectionDrag = dragging => transitions.push(dragging);
+    const { screenProps: props } = render();
+    props.onMouseDown(event({ buttons: 1 }));
+    assert.deepEqual(transitions, [true]);
+    if (interruption === 'right-button down') props.onMouseDown(event({ button: 2, buttons: 3 }));
+    else if (interruption === 'window blur') listeners.blur?.({ type: 'blur', target: window });
+    else props.onMouseMove(event({ buttons: 0 }));
+    assert.deepEqual(transitions, [true, false]);
+    props.onMouseUp(event());
+    assert.deepEqual(transitions, [true, false]);
+  });
+}
+
+test('TERM-11: mouseup outside the pane finishes only its own local drag, once', t => {
+  const { props, calls, event, select, listeners } = pane(t, { 'terminal.copyOnSelect': true });
+  const outside = event({ target: {} });
+  select('unrelated'); listeners.mouseup(outside);
+  assert.deepEqual(calls, []);
+  props.onMouseDown(event()); select('dragged');
+  listeners.mouseup(outside); listeners.mouseup(outside);
+  assert.deepEqual(calls, ['copy:dragged']);
+});
 
 test('TERM-11: Vim owns right button, drag, wheel and modified click; Shift uses local policy', t => {
   const { em, calls, props, event, listeners, render } = pane(t, { 'terminal.rightClickAction': 'paste' });
@@ -134,6 +254,7 @@ test('TERM-11: smart, ignore, copy, menu, select all, inactive paste and immedia
   assert.equal(menu.items.at(-1)[3], '/tmp/log');
   menu.items[2][1]();
   assert.deepEqual(calls, ['paste', 'copy:part', 'copy:part', 'copy:all']);
+  select('');
   args.active = false; context('paste'); assert.equal(calls.length, 4);
   em.write(String.fromCharCode(13, 10).repeat(40));
   listeners.wheel(event({ deltaY: -1 })); assert.equal(em.scrollOffset, 3);

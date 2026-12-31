@@ -5,7 +5,7 @@ import { createTerminalSearch, highlightSpans } from './terminal-search.js';
 import { hostMessage, t } from './i18n.js';
 import { mapTerminalKey } from '../shared/terminal-keys.js';
 import { matchesShortcut, shortcutPlatform } from '../shared/shortcuts.js';
-import { useTerminalMouse } from './terminal-mouse.js';
+import { terminalSelectionText, useTerminalMouse } from './terminal-mouse.js';
 import { CommandBar, applyCommandInsert, insertPaneDraft } from './command-bar.js';
 import { acceptsPathDrag, takePathDrop } from './terminal-path.js';
 import { useInputReview } from './input-review.js';
@@ -260,9 +260,15 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const findRef = R.useRef(null);
   const focusFind = R.useRef(false);
   const search = R.useMemo(createTerminalSearch, [cache]);
+  const selectionHold = R.useRef({ screen: cache.screen, dragging: false, dirty: false });
   const paint = R.useCallback((direction = null) => {
     const em = cache.screen;
     if (!em) { setFrame(null); return; }
+    const hold = selectionHold.current;
+    if (hold.screen === em && direction === null && (hold.dragging || terminalSelectionText(gridRef.current))) {
+      hold.dirty = true; return;
+    }
+    selectionHold.current = { screen: em, dragging: false, dirty: false };
     const find = cache.find ||= { open: false, query: '', matchCase: false, whole: false };
     const results = search(em, find, direction);
     find.hit = results.hit;
@@ -450,13 +456,13 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     return writer.current(paste && em.bracketedPasteMode ? '\x1b[200~' + data + '\x1b[201~' : data, guard);
   }, [cache, paint]);
 
-  const selectedText = () => {
-    const sel = window.getSelection?.();
-    const root = screenRef.current;
-    return root?.contains(sel?.anchorNode) && root.contains(sel?.focusNode) ? sel.toString() : '';
+  const selectedText = () => terminalSelectionText(gridRef.current);
+  const clearSelection = () => {
+    if (selectedText()) window.getSelection()?.removeAllRanges();
+    selectionHold.current.dragging = false;
+    paint(); focusTerminal();
   };
-  const copySelection = async () => {
-    const selection = selectedText();
+  const copySelection = async (selection = selectedText()) => {
     if (!selection) return;
     try { await navigator.clipboard.writeText(selection); notify?.(t("已复制终端选中的文本"), 'info'); }
     catch { notify?.(t("复制失败：浏览器未授予剪贴板权限"), 'error'); }
@@ -490,6 +496,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     const key = event.key;
     if (matchesShortcut('copy', event, bindings)) { event.preventDefault(); copySelection(); return; }
     if (matchesShortcut('paste', event, bindings)) { event.preventDefault(); if (writer.current) pasteClipboard(); return; }
+    if (key === 'Escape' && selectedText()) { event.preventDefault(); clearSelection(); return; }
     if (zoom.change(event)) return;
     if (!writer.current) return;
     // With no command bar F6 moves to the log, where Tab must be able to leave capture.
@@ -506,7 +513,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
       } else if (!input['terminal.optionAsAlt'] && Array.from(key || '').length === 1) stroke = { key };
     }
     const sequence = mapped ?? encodeKey(stroke, { applicationCursor: cache.channel.emulator.applicationCursor });
-    if (sequence) { event.preventDefault(); sendInput(sequence); }
+    if (sequence) { event.preventDefault(); if (selectedText()) clearSelection(); sendInput(sequence); }
   };
   const onPaste = event => {
     event.preventDefault();
@@ -632,14 +639,25 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
   const [selection, setSelection] = R.useState('');
   R.useEffect(() => {
     setSelection('');
-    const change = () => setSelection(selectedText());
+    const change = () => {
+      const text = selectedText();
+      setSelection(text);
+      if (!text && !selectionHold.current.dragging && selectionHold.current.dirty) paint();
+    };
     document.addEventListener('selectionchange', change);
     return () => document.removeEventListener('selectionchange', change);
-  }, [cache, sessionId]);
+  }, [cache, sessionId, paint]);
+  const onSelectionDrag = dragging => {
+    selectionHold.current.dragging = dragging;
+    if (!dragging && !selectedText() && selectionHold.current.dirty) paint();
+  };
   const locateSelection = text => { if (text && onLocatePath) onLocatePath(text); };
   const mouse = useTerminalMouse({ h, R, cache, settings: { ...settings, ...cache.channel?.inputSettings },
     screenRef, gridRef, probeRef, writer, paint, sendInput, copySelection, pasteClipboard, selectedText,
-    focusInput, active, hasScreen, notify, openFind, onLocatePath, onSaveSelection });
+    focusInput, active, hasScreen, notify, openFind, onLocatePath, onSaveSelection, onSelectionDrag,
+    canHitTest: () => !selectionHold.current.dirty,
+    onBeforeScroll: () => { if (selectedText()) clearSelection(); },
+  });
   const sessionStatus = activeSession?.status;
   const commandId = 'sd-command-input' + (secondary ? '-secondary' : '') + (commandIdSuffix ? '-' + commandIdSuffix : '');
   const name = activeSession?.customName || activeSession?.title || activeSession?.address || t('远端主机');
@@ -656,6 +674,7 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
     sessionId, hostId: activeSession?.hostId, paneId, destination, role } : null;
   const { preview, review } = useInputReview({ h, R, target, writer, notify });
   const pasteToShell = text => review(text, 'shell', (value, guard) => {
+    if (selectedText()) clearSelection();
     sendInput(cache.channel.emulator.bracketedPasteMode ? value : value.replace(/\n/g, '\r'), true, guard);
     focusTerminal();
   }, focusTerminal);
@@ -710,8 +729,11 @@ export function TerminalPanel({ h, R, api, activeSession, secondary = false, set
         h('div', { className: 'xd-term-placeholder', style: sessionStatus === 'connecting' ? { font: 'inherit', color: 'inherit' } : undefined },
           h('div', { className: 'xd-term-title' }, activeSession.title), !retry && message)),
     mouse.menu,
-    selection && (onLocatePath || onSaveSelection) && h('div', { style: { position:'absolute', right:8, top:8, zIndex:4, display:'flex', flexWrap:'wrap', maxWidth:'95%', gap:4 },
+    selection && h('div', { className: 'xd-selection-tools', role: 'group', 'aria-label': t('终端选区'),
       onMouseDown:event => event.preventDefault() },
+      h('span', { className: 'xd-selection-hint' }, t('选区已固定，后台继续接收输出')),
+      h('button', { type:'button', className:'sd-btn', onClick:() => copySelection(selection) }, t('复制')),
+      h('button', { type:'button', className:'sd-btn', onClick:clearSelection, title:t('清除选区并继续显示（Esc）') }, t('继续显示')),
       onLocatePath && h('button', { type:'button', className:'sd-btn', onClick:() => locateSelection(selection) }, t('在文件中定位')),
       onSaveSelection && h('button', { type:'button', className:'sd-btn', title:t('追加到本机共享草稿，不发送。请勿转存凭据。'), onClick:() => onSaveSelection(selection) }, t('转存到命令草稿'))),
     message && (hasScreen || retry || openFailed) ? h('div', { className: 'xd-term-status', role: 'status' },
