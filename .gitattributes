@@ -1,0 +1,2 @@
+# Keep text files LF in every checkout, including Windows runners and contributors.
+* text=auto eol=lf

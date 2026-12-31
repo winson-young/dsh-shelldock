@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { createRefreshCoordinator, readRefreshSnapshot, retainUnchanged } from '../src/client/refresh-coordinator.js';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const source = readFileSync(new URL('../src/client/app.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/client/app.js', import.meta.url), 'utf8').replace(/\r\n?/g, '\n');
 function deferred() {
   let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };

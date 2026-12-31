@@ -27,3 +27,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+        env:
+          # runner.temp is a real path on Windows; os.tmpdir() may return an 8.3 short path.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}

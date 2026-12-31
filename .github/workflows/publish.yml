@@ -42,3 +42,7 @@ jobs:
 
       - run: npm ci
       - run: npm publish
+        env:
+          # prepublishOnly runs the test suite; avoid the runner's 8.3 short temp path.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
