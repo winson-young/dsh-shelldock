@@ -1449,6 +1449,59 @@ test('04.7 Windows private-directory ACL helper uses the current user SID and sa
   assert.equal(JSON.stringify(malformed).includes(directory), false)
 })
 
+test('04.7 Windows private-directory ACL removes only SYSTEM and Administrators grants and verifies the result', async () => {
+  const directory = 'C:\\private copies\\editor'
+  const grant = directory + ' DESKTOP\\alice:(OI)(CI)(F)'
+  const system = 'NT AUTHORITY\\SYSTEM:(OI)(CI)(F)'
+  const admins = 'BUILTIN\\Administrators:(OI)(CI)(F)'
+  const initial = [grant, system, admins].join('\r\n    ')
+  const systemRoot = 'C:\\Windows-Test-SystemRoot'
+  const icacls = path.win32.join(systemRoot, 'System32', 'icacls.exe')
+  const remove = [icacls, [directory, '/remove:g', '*S-1-5-18', '*S-1-5-32-544']]
+  const read = [icacls, [directory]]
+  for (const { after, failure } of [
+    { after: grant },
+    { after: grant + '\r\n    ' + system },
+    { after: grant + '\r\n    Everyone:(R)' },
+    { after: grant + '\r\n    NT AUTHORITY\\SYSTEM:(DENY)(W)' },
+    { after: directory + ' DESKTOP\\alice:(I)(OI)(CI)(F)' },
+    { failure: 'remove' },
+    { failure: 'readback' },
+  ]) {
+    const calls = []
+    let reads = 0
+    const result = await securePrivateDirectory(directory, { systemRoot, exec: async (file, args) => {
+      if (file.endsWith('whoami.exe')) return '"desktop\\alice","S-1-5-21-987654321-222-333-1001"'
+      if (args[1] === '/inheritance:r') return ''
+      calls.push([file, args])
+      if (args.length === 1 && ++reads === 1) return initial
+      if ((args[1] === '/remove:g' && failure === 'remove') || (reads === 2 && failure === 'readback')) {
+        throw new Error('Access denied for ' + directory)
+      }
+      return args.length === 1 ? after : ''
+    } })
+    assert.deepEqual(calls, failure === 'remove' ? [read, remove] : [read, remove, read])
+    if (after === grant) {
+      assert.deepEqual(result, { secured: true })
+    } else {
+      assert.equal(result.secured, false, failure || after)
+      assert.equal(result.error.code, 'EDITOR_PRIVATE_COPY_FAILED')
+      assert.equal(result.error.message.includes(directory), false)
+    }
+  }
+})
+
+test('04.7 Windows private-directory ACL secures a real directory with explicit SYSTEM and Administrators grants', { skip: process.platform !== 'win32' }, async t => {
+  const directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'sd-editor-acl-'))
+  t.after(() => fsp.rm(directory, { recursive: true, force: true }))
+  const icacls = path.join(process.env.SystemRoot, 'System32', 'icacls.exe')
+  execFileSync(icacls, [directory, '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'])
+  const grants = () => execFileSync(icacls, [directory], { encoding: 'utf8' }).split(/\r?\n/).filter(line => line.endsWith(':(OI)(CI)(F)'))
+  assert.ok(grants().length >= 2)
+  assert.deepEqual(await securePrivateDirectory(directory), { secured: true })
+  assert.equal(grants().length, 1)
+})
+
 test('04.7 Windows private-directory ACL separates low integrity labels from access grants', async () => {
   const directory = 'C:\\private copies\\editor'
   const grant = directory + ' DESKTOP\\alice:(OI)(CI)(F)'
