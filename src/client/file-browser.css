@@ -84,6 +84,11 @@
   pointer-events:none;
 }
 .xd-files .xd-filename[data-file-icon]::before { margin-inline-end:5px; }
+.xd-files .xd-inline-rename { position:relative; display:inline-flex; width:100%; min-width:100px; max-width:100%; vertical-align:middle; }
+.xd-files .xd-inline-rename-input { box-sizing:border-box; width:100%; min-width:0; height:28px; padding:2px 5px; font:inherit; color:var(--sd-text); }
+.xd-files .xd-inline-rename-input:focus { outline:2px solid var(--sd-accent); outline-offset:0; }
+.xd-files .xd-inline-rename-error { position:absolute; z-index:30; top:100%; left:0; width:max-content; max-width:260px; padding:5px 8px; border:1px solid var(--sd-danger); border-radius:4px; background:var(--sd-panel); color:var(--sd-danger); white-space:normal; font-size:12px; box-shadow:0 4px 12px #0003; }
+.xd-files .xd-tree .xd-inline-rename { width:150px; }
 .xd-directory-file[data-file-icon]::before { opacity:.7; }
 .sd-root .xd-files .xd-files-table tr[aria-selected=true] .xd-filename { color:var(--sd-accent); font-weight:650; }
 .xd-files .xd-file-search { display:flex; align-items:center; gap:2px; flex:0 1 204px; min-width:148px; }

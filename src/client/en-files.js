@@ -1,4 +1,13 @@
 export default {
+  "连接已断开，本次上传已取消。请重新连接后再试。": "The connection closed. This upload was cancelled. Reconnect and try again.",
+  "目标目录尚未就绪，请等目录加载完成后再拖入。": "The destination is not ready. Wait for the directory to load, then drop again.",
+  "已有 16 批上传正在处理或等待，请稍后再拖入。": "16 upload batches are being processed or waiting. Please drop more files later.",
+  "已取消等待中的上传，未写入远端。": "The waiting upload was cancelled. Nothing was written remotely.",
+  "已接收上传，排队等待 → {0}。可到传输页查看或取消。": "Upload received, waiting for {0}. View or cancel it in Transfers.",
+  "请先关闭菜单、编辑或确认窗口，再拖入文件。": "Close the menu, editor, or confirmation dialog before dropping files.",
+  "连接已断开，请重新连接后再拖入。": "The connection closed. Reconnect before dropping files.",
+  "Enter 保存，Esc 取消；点击其他位置保存。": "Enter to save, Esc to cancel; click elsewhere to save.",
+  "选中文件名后稍停再点一次、F2 或右键重命名，可原地修改。Enter 保存，Esc 取消。": "Pause, then click the selected name again, press F2, or choose Rename to edit in place. Enter saves; Esc cancels.",
   "文件面板跟随终端目录": "Follow terminal directory in Files",
   "。适用于所有会话。优先使用 OSC 7，必要时在已启用 exec 的 Linux 主机上只读查询目录。": ". Applies to all sessions. Uses OSC 7 first, then a read-only lookup on Linux hosts with exec enabled.",
   "未能保存目录跟随设置，请重试。": "Could not save the directory follow setting. Try again.",

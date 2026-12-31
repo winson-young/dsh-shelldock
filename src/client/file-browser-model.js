@@ -625,7 +625,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
       editorBaseline = null; cancelFilterTimer(); cancelParent();
       const recentPaths = recordVisit(data, {});
       publish({ status: 'ready', visit: state.visit + 1, path: data.path, inputPath: data.path, data, recentPaths,
-        error: null, refreshing: false, partial: false, searchOpen: false, searchText: '', filter: '',
+        error: null, refreshing: false, partial: false, uploadPath: data.path, searchOpen: false, searchText: '', filter: '',
         showHidden: state.showHidden || Boolean(revealName?.startsWith('.')),
         selectedNames: revealName == null ? [] : [revealName], activeName: revealName ?? null });
       if (token === generation) scheduleParent();
@@ -669,7 +669,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     // read-only progress indicator so short prefixes cannot collapse the viewport.
     const retain = options.force && preserveSelection && state.status === 'ready' && !state.partial && state.path === requestPath;
     const hit = retain ? state.data : !options.force && !background && session.peek(requestPath);
-    const patch = { status: 'loading', path: resolved, inputPath: requestPath || raw, data: null, error: null, refreshing: false, partial: false };
+    const patch = { status: 'loading', path: resolved, inputPath: requestPath || raw, data: null, error: null, refreshing: false, partial: false, uploadPath: retain ? state.uploadPath : null };
     if (!preserveSelection) { patch.selectedNames = []; patch.activeName = null; }
     if (!preserveSearch) Object.assign(patch, { searchOpen: false, searchText: '', filter: '' });
     if (hit) Object.assign(patch, { status: 'ready', data: hit, refreshing: true });
@@ -697,7 +697,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
         else { selectedNames = state.selectedNames.filter(name => visibleNames.has(name)); activeName = state.activeName && visibleNames.has(state.activeName) ? state.activeName : (selectedNames[0] || null); }
       }
       const inputPath = background || state.inputPath !== patch.inputPath ? state.inputPath : canonical;
-      publish({ status: 'ready', path: canonical, inputPath, data, recentPaths, error: null, showHidden, selectedNames, activeName, refreshing: false, partial: false });
+      publish({ status: 'ready', path: canonical, inputPath, data, recentPaths, error: null, showHidden, selectedNames, activeName, refreshing: false, partial: false, uploadPath: canonical });
       if (token === generation) scheduleParent();
       return true;
     } catch (error) {
@@ -848,7 +848,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
     const currentQuery = state.searchOpen ? state.searchText : state.filter; const clearsFilter = currentQuery !== '' && !remoteNameMatches(target, currentQuery);
     if (clearsFilter) cancelFilterTimer();
     else if (state.searchOpen && state.searchText !== state.filter) { cancelFilterTimer(); commitFilter(state.searchText); }
-    const work = navigate(state.path, { force: true, preserveSearch: !clearsFilter, revealName: target });
+    const work = navigate(state.path, { force: true, preserveSearch: !clearsFilter, preserveSelection: true, revealName: target });
     const token = generation;
     if (!await work || token !== generation) return false;
     const visible = names.filter(name => indexes.has(name));
@@ -1021,6 +1021,7 @@ export function createFileBrowserController({ api, sessionId, locale, getLocale,
   function ensureLoaded() { if (active && !safeRequest && state.status === 'idle') return navigate(''); return Promise.resolve(); }
   function dispose() { if (active) detach(); disposed = true; listeners.clear(); }
   const controller = {
+    isActive: () => active && !disposed,
     getSnapshot: () => state, subscribe(listener) { listeners.add(listener); listener(state); return () => listeners.delete(listener); },
     back: () => visitHistory(state.status === 'error' ? historyIndex : historyIndex - 1),
     forward: () => visitHistory(historyIndex + 1),

@@ -39,6 +39,60 @@ test('04.5 drop snapshots DataTransfer entries synchronously before Chromium can
   const source = await collectDataTransfer(dt); assert.equal(source.source, 'drop-or-paste'); assert.equal(source.fileCount, 1); assert.deepEqual([...source.directories].sort(), ['拖入目录', '拖入目录/空目录']); assert.equal(source.files[0].file.size, 4); assert.equal(await collectDataTransfer({ items: [], files: [] }), null); assert.equal(await collectDataTransfer(null), null)
 })
 
+test('mixed drops snapshot entries and plain files together, including relative paths and all roots', async () => {
+  const plain = local('notes.txt', 'plain')
+  Object.defineProperty(plain, 'webkitRelativePath', { value: 'docs/notes.txt' })
+  const dt = { items: [
+    { kind: 'file', webkitGetAsEntry: () => entryDir('empty', [[]]) },
+    { kind: 'string' },
+    { kind: 'file', getAsFile: () => plain },
+    { kind: 'file', webkitGetAsEntry: () => entryFile('other.txt', 'other') },
+  ], files: [] }
+  const pending = collectDataTransfer(dt)
+  dt.items[2].getAsFile = () => null; dt.items.length = 0
+  const source = await pending
+  assert.deepEqual(source.roots, ['empty', 'docs', 'other.txt'])
+  assert.deepEqual(source.files.map(item => item.path), ['docs/notes.txt', 'other.txt'])
+  assert.equal(source.files[0].file, plain)
+  assert.equal(source.totalBytes, 10)
+})
+
+test('FileList fallback snapshots missing items with or without a directory placeholder', async () => {
+  const placeholder = local('empty', ''), first = local('first.txt', 'abc'), last = local('last.txt', '')
+  for (const files of [[first, placeholder, last], [first, last]]) {
+    const dt = { items: [
+      { kind: 'file', getAsFile: () => first },
+      { kind: 'file', webkitGetAsEntry: () => entryDir('empty', [[]]) },
+      { kind: 'string' },
+      { kind: 'file', webkitGetAsEntry() { throw new Error('unavailable') }, getAsFile: () => null },
+    ], files }
+    const pending = collectDataTransfer(dt)
+    dt.files.length = 0; dt.items.length = 0
+    const source = await pending
+    assert.deepEqual(source.roots, ['first.txt', 'empty', 'last.txt'])
+    assert.equal(source.fileCount, 2)
+    assert.equal(source.files[0].file, first)
+    assert.equal(source.files[1].file, last)
+    assert.deepEqual(source.directories, ['empty'])
+  }
+})
+
+test('unreadable or ambiguous drop items reject the whole selection instead of staging a subset', async () => {
+  const folder = { kind: 'file', webkitGetAsEntry: () => entryDir('empty', [[]]) }
+  const file = local('readable.txt', 'ok'), readable = { kind: 'file', getAsFile: () => file }
+  const missing = { kind: 'file', getAsFile() { throw new Error('denied') } }
+  for (const dt of [
+    { items: [missing], files: [] },
+    { items: [readable], files: [file, local('extra.txt', '?')] },
+    { items: [readable, missing], files: [file] },
+    { items: [folder, missing], files: [local('empty', '')] },
+    { items: [folder, readable, missing], files: [local('other.txt', '?'), file] },
+  ]) {
+    await assert.rejects(collectDataTransfer(dt), error => error.code === 'SOURCE_READ_FAILED' && /未发送任何内容/.test(error.message))
+  }
+  assert.equal((await collectDataTransfer({ files: [file] })).files[0].file, file)
+})
+
 test('04.5 clipboard images become bounded File objects, text-only clipboard is not an upload, and denied reads stay explicit', async () => {
   const source = await collectClipboardItems([{ types: ['text/plain'], async getType() { throw new Error('text should not be read') } }, { types: ['text/uri-list'] }, { types: ['image/png'], async getType() { return new Blob([Buffer.from([1, 2, 3, 4])], { type: 'image/png' }) } }]);
   assert.equal(source.fileCount, 1); assert.equal(source.files[0].file.name, '剪贴板文件-1.png'); assert.equal(source.totalBytes, 4); assert.equal(source.files[0].file.stream() instanceof ReadableStream, true)

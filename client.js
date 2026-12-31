@@ -1273,6 +1273,15 @@
 
   // src/client/en-files.js
   var en_files_default = {
+    "\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u672C\u6B21\u4E0A\u4F20\u5DF2\u53D6\u6D88\u3002\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u8BD5\u3002": "The connection closed. This upload was cancelled. Reconnect and try again.",
+    "\u76EE\u6807\u76EE\u5F55\u5C1A\u672A\u5C31\u7EEA\uFF0C\u8BF7\u7B49\u76EE\u5F55\u52A0\u8F7D\u5B8C\u6210\u540E\u518D\u62D6\u5165\u3002": "The destination is not ready. Wait for the directory to load, then drop again.",
+    "\u5DF2\u6709 16 \u6279\u4E0A\u4F20\u6B63\u5728\u5904\u7406\u6216\u7B49\u5F85\uFF0C\u8BF7\u7A0D\u540E\u518D\u62D6\u5165\u3002": "16 upload batches are being processed or waiting. Please drop more files later.",
+    "\u5DF2\u53D6\u6D88\u7B49\u5F85\u4E2D\u7684\u4E0A\u4F20\uFF0C\u672A\u5199\u5165\u8FDC\u7AEF\u3002": "The waiting upload was cancelled. Nothing was written remotely.",
+    "\u5DF2\u63A5\u6536\u4E0A\u4F20\uFF0C\u6392\u961F\u7B49\u5F85 \u2192 {0}\u3002\u53EF\u5230\u4F20\u8F93\u9875\u67E5\u770B\u6216\u53D6\u6D88\u3002": "Upload received, waiting for {0}. View or cancel it in Transfers.",
+    "\u8BF7\u5148\u5173\u95ED\u83DC\u5355\u3001\u7F16\u8F91\u6216\u786E\u8BA4\u7A97\u53E3\uFF0C\u518D\u62D6\u5165\u6587\u4EF6\u3002": "Close the menu, editor, or confirmation dialog before dropping files.",
+    "\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u62D6\u5165\u3002": "The connection closed. Reconnect before dropping files.",
+    "Enter \u4FDD\u5B58\uFF0CEsc \u53D6\u6D88\uFF1B\u70B9\u51FB\u5176\u4ED6\u4F4D\u7F6E\u4FDD\u5B58\u3002": "Enter to save, Esc to cancel; click elsewhere to save.",
+    "\u9009\u4E2D\u6587\u4EF6\u540D\u540E\u7A0D\u505C\u518D\u70B9\u4E00\u6B21\u3001F2 \u6216\u53F3\u952E\u91CD\u547D\u540D\uFF0C\u53EF\u539F\u5730\u4FEE\u6539\u3002Enter \u4FDD\u5B58\uFF0CEsc \u53D6\u6D88\u3002": "Pause, then click the selected name again, press F2, or choose Rename to edit in place. Enter saves; Esc cancels.",
     "\u6587\u4EF6\u9762\u677F\u8DDF\u968F\u7EC8\u7AEF\u76EE\u5F55": "Follow terminal directory in Files",
     "\u3002\u9002\u7528\u4E8E\u6240\u6709\u4F1A\u8BDD\u3002\u4F18\u5148\u4F7F\u7528 OSC 7\uFF0C\u5FC5\u8981\u65F6\u5728\u5DF2\u542F\u7528 exec \u7684 Linux \u4E3B\u673A\u4E0A\u53EA\u8BFB\u67E5\u8BE2\u76EE\u5F55\u3002": ". Applies to all sessions. Uses OSC 7 first, then a read-only lookup on Linux hosts with exec enabled.",
     "\u672A\u80FD\u4FDD\u5B58\u76EE\u5F55\u8DDF\u968F\u8BBE\u7F6E\uFF0C\u8BF7\u91CD\u8BD5\u3002": "Could not save the directory follow setting. Try again.",
@@ -9161,6 +9170,7 @@
           error: null,
           refreshing: false,
           partial: false,
+          uploadPath: data.path,
           searchOpen: false,
           searchText: "",
           filter: "",
@@ -9222,7 +9232,7 @@
       if (!joining) previous?.release();
       const retain = options.force && preserveSelection && state.status === "ready" && !state.partial && state.path === requestPath;
       const hit2 = retain ? state.data : !options.force && !background && session.peek(requestPath);
-      const patch = { status: "loading", path: resolved, inputPath: requestPath || raw, data: null, error: null, refreshing: false, partial: false };
+      const patch = { status: "loading", path: resolved, inputPath: requestPath || raw, data: null, error: null, refreshing: false, partial: false, uploadPath: retain ? state.uploadPath : null };
       if (!preserveSelection) {
         patch.selectedNames = [];
         patch.activeName = null;
@@ -9264,7 +9274,7 @@
           }
         }
         const inputPath = background || state.inputPath !== patch.inputPath ? state.inputPath : canonical;
-        publish({ status: "ready", path: canonical, inputPath, data, recentPaths, error: null, showHidden, selectedNames, activeName, refreshing: false, partial: false });
+        publish({ status: "ready", path: canonical, inputPath, data, recentPaths, error: null, showHidden, selectedNames, activeName, refreshing: false, partial: false, uploadPath: canonical });
         if (token === generation) scheduleParent();
         return true;
       } catch (error) {
@@ -9473,7 +9483,7 @@
         cancelFilterTimer();
         commitFilter(state.searchText);
       }
-      const work = navigate(state.path, { force: true, preserveSearch: !clearsFilter, revealName: target });
+      const work = navigate(state.path, { force: true, preserveSearch: !clearsFilter, preserveSelection: true, revealName: target });
       const token = generation;
       if (!await work || token !== generation) return false;
       const visible = names.filter((name) => indexes.has(name));
@@ -9692,6 +9702,7 @@
       listeners.clear();
     }
     const controller = {
+      isActive: () => active && !disposed,
       getSnapshot: () => state,
       subscribe(listener) {
         listeners.add(listener);
@@ -9907,6 +9918,330 @@
       };
     }, [controller]);
     return intent;
+  }
+
+  // src/client/file-inline-rename.js
+  function createRenameGesture({ schedule = setTimeout, cancel = clearTimeout, delay = 450, now = Date.now } = {}) {
+    let last = null, timer = null;
+    const reset = () => {
+      if (timer !== null) cancel(timer);
+      timer = null;
+      last = null;
+    };
+    return { reset, click(key2, event, selected, rename) {
+      const previous = last, at = now();
+      reset();
+      if (event.button > 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.detail !== 1) return;
+      last = { key: key2, at };
+      if (selected && previous?.key === key2 && at - previous.at >= 500) {
+        timer = schedule(() => {
+          timer = null;
+          last = null;
+          rename();
+        }, delay);
+      }
+    } };
+  }
+  function inlineRenameError(name, request, snapshot4) {
+    const invalid2 = remoteEntryNameError(name);
+    if (invalid2) return invalid2;
+    if (snapshot4.data?.path === request.dir && snapshot4.data.entries.some((entry) => entry.name === name && name !== request.oldName)) {
+      return t("\u540C\u4E00\u76EE\u5F55\u5DF2\u5B58\u5728\u300C{0}\u300D\uFF1B\u672A\u8986\u76D6\u4EFB\u4F55\u5185\u5BB9\u3002", name);
+    }
+    return "";
+  }
+  function InlineRename({ h, R, request, api, sessionId, controller, onClose, onDone }) {
+    const [value, setValue] = R.useState(request.oldName);
+    const [error, setError] = R.useState("");
+    const [busy, setBusy] = R.useState(false);
+    const input = R.useRef(null), mounted = R.useRef(false), saving = R.useRef(false), closed = R.useRef(false), composing = R.useRef(false);
+    R.useEffect(() => {
+      mounted.current = true;
+      input.current?.focus();
+      const range = renameSelectionRange(request.oldName, request.type);
+      input.current?.setSelectionRange(range.start, range.end);
+      return () => {
+        mounted.current = false;
+      };
+    }, []);
+    const close = () => {
+      if (saving.current || closed.current) return;
+      closed.current = true;
+      onClose();
+    };
+    const submit = async () => {
+      if (saving.current || closed.current || composing.current) return;
+      const snapshot4 = controller.getSnapshot();
+      if (!canAct(request.origin, snapshot4)) {
+        close();
+        return;
+      }
+      const invalid2 = inlineRenameError(value, request, snapshot4);
+      if (invalid2) {
+        setError(invalid2);
+        input.current?.focus();
+        return;
+      }
+      if (value === request.oldName) {
+        close();
+        return;
+      }
+      saving.current = true;
+      setBusy(true);
+      setError("");
+      try {
+        await api("/files/rename", { method: "POST", body: { sessionId, dir: request.dir, oldName: request.oldName, newName: value } });
+      } catch (err) {
+        saving.current = false;
+        if (mounted.current) {
+          setBusy(false);
+          setError(err.message || String(err));
+          input.current?.focus();
+        }
+        return;
+      }
+      closed.current = true;
+      try {
+        await controller.afterRename({ dir: request.dir, oldName: request.oldName, newName: value });
+      } catch {
+      }
+      onDone(t("\u5DF2\u91CD\u547D\u540D\u300C{0}\u300D\u4E3A\u300C{1}\u300D\u3002", request.oldName, value));
+    };
+    const stop = (event) => event.stopPropagation();
+    return h(
+      "span",
+      { className: "xd-inline-rename", "data-inline-rename": request.oldName, onClick: stop, onDoubleClick: stop, onContextMenu: stop, onPointerDown: stop, onDragStart: (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      } },
+      h("input", {
+        ref: input,
+        className: "sd-input xd-inline-rename-input",
+        value,
+        "aria-label": t("\u91CD\u547D\u540D\u9879\u76EE"),
+        "aria-invalid": Boolean(error),
+        "aria-describedby": error ? "xd-inline-rename-error-" + request.key : void 0,
+        title: t("Enter \u4FDD\u5B58\uFF0CEsc \u53D6\u6D88\uFF1B\u70B9\u51FB\u5176\u4ED6\u4F4D\u7F6E\u4FDD\u5B58\u3002"),
+        disabled: busy,
+        autoComplete: "off",
+        spellCheck: false,
+        onChange: (event) => {
+          setValue(event.target.value);
+          setError("");
+        },
+        onCompositionStart: () => {
+          composing.current = true;
+        },
+        onCompositionEnd: () => {
+          composing.current = false;
+        },
+        onKeyDown: (event) => {
+          event.stopPropagation();
+          if (event.isComposing || event.nativeEvent?.isComposing || event.keyCode === 229 || composing.current) return;
+          if (event.key === "Escape") {
+            event.preventDefault();
+            close();
+          }
+          if (event.key === "Enter") {
+            event.preventDefault();
+            void submit();
+          }
+        },
+        onBlur: () => {
+          void submit();
+        }
+      }),
+      error ? h("span", { className: "xd-inline-rename-error", id: "xd-inline-rename-error-" + request.key, role: "alert" }, error) : null
+    );
+  }
+
+  // src/client/upload-inbox.js
+  function createUploadInbox({ limit = 16 } = {}) {
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError("Upload inbox limit must be a positive safe integer");
+    const waiting = [];
+    let active = null, scheduled = false;
+    const notify = (callback, value) => {
+      try {
+        Promise.resolve(callback?.(value)).catch(() => {
+        });
+      } catch {
+      }
+    };
+    const clear = (item) => {
+      item.result = item.start = item.onCancel = item.onError = null;
+    };
+    const settle = (item) => {
+      item.resolveDone?.();
+      item.resolveDone = null;
+    };
+    function schedule() {
+      if (scheduled) return;
+      scheduled = true;
+      queueMicrotask(() => {
+        scheduled = false;
+        drain();
+      });
+    }
+    function drain() {
+      if (active || !waiting.length) return;
+      const item = active = waiting.shift();
+      item.state = "active";
+      const start = item.start, onError = item.onError, result = item.result;
+      item.start = item.onCancel = null;
+      const release = () => {
+        if (item.state !== "active") return;
+        item.state = "released";
+        active = null;
+        clear(item);
+        schedule();
+      };
+      const failed = (error) => {
+        notify(onError, error);
+        release();
+        settle(item);
+      };
+      try {
+        Promise.resolve(start(result, release)).then(() => settle(item), failed);
+      } catch (error) {
+        failed(error);
+      }
+    }
+    return {
+      get full() {
+        return waiting.length + Number(Boolean(active)) >= limit;
+      },
+      get busy() {
+        return Boolean(active || waiting.length);
+      },
+      submit({ capture, start, onCancel, onError }) {
+        if (waiting.length + Number(Boolean(active)) >= limit) return null;
+        let resolveDone;
+        const done = new Promise((resolve) => {
+          resolveDone = resolve;
+        });
+        const item = { start, onCancel, onError, resolveDone, result: null, state: "waiting" };
+        waiting.push(item);
+        try {
+          item.result = Promise.resolve(capture()).then(
+            (source) => item.state === "cancelled" ? { source: void 0 } : { source },
+            (error) => item.state === "cancelled" ? { source: void 0 } : { error }
+          );
+        } catch (error) {
+          item.result = Promise.resolve({ error });
+        }
+        schedule();
+        return {
+          done,
+          cancel() {
+            if (item.state !== "waiting") return false;
+            item.state = "cancelled";
+            waiting.splice(waiting.indexOf(item), 1);
+            const callback = item.onCancel, report = item.onError;
+            clear(item);
+            settle(item);
+            try {
+              Promise.resolve(callback?.()).catch((error) => notify(report, error));
+            } catch (error) {
+              notify(report, error);
+            }
+            return true;
+          }
+        };
+      }
+    };
+  }
+
+  // src/client/transfer-queue.js
+  var queues = /* @__PURE__ */ new WeakMap();
+  var LOCAL_HISTORY_LIMIT = 20;
+  function transferQueue(api) {
+    if (queues.has(api)) return queues.get(api);
+    const listeners = /* @__PURE__ */ new Set(), preparing = /* @__PURE__ */ new Map(), receipts = /* @__PURE__ */ new Map();
+    const inboxes = /* @__PURE__ */ new WeakMap();
+    let nextUpload = 0, revision = 0, host2 = [];
+    let snapshot4 = { items: [], loaded: false, error: null };
+    function publish(patch = {}) {
+      const rows2 = [...host2, ...receipts.values()].reverse();
+      if (receipts.size) rows2.sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+      snapshot4 = { ...snapshot4, ...patch, items: [...preparing.values()].reverse().concat(rows2) };
+      for (const listener of listeners) listener();
+    }
+    async function load() {
+      const token = ++revision;
+      try {
+        const result = await api("/transfers/list");
+        if (token !== revision) return;
+        host2 = result.transfers || [];
+        publish({ loaded: true, error: null });
+      } catch (error) {
+        if (token === revision) publish({ error });
+      }
+    }
+    function beginUpload(sessionId, remotePath) {
+      const id = "preparing-" + ++nextUpload;
+      preparing.set(id, { id, sessionId, remotePath, direction: "upload", preparing: true, state: "reading" });
+      publish();
+      return {
+        update(patch) {
+          if (!preparing.has(id)) return;
+          preparing.set(id, { ...preparing.get(id), ...patch });
+          publish();
+        },
+        release() {
+          if (preparing.delete(id)) publish();
+        },
+        finish(state, message5) {
+          const entry = preparing.get(id);
+          if (!entry) return;
+          preparing.delete(id);
+          receipts.set(id, {
+            id,
+            sessionId,
+            remotePath,
+            direction: "upload",
+            localReceipt: true,
+            name: entry.name,
+            size: entry.size,
+            state,
+            error: message5,
+            createdAt: (/* @__PURE__ */ new Date()).toISOString()
+          });
+          if (receipts.size > LOCAL_HISTORY_LIMIT) receipts.delete(receipts.keys().next().value);
+          publish();
+        },
+        accept(transfer) {
+          if (!preparing.delete(id)) return;
+          revision++;
+          if (!host2.some((row2) => row2.id === transfer.id)) host2 = [...host2, transfer];
+          publish();
+        }
+      };
+    }
+    const queue = {
+      load,
+      beginUpload,
+      getSnapshot: () => snapshot4,
+      uploadInbox(owner) {
+        if (!inboxes.has(owner)) inboxes.set(owner, createUploadInbox());
+        return inboxes.get(owner);
+      },
+      dismiss(id) {
+        if (receipts.delete(id)) publish();
+      },
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      }
+    };
+    queues.set(api, queue);
+    return queue;
+  }
+
+  // src/client/upload-target.js
+  function captureUploadTarget(origin, current, targetDir) {
+    if (!origin || !current || origin.disconnected || current.disconnected || origin.status !== "ready" || current.status !== "ready" || origin.visit !== current.visit || origin.path !== current.path || !origin.uploadPath || origin.uploadPath !== origin.path || current.uploadPath !== current.path) return null;
+    const path = targetDir || origin.uploadPath;
+    return typeof path === "string" && path.startsWith("/") && !path.includes("\0") ? path : null;
   }
 
   // src/client/file-places.js
@@ -10892,13 +11227,15 @@
     const roots = Object.freeze([...ctx.roots]), directories = Object.freeze([...ctx.directories]);
     return Object.freeze({ manifest, files, roots, directories, fileCount: files.length, directoryCount: directories.length, totalBytes: ctx.totalBytes, source });
   }
+  function addSelectedFile(ctx, file) {
+    const path = String(file.webkitRelativePath || file.name || "");
+    const root = path.split("/")[0];
+    if (!ctx.roots.includes(root)) ctx.roots.push(root);
+    addSourceFile(ctx, path, file);
+  }
   async function collectSelectedFiles(fileList) {
     const ctx = createUploadSource();
-    for (const file of Array.from(fileList || [])) {
-      const path = String(file.webkitRelativePath || file.name || "");
-      if (!ctx.roots.includes(path.split("/")[0])) ctx.roots.push(path.split("/")[0]);
-      addSourceFile(ctx, path, file);
-    }
+    for (const file of Array.from(fileList || [])) addSelectedFile(ctx, file);
     return ctx.manifest.length ? finishUploadSource(ctx, "selection") : null;
   }
   async function collectDirectoryHandle(handle) {
@@ -10995,34 +11332,47 @@
   }
   async function collectDataTransfer(dataTransfer) {
     if (!dataTransfer) return null;
-    const roots = [];
-    const plain = [];
+    const files = Array.from(dataTransfer.files || []);
+    const parts = [];
     for (const item of Array.from(dataTransfer.items || [])) {
       if (item.kind !== "file") continue;
-      let entry = null;
+      let entry = null, file = null;
       try {
-        entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+        entry = item.webkitGetAsEntry?.();
       } catch {
       }
-      if (entry) roots.push(entry);
-      else {
+      if (!entry) {
         try {
-          const file = item.getAsFile();
-          if (file) plain.push(file);
+          file = item.getAsFile?.();
         } catch {
         }
       }
+      parts.push({ entry, file });
     }
-    if (roots.length) {
-      const ctx = createUploadSource();
-      await collectEntriesInto(ctx, roots);
-      for (const file of plain) addSourceFile(ctx, file.name, file);
-      return finishUploadSource(ctx, "drop-or-paste");
+    if (!parts.length) return collectSelectedFiles(files);
+    const missing = parts.findIndex((part) => !part.entry && !part.file);
+    if (missing !== -1 || files.length > parts.length) {
+      const directories = new Set(parts.filter((part) => part.entry?.isDirectory).map((part) => part.entry.name));
+      const slots = files.length === parts.length ? parts : parts.filter((part) => !part.entry?.isDirectory);
+      if (slots.length !== files.length || slots.some(({ entry, file }, index) => {
+        const known = entry || file;
+        return known ? known.name !== files[index].name : directories.has(files[index].name);
+      })) {
+        const label4 = missing === -1 ? files[parts.length].name : "#" + (missing + 1);
+        const error = new Error(t("\u65E0\u6CD5\u8BFB\u53D6\u300C{0}\u300D\u7684\u6587\u4EF6\u4FE1\u606F\uFF1B\u672A\u53D1\u9001\u4EFB\u4F55\u5185\u5BB9\u3002", label4));
+        error.code = "SOURCE_READ_FAILED";
+        throw error;
+      }
+      slots.forEach((part, index) => {
+        if (!part.entry && !part.file) part.file = files[index];
+      });
     }
-    const files = Array.from(dataTransfer.files || []);
-    if (files.length) return collectSelectedFiles(files);
-    if (plain.length) return collectSelectedFiles(plain);
-    return null;
+    const ctx = createUploadSource();
+    for (const { entry, file } of parts) {
+      if (entry) await collectEntriesInto(ctx, [entry]);
+      else addSelectedFile(ctx, file);
+    }
+    return finishUploadSource(ctx, parts.some((part) => part.entry) ? "drop-or-paste" : "selection");
   }
   async function collectClipboardItems(items) {
     const files = [];
@@ -11263,7 +11613,7 @@
       h("button", { type: "button", className: "sd-address-edit", "aria-label": t("\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84"), title: t("\u7F16\u8F91\u8FDC\u7AEF\u8DEF\u5F84"), onClick: beginEdit }, fileGlyph(h, "edit"))
     );
   }
-  function DirectoryTree({ h, R, controller, snapshot: snapshot4, showProgress, intent, onTreeContextMenu, startPathDrag, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop }) {
+  function DirectoryTree({ h, R, controller, snapshot: snapshot4, showProgress, intent, onTreeContextMenu, startPathDrag, dragTarget, onTreeDragOver, onTreeDragLeave, onTreeDrop, rename, renameEditor: renameEditor2 }) {
     const ref3 = R.useRef(null);
     const rows2 = useRowWindow(R, ref3, snapshot4.treeItems.length, TREE_HEIGHT);
     const current = R.useMemo(() => snapshot4.treeItems.findIndex((item) => item.current), [snapshot4.treeItems]);
@@ -11280,7 +11630,7 @@
           "li",
           {
             key: item.path,
-            draggable: true,
+            draggable: rename?.source !== "tree" || joinRemotePath(rename.dir, rename.oldName) !== item.path,
             onDragStart: (event) => startPathDrag(event, [item.path]),
             onMouseEnter: (event) => intent.schedule(event, item.path),
             onMouseLeave: intent.cancel,
@@ -11301,7 +11651,7 @@
             onDrop: (event) => onTreeDrop && onTreeDrop(event, item)
           },
           h("button", { type: "button", className: "xd-tree-toggle", "aria-label": item.expanded ? t("\u6298\u53E0\u76EE\u5F55 {0}", item.path) : t("\u5C55\u5F00\u76EE\u5F55 {0}", item.path), disabled: !item.canExpand && !item.loading, title: item.loading ? t("\u6B63\u5728\u8BFB\u53D6\u2026") : item.expanded ? t("\u6298\u53E0") : t("\u5C55\u5F00"), onClick: () => controller.toggleTree(item.path) }, item.loading ? "\u2026" : item.canExpand ? item.expanded ? "\u25BE" : "\u25B8" : "\xB7"),
-          h("button", { type: "button", className: "xd-tree-name", title: item.path, "aria-current": item.current ? "location" : void 0, onClick: () => controller.navigate(item.path) }, item.label)
+          rename?.source === "tree" && joinRemotePath(rename.dir, rename.oldName) === item.path ? renameEditor2 : h("button", { type: "button", className: "xd-tree-name", title: item.path, "aria-current": item.current ? "location" : void 0, onClick: () => controller.navigate(item.path) }, item.label)
         );
       }, (start, height) => h("li", { key: "gap:" + start, "aria-hidden": true, role: "presentation", style: { height } }))),
       snapshot4.status === "ready" || !showProgress && !snapshot4.error ? null : h("div", { className: "xd-tree-status xd-dim", role: "status" }, snapshot4.status === "loading" ? t("\u6B63\u5728\u540C\u6B65\u76EE\u5F55\u6811\u2026") : t("\u76EE\u5F55\u6811\u4EC5\u663E\u793A\u5DF2\u9A8C\u8BC1\u7684\u76EE\u5F55\u3002"))
@@ -12269,7 +12619,7 @@
       )
     );
   }
-  function FileRow({ h, entry, index, tabIndex, selected, editorSession, highlighted, sessionId, locale, handlers, intent, directory, dropActive }) {
+  function FileRow({ h, entry, index, tabIndex, selected, editorSession, highlighted, sessionId, locale, handlers, intent, directory, dropActive, renameEditor: renameEditor2 }) {
     const broken = entry.broken === true;
     return h(
       "tr",
@@ -12289,7 +12639,7 @@
         onDragOver: directory ? (event) => handlers.current.over(event, directory) : void 0,
         onDragLeave: directory ? (event) => handlers.current.leave(event, directory) : void 0,
         onDrop: directory ? (event) => handlers.current.drop(event, directory) : void 0,
-        draggable: !entry.pending,
+        draggable: !entry.pending && !renameEditor2,
         onDragStart: (event) => handlers.current.drag(event, entry),
         onMouseEnter: (event) => intent.schedule(event, directory),
         onMouseLeave: intent.cancel,
@@ -12303,7 +12653,7 @@
       h(
         "td",
         null,
-        h("button", {
+        renameEditor2 || h("button", {
           type: "button",
           className: "xd-filename",
           "data-file-icon": fileIconKind(entry.name, entry.type, broken),
@@ -12335,7 +12685,7 @@
       h("td", { className: "xd-file-perms" }, entry.permissions || "\u2014")
     );
   }
-  function DirectoryTable({ h, R, controller, snapshot: snapshot4, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, startPathDrag, openTableMenu, openView, remoteOver, remoteDrop, leaveDrag, dragTarget }) {
+  function DirectoryTable({ h, R, controller, snapshot: snapshot4, frozen, intent, wrapRef, sessionId, editorByPath, highlights, onTableKeyDown, startPathDrag, openTableMenu, openView, remoteOver, remoteDrop, leaveDrag, dragTarget, openRenameForEntry, rename, renameEditor: renameEditor2 }) {
     const { visibleEntries, selectedNames, activeName, path, visit, filter, sort } = snapshot4;
     const active = snapshot4.activeIndex ?? (activeName ? visibleEntries.findIndex((item) => item.name === activeName) : -1);
     const names = R.useMemo(() => new Set(selectedNames), [selectedNames]);
@@ -12343,6 +12693,11 @@
     const pendingFocus = R.useRef(null);
     const initialMount = R.useRef(true);
     const handlers = R.useRef(null);
+    const renameGesture = R.useMemo(() => createRenameGesture(), []);
+    R.useEffect(() => {
+      renameGesture.reset();
+      return renameGesture.reset;
+    }, [renameGesture, path, visit, snapshot4.data, filter, sort, frozen]);
     const rows2 = useRowWindow(R, wrapRef, visibleEntries.length, FILE_HEIGHT, {
       owner: controller,
       path: JSON.stringify([path, filter]),
@@ -12352,7 +12707,8 @@
     const focusIndex = active < 0 ? rows2.first : active;
     const current = () => !frozen && currentListing(snapshot4, controller.getSnapshot());
     const enter = (entry) => {
-      if (!current() || entry.pending || entry.broken) return;
+      renameGesture.reset();
+      if (!current() || rename || entry.pending || entry.broken) return;
       if (isDirectoryLike(entry)) controller.navigate(joinRemotePath(path, entry.name));
       else if (entry.type === "symlink" && entry.targetType === "file" && entry.linkTarget && !entry.linkTarget.includes("\0")) {
         const target = resolveRemotePath(entry.linkTarget, path);
@@ -12360,6 +12716,7 @@
       } else openView(entry);
     };
     const onRowKeyDown = (event, entry, index) => {
+      renameGesture.reset();
       if (!current()) return;
       if (event.key === "ContextMenu" || event.key === "F10" && event.shiftKey) {
         event.preventDefault();
@@ -12392,15 +12749,27 @@
     R.useLayoutEffect(() => {
       handlers.current = {
         click(event, entry) {
-          if (current()) controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
+          if (!current() || rename) return;
+          const sole = names.size === 1 && names.has(entry.name);
+          if (event.target.closest?.(".xd-filename") && !entry.pending) {
+            renameGesture.click(joinRemotePath(path, entry.name), event, sole, () => {
+              const latest = controller.getSnapshot();
+              if (current() && latest.selectedNames.length === 1 && latest.selectedNames[0] === entry.name) openRenameForEntry(entry);
+            });
+          } else renameGesture.reset();
+          controller.clickEntry(entry, { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey });
         },
         drag(event, entry) {
-          if (!current() || entry.pending) return event.preventDefault();
+          renameGesture.reset();
+          if (!current() || rename || entry.pending) return event.preventDefault();
           const entries = names.has(entry.name) ? controller.selectedEntries() : [entry];
           startPathDrag(event, entries.map((item) => joinRemotePath(path, item.name)), entries.map((item) => item.name));
         },
         enter,
-        menu: openTableMenu,
+        menu: (event, entry) => {
+          renameGesture.reset();
+          openTableMenu(event, entry);
+        },
         key: onRowKeyDown,
         over: remoteOver,
         drop: remoteDrop,
@@ -12460,7 +12829,8 @@
             highlighted: !editorSession && matchesBaseline(entry, highlights.get(absolute2)),
             sessionId,
             locale: snapshot4.locale,
-            handlers
+            handlers,
+            renameEditor: rename?.source === "table" && rename.dir === path && rename.oldName === entry.name ? renameEditor2 : null
           });
         }, (start, height) => h(
           "tr",
@@ -12513,6 +12883,7 @@
     const [cancelBusy, setCancelBusy] = R.useState(false);
     const [uploadCancelError, setUploadCancelError] = useLocalizedValue(R);
     const [view, setView] = R.useState(null);
+    const [dropIssue, setDropIssue] = R.useState("");
     const [operation, setOperation] = R.useState(null);
     R.useLayoutEffect(() => {
       setView(null);
@@ -12522,6 +12893,9 @@
     const [entryDialog, setEntryDialog] = R.useState(null);
     const [deleteJob, setDeleteJob] = R.useState(null);
     const [deleteNotice, setDeleteNotice] = useLocalizedValue(R);
+    R.useLayoutEffect(() => {
+      if (entryDialog?.mode === "rename" && !canAct(entryDialog.origin, snapshot4)) setEntryDialog(null);
+    }, [controller, snapshot4, entryDialog]);
     const [downloadPicker, setDownloadPicker] = R.useState(null);
     const [downloadConflicts, setDownloadConflicts] = R.useState(null);
     const [downloadBusy, setDownloadBusy] = R.useState(false);
@@ -12630,13 +13004,22 @@
         closeSearchAndFocus();
       }
     };
-    const finishUploadIssue = (format) => {
-      if (!mountedRef.current) return;
-      setUploadNotice(() => ({ status: "error", ...format() }));
+    const finishUploadIssue = (format, state = "failed") => {
+      if (mountedRef.current) setUploadNotice(() => ({ status: "error", ...format() }));
       const { title: title2, text } = format();
-      notify(t("{0}\uFF1A{1}", title2, text), "error");
+      const message5 = t("{0}\uFF1A{1}", title2, text);
+      if (uploadRunRef.current) uploadRunRef.current.finish(state, message5);
+      notify(message5, "error");
     };
-    const releaseUpload = () => {
+    const cancelChangedUpload = (upload) => {
+      const reason = t("\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u672C\u6B21\u4E0A\u4F20\u5DF2\u53D6\u6D88\u3002\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u8BD5\u3002");
+      upload.finish("cancelled", reason);
+      notify(t("\u4E0A\u4F20\u5DF2\u53D6\u6D88\uFF1A{0}", reason), "error");
+    };
+    const releaseUpload = (expected) => {
+      if (expected && uploadRunRef.current?.owner !== expected) return;
+      const advance = uploadRunRef.current?.advance;
+      if (uploadRunRef.current) uploadRunRef.current.release();
       uploadRunRef.current = false;
       uploadOpRef.current = null;
       if (fileRef.current) fileRef.current.value = "";
@@ -12648,18 +13031,19 @@
         setDragTarget(null);
         focusTransferAction(uploadButtonRef);
       }
+      advance?.();
     };
     const cancelLocalUpload = () => {
       const op = uploadOpRef.current;
       if (!op || op.cancelRequested || op.phase === "committing" || op.phase === "accepted") return;
       op.cancelRequested = true;
-      setCancelBusy(true);
       op.activity = { ...op.activity, phase: "cancelling" };
-      if (mountedRef.current) setUploadActivity({ ...op.activity });
-      try {
-        op.controller.abort();
-      } catch {
+      uploadRunRef.current.update({ state: "cancelling", cancel: null });
+      if (mountedRef.current) {
+        setCancelBusy(true);
+        setUploadActivity({ ...op.activity });
       }
+      op.controller.abort();
     };
     const cancelQueuedUpload = async () => {
       const id = uploadOpRef.current && uploadOpRef.current.taskId || uploadProgress && uploadProgress.id;
@@ -12677,8 +13061,11 @@
       }
     };
     const runStagedUpload = async (request, policy) => {
-      if (!request || request.origin && !canAct(request.origin, controller.getSnapshot()) || !Array.isArray(request.files)) {
-        setConflictRequest(null);
+      const upload = uploadRunRef.current;
+      if (!upload || uploadOpRef.current) return;
+      if (!request || !controller.isActive() || controller.getSnapshot().disconnected || !Array.isArray(request.files)) {
+        if (mountedRef.current) setConflictRequest(null);
+        cancelChangedUpload(upload);
         releaseUpload();
         return;
       }
@@ -12686,15 +13073,19 @@
       const roots = Array.from(/* @__PURE__ */ new Set([...request.roots || [], ...request.source && request.source.roots || []]));
       const op = { controller: new AbortController(), cancelRequested: false, stageId: null, phase: "creating", taskId: null, path: "", activity: { phase: "creating", index: 0, total: files.length, path: "", sentBytes: 0, totalBytes: Number(request.source && request.source.totalBytes) || 0 } };
       uploadOpRef.current = op;
-      setConflictRequest(null);
-      setUploadNotice(null);
-      setUploadProgress(null);
-      setUploadCancelError(null);
-      setCancelBusy(false);
-      setBusy("staging");
-      setUploadActivity({ ...op.activity });
+      upload.update({ state: "creating", review: null, cancel: cancelLocalUpload });
+      if (mountedRef.current) {
+        setConflictRequest(null);
+        setUploadNotice(null);
+        setUploadProgress(null);
+        setUploadCancelError(null);
+        setCancelBusy(false);
+        setBusy("staging");
+        setUploadActivity({ ...op.activity });
+      }
       const syncActivity = (patch) => {
         op.activity = { ...op.activity, ...patch };
+        upload.update({ state: op.activity.phase, transferred: op.activity.sentBytes, cancel: op.activity.phase === "writing" ? cancelLocalUpload : null });
         if (mountedRef.current) setUploadActivity({ ...op.activity });
       };
       let stage = null, committed = false, commitAttempted = false, aborted = false, abortError = null;
@@ -12723,6 +13114,7 @@
         op.activity = { ...op.activity, phase: "accepted" };
         const transfer = result && (result.transfer || Array.isArray(result.transfers) && result.transfers[0]);
         if (!transfer || !transfer.id) throw Object.assign(new Error(t("\u670D\u52A1\u5668\u672A\u8FD4\u56DE\u4F20\u8F93\u4EFB\u52A1")), { code: "TRANSFER_RESPONSE_INVALID" });
+        upload.accept(transfer);
         op.taskId = transfer.id;
         if (mountedRef.current) {
           setUploadActivity({ ...op.activity });
@@ -12760,16 +13152,16 @@
             abortError = cleanupError;
           }
         }
-        if (!mountedRef.current) return;
         if (commitAttempted || committed) {
           if (aborted) finishUploadIssue(() => ({ title: t("\u4E0A\u4F20\u672A\u63D0\u4EA4"), text: t("\u670D\u52A1\u5668\u5DF2\u786E\u8BA4\u672C\u6B21\u6682\u5B58\u672A\u63D0\u4EA4\uFF0C\u4F20\u8F93\u4EFB\u52A1\u672A\u5165\u961F\uFF0C\u4E5F\u672A\u4FEE\u6539\u8FDC\u7AEF\u76EE\u6807\u3002\u63D0\u4EA4\u65F6\u672A\u80FD\u5B8C\u6210\uFF1A{0}\u3002", errorText2(err)) }));
           else {
-            finishUploadIssue(() => ({ title: t("\u4E0A\u4F20\u63D0\u4EA4\u7ED3\u679C\u672A\u77E5"), text: t("\u65E0\u6CD5\u786E\u8BA4\u63D0\u4EA4\u662F\u5426\u5DF2\u88AB\u670D\u52A1\u5668\u63A5\u53D7\uFF1A{0}\u3002\u53EF\u80FD\u5DF2\u5728\u4F20\u8F93\u961F\u5217\u4E2D\uFF1B\u8BF7\u5230\u4F20\u8F93\u9875\u6838\u5BF9\uFF0C\u7CFB\u7EDF\u4E0D\u4F1A\u81EA\u52A8\u91CD\u590D\u63D0\u4EA4\u3002", errorText2(err)) }));
+            finishUploadIssue(() => ({ title: t("\u4E0A\u4F20\u63D0\u4EA4\u7ED3\u679C\u672A\u77E5"), text: t("\u65E0\u6CD5\u786E\u8BA4\u63D0\u4EA4\u662F\u5426\u5DF2\u88AB\u670D\u52A1\u5668\u63A5\u53D7\uFF1A{0}\u3002\u53EF\u80FD\u5DF2\u5728\u4F20\u8F93\u961F\u5217\u4E2D\uFF1B\u8BF7\u5230\u4F20\u8F93\u9875\u6838\u5BF9\uFF0C\u7CFB\u7EDF\u4E0D\u4F1A\u81EA\u52A8\u91CD\u590D\u63D0\u4EA4\u3002", errorText2(err)) }), "uncertain");
             void controller.refresh();
           }
         } else if (op.cancelRequested && (aborted || err && err.code === "LOCAL_UPLOAD_CANCELLED" && !stage)) {
           const cancelled = () => ({ status: "cancelled", title: t("\u4E0A\u4F20\u5DF2\u53D6\u6D88"), text: aborted ? t("\u672C\u6B21\u79C1\u6709\u6682\u5B58\u5DF2\u4E22\u5F03\uFF1B\u6CA1\u6709\u63D0\u4EA4\u4F20\u8F93\u4EFB\u52A1\uFF0C\u4E5F\u6CA1\u6709\u4FEE\u6539\u8FDC\u7AEF\u76EE\u6807\u3002") : t("\u672C\u6B21\u4E0A\u4F20\u5DF2\u53D6\u6D88\uFF0C\u6CA1\u6709\u63D0\u4EA4\u4F20\u8F93\u4EFB\u52A1\uFF0C\u4E5F\u6CA1\u6709\u4FEE\u6539\u8FDC\u7AEF\u76EE\u6807\u3002"), failures: [] });
-          setUploadNotice(cancelled);
+          upload.finish("cancelled", cancelled().text);
+          if (mountedRef.current) setUploadNotice(cancelled);
           notify(t("\u4E0A\u4F20\u5DF2\u53D6\u6D88\uFF1A{0}", cancelled().text), "");
         } else if (op.cancelRequested) {
           finishUploadIssue(() => ({ title: t("\u4E0A\u4F20\u53D6\u6D88\uFF0C\u6682\u5B58\u6E05\u7406\u672A\u786E\u8BA4"), text: t("\u5DF2\u505C\u6B62\u8BFB\u53D6\u672C\u673A\u6587\u4EF6\uFF0C\u4F46\u670D\u52A1\u5668\u672A\u786E\u8BA4\u6E05\u7406\u672C\u6B21\u79C1\u6709\u6682\u5B58") + (abortError ? t("\uFF1A{0}", errorText2(abortError)) : "") + t("\u3002\u4F20\u8F93\u4EFB\u52A1\u672A\u63D0\u4EA4\uFF0C\u8FDC\u7AEF\u76EE\u6807\u672A\u4FEE\u6539\uFF1B\u8BF7\u6838\u5BF9\u670D\u52A1\u72B6\u6001\u540E\u518D\u8BD5\u3002") }));
@@ -12783,69 +13175,114 @@
         releaseUpload();
       }
     };
-    const beginUpload = async (targetDir, collect) => {
-      if (uploadRunRef.current || !actionable()) return;
-      const now = controller.getSnapshot();
-      const dir = targetDir || now.data.path || ".";
-      uploadRunRef.current = true;
+    const prepareUpload = async (dir, captured, upload, advance) => {
+      uploadRunRef.current = { ...upload, advance, owner: upload };
       let keepLock = false, handedOff = false;
-      setBusy("reading");
-      setUploadNotice(null);
-      setUploadProgress(null);
-      setUploadCancelError(null);
-      setUploadActivity(null);
+      upload.update({ state: "reading", cancel: null });
+      if (mountedRef.current) {
+        setBusy("reading");
+        setUploadNotice(null);
+        setUploadProgress(null);
+        setUploadCancelError(null);
+        setUploadActivity(null);
+      }
       try {
+        if (!controller.isActive() || controller.getSnapshot().disconnected) return cancelChangedUpload(upload);
         let source;
         try {
-          source = await collect();
+          const result = await captured;
+          if (result.error) throw result.error;
+          source = result.source;
         } catch (err) {
-          if (err && (err.name === "AbortError" || err.code === "SOURCE_PICK_CANCELLED")) return;
-          if (mountedRef.current) finishUploadIssue(() => ({ title: t("\u65E0\u6CD5\u8BFB\u53D6\u4E0A\u4F20\u6E90"), text: errorText2(err) }));
+          if (err && (err.name === "AbortError" || err.code === "SOURCE_PICK_CANCELLED")) return upload.finish("cancelled", t("\u672C\u6B21\u4E0A\u4F20\u5DF2\u53D6\u6D88\uFF0C\u6CA1\u6709\u63D0\u4EA4\u4F20\u8F93\u4EFB\u52A1\uFF0C\u4E5F\u6CA1\u6709\u4FEE\u6539\u8FDC\u7AEF\u76EE\u6807\u3002"));
+          finishUploadIssue(() => ({ title: t("\u65E0\u6CD5\u8BFB\u53D6\u4E0A\u4F20\u6E90"), text: errorText2(err) }));
           return;
         }
-        if (!mountedRef.current || !actionable() || !source || !Array.isArray(source.manifest) || !source.manifest.length) return;
+        if (!source || !Array.isArray(source.manifest) || !source.manifest.length) return upload.finish("cancelled", t("\u672C\u6B21\u4E0A\u4F20\u5DF2\u53D6\u6D88\uFF0C\u6CA1\u6709\u63D0\u4EA4\u4F20\u8F93\u4EFB\u52A1\uFF0C\u4E5F\u6CA1\u6709\u4FEE\u6539\u8FDC\u7AEF\u76EE\u6807\u3002"));
+        upload.update({ state: "checking", name: source.roots?.[0] || source.manifest[0].path, size: source.totalBytes });
+        if (!controller.isActive() || controller.getSnapshot().disconnected) return cancelChangedUpload(upload);
         const manifest = source.manifest;
         if (mountedRef.current) setBusy("checking");
         let preview;
         try {
           preview = await api("/transfers/conflicts", { method: "POST", body: { sessionId, direction: "upload", remoteDir: dir, manifest } });
         } catch (err) {
-          if (mountedRef.current) finishUploadIssue(() => ({ title: t("\u4E0A\u4F20\u524D\u68C0\u67E5\u5931\u8D25"), text: t("\u672A\u80FD\u8BFB\u53D6\u5F53\u524D\u76EE\u6807\u4EE5\u68C0\u67E5\u51B2\u7A81\uFF1A{0}\u3002\u672A\u53D1\u9001\u4EFB\u4F55\u6682\u5B58\u6216\u5199\u5165\u8BF7\u6C42\uFF0C\u4E5F\u672A\u52A0\u5165\u961F\u5217\u3002", errorText2(err)) }));
+          finishUploadIssue(() => ({ title: t("\u4E0A\u4F20\u524D\u68C0\u67E5\u5931\u8D25"), text: t("\u672A\u80FD\u8BFB\u53D6\u5F53\u524D\u76EE\u6807\u4EE5\u68C0\u67E5\u51B2\u7A81\uFF1A{0}\u3002\u672A\u53D1\u9001\u4EFB\u4F55\u6682\u5B58\u6216\u5199\u5165\u8BF7\u6C42\uFF0C\u4E5F\u672A\u52A0\u5165\u961F\u5217\u3002", errorText2(err)) }));
           return;
         }
-        if (!mountedRef.current || !actionable()) return;
+        if (!controller.isActive() || controller.getSnapshot().disconnected) return cancelChangedUpload(upload);
         const conflicts = Array.from(preview && preview.conflicts || []);
         const skipConfirmation = Boolean(settings && settings["transfer.confirmOverwrite"] === false);
+        const request = { source, files: source.files, roots: source.roots, dir, manifest, conflicts, direction: "upload" };
         if (preview && preview.hasConflicts && conflicts.length && !skipConfirmation) {
-          setConflictRequest({ origin: snapshot4, source, files: source.files, roots: source.roots, dir, manifest, conflicts, direction: "upload" });
-          setBusy("");
           keepLock = true;
+          upload.update({ state: "review", review: {
+            conflicts,
+            production: environmentKey === "prod",
+            sessionName,
+            onChoose: (policy) => uploadRunRef.current?.owner === upload ? runStagedUpload(request, policy) : void 0,
+            onCancel: () => {
+              if (uploadRunRef.current?.owner === upload) cancelUploadDecision();
+            }
+          } });
+          if (mountedRef.current) {
+            setConflictRequest(request);
+            setBusy("");
+          } else notify(t("\u53D1\u73B0\u540C\u540D\u9879\u76EE\uFF1A\u9009\u62E9\u5904\u7406\u65B9\u5F0F"), "");
           return;
         }
         handedOff = true;
-        await runStagedUpload({ source, files: source.files, roots: source.roots, dir, manifest }, skipConfirmation ? "overwrite" : void 0);
+        await runStagedUpload(request, skipConfirmation ? "overwrite" : void 0);
       } finally {
         if (!keepLock && !handedOff) releaseUpload();
       }
     };
+    const inbox = transferQueue(api).uploadInbox(controller);
+    const beginUpload = (targetDir, collect, origin = snapshot4) => {
+      const dir = captureUploadTarget(origin, controller.getSnapshot(), targetDir);
+      if (!dir || !controller.isActive()) {
+        notify(t("\u76EE\u6807\u76EE\u5F55\u5C1A\u672A\u5C31\u7EEA\uFF0C\u8BF7\u7B49\u76EE\u5F55\u52A0\u8F7D\u5B8C\u6210\u540E\u518D\u62D6\u5165\u3002"), "error");
+        return;
+      }
+      if (inbox.full) {
+        notify(t("\u5DF2\u6709 16 \u6279\u4E0A\u4F20\u6B63\u5728\u5904\u7406\u6216\u7B49\u5F85\uFF0C\u8BF7\u7A0D\u540E\u518D\u62D6\u5165\u3002"), "error");
+        return;
+      }
+      const upload = transferQueue(api).beginUpload(sessionId, dir);
+      const waiting = inbox.busy;
+      if (waiting) upload.update({ state: "queued" });
+      const job = inbox.submit({
+        capture: () => {
+          const source = collect();
+          return Promise.resolve(source).then((value) => {
+            if (value?.manifest?.length) upload.update({ name: value.roots?.[0] || value.manifest[0].path, size: value.totalBytes });
+            return value;
+          });
+        },
+        start: (captured, advance) => prepareUpload(dir, captured, upload, advance),
+        onCancel: () => upload.finish("cancelled", t("\u5DF2\u53D6\u6D88\u7B49\u5F85\u4E2D\u7684\u4E0A\u4F20\uFF0C\u672A\u5199\u5165\u8FDC\u7AEF\u3002")),
+        onError: (error) => {
+          upload.finish("failed", errorText2(error));
+          releaseUpload(upload);
+        }
+      });
+      if (waiting) {
+        upload.update({ cancel: () => job.cancel() });
+        notify(t("\u5DF2\u63A5\u6536\u4E0A\u4F20\uFF0C\u6392\u961F\u7B49\u5F85 \u2192 {0}\u3002\u53EF\u5230\u4F20\u8F93\u9875\u67E5\u770B\u6216\u53D6\u6D88\u3002", dir), "");
+      }
+      return job.done;
+    };
     const cancelUploadDecision = () => {
-      uploadRunRef.current = false;
-      uploadOpRef.current = null;
-      setConflictRequest(null);
-      setBusy("");
-      setUploadActivity(null);
-      setCancelBusy(false);
-      notify(t("\u5DF2\u53D6\u6D88\u4E0A\u4F20\uFF1A\u6CA1\u6709\u6682\u5B58\u6216\u5199\u5165\u4EFB\u4F55\u5185\u5BB9\uFF0C\u4E5F\u6CA1\u6709\u52A0\u5165\u4F20\u8F93\u961F\u5217\u3002"), "");
-      focusTransferAction(uploadButtonRef);
+      if (mountedRef.current) setConflictRequest(null);
+      const reason = t("\u5DF2\u53D6\u6D88\u4E0A\u4F20\uFF1A\u6CA1\u6709\u6682\u5B58\u6216\u5199\u5165\u4EFB\u4F55\u5185\u5BB9\uFF0C\u4E5F\u6CA1\u6709\u52A0\u5165\u4F20\u8F93\u961F\u5217\u3002");
+      if (uploadRunRef.current) uploadRunRef.current.finish("cancelled", reason);
+      releaseUpload();
+      notify(reason, "");
     };
     const uploadFiles = (selected) => {
       const origin = pickerOrigin.current;
       pickerOrigin.current = null;
-      if (origin && !canAct(origin, controller.getSnapshot())) {
-        releaseUpload();
-        return;
-      }
-      return beginUpload(null, () => collectSelectedFiles(selected));
+      return beginUpload(null, () => collectSelectedFiles(selected), origin || snapshot4);
     };
     const pickUpload = (input) => {
       if (input && !uploadUnavailable() && actionable()) {
@@ -13018,7 +13455,16 @@
     const uploadUnavailableReason = () => t("\u5F53\u524D\u6709\u76EE\u5F55\u52A0\u8F7D\u3001\u4E0A\u4F20\u3001\u4E0B\u8F7D\u3001\u8FDE\u63A5\u6682\u4E0D\u53EF\u7528\u6216\u5BF9\u8BDD\u6846/\u786E\u8BA4\u64CD\u4F5C\u6B63\u5728\u8FDB\u884C\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5");
     const hasFilePayload = (event) => {
       const dt = event && event.dataTransfer;
-      return Boolean(dt && Array.from(dt.types || []).includes("Files"));
+      return Boolean(dt && (Array.from(dt.types || []).includes("Files") || Array.from(dt.items || []).some((item) => item.kind === "file") || dt.files?.length));
+    };
+    const externalDropReason = (event) => {
+      if (event?.target?.closest?.('[role="dialog"], [role="alertdialog"], .sd-overlay2, .xd-context-menu, .xd-places-panel') || menu || view || operation || entryDialog || deleteJob || downloadPicker || downloadConflicts || conflictRequest || editor.confirm || rename) {
+        return t("\u8BF7\u5148\u5173\u95ED\u83DC\u5355\u3001\u7F16\u8F91\u6216\u786E\u8BA4\u7A97\u53E3\uFF0C\u518D\u62D6\u5165\u6587\u4EF6\u3002");
+      }
+      if (!controller.isActive() || controller.getSnapshot().disconnected) return t("\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u62D6\u5165\u3002");
+      if (!captureUploadTarget(snapshot4, controller.getSnapshot())) return t("\u76EE\u6807\u76EE\u5F55\u5C1A\u672A\u5C31\u7EEA\uFF0C\u8BF7\u7B49\u76EE\u5F55\u52A0\u8F7D\u5B8C\u6210\u540E\u518D\u62D6\u5165\u3002");
+      if (inbox.full) return t("\u5DF2\u6709 16 \u6279\u4E0A\u4F20\u6B63\u5728\u5904\u7406\u6216\u7B49\u5F85\uFF0C\u8BF7\u7A0D\u540E\u518D\u62D6\u5165\u3002");
+      return "";
     };
     const remoteDrop = (event, destination2) => {
       if (!acceptsPathDrag(event, sessionId, paneKey)) return false;
@@ -13040,9 +13486,9 @@
       return true;
     };
     const moveTarget = (path) => ({
-      onDragOver: (event) => remoteOver(event, path),
+      onDragOver: (event) => acceptDrag(event, path),
       onDragLeave: (event) => leaveDrag(event, path),
-      onDrop: (event) => remoteDrop(event, path),
+      onDrop: (event) => dropUpload(event, path),
       "data-move-target": path && dragTarget === path || void 0
     });
     const acceptDrag = (event, path) => {
@@ -13050,7 +13496,9 @@
       if (!hasFilePayload(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      if (uploadUnavailable()) {
+      const reason = externalDropReason(event);
+      setDropIssue(reason);
+      if (reason) {
         if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
         setDragTarget(null);
         return;
@@ -13069,8 +13517,13 @@
       event.stopPropagation();
       const dt = event.dataTransfer;
       setDragTarget(null);
-      if (uploadUnavailable()) return;
-      void beginUpload(targetDir || null, () => collectDataTransfer(dt));
+      const reason = externalDropReason(event);
+      setDropIssue(reason);
+      if (reason) {
+        notify(reason, "error");
+        return;
+      }
+      return beginUpload(targetDir || null, () => collectDataTransfer(dt));
     };
     pasteHandlerRef.current = (event) => {
       if (!event || event.defaultPrevented || view || menu || entryDialog || deleteJob || conflictRequest) return;
@@ -13225,6 +13678,8 @@
       setMenu({ key: ++menuSeqRef.current, kind: "upload", items: [item("upload-files", t("\u4E0A\u4F20\u6587\u4EF6\u2026")), item("upload-folder", t("\u4E0A\u4F20\u6587\u4EF6\u5939\u2026")), item("paste", t("\u7C98\u8D34"))], x: event.clientX, y: event.clientY, trigger: event.currentTarget });
     };
     const openRenameForEntry = (entry) => {
+      if (!actionable() || uploadUnavailable() || entry.pending) return;
+      controller.selectNames([entry.name], entry.name);
       const dir = currentDir();
       setEntryDialog({ origin: snapshot4, key: ++dialogSeqRef.current, mode: "rename", source: "table", dir, oldName: entry.name, type: entry.type || "file" });
     };
@@ -13359,9 +13814,11 @@
       }
     };
     const onEntryDone = (message5) => {
-      setEntryDialog(null);
+      setEntryDialog((previous) => previous?.key === entryDialog?.key ? null : previous);
       if (message5) notify(message5, "");
     };
+    const rename = entryDialog?.mode === "rename" ? entryDialog : null;
+    const renameEditor2 = rename ? h(InlineRename, { key: rename.key, h, R, request: rename, api, sessionId, controller, onClose: () => setEntryDialog((previous) => previous?.key === rename.key ? null : previous), onDone: onEntryDone }) : null;
     const onDeleteClose = (notice) => {
       setDeleteJob(null);
       if (notice) setDeleteNotice(notice);
@@ -13397,6 +13854,7 @@
     return h(
       "div",
       { ref: filesRef, className: "xd-tool xd-files" + (dragTarget !== null ? " xd-upload-dragging" : ""), "data-upload-state": busy || "idle", onDragOver: (event) => acceptDrag(event, currentDir()), onDragLeave: (event) => leaveDrag(event), onDrop: (event) => dropUpload(event, null) },
+      dropIssue ? h("div", { className: "sd-banner error xd-drop-issue", role: "status" }, dropIssue) : null,
       h(
         "div",
         { className: "xd-toolbar xd-files-toolbar" },
@@ -13530,7 +13988,7 @@
       h(
         "div",
         { className: "xd-files-main" },
-        treeVisible ? h(DirectoryTree, { h, R, controller, snapshot: snapshot4, showProgress, intent, startPathDrag, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path) }) : null,
+        treeVisible ? h(DirectoryTree, { h, R, controller, snapshot: snapshot4, showProgress, intent, startPathDrag, onTreeContextMenu: openTreeMenu, dragTarget, onTreeDragOver: (event, item) => acceptDrag(event, item.path), onTreeDragLeave: (event, item) => leaveDrag(event, item.path), onTreeDrop: (event, item) => dropUpload(event, item.path), rename, renameEditor: renameEditor2 }) : null,
         h(
           "section",
           { className: "xd-files-pane" + (dragTarget !== null && dragTarget === currentDir() ? " xd-drop-target" : ""), "aria-busy": pending, "data-drop-target": dragTarget !== null && dragTarget === currentDir() ? "true" : void 0, tabIndex: -1, "aria-label": t("\u5F53\u524D\u4F1A\u8BDD\u6587\u4EF6"), onContextMenu: openCurrentDirMenu, onDragOver: (event) => acceptDrag(event, currentDir()), onDragLeave: (event) => leaveDrag(event, currentDir()), onDrop: (event) => dropUpload(event, null) },
@@ -13580,10 +14038,13 @@
             startPathDrag,
             openTableMenu,
             openView,
-            remoteOver,
-            remoteDrop,
+            remoteOver: acceptDrag,
+            remoteDrop: dropUpload,
             leaveDrag,
-            dragTarget
+            dragTarget,
+            openRenameForEntry,
+            rename,
+            renameEditor: renameEditor2
           }) : null,
           pending && !listing?.visibleEntries?.length && !(loading && showProgress) ? h("div", { className: "xd-files-placeholder", "aria-hidden": true }) : null,
           h(
@@ -13600,6 +14061,7 @@
             h("div", null, t("\u53CC\u51FB\u6216\u6309 Enter \u8FDB\u5165\u76EE\u5F55\u3002\u70B9\u5217\u5934\u6392\u5E8F\uFF0C\u641C\u7D22\u53EA\u7B5B\u9009\u5F53\u524D\u76EE\u5F55\u3002")),
             h("div", null, t("Ctrl/\u2318 \u591A\u9009\uFF0CShift \u8FDE\u9009\uFF0CEsc \u6E05\u9664\u9009\u62E9\u3002\u53F3\u952E\u6587\u4EF6\u6216\u76EE\u5F55\u6811\u53EF\u65B0\u5EFA\u3001\u91CD\u547D\u540D\u3001\u5220\u9664\u3002")),
             h("div", null, t("\u62D6\u5230\u76EE\u5F55\u3001\u4E0A\u4E00\u7EA7\u6216\u9762\u5305\u5C51\u53EF\u9884\u89C8\u79FB\u52A8\uFF1B\u66F4\u591A\u64CD\u4F5C\u4E2D\u53EF\u641C\u7D22\u5B50\u76EE\u5F55\u6216\u5207\u6362\u70B9\u6587\u4EF6\u3002")),
+            h("div", null, t("\u9009\u4E2D\u6587\u4EF6\u540D\u540E\u7A0D\u505C\u518D\u70B9\u4E00\u6B21\u3001F2 \u6216\u53F3\u952E\u91CD\u547D\u540D\uFF0C\u53EF\u539F\u5730\u4FEE\u6539\u3002Enter \u4FDD\u5B58\uFF0CEsc \u53D6\u6D88\u3002")),
             h("div", null, t("F2 \u91CD\u547D\u540D\uFF0CDelete\uFF08macOS \u2318\u232B\uFF09\u5220\u9664\u3002\u6839\u76EE\u5F55\u4E0D\u53EF\u6539\u540D\u6216\u5220\u9664\u3002")),
             h("div", null, t("\u5916\u90E8\u7F16\u8F91\u540C\u6B65\u540E\uFF0C\u4FEE\u6539\u65F6\u95F4\u4F1A\u53D8\u8272\uFF0C\u5237\u65B0\u6216\u79BB\u5F00\u76EE\u5F55\u540E\u6062\u590D\u3002\u5230\u300C\u4F20\u8F93\u300D\u67E5\u770B\u8BB0\u5F55\u3001\u7ED3\u675F\u7F16\u8F91\u6216\u7BA1\u7406\u526F\u672C\u3002"))
           )
@@ -13621,7 +14083,7 @@
       })),
       view && view.controller === controller ? h(FileView, { R, api, sessionId, sessionName, path: view.path, onClose: () => setView(null) }) : null,
       menu ? h(FileContextMenu, { h, R, menu, onClose: closeMenu, onAction: handleMenuAction }) : null,
-      entryDialog ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: snapshot4.data && snapshot4.data.path || snapshot4.path || "/", api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
+      entryDialog && !rename ? h(EntryDialog, { key: entryDialog.key, h, R, dialog: entryDialog, entries, currentPath: snapshot4.data && snapshot4.data.path || snapshot4.path || "/", api, sessionId, controller, onClose: () => setEntryDialog(null), onDone: onEntryDone }) : null,
       deleteJob ? h(DeleteDialog, { key: deleteJob.key, h, R, job: deleteJob, api, sessionId, controller, environmentKey, environment, sessionName, onClose: onDeleteClose, onFinished: onDeleteFinished }) : null,
       downloadPicker ? h(LocalDirectoryPicker, { h, R, api, initialPath: downloadPicker.initialPath, onCancel: cancelDownloadDestination, onSelect: chooseDownloadDestination }) : null,
       downloadConflicts ? h(ConflictDialog, { h, R, conflicts: downloadConflicts.conflicts, direction: "download", destinationDir: downloadConflicts.destinationDir, remoteDir: "", retry: false, onChoose: chooseDownloadConflict, onCancel: cancelDownloadConflict }) : null,
@@ -15316,10 +15778,8 @@
   function errorText3(error) {
     return error?.rawMessage ? hostMessage(error.rawMessage) : error?.message || String(error);
   }
-  function errorState(error) {
-    return error?.rawMessage ? { rawMessage: error.rawMessage } : errorText3(error);
-  }
   function stateLabel(state) {
+    if (state === "uncertain") return t("\u4E0A\u4F20\u63D0\u4EA4\u7ED3\u679C\u672A\u77E5");
     return state === "queued" ? t("\u6392\u961F\u4E2D") : state === "running" ? t("\u4F20\u8F93\u4E2D") : state === "done" ? t("\u5DF2\u5B8C\u6210") : state === "failed" ? t("\u5931\u8D25") : state === "cancelled" ? t("\u5DF2\u53D6\u6D88") : String(state || t("\u7B49\u5F85"));
   }
   function normalizeTransfer(raw) {
@@ -15358,14 +15818,27 @@
       cancelRequested: Boolean(transfer.cancelRequested)
     };
   }
-  var TRANSFER_VIEWS = /* @__PURE__ */ new WeakMap();
-  function transferView(api) {
-    let view = TRANSFER_VIEWS.get(api);
-    if (!view) {
-      view = { items: [], loaded: false };
-      TRANSFER_VIEWS.set(api, view);
+  function uploadPhase(state) {
+    switch (state) {
+      case "queued":
+        return t("\u6392\u961F\u4E2D");
+      case "reading":
+        return t("\u8BFB\u53D6\u4E0A\u4F20\u6E90\u2026");
+      case "checking":
+        return t("\u68C0\u67E5\u51B2\u7A81\u2026");
+      case "review":
+        return t("\u53D1\u73B0\u540C\u540D\u9879\u76EE\uFF1A\u9009\u62E9\u5904\u7406\u65B9\u5F0F");
+      case "creating":
+        return t("\u6B63\u5728\u521B\u5EFA\u79C1\u6709\u6682\u5B58\u2026");
+      case "writing":
+        return t("\u5199\u5165\u79C1\u6709\u6682\u5B58\u2026");
+      case "committing":
+        return t("\u63D0\u4EA4\u4F20\u8F93\u2026");
+      case "cancelling":
+        return t("\u6B63\u5728\u53D6\u6D88\u5E76\u6E05\u7406\u79C1\u6709\u6682\u5B58\u2026");
+      default:
+        return t("\u6B63\u5728\u51C6\u5907\u4E0A\u4F20\u2026");
     }
-    return view;
   }
   function formatDuration(seconds) {
     if (seconds === null || seconds === void 0 || !Number.isFinite(Number(seconds))) return "\u2014";
@@ -15393,9 +15866,9 @@
     return t("\u5DF2\u786E\u8BA4\u5199\u5165 {0} \u4E2A\u6587\u4EF6\u3001\u521B\u5EFA {1} \u4E2A\u6587\u4EF6\u5939", files, created) + (merged ? t("\u3001\u6CBF\u7528 {0} \u4E2A\u5DF2\u6709\u6587\u4EF6\u5939", merged) : "");
   }
   function TransfersTool({ h, R, api, activeSession, environmentKey, environment, notify, settings, sessionNames = {}, productionTargets = {} }) {
-    const view = transferView(api);
-    const [items, setItems] = R.useState(() => view.items);
-    const [error, setError] = R.useState("");
+    const queue = transferQueue(api), load = queue.load;
+    const { items: rows2, loaded, error } = R.useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot);
+    const items = R.useMemo(() => rows2.map(normalizeTransfer), [rows2]);
     const [conflict, setConflict] = R.useState(null);
     const [retryBusyId, setRetryBusyId] = R.useState("");
     const [cancellingId, setCancellingId] = R.useState("");
@@ -15403,19 +15876,6 @@
     const [localBusy, setLocalBusy] = R.useState("");
     const retryLockRef = R.useRef(false);
     const cancelLockRef = R.useRef("");
-    const load = R.useCallback(async () => {
-      const token = view.loading = {};
-      try {
-        const res = await api("/transfers/list");
-        if (view.loading !== token) return;
-        view.items = (res.transfers || []).map(normalizeTransfer);
-        view.loaded = true;
-        setItems(view.items);
-        setError("");
-      } catch (err) {
-        if (view.loading === token) setError(errorState(err));
-      }
-    }, [api, view]);
     R.useEffect(() => {
       let alive = true;
       let timer = null;
@@ -15446,7 +15906,7 @@
     };
     const conflictFromError = (id, err) => {
       if (err && err.code === "CONFLICT_CONFIRMATION_REQUIRED" && err.details && Array.isArray(err.details.conflicts) && err.details.conflicts.length) {
-        const entry = view.items.find((item) => item.id === id);
+        const entry = items.find((item) => item.id === id);
         const direction = err.details.direction || entry && entry.direction || "upload";
         setConflict({ id, sessionId: err.details.sessionId || entry?.sessionId, direction, remoteDir: entry && entry.remotePath || "", destinationDir: entry && entry.raw && entry.raw.destinationDir || "", conflicts: err.details.conflicts });
         return true;
@@ -15455,7 +15915,7 @@
     };
     const retry = async (id) => {
       if (retryLockRef.current) return;
-      const entry = view.items.find((item) => item.id === id);
+      const entry = items.find((item) => item.id === id);
       if (entry && entry.raw.connected === false) {
         setActionError({ text: () => hostMessage(entry.raw.retryBlockedReason || "") || t("\u6240\u5C5E\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u91CD\u8BD5\u3002") });
         return;
@@ -15569,7 +16029,7 @@
         h("tbody", null, visible.length === 0 ? h("tr", null, h(
           "td",
           { colSpan: 5, className: "xd-dim xd-queue-empty" },
-          !view.loaded ? error ? "\u2014" : t("\u6B63\u5728\u8BFB\u53D6\u4F20\u8F93\u961F\u5217\u2026") : currentOnly ? t("\u5F53\u524D\u4F1A\u8BDD\u6CA1\u6709\u4F20\u8F93\u4EFB\u52A1\u3002") : t("\u6682\u65E0\u4F20\u8F93\u4EFB\u52A1\u3002\u53EF\u5728\u201C\u6587\u4EF6\u201D\u9875\u4E0B\u8F7D\u8FDC\u7AEF\u6587\u4EF6/\u6587\u4EF6\u5939\uFF0C\u6216\u4E0A\u4F20\u672C\u673A\u6587\u4EF6\u3002")
+          !loaded ? error ? "\u2014" : t("\u6B63\u5728\u8BFB\u53D6\u4F20\u8F93\u961F\u5217\u2026") : currentOnly ? t("\u5F53\u524D\u4F1A\u8BDD\u6CA1\u6709\u4F20\u8F93\u4EFB\u52A1\u3002") : t("\u6682\u65E0\u4F20\u8F93\u4EFB\u52A1\u3002\u53EF\u5728\u201C\u6587\u4EF6\u201D\u9875\u4E0B\u8F7D\u8FDC\u7AEF\u6587\u4EF6/\u6587\u4EF6\u5939\uFF0C\u6216\u4E0A\u4F20\u672C\u673A\u6587\u4EF6\u3002")
         )) : visible.map((transfer) => {
           const raw = transfer.raw;
           const disconnected = raw.connected === false;
@@ -15586,13 +16046,13 @@
             h(
               "td",
               { className: "xd-name" },
-              h("strong", { className: "xd-transfer-title" }, transfer.name),
+              h("strong", { className: "xd-transfer-title" }, raw.preparing && !raw.name ? t("\u6B63\u5728\u51C6\u5907\u4E0A\u4F20\u2026") : raw.localReceipt && !raw.name ? t("\u4E0A\u4F20") : transfer.name),
               h("div", { className: "xd-dim xd-transfer-path" }, transfer.remotePath || "")
             ),
             h(
               "td",
               { className: "xd-transfer-state" },
-              h("span", { className: "xd-transfer-label" }, done ? "\u2713 " : "", stateLabel(transfer.state), active && transfer.total ? " \xB7 " + transfer.percent + "%" : ""),
+              h("span", { className: "xd-transfer-label" }, done ? "\u2713 " : "", raw.preparing ? uploadPhase(transfer.state) : stateLabel(transfer.state), active && transfer.total ? " \xB7 " + transfer.percent + "%" : ""),
               transfer.sessionId ? h("div", { className: "xd-transfer-session-name", "data-transfer-session-name": "" }, sessionNames[transfer.sessionId] || transfer.sessionId) : null,
               disconnected ? h("div", { className: "xd-transfer-offline" }, t("\u6240\u5C5E\u8FDE\u63A5\u5DF2\u65AD\u5F00")) : null,
               transfer.cancelRequested ? h("div", { className: "xd-dim xd-transfer-cancel-pending" }, t("\u53D6\u6D88\u5DF2\u8BF7\u6C42\uFF1B\u5DF2\u53D1\u51FA\u7684\u8BF7\u6C42\u5148\u6536\u5C3E\uFF0C\u4E0D\u56DE\u6EDA\u5DF2\u5199\u5165\u5185\u5BB9")) : null,
@@ -15602,7 +16062,7 @@
             h(
               "td",
               { className: "xd-transfer-progress" },
-              active ? h("progress", { max: 100, value: transfer.total || transfer.state === "queued" ? transfer.percent : void 0, "aria-label": t("{0} \u4F20\u8F93\u8FDB\u5EA6", transfer.name) }) : null,
+              active || transfer.state === "writing" ? h("progress", { max: 100, value: transfer.total || transfer.state === "queued" ? transfer.percent : void 0, "aria-label": t("{0} \u4F20\u8F93\u8FDB\u5EA6", transfer.name) }) : null,
               h(
                 "div",
                 { className: "xd-transfer-stats" },
@@ -15621,17 +16081,36 @@
             h(
               "td",
               { className: "xd-transfer-actions" },
-              active ? h("button", { type: "button", className: "sd-btn ghost xd-transfer-cancel", disabled: Boolean(cancellingId) || transfer.cancelRequested, onClick: () => cancel(transfer.id) }, cancellingId === transfer.id ? t("\u6B63\u5728\u53D1\u9001\u53D6\u6D88\u2026") : transfer.cancelRequested ? t("\u6B63\u5728\u53D6\u6D88\u2026") : t("\u53D6\u6D88")) : null,
+              active && !raw.preparing ? h("button", { type: "button", className: "sd-btn ghost xd-transfer-cancel", disabled: Boolean(cancellingId) || transfer.cancelRequested, onClick: () => cancel(transfer.id) }, cancellingId === transfer.id ? t("\u6B63\u5728\u53D1\u9001\u53D6\u6D88\u2026") : transfer.cancelRequested ? t("\u6B63\u5728\u53D6\u6D88\u2026") : t("\u53D6\u6D88")) : null,
+              raw.review ? h("button", { type: "button", className: "sd-btn xd-transfer-review", onClick: () => setConflict({ ...raw.review, review: true, sessionId: transfer.sessionId, remoteDir: transfer.remotePath, direction: "upload" }) }, t("\u68C0\u67E5\u51B2\u7A81\u2026")) : null,
+              raw.cancel ? h("button", { type: "button", className: "sd-btn ghost xd-transfer-cancel", onClick: raw.cancel }, t("\u53D6\u6D88\u4E0A\u4F20")) : null,
               localReady ? h("span", { className: "xd-transfer-local-actions" }, h("button", { type: "button", className: "sd-btn ghost xd-transfer-open", "data-local-action": "open", disabled: Boolean(localBusy), onClick: () => openLocal(transfer, "open") }, localBusy === transfer.id + ":open" ? t("\u6B63\u5728\u6253\u5F00\u2026") : t("\u6253\u5F00")), h("button", { type: "button", className: "sd-btn ghost xd-transfer-reveal", "data-local-action": "reveal", disabled: Boolean(localBusy), onClick: () => openLocal(transfer, "reveal") }, localBusy === transfer.id + ":reveal" ? t("\u6B63\u5728\u5B9A\u4F4D\u2026") : t("\u5728\u6587\u4EF6\u5939\u4E2D\u663E\u793A"))) : null,
-              transfer.state === "failed" || transfer.state === "cancelled" ? h("button", { type: "button", className: "sd-btn ghost xd-transfer-retry", title: disconnected ? hostMessage(raw.retryBlockedReason || "") || t("\u6240\u5C5E\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u91CD\u8BD5\u3002") : t("\u91CD\u65B0\u8BFB\u53D6\u5F53\u524D\u76EE\u6807\u540E\u518D\u786E\u8BA4\u5904\u7406\u65B9\u5F0F"), disabled: retryDisabled, onClick: () => retry(transfer.id) }, retryBusyId === transfer.id ? t("\u68C0\u67E5\u76EE\u6807\u2026") : t("\u91CD\u8BD5")) : null,
+              raw.localReceipt ? h("button", { type: "button", className: "sd-btn ghost xd-transfer-dismiss", title: t("\u5173\u95ED\u4E0A\u4F20\u7ED3\u679C\u63D0\u793A"), onClick: () => queue.dismiss(transfer.id) }, t("\u5173\u95ED")) : transfer.state === "failed" || transfer.state === "cancelled" ? h("button", { type: "button", className: "sd-btn ghost xd-transfer-retry", title: disconnected ? hostMessage(raw.retryBlockedReason || "") || t("\u6240\u5C5E\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u91CD\u8BD5\u3002") : t("\u91CD\u65B0\u8BFB\u53D6\u5F53\u524D\u76EE\u6807\u540E\u518D\u786E\u8BA4\u5904\u7406\u65B9\u5F0F"), disabled: retryDisabled, onClick: () => retry(transfer.id) }, retryBusyId === transfer.id ? t("\u68C0\u67E5\u76EE\u6807\u2026") : t("\u91CD\u8BD5")) : null,
               disconnected && (transfer.state === "failed" || transfer.state === "cancelled") ? h("div", { className: "xd-dim xd-retry-blocked" }, hostMessage(raw.retryBlockedReason || "") || t("\u6240\u5C5E\u8FDE\u63A5\u5DF2\u65AD\u5F00\uFF0C\u8BF7\u91CD\u65B0\u8FDE\u63A5\u540E\u518D\u91CD\u8BD5\u3002")) : null
             )
           );
         }))
       )),
       activeSession?.sessionId ? h(EditorSessionsPane, { key: activeSession.sessionId, h, R, api, sessionId: activeSession.sessionId, notify, environmentKey, environment, history: true, sessionName: sessionNames[activeSession.sessionId] || "" }) : null,
-      // Retry may belong to a background tab, never use the focused server's mark.
-      conflict ? h(ConflictDialog, { h, R, conflicts: conflict.conflicts, direction: conflict.direction, remoteDir: conflict.remoteDir, destinationDir: conflict.destinationDir, retry: true, contextNotice: conflict.direction === "upload" && productionTargets[conflict.sessionId] ? productionFileNotice({ h, environmentKey: "prod", sessionName: productionTargets[conflict.sessionId], target: conflict.remoteDir }) : null, onChoose: chooseRetry, onCancel: cancelRetry }) : null
+      // A conflict can belong to a background tab; never use the focused server's mark.
+      conflict ? h(ConflictDialog, {
+        h,
+        R,
+        conflicts: conflict.conflicts,
+        direction: conflict.direction,
+        remoteDir: conflict.remoteDir,
+        destinationDir: conflict.destinationDir,
+        retry: !conflict.review,
+        contextNotice: conflict.direction === "upload" && (productionTargets[conflict.sessionId] || conflict.production) ? productionFileNotice({ h, environmentKey: "prod", sessionName: productionTargets[conflict.sessionId] || conflict.sessionName, target: conflict.remoteDir }) : null,
+        onChoose: conflict.review ? (policy) => {
+          setConflict(null);
+          conflict.onChoose(policy);
+        } : chooseRetry,
+        onCancel: conflict.review ? () => {
+          setConflict(null);
+          conflict.onCancel();
+        } : cancelRetry
+      }) : null
     );
   }
   function TunnelsTool({ h }) {
@@ -19121,7 +19600,7 @@
   function errorText4(error) {
     return error?.rawMessage ? hostMessage(error.rawMessage) : error?.message || String(error);
   }
-  function errorState2(error) {
+  function errorState(error) {
     return error?.rawMessage ? { rawMessage: error.rawMessage } : errorText4(error);
   }
   function formatBytes2(n) {
@@ -19198,7 +19677,7 @@
         const backups2 = next && Array.isArray(next.backups) ? next.backups : [];
         setSelectedBackupId((prev) => prev && backups2.some((b) => b.id === prev) ? prev : backups2[0] ? backups2[0].id : "");
       } catch (err) {
-        setError(errorState2(err));
+        setError(errorState(err));
       } finally {
         setLoading(false);
       }
@@ -19214,7 +19693,7 @@
         if (okMessage) notifyUser(notify, okMessage, "");
       } catch (err) {
         const message5 = errorText4(err);
-        setError(errorState2(err));
+        setError(errorState(err));
         notifyUser(notify, message5, "error");
       } finally {
         setBusy("");
@@ -19315,7 +19794,7 @@
         setAudit(res.audit || null);
         notifyUser(notify, t("\u5BA1\u8BA1\u5DF2\u5BFC\u51FA\uFF08{0} \u6761\uFF09", res.audit?.count || 0), "");
       } catch (err) {
-        setError(errorState2(err));
+        setError(errorState(err));
         notifyUser(notify, errorText4(err), "error");
       } finally {
         setBusy("");
@@ -22445,6 +22924,11 @@
   pointer-events:none;
 }
 .xd-files .xd-filename[data-file-icon]::before { margin-inline-end:5px; }
+.xd-files .xd-inline-rename { position:relative; display:inline-flex; width:100%; min-width:100px; max-width:100%; vertical-align:middle; }
+.xd-files .xd-inline-rename-input { box-sizing:border-box; width:100%; min-width:0; height:28px; padding:2px 5px; font:inherit; color:var(--sd-text); }
+.xd-files .xd-inline-rename-input:focus { outline:2px solid var(--sd-accent); outline-offset:0; }
+.xd-files .xd-inline-rename-error { position:absolute; z-index:30; top:100%; left:0; width:max-content; max-width:260px; padding:5px 8px; border:1px solid var(--sd-danger); border-radius:4px; background:var(--sd-panel); color:var(--sd-danger); white-space:normal; font-size:12px; box-shadow:0 4px 12px #0003; }
+.xd-files .xd-tree .xd-inline-rename { width:150px; }
 .xd-directory-file[data-file-icon]::before { opacity:.7; }
 .sd-root .xd-files .xd-files-table tr[aria-selected=true] .xd-filename { color:var(--sd-accent); font-weight:650; }
 .xd-files .xd-file-search { display:flex; align-items:center; gap:2px; flex:0 1 204px; min-width:148px; }

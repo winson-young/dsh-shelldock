@@ -5,6 +5,7 @@ import { ProcessesTool } from './processes.js';
 import { NetworkTool } from './network-view.js';
 import { FilesTool as FileBrowser, invalidateFileBrowser, EditorSessionsPane, productionFileNotice } from './file-browser.js';
 import { ConflictDialog } from './transfer-dialog.js';
+import { transferQueue } from './transfer-queue.js';
 import { useCommandLibrary } from './command-store.js';
 import { CommandLibrary } from './command-library.js';
 import { CommandDraftLayout } from './command-draft.js';
@@ -40,8 +41,7 @@ export function arrayBufferToBase64(buffer) {
 }
 function errorText(error) { return error?.rawMessage ? hostMessage(error.rawMessage) : error?.message || String(error); }
 
-function errorState(error) { return error?.rawMessage ? { rawMessage: error.rawMessage } : errorText(error); }
-function stateLabel(state) { return state === 'queued' ? t('排队中') : state === 'running' ? t('传输中') : state === 'done' ? t('已完成') : state === 'failed' ? t('失败') : state === 'cancelled' ? t('已取消') : String(state || t('等待')); }
+function stateLabel(state) { if (state === 'uncertain') return t('上传提交结果未知'); return state === 'queued' ? t('排队中') : state === 'running' ? t('传输中') : state === 'done' ? t('已完成') : state === 'failed' ? t('失败') : state === 'cancelled' ? t('已取消') : String(state || t('等待')); }
 export function normalizeTransfer(raw) {
   const transfer = raw || {}; const direction = transfer.direction || transfer.kind || (transfer.remotePath && !transfer.remoteDir ? 'download' : 'upload');
   const total = Number(transfer.totalBytes ?? transfer.size ?? transfer.bytesTotal ?? transfer.total ?? 0) || 0;
@@ -64,8 +64,19 @@ export function normalizeTransfer(raw) {
     sessionId: transfer.sessionId, remotePath: transfer.remotePath, raw: transfer, items, failedItems, cancelRequested: Boolean(transfer.cancelRequested),
   };
 }
-const TRANSFER_VIEWS = new WeakMap();
-function transferView(api) { let view = TRANSFER_VIEWS.get(api); if (!view) { view = { items: [], loaded: false }; TRANSFER_VIEWS.set(api, view); } return view; }
+function uploadPhase(state) {
+  switch (state) {
+    case 'queued': return t('排队中');
+    case 'reading': return t('读取上传源…');
+    case 'checking': return t('检查冲突…');
+    case 'review': return t('发现同名项目：选择处理方式');
+    case 'creating': return t('正在创建私有暂存…');
+    case 'writing': return t('写入私有暂存…');
+    case 'committing': return t('提交传输…');
+    case 'cancelling': return t('正在取消并清理私有暂存…');
+    default: return t('正在准备上传…');
+  }
+}
 export function formatDuration(seconds) {
   if (seconds === null || seconds === undefined || !Number.isFinite(Number(seconds))) return '—';
   const s = Math.max(0, Math.ceil(Number(seconds)));
@@ -83,28 +94,21 @@ function transferCounts(items) {
   return t('已确认写入 {0} 个文件、创建 {1} 个文件夹', files, created) + (merged ? t('、沿用 {0} 个已有文件夹', merged) : '');
 }
 function TransfersTool({ h, R, api, activeSession, environmentKey, environment, notify, settings, sessionNames = {}, productionTargets = {} }) {
-  const view = transferView(api);
-  const [items, setItems] = R.useState(() => view.items); const [error, setError] = R.useState(''); const [conflict, setConflict] = R.useState(null); const [retryBusyId, setRetryBusyId] = R.useState(''); const [cancellingId, setCancellingId] = R.useState(''); const [actionError, setActionError] = R.useState(''); const [localBusy, setLocalBusy] = R.useState(''); const retryLockRef = R.useRef(false); const cancelLockRef = R.useRef('');
-  const load = R.useCallback(async () => {
-    const token = view.loading = {};
-    try {
-      const res = await api('/transfers/list');
-      if (view.loading !== token) return;
-      view.items = (res.transfers || []).map(normalizeTransfer);
-      view.loaded = true; setItems(view.items); setError('');
-    } catch (err) { if (view.loading === token) setError(errorState(err)); }
-  }, [api, view]);
+  const queue = transferQueue(api), load = queue.load;
+  const { items: rows, loaded, error } = R.useSyncExternalStore(queue.subscribe, queue.getSnapshot, queue.getSnapshot);
+  const items = R.useMemo(() => rows.map(normalizeTransfer), [rows]);
+  const [conflict, setConflict] = R.useState(null); const [retryBusyId, setRetryBusyId] = R.useState(''); const [cancellingId, setCancellingId] = R.useState(''); const [actionError, setActionError] = R.useState(''); const [localBusy, setLocalBusy] = R.useState(''); const retryLockRef = R.useRef(false); const cancelLockRef = R.useRef('');
   R.useEffect(() => { let alive = true; let timer = null; const tick = async () => { await load(); if (alive) timer = setTimeout(tick, 800); }; tick(); return () => { alive = false; clearTimeout(timer); }; }, [load]);
   const cancel = async id => { if (cancelLockRef.current) return; cancelLockRef.current = id; setCancellingId(id); setActionError(''); try { await api('/transfers/cancel', { method: 'POST', body: { id } }); await load(); } catch (err) { setActionError({ text: () => t('取消请求未送达：{0}；任务可能仍在继续，已发出的请求不会撤销。', errorText(err)) }); } finally { cancelLockRef.current = ''; setCancellingId(''); } };
   const conflictFromError = (id, err) => {
     if (err && err.code === 'CONFLICT_CONFIRMATION_REQUIRED' && err.details && Array.isArray(err.details.conflicts) && err.details.conflicts.length) {
-      const entry = view.items.find(item => item.id === id); const direction = err.details.direction || (entry && entry.direction) || 'upload';
+      const entry = items.find(item => item.id === id); const direction = err.details.direction || (entry && entry.direction) || 'upload';
       setConflict({ id, sessionId:err.details.sessionId || entry?.sessionId, direction, remoteDir: (entry && entry.remotePath) || '', destinationDir: (entry && entry.raw && entry.raw.destinationDir) || '', conflicts: err.details.conflicts }); return true;
     } return false;
   };
   // Always preview the live target first with no policy. A previous decision is never reused for a later attempt.
   const retry = async id => {
-    if (retryLockRef.current) return; const entry = view.items.find(item => item.id === id);
+    if (retryLockRef.current) return; const entry = items.find(item => item.id === id);
     if (entry && entry.raw.connected === false) { setActionError({ text: () => hostMessage(entry.raw.retryBlockedReason || '') || t('所属连接已断开，请重新连接后再重试。') }); return; }
     retryLockRef.current = true; setRetryBusyId(id); setActionError('');
     try { await api('/transfers/retry', { method: 'POST', body: { id } }); await load(); }
@@ -165,7 +169,7 @@ function TransfersTool({ h, R, api, activeSession, environmentKey, environment, 
     actionError ? h('div', { className: 'sd-banner error xd-transfer-action-error', role: 'alert' }, actionError.text()) : null,
     h('div', { className: 'xd-tablewrap' }, h('table', { className: 'xd-table', 'aria-label': t('传输队列') }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, t('方向')), h('th', { scope: 'col' }, t('项目')), h('th', { scope: 'col' }, t('状态与会话')), h('th', { scope: 'col' }, t('进度、速度与 ETA')), h('th', { scope: 'col' }, t('操作')))),
       h('tbody', null, visible.length === 0 ? h('tr', null, h('td', { colSpan: 5, className: 'xd-dim xd-queue-empty' },
-        !view.loaded ? (error ? '—' : t('正在读取传输队列…')) : currentOnly ? t('当前会话没有传输任务。') : t('暂无传输任务。可在“文件”页下载远端文件/文件夹，或上传本机文件。'))) : visible.map(transfer => {
+        !loaded ? (error ? '—' : t('正在读取传输队列…')) : currentOnly ? t('当前会话没有传输任务。') : t('暂无传输任务。可在“文件”页下载远端文件/文件夹，或上传本机文件。'))) : visible.map(transfer => {
         const raw = transfer.raw; const disconnected = raw.connected === false; const retryDisabled = Boolean(retryBusyId) || disconnected; const active = ['queued', 'running'].includes(transfer.state); const localReady = transfer.direction === 'download' && transfer.state === 'done' && Boolean(raw.localPath);
         const done = transfer.state === 'done';
         const finished = done && raw.finishedAt ? new Date(raw.finishedAt) : null;
@@ -173,29 +177,35 @@ function TransfersTool({ h, R, api, activeSession, environmentKey, environment, 
         + (raw.requestWindow && transfer.state === 'running' ? ' · ' + t('并发窗口：{0}', raw.requestWindow) : '');
         return h('tr', { key: transfer.id, className: 'xd-transfer-row xd-transfer-' + transfer.state, 'data-transfer-id': transfer.id, 'data-transfer-status': transfer.state, 'data-transfer-direction': transfer.direction, 'data-transfer-session': transfer.sessionId || '', 'data-connected': disconnected ? 'false' : 'true' },
           h('td', { className: 'xd-transfer-direction' }, transfer.direction === 'download' ? t('↓ 下载') : t('↑ 上传')),
-          h('td', { className: 'xd-name' }, h('strong', { className: 'xd-transfer-title' }, transfer.name),
+          h('td', { className: 'xd-name' }, h('strong', { className: 'xd-transfer-title' }, raw.preparing && !raw.name ? t('正在准备上传…') : raw.localReceipt && !raw.name ? t('上传') : transfer.name),
             h('div', { className: 'xd-dim xd-transfer-path' }, transfer.remotePath || '')),
           h('td', { className: 'xd-transfer-state' },
-            h('span', { className: 'xd-transfer-label' }, done ? '✓ ' : '', stateLabel(transfer.state), active && transfer.total ? ' · ' + transfer.percent + '%' : ''),
+            h('span', { className: 'xd-transfer-label' }, done ? '✓ ' : '', raw.preparing ? uploadPhase(transfer.state) : stateLabel(transfer.state), active && transfer.total ? ' · ' + transfer.percent + '%' : ''),
             transfer.sessionId ? h('div', { className: 'xd-transfer-session-name', 'data-transfer-session-name': '' }, sessionNames[transfer.sessionId] || transfer.sessionId) : null,
             disconnected ? h('div', { className: 'xd-transfer-offline' }, t('所属连接已断开')) : null,
             transfer.cancelRequested ? h('div', { className: 'xd-dim xd-transfer-cancel-pending' }, t('取消已请求；已发出的请求先收尾，不回滚已写入内容')) : null,
             transfer.error ? h('div', { className: 'xd-error-inline', role: 'status' }, transfer.error) : null,
             transfer.failedItems.length ? h('ul', { className: 'xd-transfer-failures', 'aria-label': t('失败项目明细') }, transfer.failedItems.map((failure, index) => h('li', { key: (failure.path || 'item') + '-' + index, 'data-failure-path': failure.path || '' }, h('code', null, failure.path || t('（未知路径）')), ' · ' + (failure.code || 'TRANSFER_FAILED') + ' · ' + (hostMessage(failure.message || '') || t('未能完成'))))) : null),
           h('td', { className: 'xd-transfer-progress' },
-            active ? h('progress', { max: 100, value: transfer.total || transfer.state === 'queued' ? transfer.percent : undefined, 'aria-label': t('{0} 传输进度', transfer.name) }) : null,
+            active || transfer.state === 'writing' ? h('progress', { max: 100, value: transfer.total || transfer.state === 'queued' ? transfer.percent : undefined, 'aria-label': t('{0} 传输进度', transfer.name) }) : null,
             h('div', { className: 'xd-transfer-stats' },
               transfer.total || transfer.transferred ? h('span', null, formatBytes(transfer.transferred) + (transfer.total && (!done || transfer.total !== transfer.transferred) ? ' / ' + formatBytes(transfer.total) : '')) : null,
               transfer.state === 'running' || done ? h('span', { className: 'xd-transfer-rate', 'data-bytes-per-second': raw.bytesPerSecond ?? '', 'data-eta-seconds': raw.etaSeconds ?? '', title: rate },
                 finished && Number.isFinite(finished.getTime()) ? h('time', { dateTime: raw.finishedAt, title: finished.toLocaleString(getLanguage()) + ' · ' + rate }, finished.toLocaleTimeString(getLanguage(), { hour: '2-digit', minute: '2-digit' })) : rate) : null),
             raw.skippedCount ? h('div', { className: 'xd-transfer-skipped' }, t('跳过 {0} 个同名文件（保留旧版）', raw.skippedCount)) : null, raw.failedCount ? h('div', { className: 'xd-transfer-failed-count' }, t('失败 {0} 项', raw.failedCount)) : null, transfer.items.length ? h('div', { className: 'xd-transfer-item-counts xd-dim' }, transferCounts(transfer.items)) : null, raw.destinationDir ? h('div', { className: 'xd-dim xd-transfer-destination' }, t('本机目标：{0}', raw.destinationDir)) : null),
-          h('td', { className: 'xd-transfer-actions' }, active ? h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-cancel', disabled: Boolean(cancellingId) || transfer.cancelRequested, onClick: () => cancel(transfer.id) }, cancellingId === transfer.id ? t('正在发送取消…') : transfer.cancelRequested ? t('正在取消…') : t('取消')) : null,
+          h('td', { className: 'xd-transfer-actions' }, active && !raw.preparing ? h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-cancel', disabled: Boolean(cancellingId) || transfer.cancelRequested, onClick: () => cancel(transfer.id) }, cancellingId === transfer.id ? t('正在发送取消…') : transfer.cancelRequested ? t('正在取消…') : t('取消')) : null,
+            raw.review ? h('button', { type: 'button', className: 'sd-btn xd-transfer-review', onClick: () => setConflict({ ...raw.review, review: true, sessionId: transfer.sessionId, remoteDir: transfer.remotePath, direction: 'upload' }) }, t('检查冲突…')) : null,
+            raw.cancel ? h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-cancel', onClick: raw.cancel }, t('取消上传')) : null,
             localReady ? h('span', { className: 'xd-transfer-local-actions' }, h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-open', 'data-local-action': 'open', disabled: Boolean(localBusy), onClick: () => openLocal(transfer, 'open') }, localBusy === transfer.id + ':open' ? t('正在打开…') : t('打开')), h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-reveal', 'data-local-action': 'reveal', disabled: Boolean(localBusy), onClick: () => openLocal(transfer, 'reveal') }, localBusy === transfer.id + ':reveal' ? t('正在定位…') : t('在文件夹中显示'))) : null,
+            raw.localReceipt ? h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-dismiss', title: t('关闭上传结果提示'), onClick: () => queue.dismiss(transfer.id) }, t('关闭')) :
             transfer.state === 'failed' || transfer.state === 'cancelled' ? h('button', { type: 'button', className: 'sd-btn ghost xd-transfer-retry', title: disconnected ? (hostMessage(raw.retryBlockedReason || '') || t('所属连接已断开，请重新连接后再重试。')) : t('重新读取当前目标后再确认处理方式'), disabled: retryDisabled, onClick: () => retry(transfer.id) }, retryBusyId === transfer.id ? t('检查目标…') : t('重试')) : null, disconnected && (transfer.state === 'failed' || transfer.state === 'cancelled') ? h('div', { className: 'xd-dim xd-retry-blocked' }, hostMessage(raw.retryBlockedReason || '') || t('所属连接已断开，请重新连接后再重试。')) : null))
       })))),
     activeSession?.sessionId ? h(EditorSessionsPane, { key: activeSession.sessionId, h, R, api, sessionId: activeSession.sessionId, notify, environmentKey, environment, history: true, sessionName: sessionNames[activeSession.sessionId] || '' }) : null,
-    // Retry may belong to a background tab, never use the focused server's mark.
-    conflict ? h(ConflictDialog, { h, R, conflicts: conflict.conflicts, direction: conflict.direction, remoteDir: conflict.remoteDir, destinationDir: conflict.destinationDir, retry: true, contextNotice: conflict.direction === 'upload' && productionTargets[conflict.sessionId] ? productionFileNotice({ h, environmentKey:'prod', sessionName:productionTargets[conflict.sessionId], target:conflict.remoteDir }) : null, onChoose: chooseRetry, onCancel: cancelRetry }) : null);
+    // A conflict can belong to a background tab; never use the focused server's mark.
+    conflict ? h(ConflictDialog, { h, R, conflicts: conflict.conflicts, direction: conflict.direction, remoteDir: conflict.remoteDir, destinationDir: conflict.destinationDir, retry: !conflict.review,
+      contextNotice: conflict.direction === 'upload' && (productionTargets[conflict.sessionId] || conflict.production) ? productionFileNotice({ h, environmentKey: 'prod', sessionName: productionTargets[conflict.sessionId] || conflict.sessionName, target: conflict.remoteDir }) : null,
+      onChoose: conflict.review ? policy => { setConflict(null); conflict.onChoose(policy); } : chooseRetry,
+      onCancel: conflict.review ? () => { setConflict(null); conflict.onCancel(); } : cancelRetry }) : null);
 }
 function TunnelsTool({ h }) {
   return h('div', { className: 'xd-tool xd-placeholder', role: 'note' }, h('strong', null, t('端口转发 · 能力边界')), h('p', null, t('隧道页保留在六页工具中，查看入口始终可用。本地端口转发、远程转发、动态代理及其生命周期管理属于后续阶段范围，当前版本不建立任何转发规则，也不展示虚假隧道。')), h('p', { className: 'xd-dim' }, t('现有 SSH 会话的终端、文件、传输、监控与进程网络视图不受影响。')));

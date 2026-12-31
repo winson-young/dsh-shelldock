@@ -47,13 +47,16 @@ export function finishUploadSource(ctx, source) {
   return Object.freeze({ manifest, files, roots, directories, fileCount: files.length, directoryCount: directories.length, totalBytes: ctx.totalBytes, source })
 }
 
+function addSelectedFile(ctx, file) {
+  const path = String(file.webkitRelativePath || file.name || '')
+  const root = path.split('/')[0]
+  if (!ctx.roots.includes(root)) ctx.roots.push(root)
+  addSourceFile(ctx, path, file)
+}
+
 export async function collectSelectedFiles(fileList) {
   const ctx = createUploadSource()
-  for (const file of Array.from(fileList || [])) {
-    const path = String(file.webkitRelativePath || file.name || '')
-    if (!ctx.roots.includes(path.split('/')[0])) ctx.roots.push(path.split('/')[0])
-    addSourceFile(ctx, path, file)
-  }
+  for (const file of Array.from(fileList || [])) addSelectedFile(ctx, file)
   return ctx.manifest.length ? finishUploadSource(ctx, 'selection') : null
 }
 
@@ -121,24 +124,40 @@ export async function collectEntryTree(roots) {
 /** Snapshot entries/files synchronously: Chromium invalidates DataTransfer after the first await. */
 export async function collectDataTransfer(dataTransfer) {
   if (!dataTransfer) return null
-  const roots = []; const plain = []
+  const files = Array.from(dataTransfer.files || [])
+  const parts = []
   for (const item of Array.from(dataTransfer.items || [])) {
     if (item.kind !== 'file') continue
-    let entry = null
-    try { entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null } catch {}
-    if (entry) roots.push(entry)
-    else { try { const file = item.getAsFile(); if (file) plain.push(file) } catch {} }
+    let entry = null, file = null
+    try { entry = item.webkitGetAsEntry?.() } catch {}
+    if (!entry) { try { file = item.getAsFile?.() } catch {} }
+    parts.push({ entry, file })
   }
-  if (roots.length) {
-    const ctx = createUploadSource()
-    await collectEntriesInto(ctx, roots)
-    for (const file of plain) addSourceFile(ctx, file.name, file)
-    return finishUploadSource(ctx, 'drop-or-paste')
+  if (!parts.length) return collectSelectedFiles(files)
+
+  const missing = parts.findIndex(part => !part.entry && !part.file)
+  if (missing !== -1 || files.length > parts.length) {
+    // FileList follows file-item order, but may omit directory placeholders.
+    // Never guess by size: an empty file is legitimate. Verify all known names.
+    const directories = new Set(parts.filter(part => part.entry?.isDirectory).map(part => part.entry.name))
+    const slots = files.length === parts.length ? parts : parts.filter(part => !part.entry?.isDirectory)
+    if (slots.length !== files.length || slots.some(({ entry, file }, index) => {
+      const known = entry || file
+      return known ? known.name !== files[index].name : directories.has(files[index].name)
+    })) {
+      const label = missing === -1 ? files[parts.length].name : '#' + (missing + 1)
+      const error = new Error(t("无法读取「{0}」的文件信息；未发送任何内容。", label))
+      error.code = 'SOURCE_READ_FAILED'; throw error
+    }
+    slots.forEach((part, index) => { if (!part.entry && !part.file) part.file = files[index] })
   }
-  const files = Array.from(dataTransfer.files || [])
-  if (files.length) return collectSelectedFiles(files)
-  if (plain.length) return collectSelectedFiles(plain)
-  return null
+
+  const ctx = createUploadSource()
+  for (const { entry, file } of parts) {
+    if (entry) await collectEntriesInto(ctx, [entry])
+    else addSelectedFile(ctx, file)
+  }
+  return finishUploadSource(ctx, parts.some(part => part.entry) ? 'drop-or-paste' : 'selection')
 }
 
 /** navigator.clipboard.read(): binary clipboard representations become fresh File objects. */
