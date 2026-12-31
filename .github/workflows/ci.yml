@@ -26,12 +26,25 @@ jobs:
 
       # The runner's TEMP is an 8.3 short path (C:\Users\RUNNER~1\...), which
       # ShellDock's managed-workspace path checks reject. Resolve the long form
-      # of the normal user temp directory and pass it to later steps.
-      - name: Use real long-form temp path
+      # of the normal user temp directory, then give the test suite a private
+      # temp directory whose only inherited ACE is the current user. On Windows
+      # Server 2025, icacls /inheritance:r keeps SYSTEM and Administrators as
+      # explicit ACEs when combined with /grant:r, so securePrivateDirectory
+      # would see three ACEs instead of one. Starting from a directory that
+      # inherits only the current user keeps the effective DACL at one ACE.
+      - name: Prepare private long-form temp directory
         shell: pwsh
         run: |
-          $temp = (Get-Item -LiteralPath (Join-Path $env:USERPROFILE 'AppData\Local\Temp')).FullName
-          if ($temp -match '~') { throw "Temp path is still a short path: $temp" }
+          $base = (Get-Item -LiteralPath (Join-Path $env:USERPROFILE 'AppData\Local\Temp')).FullName
+          if ($base -match '~') { throw "Temp path is still a short path: $base" }
+          $temp = Join-Path $base ('shelldock-ci-' + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $temp | Out-Null
+          $acl = New-Object System.Security.AccessControl.DirectorySecurity
+          $acl.SetAccessRuleProtection($true, $false)
+          $account = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+          $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($account, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+          $acl.AddAccessRule($rule)
+          Set-Acl -LiteralPath $temp -AclObject $acl
           "TEMP=$temp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "TMP=$temp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
