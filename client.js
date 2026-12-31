@@ -16589,7 +16589,7 @@
   var MAX_POINTS = 120;
   var DEFAULT_INTERVAL = 2e3;
   var KEYS = ["cpu", "memory", "swap", "load", "rx", "tx", "read", "write", "latency", "disk"];
-  var baseline = Symbol("monitor numeric baseline");
+  var baseline = /* @__PURE__ */ Symbol("monitor numeric baseline");
   var number2 = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
   var percent2 = (value) => number2(value) != null && value <= 100 ? value : null;
   var timestamp2 = (value) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 864e13;
