@@ -203,21 +203,32 @@ grep -n -- 'title' '/srv/harbor/public/index.html'
 
 远港是 **DeepSeek Harness（DSH）的插件**。如果侧栏已经有 **远港 ShellDock**，直接[开始连接](#连接服务器)。
 
+**DSH 版本支持（1.1.1）**：按实际运行时版本判断，Desktop 安装包版本号可能不同。
+
+| DSH 运行时系列 | 已核查并声明支持的版本 |
+| :--- | :--- |
+| 0.2.3 | `alpha.1`～`alpha.4` |
+| 0.3.0 | `alpha.1`、`rc.1`～`rc.5` |
+| 0.4.0 | `alpha.1`～`alpha.3`、`rc.1`～`rc.2` |
+| 0.4.1 | `alpha.1` |
+
+16 个版本均通过官方组件的 Host 与客户端隔离契约检查；这不是逐版完整 Desktop 验收。0.2.2 及更早版本不支持，未列出的版本暂不放行。[核查依据、运行要求与验证边界 →](docs/compatibility.md)
+
 ### 从 npm 安装
 
 将下面这句话发给 DSH 助手，由插件管理器安装并启用：
 
-> 请从 npm 官方仓库安装并启用 `dsh-shelldock@1.1.0`。
+> 请从 npm 官方仓库安装并启用 `dsh-shelldock@1.1.1`。
 
 无需克隆仓库或在本机编译。包内已包含客户端构建产物；它是 DSH 插件，普通项目中的 `npm install` 不会自动把入口加入 DSH。
 
 从旧的 `@local/shelldock` 本地包升级时，先[备份数据](#数据与备份)，再让插件管理器替换旧包，避免同时启用两个版本。保留原有本机存档、凭据和私钥；本次版本不做数据格式迁移。
 
-[npm 包](https://www.npmjs.com/package/dsh-shelldock) · [版本说明与下载](https://github.com/winson-young/dsh-shelldock/releases/tag/v1.1.0)
+[npm 包](https://www.npmjs.com/package/dsh-shelldock) · [版本说明与下载](https://github.com/winson-young/dsh-shelldock/releases/tag/v1.1.1)
 
 ### 从源码构建
 
-在运行 DSH 的电脑上准备好 Git、Node.js 和 npm。以下命令在 Node.js 24 下验证。DSH 运行时须满足 `^0.3.0-rc.4 || ^0.4.0-rc.1`。升级前请先[备份数据](#数据与备份)。
+在运行 DSH 的电脑上准备好 Git、Node.js 和 npm。以下命令在 Node.js 24.22.3 下验证，DSH 运行时须在上表的支持名单中。升级前请先[备份数据](#数据与备份)。
 
 ```bash
 git clone https://github.com/winson-young/dsh-shelldock.git

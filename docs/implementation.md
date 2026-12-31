@@ -735,11 +735,11 @@ SD07_REQUIRE=1 SD07_SOAK_MINUTES=1 SD07_REPORT=.tmp-stage07-quality/report.json 
 
 ## DSH 版本兼容性
 
-ShellDock 保留 DSH `0.3.0-rc.4` 起的 0.3.x 支持，并接受 `0.4.0-rc.1` 起的 0.4.x；不自动放行 0.5.x。按 DSH 运行时版本判断，不按 Desktop 安装目录名判断。
+ShellDock 1.1.1 按[已核查版本名单](compatibility.md)声明兼容：`0.2.3-alpha.1`～`alpha.4`、`0.3.0-alpha.1` 与 `rc.1`～`rc.5`、`0.4.0-alpha.1`～`alpha.3` 与 `rc.1`～`rc.2`、`0.4.1-alpha.1`，共 16 版。`engines.dsh` 精确枚举这些版本，不提前放行未核查版本。按 DSH 运行时判断，不按 Desktop 安装目录名判断。
 
-`node --test test/dsh-compatibility.test.js` 检查插件清单、锁文件和版本边界。版本检查通过不等同于在该版本完成 Desktop 功能验收。
+2026-12-31 已逐版核对官方 npm 组件与依赖范围，并执行真实 WebServer / Cordis / ClientModuleSystem / SlotRegistry / LayoutController 隔离检查。最早具备认证路由契约的是 `0.2.3-alpha.1`；19 个已发布的 0.2.0～0.2.2 版本缺少该契约。证据及 SHA-256 / npm 完整性摘要见[版本核查记录](evidence/dsh-compatibility-1.1.1.json)。
 
-已用 `0.3.0-rc.5` 和 `0.4.0-rc.1` 的官方版本检查器核验声明，并用 `0.4.0-rc.1` 的 `SlotCore` 隔离验证侧栏和主面板的注册与卸载，未在新版 Desktop 上做端到端验收。
+`node --test test/dsh-compatibility.test.js` 检查清单、锁文件、支持名单、证据覆盖与版本边界；该离线测试不会下载或启动 DSH。隔离契约检查不等同于逐版完整 Desktop、真实凭据库或操作系统验收。此前 `0.3.0-rc.5` 的历史实机证据继续保留，但不回填为当前构建的整体验收。
 
 ## 运行验证
 
