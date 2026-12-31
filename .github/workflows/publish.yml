@@ -40,21 +40,14 @@ jobs:
           registry-url: "https://registry.npmjs.org"
           package-manager-cache: false
 
-      # prepublishOnly runs the test suite, so give it the same private long-form
-      # temp directory as CI (see ci.yml for why the ACL is reset here).
-      - name: Prepare private long-form temp directory
+      # Resolve the long path for realpath checks, but keep native Windows ACLs.
+      - name: Prepare long-form temp directory
         shell: pwsh
         run: |
           $base = (Get-Item -LiteralPath (Join-Path $env:USERPROFILE 'AppData\Local\Temp')).FullName
           if ($base -match '~') { throw "Temp path is still a short path: $base" }
           $temp = Join-Path $base ('shelldock-ci-' + [guid]::NewGuid().ToString('N'))
           New-Item -ItemType Directory -Path $temp | Out-Null
-          $acl = New-Object System.Security.AccessControl.DirectorySecurity
-          $acl.SetAccessRuleProtection($true, $false)
-          $account = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-          $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($account, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
-          $acl.AddAccessRule($rule)
-          Set-Acl -LiteralPath $temp -AclObject $acl
           "TEMP=$temp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "TMP=$temp" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 

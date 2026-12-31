@@ -11,7 +11,7 @@ body:
     id: version
     attributes:
       label: ShellDock 版本
-      placeholder: "例如 1.2.0"
+      placeholder: "例如 1.2.1"
     validations:
       required: true
   - type: input

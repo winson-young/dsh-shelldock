@@ -1,6 +1,6 @@
 {
   "name": "dsh-shelldock",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "SSH terminals, SFTP files and server diagnostics for DeepSeek Harness",
   "license": "MIT",
   "type": "module",
