@@ -2,6 +2,7 @@
 import { SETTINGS, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue } from '../shared/settings.js'
 import * as i18n from './i18n.js'
 import { readDirectoryStream } from './directory-stream.js'
+import { createRefreshCoordinator, readRefreshSnapshot, retainUnchanged } from './refresh-coordinator.js'
 import APPEARANCE from './appearance.css'
 import TERMINAL_THEME from './terminal-theme.css'
 import TERMINAL_GRID from './terminal-grid.css'
@@ -62,6 +63,7 @@ import { disposeFilePane, invalidateFileBrowser, resolveRemotePath, breadcrumbSe
 
 const ToolsPane = Tools.ToolsPane
 window.__ShellDockExt = Object.freeze({
+  createRefreshCoordinator, readRefreshSnapshot, retainUnchanged,
   readDirectoryStream, brandIcon, SETTINGS, DEFAULT_SETTINGS, PREVIEW_KEYS, validDisplayValue, ENCODINGS, shortcutFor, matchesShortcut, ShortcutPreferences, TerminalPreferences, i18n, Welcome, CommandPalette,
   EditorProgramPicker, Directory, useConnectionBatch, useCatalogBatch, HostActionDialog, AgentOptions, LoginOptions, ImportDialog,
   MonitorPanel, useMonitorVisibility, TerminalPanel, ToolsPane, StoragePanel,

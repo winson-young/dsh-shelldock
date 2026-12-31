@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "ShellDock 远港工作台",
-    "description": "ShellDock 第一阶段：可调整的四区 SSH 工作台壳层、设置中心、本机 SQLite 偏好与布局存档。当前不连接真实 SSH 主机，不保存密码或私钥。"
+    "description": "DeepSeek Harness 的 SSH 工作台：多会话与分屏终端、SFTP 文件与传输、外部编辑及服务器监控。连接配置保存在本机，密码与私钥口令使用 DSH 凭据服务。"
   }
 }

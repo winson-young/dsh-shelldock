@@ -76,7 +76,7 @@ function browserSettings(localStorage) {
   let registration
   const window = { localStorage, __ModuleLoader__: { load(entry) { registration = entry } } }
   vm.runInNewContext(source, { window })
-  assert.equal(registration.id, '@local/shelldock')
+  assert.equal(registration.id, 'dsh-shelldock')
   const React = { createElement() {}, useState() {}, useEffect() {}, useRef() {}, useMemo() {}, useCallback() {} }
   return registration.factory(() => React)
 }

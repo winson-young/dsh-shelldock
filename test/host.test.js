@@ -44,7 +44,7 @@ test('host entry registers one authenticated route and owns the store lifetime',
 
 test('manifest links local entry points and required client injections', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
-  assert.equal(pkg.name, '@local/shelldock')
+  assert.equal(pkg.name, 'dsh-shelldock')
   assert.equal(pkg.type, 'module')
   for (const relative of [pkg.exports['.'], pkg.exports['./client'], pkg.exports['./icon'], pkg.dsh.bundle.patch, './locale/zh.json', './locale/en.json']) {
     assert.equal(fs.existsSync(path.resolve(root, relative)), true, relative)
@@ -52,6 +52,6 @@ test('manifest links local entry points and required client injections', () => {
   assert.equal(pkg.exports['./locale/*.json'], './locale/*.json')
   assert.equal(pkg.dsh.client.platform, 'web')
   assert.deepEqual([...pkg.dsh.client.inject], ['@deepseek-ai/dsh-client-ui-conversation', '@deepseek-ai/dsh-client-ui-layout', '@deepseek-ai/dsh-client-ui-sidebar'])
-  assert.match(fs.readFileSync(path.join(root, pkg.dsh.bundle.patch), 'utf8'), /- insert:\s+- id: shelldock\s+name: '@local\/shelldock'/)
+  assert.match(fs.readFileSync(path.join(root, pkg.dsh.bundle.patch), 'utf8'), /- insert:\s+- id: shelldock\s+name: 'dsh-shelldock'/)
   for (const lang of ['zh', 'en']) assert.ok(JSON.parse(fs.readFileSync(path.join(root, 'locale', lang + '.json'), 'utf8')).meta.title)
 })

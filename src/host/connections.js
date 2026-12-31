@@ -486,7 +486,11 @@ export function createConnectionService({ store, getCredentials = null, vault = 
     if (host.auth_type === 'password') { let password = raw.password; if (typeof password !== 'string' || !password.length) { const saved = await creds.read(host.id); if (!saved || saved.payload.authType !== 'password') fail('PASSWORD_REQUIRED', '此连接未保存密码，请输入本次登录密码', 422); password = saved.payload.secret } if (!password.length) fail('PASSWORD_REQUIRED', '请输入本次登录密码', 422); return { password } }
     if (!host.private_key_path) fail('PRIVATE_KEY_REQUIRED', '导入的连接尚未指定私钥，请在 SSH 认证中选择本机私钥文件', 422)
     let passphrase = raw.passphrase; if (typeof passphrase !== 'string' || !passphrase.length) { passphrase = undefined; if (creds.available()) { const saved = await creds.read(host.id); if (saved?.payload.authType === 'privateKeyPassphrase') passphrase = saved.payload.secret } }
-    const key = loadPrivateKey(host.private_key_path, passphrase); return { privateKey: key.bytes, ...(passphrase ? { passphrase } : {}) }
+    const key = loadPrivateKey(host.private_key_path, passphrase)
+    // ssh2's documented authHandler accepts parsed keys. Reuse this attempt's
+    // validated key instead of decrypting the same file again in connect().
+    // Keep the default none -> publickey order and reload on every attempt.
+    return { authHandler:['none', { type:'publickey', username:host.username, key:key.parsed }] }
   }
   function hostKeyDecision(host, raw, temporaryTrust = null, transferKey = null) {
     const presented = parseKeyBlob(raw)

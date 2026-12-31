@@ -199,9 +199,23 @@ grep -n -- 'title' '/srv/harbor/public/index.html'
 
 <a id="从源码安装"></a>
 
-## <img src="docs/images/setup.svg" width="32" height="32" align="absmiddle" alt=""> 从源码安装
+## <img src="docs/images/setup.svg" width="32" height="32" align="absmiddle" alt=""> 安装远港
 
 远港是 **DeepSeek Harness（DSH）的插件**。如果侧栏已经有 **远港 ShellDock**，直接[开始连接](#连接服务器)。
+
+### 从 npm 安装
+
+将下面这句话发给 DSH 助手，由插件管理器安装并启用：
+
+> 请从 npm 官方仓库安装并启用 `dsh-shelldock@1.1.0`。
+
+无需克隆仓库或在本机编译。包内已包含客户端构建产物；它是 DSH 插件，普通项目中的 `npm install` 不会自动把入口加入 DSH。
+
+从旧的 `@local/shelldock` 本地包升级时，先[备份数据](#数据与备份)，再让插件管理器替换旧包，避免同时启用两个版本。保留原有本机存档、凭据和私钥；本次版本不做数据格式迁移。
+
+[npm 包](https://www.npmjs.com/package/dsh-shelldock) · [版本说明与下载](https://github.com/winson-young/dsh-shelldock/releases/tag/v1.1.0)
+
+### 从源码构建
 
 在运行 DSH 的电脑上准备好 Git、Node.js 和 npm。以下命令在 Node.js 24 下验证。DSH 运行时须满足 `^0.3.0-rc.4 || ^0.4.0-rc.1`。升级前请先[备份数据](#数据与备份)。
 

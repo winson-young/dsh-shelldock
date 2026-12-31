@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "ShellDock workbench",
-    "description": "Stage 01 ShellDock: a resizable four-zone SSH workbench shell, settings center, and local SQLite preferences and layout archives. It does not connect to real SSH hosts yet and never stores passwords or private keys."
+    "description": "An SSH workbench for DeepSeek Harness with sessions, split terminals, SFTP files and transfers, external editing, and server diagnostics. Connection settings stay local; passwords and key passphrases use the DSH credential service."
   }
 }

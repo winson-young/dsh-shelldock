@@ -3,7 +3,7 @@
   "use strict";
   if (typeof window === "undefined" || !window.__ModuleLoader__) return;
   window.__ModuleLoader__.load({
-    id: "@local/shelldock",
+    id: "dsh-shelldock",
     factory(require) {
       const React = require("react");
       const h = React.createElement;
@@ -1236,9 +1236,18 @@
         useEffect(() => () => { clearTimeout(toastTimer.current); clearTimeout(layoutTimer.current); dragCleanup.current?.(); }, []);
         useEffect(() => { const el = stageRef.current; const measure = () => { const box = el ? el.getBoundingClientRect() : null; const width = box ? box.width : 0; const height = box ? box.height : 0; setViewport(Math.round(width > 0 ? width : (window.innerWidth || 1200))); setGridHeight(Math.round(height > 0 ? height : Math.max(0, (window.innerHeight || 900) - 240))); }; measure(); window.addEventListener("resize", measure); const observer = el && typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null; observer?.observe(el); return () => { window.removeEventListener("resize", measure); observer?.disconnect(); }; }, [boot.phase, terminalFullscreen, welcome]);
         useEffect(() => { let cancelled = false; api("/bootstrap").then(data => { if (cancelled) return; const normalized = normalizeBootstrap(data); const dir = { hosts:data.hosts || [], folders:data.folders || [], credentials:data.credentials || { available:false } }; catalogRef.current = dir; setCatalog(dir); setBoot({ phase: "ready", error: "", data }); setSettingsSnap(normalized.settings); setLayoutState(normalized.layout); layoutRef.current = normalized.layout; committedLayout.current = normalized.layout; revisionRef.current = normalized.layout.revision; const firstError = normalized.warnings.find(w => !isUnknownSetting(w)); if (firstError) notify(() => hostMessage(firstError.message), "error"); }).catch(error => { if (!cancelled) setBoot({ phase: "error", error, data: null }); }); return () => { cancelled = true; }; }, [notify]);
-        const refreshFromStore = useCallback(async () => { try { const data = await api("/bootstrap"); const n = normalizeBootstrap(data); if (n.settings.revision > settingsRef.current.revision) { setSettingsSnap(n.settings); settingsRef.current = n.settings; } if (n.layout.revision > committedLayout.current.revision) { committedLayout.current = n.layout; revisionRef.current = n.layout.revision; if (!layoutDirty.current && !layoutInFlight.current) { layoutRef.current = n.layout; setLayoutState(n.layout); } } } catch { /* retain last committed view */ } }, []);
+        const preferenceRefresh = useRef(null);
+        const refreshFromStore = useCallback(async (invalidate = false) => {
+          if (preferenceRefresh.current) {
+            if (invalidate !== true) return preferenceRefresh.current;
+            await preferenceRefresh.current;
+            return refreshFromStore();
+          }
+          preferenceRefresh.current = (async () => { try { const data = await window.__ShellDockExt.readRefreshSnapshot(api, "/bootstrap"); const n = normalizeBootstrap(data); if (n.settings.revision > settingsRef.current.revision) { setSettingsSnap(n.settings); settingsRef.current = n.settings; } if (n.layout.revision > committedLayout.current.revision) { committedLayout.current = n.layout; revisionRef.current = n.layout.revision; if (!layoutDirty.current && !layoutInFlight.current) { layoutRef.current = n.layout; setLayoutState(n.layout); } } } catch { /* retain last committed view */ } })().finally(() => { preferenceRefresh.current = null; });
+          return preferenceRefresh.current;
+        }, []);
         useEffect(() => { let channel; try { channel = new BroadcastChannel("shelldock.preferences.v1"); broadcastRef.current = channel; channel.onmessage = event => { const msg = event.data; if (!msg || msg.type !== "settings") return; if (msg.settings.revision > settingsRef.current.revision) { setSettingsSnap(msg.settings); settingsRef.current = msg.settings; } }; } catch { channel = null; } const onFocus = () => refreshFromStore(); window.addEventListener("focus", onFocus); document.addEventListener("visibilitychange", onFocus); return () => { try { channel?.close(); } catch {} if (broadcastRef.current === channel) broadcastRef.current = null; window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onFocus); }; }, [refreshFromStore]);
-        const persistLayout = useCallback(async () => { if (layoutInFlight.current) return; layoutInFlight.current = true; try { while (true) { const gen = layoutGen.current; const next = layoutRef.current; try { const res = await api("/layout", { method: "POST", body: { layout: next.value, baseRevision: revisionRef.current } }); committedLayout.current = { value: res.layout.value, revision: res.layout.revision }; revisionRef.current = res.layout.revision; if (layoutGen.current === gen) { layoutDirty.current = false; layoutRef.current = committedLayout.current; setLayoutState({ value: res.layout.value, revision: res.layout.revision, warnings: [] }); setSaveState("saved"); break; } } catch (error) { layoutGen.current += 1; layoutDirty.current = false; layoutRef.current = committedLayout.current; setLayoutState(committedLayout.current); setSaveState("error"); await refreshFromStore(); if (!layoutDirty.current) layoutRef.current = committedLayout.current; notify(() => t("布局未保存：") + errorText(error) + t("。已恢复最近一次提交的尺寸。"), "error"); break; } } } finally { layoutInFlight.current = false; } }, [notify, refreshFromStore]);
+        const persistLayout = useCallback(async () => { if (layoutInFlight.current) return; layoutInFlight.current = true; try { while (true) { const gen = layoutGen.current; const next = layoutRef.current; try { const res = await api("/layout", { method: "POST", body: { layout: next.value, baseRevision: revisionRef.current } }); committedLayout.current = { value: res.layout.value, revision: res.layout.revision }; revisionRef.current = res.layout.revision; if (layoutGen.current === gen) { layoutDirty.current = false; layoutRef.current = committedLayout.current; setLayoutState({ value: res.layout.value, revision: res.layout.revision, warnings: [] }); setSaveState("saved"); break; } } catch (error) { layoutGen.current += 1; layoutDirty.current = false; layoutRef.current = committedLayout.current; setLayoutState(committedLayout.current); setSaveState("error"); await refreshFromStore(true); if (!layoutDirty.current) layoutRef.current = committedLayout.current; notify(() => t("布局未保存：") + errorText(error) + t("。已恢复最近一次提交的尺寸。"), "error"); break; } } } finally { layoutInFlight.current = false; } }, [notify, refreshFromStore]);
         const updateLayout = useCallback(nextOrFn => { const value = typeof nextOrFn === "function" ? nextOrFn(layoutRef.current.value) : nextOrFn; const clean = sanitizeLayout(value); layoutGen.current += 1; layoutDirty.current = true; layoutRef.current = { ...layoutRef.current, ...committedLayout.current, value: clean }; setLayoutState(prev => ({ ...prev, value: clean })); setSaveState("saving"); clearTimeout(layoutTimer.current); layoutTimer.current = setTimeout(() => { layoutTimer.current = null; persistLayout(); }, 320); }, [persistLayout]);
         const resetKey = key => updateLayout(prev => ({ ...prev, [key]: DEFAULT_LAYOUT[key] }));
         const systemFullscreen = React.useMemo(() => browserFullscreen(document), []);
@@ -1417,20 +1426,35 @@
         const toggleSplit = tab => { if (!tab || tab.key === activeTabRef.current || tab.status !== "connected") return; setSplitTab(current => current === tab.key ? null : tab.key); if (tab.unread || tab.background) updateTab(tab.key, { unread:false, background:false }); };
         useEffect(() => {
           if (boot.phase !== 'ready') return; let cancelled = false;
-          const sync = async (force = false) => {
-            if (document.hidden && !force) return;
+          const { createRefreshCoordinator, readRefreshSnapshot, retainUnchanged } = window.__ShellDockExt;
+          const lifecycle = new AbortController();
+          // Independent queues: a hung session read must not hold catalog changes
+          // (or vice versa). Each GET also has its own bounded timeout.
+          const catalogRefresh = createRefreshCoordinator(async () => {
             try {
-              const data = await api('/catalog?includeDeleted=1'); if (cancelled) return;
-              const nextCatalog = { hosts:data.hosts || [], folders:data.folders || [], credentials:data.credentials || { available:false } }; catalogRef.current = nextCatalog; setCatalog(nextCatalog);
-              const checking = new Set(tabsRef.current.filter(t => t.status === 'connected').map(t => t.sessionId));
-              const live = await api('/sessions?activity=1'); if (cancelled) return;
-              setActivity(live.activity || {});
+              const data = await readRefreshSnapshot(api, '/catalog?includeDeleted=1', { signal: lifecycle.signal });
+              if (cancelled) return;
+              const nextCatalog = retainUnchanged(catalogRef.current, { hosts:data.hosts || [], folders:data.folders || [], credentials:data.credentials || { available:false } });
+              if (nextCatalog !== catalogRef.current) { catalogRef.current = nextCatalog; setCatalog(nextCatalog); }
+            } catch { /* A later poll or queued invalidation retries this read. */ }
+          });
+          const sessionRefresh = createRefreshCoordinator(async () => {
+            const checking = new Set(tabsRef.current.filter(t => t.status === 'connected').map(t => t.sessionId));
+            try {
+              const live = await readRefreshSnapshot(api, '/sessions?activity=1', { signal: lifecycle.signal });
+              if (cancelled) return;
+              setActivity(previous => retainUnchanged(previous, live.activity || {}));
               const ids = new Set((live.sessions || []).map(s => s.sessionId));
               let changed = false; const nextTabs = tabsRef.current.map(tab => { if (tab.status === 'connected' && checking.has(tab.sessionId) && !ids.has(tab.sessionId)) { changed = true; return { ...tab, status:'disconnected', reason:'connection-lost', error:t('连接已断开。'), attemptId:null, background:false, unread:false, done:false }; } return tab; });
               if (changed) { tabsRef.current = nextTabs; setTabs(nextTabs); if (splitRef.current && !nextTabs.some(tab => tab.key === splitRef.current && tab.status === 'connected')) setSplitTab(null); }
-            } catch { /* 保留现有标签；断线通知由事件流或下一次轮询纠正。 */ }
+            } catch { /* Retain tabs until a fresh snapshot or disconnect event. */ }
+          });
+          const sync = (force = false) => {
+            if (cancelled || (document.hidden && force !== true)) return;
+            return Promise.allSettled([catalogRefresh.request(force === true), sessionRefresh.request(force === true)]);
           };
-          const timer = setInterval(sync, 3500); window.addEventListener('focus', sync); const onVisible = () => { if (!document.hidden) void sync(); }; document.addEventListener('visibilitychange', onVisible);
+          const onFocus = () => { void sync(); };
+          const timer = setInterval(sync, 3500); window.addEventListener('focus', onFocus); const onVisible = () => { if (!document.hidden) void sync(); }; document.addEventListener('visibilitychange', onVisible);
           let channel = null;
           try { channel = new BroadcastChannel('shelldock.catalog.v1'); catalogBroadcastRef.current = channel; channel.onmessage = event => { const msg = event.data; if (msg?.type === 'catalog-changed' && msg.origin !== catalogInstanceId.current) void sync(true); }; } catch { channel = null; }
           let catalogEvents = null; let catalogOpened = false;
@@ -1448,7 +1472,7 @@
             }
           } catch { catalogEvents?.close(); catalogEvents = null; }
           if (!cancelled) void sync(true);
-          return () => { cancelled = true; clearInterval(timer); window.removeEventListener('focus', sync); document.removeEventListener('visibilitychange', onVisible); try { channel?.close(); } catch {} try { catalogEvents?.close(); } catch {} if (catalogBroadcastRef.current === channel) catalogBroadcastRef.current = null; };
+          return () => { cancelled = true; catalogRefresh.dispose(); sessionRefresh.dispose(); lifecycle.abort(); clearInterval(timer); window.removeEventListener('focus', onFocus); document.removeEventListener('visibilitychange', onVisible); try { channel?.close(); } catch {} try { catalogEvents?.close(); } catch {} if (catalogBroadcastRef.current === channel) catalogBroadcastRef.current = null; };
         }, [boot.phase]);
         const saveRemembered = useCallback(async (host, secret, remember) => { if (host.quickTarget || !remember || !secret || !catalogRef.current.credentials.available) return; try { if (host.authType === 'password') await api('/hosts/save', { method:'POST', body:{ id:host.id, baseRevision:host.revision, name:host.name, address:host.address, port:host.port, username:host.username, note:host.note, folderId:host.folderId || null, authType:host.authType, privateKeyPath:null, options:host.options, credential:{ mode:'set', value:secret } } }); else await api('/hosts/passphrase', { method:'POST', body:{ id:host.id, baseRevision:host.revision, passphrase:secret } }); await reloadCatalog(); notify(() => t('已连接；凭据已保存到 DSH 凭据服务。'), ''); } catch (error) { notify(() => t('已连接，但本次凭据未保存：') + errorText(error) + t('。没有降级写入 SQLite 或其它文件。'), 'error'); } }, [notify, reloadCatalog]);
         const runConnect = useCallback(async (host, secret, remember, existingKey = null, forceNewTab = false, challengeId = null) => {
