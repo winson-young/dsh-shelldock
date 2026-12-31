@@ -2,3 +2,6 @@ node_modules/
 .tmp-*/
 test/browser/harness.js
 test/browser/stage01-harness.png
+
+# Local planning, review notes, and historical acceptance evidence
+/local-docs/

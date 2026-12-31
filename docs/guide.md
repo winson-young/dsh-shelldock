@@ -263,10 +263,10 @@
 
 | 主题 | 参考资料 |
 | --- | --- |
-| 使用与开发进度 | [路线图](roadmap.md) · [开发旅程（下载后用浏览器打开）](shelldock-journey.html) · [实现与验证](implementation.md) |
-| 终端与连接 | [会话和分屏](stage06-status.md) · [终端质量](implementation.md#terminal-quality) · [服务器管理](stage08-status.md) |
+| 实现与验证 | [源码说明与实测记录](implementation.md) |
+| 终端与连接 | [会话和分屏](#调整工作台) · [终端质量](implementation.md#terminal-quality) · [服务器管理](#批量管理服务器) |
 | 文件和命令 | [传输性能](implementation.md#sftp-performance) · [外部编辑安全](implementation.md#editor-safety) · [多目标发送](implementation.md#command-delivery) |
-| 验收与限制 | [需求清单](requirements/feature-inventory.md) · [验收标准](requirements/acceptance.md) · [发布门槛](release-gates.md) |
+| 数据与限制 | [存档与升级](#存档与升级) · [外置编辑的覆盖边界](implementation.md#外置编辑的覆盖边界) |
 
 开发时在仓库根目录执行 `npm run build:client`、`npm run check` 和 `npm test`。测试结果不等于真实桌面环境的全量验收。
 

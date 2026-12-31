@@ -233,6 +233,6 @@ node -p "process.cwd()"
 
 ---
 
-<p align="center"><img src="icon.svg" width="32" alt=""><br><a href="docs/guide.md">完整手册</a> · <a href="docs/roadmap.md">路线图</a> · <a href="docs/implementation.md">实现与实测</a> · <a href="docs/release-gates.md">发布门槛</a></p>
+<p align="center"><img src="icon.svg" width="32" alt=""><br><a href="docs/guide.md">完整手册</a> · <a href="docs/implementation.md">实现与实测</a></p>
 
 演示使用隔离工作台和示例数据，步骤条与拖动指示为后期标注。冲突和传输截图来自早期版本。桌面兼容性与长时间运行仍在验证中。
