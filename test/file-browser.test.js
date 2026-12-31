@@ -280,8 +280,12 @@ test('FILE-01 API resolves canonical paths, sorts directories first and reads sy
   const { state, client } = fakeRemote(); state.realpath = p => p === '链接 目录' ? '/srv/共享 目录' : p === '.' ? '/home/tester' : p;
   state.entries = [{ filename: '.', attrs: { mode: 0o040755 } }, { filename: '..', attrs: { mode: 0o040755 } }, { filename: 'zeta.txt', attrs: { mode: 0o100644, size: 12, mtime: 1700000000 } }, { filename: '链接', attrs: { mode: 0o120777 } }, { filename: '中文 目录', attrs: { mode: 0o040750 } }]
   const connections = { getSessionClient: id => id === 'S1' ? client : null }
-  const result = await list(connections, '链接 目录'); assert.equal(result.status, 200); assert.equal(result.data.path, '/srv/共享 目录'); assert.equal(result.data.parent, '/srv'); assert.deepEqual(result.data.entries.map(item => item.name), ['链接', '中文 目录', 'zeta.txt'])
-  assert.deepEqual(state.paths, [['realpath', '链接 目录'], ['readdir', '/srv/共享 目录'], ['readlink', '/srv/共享 目录/链接'], ['stat', '/srv/共享 目录/链接']]); assert.equal(result.data.entries[0].linkTarget, '/target/链接目标'); assert.equal(result.data.entries[0].targetType, 'directory'); assert.equal(result.data.entries[0].broken, undefined); assert.equal(result.data.entries[2].permissions, '644'); assert.equal(result.data.entries[2].size, 12); assert.equal(state.ended, 1)
+  const result = await list(connections, '链接 目录'); assert.equal(result.status, 200); assert.equal(result.data.path, '/srv/共享 目录'); assert.equal(result.data.parent, '/srv')
+  const entries = result.data.entries
+  // The host sort uses the process default locale; compare directory names with the same locale instead of hard-coding one locale's order.
+  assert.deepEqual(entries.map(item => item.name), ['链接', '中文 目录'].sort((a, b) => a.localeCompare(b)).concat('zeta.txt'))
+  const link = entries.find(item => item.name === '链接'), zeta = entries.find(item => item.name === 'zeta.txt')
+  assert.deepEqual(state.paths, [['realpath', '链接 目录'], ['readdir', '/srv/共享 目录'], ['readlink', '/srv/共享 目录/链接'], ['stat', '/srv/共享 目录/链接']]); assert.equal(link.linkTarget, '/target/链接目标'); assert.equal(link.targetType, 'directory'); assert.equal(link.broken, undefined); assert.equal(zeta.permissions, '644'); assert.equal(zeta.size, 12); assert.equal(state.ended, 1)
   const home = await list(connections); assert.equal(home.data.path, '/home/tester'); assert.deepEqual(state.paths.slice(-4), [['realpath', '.'], ['readdir', '/home/tester'], ['readlink', '/home/tester/链接'], ['stat', '/home/tester/链接']]); assert.equal(state.ended, 2)
 })
 
