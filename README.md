@@ -4,6 +4,12 @@
 
 <p align="center"><strong>远港 · DeepSeek Harness 的 SSH 插件</strong><br>开分屏、传目录，用本机编辑器改远端文件。</p>
 
+<p align="center">
+  <a href="https://github.com/winson-young/dsh-shelldock/actions/workflows/ci.yml"><img src="https://github.com/winson-young/dsh-shelldock/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://www.npmjs.com/package/dsh-shelldock"><img src="https://img.shields.io/npm/v/dsh-shelldock" alt="npm version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+</p>
+
 <p align="center"><a href="#从源码安装"><strong>安装</strong></a> &nbsp;·&nbsp; <a href="#连接服务器">首次连接</a> &nbsp;·&nbsp; <a href="#导入已有连接">导入主机</a> &nbsp;·&nbsp; <a href="docs/guide.md">使用手册</a></p>
 
 <p align="center"><picture>
@@ -203,7 +209,7 @@ grep -n -- 'title' '/srv/harbor/public/index.html'
 
 远港是 **DeepSeek Harness（DSH）的插件**。如果侧栏已经有 **远港 ShellDock**，直接[开始连接](#连接服务器)。
 
-**DSH 版本支持（1.1.2）**：按实际运行时版本判断，Desktop 安装包版本号可能不同。
+**DSH 版本支持（1.1.3）**：按实际运行时版本判断，Desktop 安装包版本号可能不同。
 
 | DSH 运行时系列 | 已核查并声明支持的版本 |
 | :--- | :--- |
@@ -218,13 +224,13 @@ grep -n -- 'title' '/srv/harbor/public/index.html'
 
 将下面这句话发给 DSH 助手，由插件管理器安装并启用：
 
-> 请从 npm 官方仓库安装并启用 `dsh-shelldock@1.1.2`。
+> 请从 npm 官方仓库安装并启用 `dsh-shelldock@1.1.3`。
 
 无需克隆仓库或在本机编译。包内已包含客户端构建产物；它是 DSH 插件，普通项目中的 `npm install` 不会自动把入口加入 DSH。
 
 从旧的 `@local/shelldock` 本地包升级时，先[备份数据](#数据与备份)，再让插件管理器替换旧包，避免同时启用两个版本。保留原有本机存档、凭据和私钥；本次版本不做数据格式迁移。
 
-[npm 包](https://www.npmjs.com/package/dsh-shelldock) · [版本说明与下载](https://github.com/winson-young/dsh-shelldock/releases/tag/v1.1.2)
+[npm 包](https://www.npmjs.com/package/dsh-shelldock) · [版本说明与下载](https://github.com/winson-young/dsh-shelldock/releases/tag/v1.1.3)
 
 ### 从源码构建
 
@@ -261,3 +267,5 @@ node -p "process.cwd()"
 <p align="center"><img src="icon.svg" width="32" alt=""><br><a href="docs/guide.md">完整手册</a> · <a href="docs/implementation.md">实现与实测</a></p>
 
 演示使用隔离工作台和示例数据，步骤条与拖动指示为后期标注。冲突和传输截图来自早期版本。桌面兼容性与长时间运行仍在验证中。
+
+ShellDock 以 [MIT 许可证](LICENSE) 开源；欢迎阅读 [贡献指南](CONTRIBUTING.md) 参与改进，安全问题请按 [安全策略](SECURITY.md) 私密报告。

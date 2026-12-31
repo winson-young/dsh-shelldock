@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 私密报告安全问题
+    url: https://github.com/winson-young/dsh-shelldock/security/advisories/new
+    about: 请不要在公开 Issue 中披露凭据泄露或可利用的漏洞
+  - name: 使用手册与已知边界
+    url: https://github.com/winson-young/dsh-shelldock/blob/main/docs/guide.md
+    about: 先查一下功能说明、操作步骤和已知限制

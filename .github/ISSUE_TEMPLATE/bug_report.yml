@@ -1,0 +1,69 @@
+name: 缺陷报告 / Bug report
+description: 报告 ShellDock 的缺陷、崩溃或兼容性问题
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先搜索已有 Issue。
+        **请勿粘贴密码、私钥、口令或未脱敏的服务器地址。** 安全问题请走下方「私密报告安全问题」渠道。
+  - type: input
+    id: version
+    attributes:
+      label: ShellDock 版本
+      placeholder: "例如 1.1.3"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: DSH 版本与系统
+      placeholder: "例如 DSH Desktop 0.2.1 / Windows 11 24H2；远程主机：Ubuntu 24.04"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 问题区域
+      options:
+        - 连接与认证
+        - 终端会话
+        - SFTP 文件浏览与编辑
+        - 文件传输与队列
+        - 监控（进程 / 网络）
+        - 主机管理与导入
+        - 设置、外观与快捷键
+        - 安装与升级
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开……
+        2. 点击……
+        3. 看到……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 有报错请贴出脱敏后的错误信息或截图；主机名、IP、用户名、路径请先替换为示例。
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 复现频率、是否必现、与其他 SSH 客户端的差异等。
+    validations:
+      required: false
